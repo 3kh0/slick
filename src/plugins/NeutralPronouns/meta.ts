@@ -6,4 +6,12 @@ export const description = 'Rewrites he/she pronouns in messages you send to the
 export const category: PluginCategory = 'composer';
 export const authors = 'JosTheDude';
 export const defaultEnabled = false;
-export const settings = {} as const satisfies SettingsSchema;
+export const settings = {
+  escape: {
+    type: 'text',
+    label: 'Escape character',
+    description: 'Put this right before a pronoun to send it unchanged, like \\she. Leave empty to turn escaping off.',
+    default: '\\',
+    maxLength: 8,
+  },
+} as const satisfies SettingsSchema;

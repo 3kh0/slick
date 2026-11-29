@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - CustomAppIcon now works in the browser extension and userscript, where it changes the tab icon.
+- NeutralPronouns leaves a pronoun alone when you type `\` before it, like `\she`. You can change or turn off the escape in its settings.
 
 ## Build 163
 

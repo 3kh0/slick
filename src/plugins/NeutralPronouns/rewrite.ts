@@ -22,6 +22,8 @@ const FIXED: Record<string, string> = {
   "she'll": "they'll",
 };
 
+const PRONOUNS = new Set(['he', 'she', "he's", "she's", 'hes', 'shes', 'his', 'her', ...Object.keys(FIXED)]);
+
 const ADVERBS = new Set(
   'always also never often just still sometimes usually already even only ever perhaps maybe almost rarely seldom'.split(
     ' ',
@@ -57,7 +59,7 @@ function pluralVerb(word: string): string | null {
   return word.slice(0, -1);
 }
 
-export function neutralize(text: string): string {
+export function neutralize(text: string, escape = ''): string {
   const words = [...text.matchAll(WORD)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
@@ -65,6 +67,7 @@ export function neutralize(text: string): string {
     lower: m[0].toLowerCase().replace('’', "'"),
   }));
   const out = new Map<number, string>();
+  const escaped = new Set<number>();
   const set = (i: number, next: string) =>
     out.set(i, matchCase(words[i].raw, words[i].raw.includes('’') ? next.replace("'", '’') : next));
   const joined = (i: number, j: number) =>
@@ -73,8 +76,12 @@ export function neutralize(text: string): string {
     /[/_@#-]/.test(text[words[i].start - 1] ?? '') || /[/_@#-]/.test(text[words[i].end] ?? '');
 
   for (let i = 0; i < words.length; i++) {
-    if (isPart(i)) continue;
     const w = words[i].lower;
+    if (escape && PRONOUNS.has(w) && text.startsWith(escape, words[i].start - escape.length)) {
+      escaped.add(words[i].start - escape.length);
+      continue;
+    }
+    if (isPart(i)) continue;
     const next = joined(i, i + 1) ? words[i + 1].lower : null;
 
     if (w === 'he' || w === 'she') {
@@ -105,22 +112,26 @@ export function neutralize(text: string): string {
     }
   }
 
-  if (!out.size) return text;
+  if (!out.size && !escaped.size) return text;
+  const edits = [
+    ...[...out].map(([i, next]) => ({ start: words[i].start, end: words[i].end, next })),
+    ...[...escaped].map((start) => ({ start, end: start + escape.length, next: '' })),
+  ].toSorted((a, b) => a.start - b.start);
   let result = '';
   let last = 0;
-  for (const [i, next] of [...out].toSorted((a, b) => a[0] - b[0])) {
-    result += text.slice(last, words[i].start) + next;
-    last = words[i].end;
+  for (const { start, end, next } of edits) {
+    result += text.slice(last, start) + next;
+    last = end;
   }
   return result + text.slice(last);
 }
 
-export function neutralizeBlocks(blocks: Block[]): Block[] {
+export function neutralizeBlocks(blocks: Block[], escape = ''): Block[] {
   const visit = (element: Block): Block => {
     if (element.type === 'rich_text_preformatted') return element;
     if (element.type === 'text') {
       if ((element.style as { code?: boolean } | undefined)?.code || typeof element.text !== 'string') return element;
-      const text = neutralize(element.text);
+      const text = neutralize(element.text, escape);
       return text === element.text ? element : { ...element, text };
     }
     if (
