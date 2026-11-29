@@ -11,8 +11,9 @@ export default class NeutralPronouns extends SlickPlugin<typeof meta.settings> {
   static readonly authors = meta.authors;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
+  static readonly liveSettings = ['escape'];
 
   start() {
-    this.api.onMessageSendBlocks(neutralizeBlocks);
+    this.api.onMessageSendBlocks((blocks) => neutralizeBlocks(blocks, this.config.escape));
   }
 }
