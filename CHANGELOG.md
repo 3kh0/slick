@@ -10,6 +10,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - CustomAppIcon now works in the browser extension and userscript, where it changes the tab icon.
 
+### Fixed
+
+- IgnoreTime keeps timestamps out of Slack's formatted message copies.
+
 ## Build 163
 
 ### New
