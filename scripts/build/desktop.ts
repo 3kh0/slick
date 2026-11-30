@@ -23,35 +23,33 @@ const entries = [
   { entry: 'windows/cookieLoginPreload.ts', out: 'cookieLoginPreload.js', format: 'cjs' },
 ] as const;
 
-// The Monaco 0.57 files a CSS editor actually loads; the full min/vs is ~25 MB.
+// The Monaco 0.58 files a CSS editor actually loads; the full min/vs is ~25 MB.
 // editor.main requires every *.worker-* stub, but only fetches the css and
 // editor workers behind them, so the 8 MB ts/html/json workers are left out.
 const MONACO_CSS_FILES = [
-  'assets/css.worker-BpD9FCKP.js',
-  'assets/editor.worker-_vAIFJDs.js',
-  'assets/editorWebWorkerMain-DEgFqX2K.js',
+  'assets/css.worker-lEaMCAnc.js',
+  'assets/editor.worker-Dpo8bqBT.js',
+  'assets/editorWebWorkerMain-BzwloDwN.js',
   'basic-languages/monaco.contribution.js',
   'css-CaeNmE3S.js',
-  'css.worker-BInK4lsP.js',
-  'cssMode-eIUIN_ru.js',
-  'editor-BdtEMBbM.js',
+  'css.worker-C7XcYe5x.js',
+  'cssMode-DpEkhVlW.js',
+  'editor-CG9c2pE-.js',
   'editor/editor.main.css',
   'editor/editor.main.js',
-  'editorWorkerHost-B_VpI68A.js',
-  'html.worker-C1TNvQ72.js',
-  'index-DZH_zysX.js',
-  'json.worker-Bp7U0-9w.js',
+  'html.worker-VIR_LTyv.js',
+  'index-BVflv2uG.js',
+  'json.worker-DzWXGkG8.js',
   'loader.js',
-  'lspLanguageFeatures-Cog3rVVE.js',
-  'main-DsK8pnKg.js',
-  'monaco.contribution-BuX2NvO2.js',
-  'monaco.contribution-C7tY_xnl.js',
-  'monaco.contribution-CY2lwFI8.js',
-  'monaco.contribution-D1-wBxcq.js',
+  'lspLanguageFeatures-IeRAvoKK.js',
+  'monaco.contribution-BRs4bdz5.js',
+  'monaco.contribution-ChoOM5Gg.js',
+  'monaco.contribution-DKFaWvum.js',
+  'monaco.contribution-DbKqsbmO.js',
   'nls.messages-loader.js',
-  'toggleHighContrast-DuqAmExZ.js',
-  'ts.worker-BLYAhMkX.js',
-  'workers-BeMslOxK.js',
+  'toggleHighContrast-CmI6H2gJ.js',
+  'ts.worker-Dp2_QI6H.js',
+  'workers-B_Zs9c54.js',
 ] as const;
 
 /** Builds slick.js and stages it where the desktop app serves it from. */
