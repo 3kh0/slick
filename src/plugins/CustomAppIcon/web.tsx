@@ -75,23 +75,6 @@ export function badge(source: string, { dim, dot }: Badge): Promise<string> {
 
 export const clearBadges = () => badged.clear();
 
-type State = { connectivity?: { clientOnline?: boolean; serviceOnline?: boolean }; unreadCounts?: any };
-
-type Highlights = (state: State) => number;
-const isHighlights = (value: unknown): value is Highlights =>
-  typeof value === 'function' && value.name === 'getTotalUnreadHighlights';
-
-export function faviconState(getExport: (matcher: typeof isHighlights) => Highlights | undefined) {
-  let highlights: Highlights | null | undefined;
-  return (state: State): string => {
-    if (highlights === undefined) highlights = getExport(isHighlights) ?? null;
-    const online = !state?.connectivity || (!!state.connectivity.clientOnline && !!state.connectivity.serviceOnline);
-    const mentions = (highlights ? highlights(state) : state?.unreadCounts?.totalUnreadHighlights) > 0;
-    const unreads = state?.unreadCounts?.totalUnreads > 0;
-    return `${!online || (!mentions && !unreads)}:${mentions}`;
-  };
-}
-
 export function pickImage(): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement('input');

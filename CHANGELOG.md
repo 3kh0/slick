@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- CustomAppIcon clears the browser tab's notification badge when notifications are read, without a refresh.
 - IgnoreTime keeps timestamps out of Slack's formatted message copies.
 
 ## Build 163
