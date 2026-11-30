@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
 
 const CHANNEL = 'slick-custom-css';
 export const EDITOR_SCHEME = 'slick-editor';
-export const MONACO_VERSION = '0.57.0';
+export const MONACO_VERSION = '0.58.0';
 export const CSS_EDITOR_URL = `${EDITOR_SCHEME}://editor/index.html`;
 export const MONACO_URL_PREFIX = `/monaco-${MONACO_VERSION}/vs/`;
 
