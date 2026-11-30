@@ -3,13 +3,14 @@ import { IconGrid, type IconGridHost } from './IconGrid.tsx';
 import type { ImportResult, Theme } from './icons.ts';
 import * as meta from './meta.ts';
 import * as webTarget from './web.tsx';
+import { faviconState, faviconStore, type FaviconStore } from './favicon.ts';
 
 type Store<T> = { get(): T; set(value: T): void; use(): T };
 
 const CUSTOM_KEY = 'custom';
 
 export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> implements IconGridHost {
-  static readonly requiredAPIs = ['redux'] as const;
+  static readonly requiredAPIs = [] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -49,13 +50,23 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
     this.custom = new this.api.Store<string | null>(null);
     void this.loadCustom().then((image) => this.api.isActive() && this.custom.set(image));
     tab.onBrowserTheme((theme) => this.theme.set(theme), this.api.signal);
-    const state = tab.faviconState(this.api.getExport);
+    const state = faviconState(this.api.getExport);
+    const badgeState = React.createContext<string | undefined>(undefined);
+    this.api.patchComponent<{ store: FaviconStore }>('BackgroundableWorkspaceFavicon', (Original) => (props) => {
+      const snapshot = React.useMemo(() => faviconStore(props.store, state), [props.store]);
+      const value = React.useSyncExternalStore(snapshot.subscribe, snapshot.getSnapshot);
+      return (
+        <badgeState.Provider value={value}>
+          <Original {...props} />
+        </badgeState.Provider>
+      );
+    });
     this.api.patchComponent<{ href?: string }>('Favicon', (Original) => (props) => {
       const icon = this.selection.use();
       const theme = this.themeFor(this.appearance.use(), this.theme.use());
       const custom = this.custom.use();
       const source = icon === 'custom' ? custom : tab.TAB_ICONS[tab.TAB_ALIASES[icon] ?? icon]?.[theme];
-      const href = tab.useTabIcon(source, this.api.redux.useReduxState(state));
+      const href = tab.useTabIcon(source, React.useContext(badgeState));
       return <Original {...props} href={href ?? props.href} />;
     });
   }
