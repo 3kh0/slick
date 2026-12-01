@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Censorship is now powered by a port of the Advanced Profanity Filter extension: substitute, censor or remove matched words, with its built-in profanity wordlist and substitutions, custom `word=sub` terms, an allowlist and per-term match options.
+
 ## Build 164
 
 ### New
