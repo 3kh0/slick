@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- MessageLogger keeps a message's original text even when it's edited many times before being deleted.
+
 ## Build 164
 
 ### New
