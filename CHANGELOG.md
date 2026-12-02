@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- MessageLogger can show just a message's original text, without the edits in between, from the message menu.
+
 ### Fixed
 
 - MessageLogger keeps a message's original text even when it's edited many times before being deleted.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_EDITS_PER_MESSAGE, condense, mergeEntry, normalize, type Edit } from './retention.ts';
+import { MAX_EDITS_PER_MESSAGE, condense, mergeEntry, normalize, withEditView, type Edit } from './retention.ts';
 
 const flood = (original: string, count: number): Edit[] => {
   const edits: Edit[] = [];
@@ -66,4 +66,19 @@ test('mergeEntry keeps the stored original when live edits overflow', () => {
   );
   assert.equal(merged.edits![0]!.oldText, 'secret');
   assert.ok(merged.edits!.length <= MAX_EDITS_PER_MESSAGE);
+});
+
+test('withEditView switches between full history, original only and hidden', () => {
+  const entry: { at: number; edits?: Edit[]; originalOnly?: boolean } = {
+    at: 1,
+    edits: [{ oldText: 'secret', newText: 'hi' }],
+  };
+  const original = withEditView(entry, 'original');
+  assert.equal(original.originalOnly, true);
+  assert.equal(original.edits![0]!.hidden, undefined);
+  const hidden = withEditView(original, 'hidden');
+  assert.equal(hidden.originalOnly, undefined);
+  assert.equal(hidden.edits![0]!.hidden, true);
+  const full = withEditView(hidden, 'full');
+  assert.deepEqual(full, entry);
 });
