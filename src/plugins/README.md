@@ -235,7 +235,7 @@ Replace the ID with one you're testing. This is a local view change. [Nicknames]
 
 For incoming events, declare `'rtm'`, then register `this.api.rtm.on('message', event => { /* ... */ })`. Event fields vary; check them. Subscribe to the specific type/subtype you need instead of processing every event for no reason. [LastSeen](LastSeen/index.tsx) and [MessageLogger](MessageLogger/index.ts) are real examples.
 
-For outgoing messages and edits, declare `'onMessageSendDelta'`. The callback must synchronously return a valid Slack Delta instance, not a promise or a plain `{ ops: [...] }` object. Return the input when unchanged. [NotShitMarkdown](NotShitMarkdown/index.ts) shows how to reuse the incoming Delta's constructor when creating a replacement.
+For outgoing messages and edits, declare `'onMessageSendDelta'`. The callback must synchronously return a valid Slack Delta instance, not a promise or a plain `{ ops: [...] }` object. Return the input when unchanged. The second argument is `{ edit }`, true when the Delta comes from editing an existing message. [NotShitMarkdown](NotShitMarkdown/index.ts) shows how to reuse the incoming Delta's constructor when creating a replacement.
 
 To change the Block Kit Slack actually sends, declare `'onMessageSendBlocks'`. It covers sends, thread replies, resends, edits, scheduled messages, file shares and forwards, including sends and edits from the markdown composer. The callback must synchronously return an array of blocks; return the input when unchanged and new objects when not, never the input edited in place. It has to be idempotent: one message can pass through it more than once, and resends and rescheduled drafts hand it its own output.
 
