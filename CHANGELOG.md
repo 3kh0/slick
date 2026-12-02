@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Australian adds an Australia button to the message box that sends your messages upside down, with Australian versions of emoji.
+
 ## Build 164
 
 ### New
