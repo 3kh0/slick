@@ -13,8 +13,9 @@ import {
   normalize,
   trim,
   visibleEdits,
-  withEditsHidden,
+  withEditView,
   type Edit,
+  type EditView,
 } from './retention.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
 import { blocksText, hasEvasionPadding, messageText } from './content.ts';
@@ -28,6 +29,7 @@ type LogEntry = {
   evaded?: boolean;
   message?: SlackMessage;
   edits?: Edit[];
+  originalOnly?: boolean;
   at: number;
 };
 
@@ -127,7 +129,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private readonly dirty = new Set<string>();
   /** Dismissals must outlive a flush until the startup snapshot is merged. */
   private restoreDismissals: Set<string> | null = null;
-  private restoreEditToggles: Map<string, boolean> | null = null;
+  private restoreEditViews: Map<string, EditView> | null = null;
   private writes: Promise<void> = Promise.resolve();
   private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private rowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,6 +141,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     id: string;
     ts: string;
     edits: Edit[];
+    originalOnly?: boolean;
     blocks: boolean;
     evaded?: boolean;
   } | null>(null);
@@ -189,9 +192,9 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   /** One key per entry so a delete doesn't rewrite the whole log (the blob reached 881 KB). */
   private async restore() {
     const dismissed = new Set<string>();
-    const toggled = new Map<string, boolean>();
+    const toggled = new Map<string, EditView>();
     this.restoreDismissals = dismissed;
-    this.restoreEditToggles = toggled;
+    this.restoreEditViews = toggled;
     try {
       const started = performance.now();
       // Kept apart from `entries`/`dirty` until merged: a stop() mid-load flushes
@@ -223,8 +226,8 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         const live = this.entries.get(key);
         if (live || loaded.dirty.has(key)) this.dirty.add(key);
         const merged = live ? mergeEntry(entry, live) : entry;
-        const hidden = toggled.get(key);
-        this.setEntry(key, hidden === undefined ? merged : { ...merged, edits: withEditsHidden(merged.edits, hidden) });
+        const view = toggled.get(key);
+        this.setEntry(key, view === undefined ? merged : withEditView(merged, view));
       }
       this.cap();
       this.flush();
@@ -236,7 +239,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
       this.log(`logging deletes and edits (${this.entries.size} stored, loaded in ${ms}ms)`);
     } finally {
       this.restoreDismissals = null;
-      this.restoreEditToggles = null;
+      this.restoreEditViews = null;
     }
   }
 
@@ -660,7 +663,13 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         return React.createElement(
           React.Fragment,
           null,
-          edit.edits.length ? React.createElement(this.EditHistory, { id: edit.id, edits: edit.edits }) : null,
+          edit.edits.length
+            ? React.createElement(this.EditHistory, {
+                id: edit.id,
+                edits: edit.edits,
+                originalOnly: edit.originalOnly,
+              })
+            : null,
           React.createElement(Original, props),
         );
       });
@@ -729,6 +738,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           id: this.key(entry.channel, entry.ts),
           ts: msg.ts,
           edits,
+          originalOnly: entry.originalOnly,
           blocks: Array.isArray(msg.blocks) && msg.blocks.length > 0,
           evaded: entry.evaded,
         },
@@ -741,13 +751,30 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.api.menu.addMessageActions(({ channelId, ts }) => {
       const entry = channelId && ts ? this.entries.get(this.key(channelId, ts)) : undefined;
       if (!entry) return [];
+      const total = entry.edits?.length ?? 0;
       const shown = visibleEdits(entry.edits).length;
+      const originalOnly = !!entry.originalOnly && shown > 0;
       return [
-        ...(shown
-          ? [{ id: 'slick_ml_hide_edits', name: 'Hide edit history', onSelect: () => this.hideEdits(entry, true) }]
+        ...(total && !originalOnly
+          ? [
+              {
+                id: 'slick_ml_original_only',
+                name: 'Show original only',
+                onSelect: () => this.setEditView(entry, 'original'),
+              },
+            ]
           : []),
-        ...(shown < (entry.edits?.length ?? 0)
-          ? [{ id: 'slick_ml_show_edits', name: 'Show edit history', onSelect: () => this.hideEdits(entry, false) }]
+        ...(shown
+          ? [
+              {
+                id: 'slick_ml_hide_edits',
+                name: 'Hide edit history',
+                onSelect: () => this.setEditView(entry, 'hidden'),
+              },
+            ]
+          : []),
+        ...(shown < total || originalOnly
+          ? [{ id: 'slick_ml_show_edits', name: 'Show edit history', onSelect: () => this.setEditView(entry, 'full') }]
           : []),
         ...(entry.deleted
           ? [{ id: 'slick_ml_accept_delete', name: 'Accept deletion', onSelect: () => this.acceptDelete(entry) }]
@@ -756,12 +783,12 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     });
   }
 
-  private hideEdits(entry: LogEntry, hidden: boolean) {
+  private setEditView(entry: LogEntry, view: EditView) {
     const key = this.key(entry.channel, entry.ts);
     const current = this.entries.get(key);
     if (!current) return;
-    this.restoreEditToggles?.set(key, hidden);
-    this.setEntry(key, { ...current, edits: withEditsHidden(current.edits, hidden) });
+    this.restoreEditViews?.set(key, view);
+    this.setEntry(key, withEditView(current, view));
     this.dirty.add(key);
     this.persist();
     this.api.redux.refresh();
@@ -773,9 +800,28 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.api.redux.refresh();
   }
 
-  private readonly EditHistory = ({ id, edits }: { id: string; edits: Edit[] }) => {
+  private readonly EditHistory = ({
+    id,
+    edits,
+    originalOnly,
+  }: {
+    id: string;
+    edits: Edit[];
+    originalOnly?: boolean;
+  }) => {
     const React = this.api.react;
     const [expanded, setExpanded] = React.useState(() => this.expanded.has(id));
+    if (originalOnly)
+      return React.createElement(
+        'span',
+        { className: 'slick-ml-edited-original' },
+        React.createElement(
+          'span',
+          { className: 'slick-ml-edited-original-line' },
+          edits[0]!.oldText || '(empty message)',
+          React.createElement('span', { className: 'slick-ml-edited-marker' }, '(original)'),
+        ),
+      );
     const toggle = (event: { stopPropagation(): void }) => {
       event.stopPropagation();
       if (expanded) this.expanded.delete(id);

@@ -28,6 +28,15 @@ export function condense(edits: Edit[], max = MAX_EDITS_PER_MESSAGE): Edit[] {
   return merged.oldText === merged.newText ? rest : [merged, ...rest];
 }
 
+export type EditView = 'full' | 'original' | 'hidden';
+
+export function withEditView<T extends { edits?: Edit[]; originalOnly?: boolean }>(entry: T, view: EditView): T {
+  const next = { ...entry, edits: withEditsHidden(entry.edits, view === 'hidden') };
+  if (view === 'original') next.originalOnly = true;
+  else delete next.originalOnly;
+  return next;
+}
+
 const HEAVY_FIELDS = ['blocks', 'attachments', 'files', 'metadata'] as const;
 
 export function weigh(value: unknown): number {

@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - Australian adds an Australia button to the message box that sends your messages upside down, with Australian versions of emoji.
+- MessageLogger can show just a message's original text, without the edits in between, from the message menu.
 
 ### Fixed
 
