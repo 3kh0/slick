@@ -7,7 +7,7 @@ import { diffWordsWithSpace } from 'diff';
 import * as meta from './meta.ts';
 import {
   MAX_EDIT_TEXT,
-  MAX_EDITS_PER_MESSAGE,
+  condense,
   evictable,
   mergeEntry,
   normalize,
@@ -445,11 +445,11 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     if (!changed && !evaded) return;
 
     const key = this.key(channel, ts);
-    const edits = existing?.edits ? [...existing.edits] : [];
+    let edits = existing?.edits ? [...existing.edits] : [];
     const last = edits[edits.length - 1];
     if (changed && !(last && last.oldText === oldText && last.newText === newText))
       edits.push({ oldText: oldText.slice(0, MAX_EDIT_TEXT), newText: newText.slice(0, MAX_EDIT_TEXT) });
-    if (edits.length > MAX_EDITS_PER_MESSAGE) edits.splice(0, edits.length - MAX_EDITS_PER_MESSAGE);
+    edits = condense(edits);
 
     this.setEntry(key, {
       ...(existing ?? { channel, ts, at: Date.now() }),
