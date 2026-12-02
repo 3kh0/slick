@@ -27,8 +27,8 @@ export default class Australian extends SlickPlugin<typeof meta.settings> {
   private emojiTimer: ReturnType<typeof setInterval> | undefined;
 
   start(): void {
-    this.api.onMessageSendDelta((delta) => {
-      if (!this.config.active) return delta;
+    this.api.onMessageSendDelta((delta, { edit }) => {
+      if (!this.config.active || edit) return delta;
       const ops = flipOps(delta.ops);
       if (!ops) return delta;
       const DeltaClass = delta.constructor as DeltaConstructor;
