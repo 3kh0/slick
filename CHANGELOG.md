@@ -6,6 +6,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 166
+
 ### New
 
 - HoldForActions hides the message hover toolbar until you hold Shift (or a key you pick), and lets you arrange which buttons show.
