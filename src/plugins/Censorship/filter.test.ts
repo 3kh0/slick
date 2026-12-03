@@ -128,6 +128,8 @@ test('remove method takes the word and one side of the spacing', () => {
   assert.equal(filtered('this is shit, ok', { style: 'remove' }), 'this is, ok');
   assert.equal(filtered('hello shit world', { style: 'remove' }), 'hello world');
   assert.equal(filtered('hello world', { style: 'remove' }), 'hello world');
+  assert.equal(filtered('hello dick world', { style: 'remove' }), 'hello world');
+  assert.equal(filtered('what a prick, ok', { style: 'remove' }), 'what a, ok');
 });
 
 test('substitution marking wraps substitutions in brackets', () => {
@@ -222,4 +224,46 @@ test('masks never break on matches shorter than the kept letters', () => {
   assert.equal(filtered('x marks', both), 'x marks');
   assert.equal(filtered('x', { ...both, keepLastLetter: false, censorFixedLength: 1 }), 'x');
   assert.equal(filtered('job', { ...both, terms: 'job', censorFixedLength: 1 }), 'j');
+});
+
+test('rich text keeps no escape hatch: angle brackets and colons there are literal', () => {
+  const filter = buildFilter(settingsWith({ style: 'stars' }));
+  const rich = (text: string) => ({
+    blocks: [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text }] }] }],
+  });
+  const textOf = (msg: ReturnType<typeof rich> | undefined) => msg?.blocks[0].elements[0].elements[0].text;
+  assert.equal(textOf(filterMessage(rich('<fuck>'), filter)), '<****>');
+  assert.equal(textOf(filterMessage(rich('a :shit: b'), filter)), 'a :****: b');
+  const link = {
+    blocks: [{ type: 'rich_text', elements: [{ type: 'link', url: 'https://x.test/shit', text: '<shit>' }] }],
+  };
+  assert.deepEqual(filterMessage(link, filter)?.blocks[0].elements[0], {
+    type: 'link',
+    url: 'https://x.test/shit',
+    text: '<****>',
+  });
+  const section = { blocks: [{ type: 'section', text: { type: 'mrkdwn', text: '<https://x.test/shit|shit>' } }] };
+  assert.equal(filterMessage(section, filter)?.blocks[0].text.text, '<https://x.test/shit|****>');
+});
+
+test('the built-in list still covers every word the old Censorship list masked', () => {
+  const old = ['arse', 'arsehole', 'bollocks', 'cock', 'cocks', 'crap', 'dick', 'dickhead', 'dicks', 'prick'];
+  for (const word of [...old, 'pricks', 'wanker', 'wankers', 'fuck']) {
+    assert.equal(filtered(word, { style: 'stars' }), '*'.repeat(word.length), word);
+  }
+  assert.equal(filtered('bullshit', { style: 'stars' }), 'bull****');
+  assert.equal(filtered('Dickhead', { style: 'custom', replacement: 'UwU' }), 'UwU');
+  assert.equal(filtered('cocktail dickens', { style: 'stars' }), 'cocktail dickens');
+  assert.equal(filtered('crap, shit'), 'crap, crap');
+  assert.equal(filtered('bollocks'), 'jerk');
+  assert.equal(filtered('Bollocks'), 'Jerk');
+  assert.equal(filtered('crap', { filterProfanity: false, style: 'stars' }), 'crap');
+});
+
+test('regex terms keep their = and commas', () => {
+  const regex = { filterProfanity: false, style: 'stars', wordMatchMethod: 'regex' };
+  assert.equal(filtered('foobar foo', { ...regex, terms: 'foo(?=bar)' }), '***bar foo');
+  assert.equal(filtered('aa aaaa', { ...regex, terms: '\\ba{1,3}\\b, job' }), '** aaaa');
+  assert.equal(filtered('my job', { ...regex, terms: '\\ba{1,3}\\b, job' }), 'my ***');
+  assert.equal(filtered('foobar', { ...regex, terms: 'foo(?=bar)=>baz', style: 'substitute' }), 'bazbar');
 });

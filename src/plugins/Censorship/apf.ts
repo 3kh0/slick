@@ -78,6 +78,9 @@ export const BUILTIN_ALLOWLIST = [
   'washita',
 ];
 
+// words the old Censorship list masked that APF's list lacks, as one regex since a word each costs a pass per string
+const LEGACY = ['arse(?:hole)?', 'bollocks', 'cocks?', 'dick(?:s|head)?', 'pricks?', 'wankers?'];
+
 export function resolveStyle(value: unknown): Style {
   return value === 'hashtags' ||
     value === 'blocks' ||
@@ -88,16 +91,27 @@ export function resolveStyle(value: unknown): Style {
     : 'stars';
 }
 
+/** Split on newlines and on commas outside brackets, so regex terms like `a{1,3}` stay whole. */
 function splitTerms(value: string): string[] {
-  return String(value ?? '')
-    .split(/[\n,]/)
-    .map((term) => term.trim())
-    .filter(Boolean);
+  const terms: string[] = [];
+  let depth = 0;
+  let term = '';
+  for (const char of String(value ?? '')) {
+    if ('([{'.includes(char)) depth++;
+    else if (')]}'.includes(char)) depth = Math.max(0, depth - 1);
+    if (char === '\n' || (char === ',' && depth === 0)) {
+      terms.push(term);
+      term = '';
+      depth = 0;
+    } else term += char;
+  }
+  terms.push(term);
+  return terms.map((entry) => entry.trim()).filter(Boolean);
 }
 
-/** `word` or `word=sub` / `word=>sub`; subs may hold several `;;`-separated options. */
-function parseTerm(term: string): { word: string; sub?: string } {
-  const match = term.match(/^(.*?)(?:=>|=)(.*)$/);
+/** `word` or `word=sub` / `word=>sub` (only `=>` for regex terms); subs may hold several `;;`-separated options. */
+function parseTerm(term: string, regex: boolean): { word: string; sub?: string } {
+  const match = term.match(regex ? /^(.*?)=>(.*)$/ : /^(.*?)(?:=>|=)(.*)$/);
   if (!match) return { word: term };
   return { word: match[1].trim(), sub: match[2].trim() || undefined };
 }
@@ -133,10 +147,15 @@ export function buildConfig(settings: ApfSettings): Config {
 
   // Custom terms first, so they win over the same word in the built-in list.
   for (const term of splitTerms(settings.terms)) {
-    const { word, sub } = parseTerm(term);
+    const { word, sub } = parseTerm(term, settings.wordMatchMethod === 'regex');
     if (word) cfg.addWord(word, custom ? { sub: replacement, case: TRUE } : { sub });
   }
   if (settings.filterProfanity) {
+    // APF substitutes crap for shit, so it stays clean there
+    const space = style === 'remove' ? '\\s?' : '';
+    const legacy = `${space}\\b(?:${[...LEGACY, ...(substitute ? [] : ['crap'])].join('|')})\\b${space}`;
+    const regex = { matchMethod: MATCH_METHODS.REGEX, repeat: FALSE, separators: FALSE };
+    cfg.addWord(legacy, custom ? { ...regex, sub: replacement, case: TRUE } : { ...regex, sub: 'jerk' });
     for (const [word, options] of Object.entries(Config._defaultWords)) {
       cfg.addWord(word, custom ? { ...options, sub: replacement, case: TRUE } : { ...options });
     }

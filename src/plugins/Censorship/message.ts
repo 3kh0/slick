@@ -15,6 +15,8 @@ const TEXT_FIELDS = [
   'blocks_extracts_typed',
 ] as const;
 const TEXT_KEYS = new Set(['text', 'fallback', 'title', 'pretext', 'footer']);
+// rich text elements and plain_text objects hold literal text, so < and : there are not mrkdwn
+const LITERAL_TYPES = new Set(['text', 'plain_text', 'link']);
 
 // mrkdwn links, mentions and emoji codes: filter only a link's label, never its target or the code
 const TOKEN = /<[^<>\n]*>|:[\w+'-]+:/g;
@@ -51,9 +53,15 @@ export function filterDeep(value: unknown, filter: Filter): unknown {
   }
   if (!value || typeof value !== 'object') return value;
 
+  const literal = LITERAL_TYPES.has((value as { type?: unknown }).type as string);
   let next: Record<string, unknown> | null = null;
   for (const [key, item] of Object.entries(value)) {
-    const out = TEXT_KEYS.has(key) && typeof item === 'string' ? filterString(item, filter) : filterDeep(item, filter);
+    const out =
+      TEXT_KEYS.has(key) && typeof item === 'string'
+        ? literal
+          ? filter.replaceText(item)
+          : filterString(item, filter)
+        : filterDeep(item, filter);
     if (out === item) continue;
     next ??= { ...(value as Record<string, unknown>) };
     next[key] = out;

@@ -18,7 +18,7 @@ export const settings = {
     type: 'text',
     label: 'Blocked terms',
     description:
-      'Custom terms, separated by commas or newlines. With Substitute words, add a substitution after = (several with ;;).',
+      'Custom terms, separated by commas or newlines. With Substitute words, add a substitution after = (=> for RegExp terms; several with ;;).',
     default: 'job, employment',
   },
   style: {
