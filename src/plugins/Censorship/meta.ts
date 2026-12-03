@@ -7,30 +7,71 @@ export const category: PluginCategory = 'messages';
 export const defaultEnabled = false;
 
 export const settings = {
-  filterMethod: {
-    type: 'select',
-    label: 'Filter method',
-    description: 'How matched words are handled',
-    default: 'substitute',
-    options: [
-      { value: 'substitute', label: 'Substitute' },
-      { value: 'censor', label: 'Censor' },
-      { value: 'remove', label: 'Remove' },
-    ],
-  },
   filterProfanity: {
     type: 'boolean',
     label: 'Filter common English profanity',
     description:
-      "Use Advanced Profanity Filter's built-in wordlist of common English swear words, with its own substitutions and match options",
-    default: true,
+      "Add Advanced Profanity Filter's built-in list of common English swear words, which also catches stretched and spaced-out spellings",
+    default: false,
   },
   terms: {
     type: 'text',
     label: 'Blocked terms',
     description:
-      'Custom terms, separated by commas or newlines. Optional substitution after = (several with ;;). Overrides the same built-in word.',
-    default: '',
+      'Custom terms, separated by commas or newlines. With Substitute words, add a substitution after = (several with ;;).',
+    default: 'job, employment',
+  },
+  style: {
+    type: 'select',
+    label: 'Blocking style',
+    description: 'How matched terms are replaced',
+    default: 'stars',
+    options: [
+      { value: 'stars', label: 'Stars' },
+      { value: 'hashtags', label: 'Hashtags' },
+      { value: 'blocks', label: 'Unicode blocks' },
+      { value: 'custom', label: 'Custom replacement' },
+      { value: 'substitute', label: 'Substitute words' },
+      { value: 'remove', label: 'Remove' },
+    ],
+  },
+  replacement: {
+    type: 'text',
+    label: 'Custom replacement',
+    description:
+      'Used for every match by Custom replacement, and for terms without their own substitution by Substitute words',
+    default: 'uwu',
+  },
+  keepFirstLetter: {
+    type: 'boolean',
+    label: 'Keep first letter',
+    description: 'Show the first letter of a masked word',
+    default: false,
+  },
+  keepLastLetter: {
+    type: 'boolean',
+    label: 'Keep last letter',
+    description: 'Show the last letter of a masked word',
+    default: false,
+  },
+  censorFixedLength: {
+    type: 'number',
+    label: 'Fixed mask length',
+    description: 'Masked words become this many characters; 0 keeps the original length',
+    default: 0,
+    min: 0,
+  },
+  preserveCase: {
+    type: 'boolean',
+    label: 'Preserve case',
+    description: 'With Substitute words, substitutions copy the case of the original word',
+    default: true,
+  },
+  substitutionMark: {
+    type: 'boolean',
+    label: 'Mark substitutions',
+    description: 'With Substitute words, wrap substitutions in [brackets]',
+    default: false,
   },
   allowlist: {
     type: 'text',
@@ -61,49 +102,6 @@ export const settings = {
     type: 'boolean',
     label: 'Match separators',
     description: 'For custom terms: also match words split by spaces, dashes and underscores',
-    default: false,
-  },
-  defaultSubstitution: {
-    type: 'text',
-    label: 'Default substitution',
-    description: 'Used for custom terms without one of their own',
-    default: 'censored',
-  },
-  preserveCase: {
-    type: 'boolean',
-    label: 'Preserve case',
-    description: 'Substitutions copy the case of the original word',
-    default: true,
-  },
-  substitutionMark: {
-    type: 'boolean',
-    label: 'Mark substitutions',
-    description: 'Wrap substituted words in [brackets]',
-    default: false,
-  },
-  censorCharacter: {
-    type: 'text',
-    label: 'Censor character',
-    description: 'The character censored words are masked with',
-    default: '*',
-  },
-  censorFixedLength: {
-    type: 'number',
-    label: 'Fixed censor length',
-    description: 'Censored words become this many characters; 0 keeps the original length',
-    default: 0,
-    min: 0,
-  },
-  keepFirstLetter: {
-    type: 'boolean',
-    label: 'Keep first letter',
-    description: 'In censor mode, show the first letter of a censored word',
-    default: true,
-  },
-  keepLastLetter: {
-    type: 'boolean',
-    label: 'Keep last letter',
-    description: 'In censor mode, show the last letter of a censored word',
     default: false,
   },
 } as const satisfies SettingsSchema;

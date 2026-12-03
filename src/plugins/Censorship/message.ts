@@ -16,8 +16,26 @@ const TEXT_FIELDS = [
 ] as const;
 const TEXT_KEYS = new Set(['text', 'fallback', 'title', 'pretext', 'footer']);
 
+// mrkdwn links, mentions and emoji codes: filter only a link's label, never its target or the code
+const TOKEN = /<[^<>\n]*>|:[\w+'-]+:/g;
+
+function filterToken(token: string, filter: Filter): string {
+  const bar = token.indexOf('|');
+  if (token[0] !== '<' || bar < 0) return token;
+  return `${token.slice(0, bar + 1)}${filter.replaceText(token.slice(bar + 1, -1))}>`;
+}
+
 export function filterString(value: string, filter: Filter): string {
-  return filter.replaceText(value);
+  if (!value.includes('<') && !value.includes(':')) return filter.replaceText(value);
+  let out = '';
+  let last = 0;
+  for (const match of value.matchAll(TOKEN)) {
+    if (match.index > last) out += filter.replaceText(value.slice(last, match.index));
+    out += filterToken(match[0], filter);
+    last = match.index + match[0].length;
+  }
+  if (last < value.length) out += filter.replaceText(value.slice(last));
+  return out;
 }
 
 /** Same structure with every display string filtered, or `value` itself if nothing matched. */

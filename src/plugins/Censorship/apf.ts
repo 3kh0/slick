@@ -1,34 +1,30 @@
 // Glue between Censorship's settings and the ported AdvancedProfanityFilter
-// engine. Option names follow Censorship; behavior and defaults are the
-// extension's. Custom terms use APF's own `word=substitution` and `;;`
-// multi-substitution syntax.
+// engine. The masking styles keep Censorship's old behavior; Substitute words
+// and Remove are the extension's own filter methods.
 
 import Config from './config.ts';
 import { FALSE, FILTER_METHODS, MATCH_METHODS, TRUE, type MatchMethodId } from './constants.ts';
 import Filter from './filter.ts';
 
+export type Style = 'stars' | 'hashtags' | 'blocks' | 'custom' | 'substitute' | 'remove';
+
 export type ApfSettings = {
-  filterMethod: string;
   filterProfanity: boolean;
   terms: string;
+  style: string;
+  replacement: string;
+  keepFirstLetter: boolean;
+  keepLastLetter: boolean;
+  censorFixedLength: number;
+  preserveCase: boolean;
+  substitutionMark: boolean;
   allowlist: string;
   wordMatchMethod: string;
   wordRepeat: boolean;
   wordSeparators: boolean;
-  defaultSubstitution: string;
-  preserveCase: boolean;
-  substitutionMark: boolean;
-  censorCharacter: string;
-  censorFixedLength: number;
-  keepFirstLetter: boolean;
-  keepLastLetter: boolean;
 };
 
-const FILTER_METHOD_IDS: Record<string, number> = {
-  censor: FILTER_METHODS.CENSOR,
-  substitute: FILTER_METHODS.SUBSTITUTE,
-  remove: FILTER_METHODS.REMOVE,
-};
+const MASKS: Record<string, string> = { stars: '*', hashtags: '#', blocks: '█' };
 
 const MATCH_METHOD_IDS: Record<string, number> = {
   exact: MATCH_METHODS.EXACT,
@@ -36,6 +32,61 @@ const MATCH_METHOD_IDS: Record<string, number> = {
   whole: MATCH_METHODS.WHOLE,
   regex: MATCH_METHODS.REGEX,
 };
+
+// innocent words the built-in partial matches hit: found by running the list over
+// /usr/share/dict/words (macOS), plus modern words that dictionary lacks
+export const BUILTIN_ALLOWLIST = [
+  'acolapissa',
+  'bereshith',
+  'brushite',
+  'cushite',
+  'cushitic',
+  'elkoshite',
+  'girgashite',
+  'inspissant',
+  'inspissate',
+  'inspissated',
+  'inspissation',
+  'inspissator',
+  'inspissosis',
+  'kaneshite',
+  'koreishite',
+  'mackintoshite',
+  'marshite',
+  'metabrushite',
+  'nipissing',
+  'placuntitis',
+  'placuntoma',
+  'scunthorpe',
+  'shiitake',
+  'shiitakes',
+  'shitake',
+  'shitakes',
+  'shiite',
+  'shiites',
+  'shiitic',
+  'shittah',
+  'shittim',
+  'shittimwood',
+  'slutch',
+  'slutchy',
+  'sluther',
+  'spissated',
+  'spissitude',
+  'uninspissated',
+  'unspissated',
+  'washita',
+];
+
+export function resolveStyle(value: unknown): Style {
+  return value === 'hashtags' ||
+    value === 'blocks' ||
+    value === 'custom' ||
+    value === 'substitute' ||
+    value === 'remove'
+    ? value
+    : 'stars';
+}
 
 function splitTerms(value: string): string[] {
   return String(value ?? '')
@@ -48,34 +99,46 @@ function splitTerms(value: string): string[] {
 function parseTerm(term: string): { word: string; sub?: string } {
   const match = term.match(/^(.*?)(?:=>|=)(.*)$/);
   if (!match) return { word: term };
-  return { word: match[1].trim(), sub: match[2].trim() };
+  return { word: match[1].trim(), sub: match[2].trim() || undefined };
 }
 
 export function buildConfig(settings: ApfSettings): Config {
+  const style = resolveStyle(settings.style);
+  const replacement = String(settings.replacement ?? '') || 'uwu';
+  const custom = style === 'custom';
+  const substitute = style === 'substitute';
   const cfg = new Config({
-    filterMethod: FILTER_METHOD_IDS[settings.filterMethod] ?? FILTER_METHODS.SUBSTITUTE,
-    censorCharacter: settings.censorCharacter || '*',
-    censorFixedLength: settings.censorFixedLength,
-    defaultSubstitution: settings.defaultSubstitution || 'censored',
-    preserveCase: settings.preserveCase,
-    preserveFirst: settings.keepFirstLetter,
-    preserveLast: settings.keepLastLetter,
-    substitutionMark: settings.substitutionMark,
+    filterMethod:
+      style === 'remove'
+        ? FILTER_METHODS.REMOVE
+        : custom || substitute
+          ? FILTER_METHODS.SUBSTITUTE
+          : FILTER_METHODS.CENSOR,
+    censorCharacter: MASKS[style] ?? '*',
+    censorFixedLength: Math.max(0, Number(settings.censorFixedLength) || 0),
+    defaultSubstitution: replacement,
+    preserveCase: substitute && settings.preserveCase !== false,
+    preserveFirst: settings.keepFirstLetter === true,
+    preserveLast: settings.keepLastLetter === true,
+    substitutionMark: substitute && settings.substitutionMark === true,
     defaultWordMatchMethod: (MATCH_METHOD_IDS[settings.wordMatchMethod] ?? MATCH_METHODS.EXACT) as MatchMethodId,
     defaultWordRepeat: settings.wordRepeat ? TRUE : FALSE,
     defaultWordSeparators: settings.wordSeparators ? TRUE : FALSE,
-    iWordAllowlist: splitTerms(settings.allowlist).map((word) => word.toLowerCase()),
+    iWordAllowlist: [
+      ...splitTerms(settings.allowlist).map((word) => word.toLowerCase()),
+      ...(settings.filterProfanity ? BUILTIN_ALLOWLIST : []),
+    ],
     words: {},
   });
 
   // Custom terms first, so they win over the same word in the built-in list.
   for (const term of splitTerms(settings.terms)) {
     const { word, sub } = parseTerm(term);
-    if (word) cfg.addWord(word, { sub });
+    if (word) cfg.addWord(word, custom ? { sub: replacement, case: TRUE } : { sub });
   }
   if (settings.filterProfanity) {
     for (const [word, options] of Object.entries(Config._defaultWords)) {
-      cfg.addWord(word, { ...options });
+      cfg.addWord(word, custom ? { ...options, sub: replacement, case: TRUE } : { ...options });
     }
   }
 

@@ -1,26 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildFilter, type ApfSettings } from './apf.ts';
-import { filterMessage } from './message.ts';
+import { filterMessage, filterString } from './message.ts';
 import Config from './config.ts';
 import { settings } from './meta.ts';
 
 function settingsWith(overrides: Partial<ApfSettings> = {}): ApfSettings {
   return {
-    filterMethod: 'substitute',
     filterProfanity: true,
     terms: '',
+    style: 'substitute',
+    replacement: 'censored',
+    keepFirstLetter: false,
+    keepLastLetter: false,
+    censorFixedLength: 0,
+    preserveCase: true,
+    substitutionMark: false,
     allowlist: '',
     wordMatchMethod: 'exact',
     wordRepeat: false,
     wordSeparators: false,
-    defaultSubstitution: 'censored',
-    preserveCase: true,
-    substitutionMark: false,
-    censorCharacter: '*',
-    censorFixedLength: 0,
-    keepFirstLetter: true,
-    keepLastLetter: false,
     ...overrides,
   };
 }
@@ -29,9 +28,19 @@ function filtered(text: string, overrides: Partial<ApfSettings> = {}): string {
   return buildFilter(settingsWith(overrides)).replaceText(text);
 }
 
-test('the built-in wordlist is on by default, like the extension', () => {
-  assert.equal(settings.filterProfanity.default, true);
-  assert.equal(settings.terms.default, '');
+test('the defaults match the old Censorship settings', () => {
+  assert.equal(settings.filterProfanity.default, false);
+  assert.equal(settings.terms.default, 'job, employment');
+  assert.equal(settings.style.default, 'stars');
+  assert.equal(settings.replacement.default, 'uwu');
+  assert.equal(settings.keepFirstLetter.default, false);
+  const defaults = Object.fromEntries(
+    Object.entries(settings).map(([key, setting]) => [key, setting.default]),
+  ) as unknown as ApfSettings;
+  assert.equal(buildFilter(defaults).replaceText('shit job, employment'), 'shit ***, **********');
+});
+
+test('substitute style uses the built-in substitutions', () => {
   assert.equal(filtered('what the fuck'), 'what the freak');
   assert.equal(filtered('hell no'), 'heck no');
   assert.equal(filtered('wtf'), 'what');
@@ -39,10 +48,45 @@ test('the built-in wordlist is on by default, like the extension', () => {
 });
 
 test('the built-in wordlist can be turned off', () => {
-  for (const filterProfanity of [false, undefined]) {
+  for (const filterProfanity of [false, undefined as unknown as boolean]) {
     const filter = buildFilter(settingsWith({ filterProfanity, terms: 'job' }));
     assert.equal(filter.replaceText('shit job'), 'shit censored');
   }
+});
+
+test('mask styles keep their old characters and letters', () => {
+  const job = { terms: 'job', filterProfanity: false };
+  assert.equal(filtered('my job', { ...job, style: 'stars' }), 'my ***');
+  assert.equal(filtered('my job', { ...job, style: 'hashtags' }), 'my ###');
+  assert.equal(filtered('my job', { ...job, style: 'blocks' }), 'my ███');
+  assert.equal(filtered('Job', { ...job, style: 'stars' }), '***');
+  assert.equal(filtered('job', { ...job, style: 'stars', keepFirstLetter: true }), 'j**');
+  assert.equal(filtered('job', { ...job, style: 'stars', keepLastLetter: true }), '**b');
+  assert.equal(filtered('job', { ...job, style: 'stars', keepFirstLetter: true, keepLastLetter: true }), 'j*b');
+  assert.equal(filtered('job', { ...job, style: 'stars', censorFixedLength: 5 }), '*****');
+  assert.equal(filtered('jobless', { ...job, style: 'stars' }), 'jobless');
+  assert.equal(filtered('oh shit', { style: 'stars' }), 'oh ****');
+});
+
+test('custom style puts the replacement in verbatim for every match', () => {
+  const custom = { style: 'custom', replacement: 'UwU', terms: 'job' };
+  assert.equal(filtered('shit happens at this job', custom), 'UwU happens at this UwU');
+  assert.equal(filtered('FUCK', custom), 'UwU');
+  assert.equal(filtered('hell', { ...custom, terms: 'hell=nope' }), 'UwU');
+  assert.equal(filtered('job', { ...custom, replacement: '' }), 'uwu');
+});
+
+test('unknown styles fall back to stars', () => {
+  assert.equal(filtered('job', { style: 'bogus', terms: 'job' }), '***');
+});
+
+test('the built-in allowlist keeps innocent words that partial matches hit', () => {
+  for (const word of ['Scunthorpe', 'shiitake', 'Shiites', 'inspissated', 'Washita']) {
+    assert.equal(filtered(word), word);
+    assert.equal(filtered(word, { style: 'stars' }), word);
+  }
+  assert.equal(filtered('motherfucker'), 'motherfreaker');
+  assert.equal(filtered('bullshitting'), 'bullcraping');
 });
 
 test('repeated characters and separators match like the extension', () => {
@@ -71,7 +115,7 @@ test('custom terms override the same built-in word and support multiple substitu
 
 test('custom terms without a substitution use the default substitution', () => {
   assert.equal(filtered('my job', { terms: 'job, employment' }), 'my censored');
-  assert.equal(filtered('darn', { terms: 'darn', defaultSubstitution: 'gosh' }), 'gosh');
+  assert.equal(filtered('darn', { terms: 'darn', replacement: 'gosh' }), 'gosh');
 });
 
 test('allowlisted words are left alone, including inside partial matches', () => {
@@ -80,19 +124,10 @@ test('allowlisted words are left alone, including inside partial matches', () =>
   assert.equal(filtered('damn', { allowlist: 'shit, asshole' }), 'dang');
 });
 
-test('censor method masks, keeping the first letter by default', () => {
-  assert.equal(filtered('oh shit', { filterMethod: 'censor' }), 'oh s***');
-  assert.equal(filtered('my job', { terms: 'job', filterMethod: 'censor' }), 'my j**');
-  assert.equal(filtered('FUCK', { filterMethod: 'censor', keepFirstLetter: false }), '****');
-  assert.equal(filtered('damn', { filterMethod: 'censor', keepFirstLetter: false, keepLastLetter: true }), '***n');
-  assert.equal(filtered('job', { terms: 'job', filterMethod: 'censor', censorCharacter: '#' }), 'j##');
-  assert.equal(filtered('job', { terms: 'job', filterMethod: 'censor', censorFixedLength: 5 }), 'j****');
-});
-
 test('remove method takes the word and one side of the spacing', () => {
-  assert.equal(filtered('this is shit, ok', { filterMethod: 'remove' }), 'this is, ok');
-  assert.equal(filtered('hello shit world', { filterMethod: 'remove' }), 'hello world');
-  assert.equal(filtered('hello world', { filterMethod: 'remove' }), 'hello world');
+  assert.equal(filtered('this is shit, ok', { style: 'remove' }), 'this is, ok');
+  assert.equal(filtered('hello shit world', { style: 'remove' }), 'hello world');
+  assert.equal(filtered('hello world', { style: 'remove' }), 'hello world');
 });
 
 test('substitution marking wraps substitutions in brackets', () => {
@@ -152,4 +187,13 @@ test('Slack messages are filtered across their text fields, copying only on chan
   const clean = { ts: '1234.0002', text: 'all good' };
   assert.equal(filterMessage(clean, filter), clean);
   assert.equal(filterMessage(undefined, filter), undefined);
+});
+
+test('mrkdwn links, mentions and emoji codes keep their targets and codes', () => {
+  const filter = buildFilter(settingsWith());
+  const link = 'see <https://example.com/shit|this shit> :shit: <@U123> damn';
+  assert.equal(filterString(link, filter), 'see <https://example.com/shit|this crap> :shit: <@U123> dang');
+  assert.equal(filterString('<https://shit.example>', filter), '<https://shit.example>');
+  assert.equal(filterString('at 10:30 shit', filter), 'at 10:30 crap');
+  assert.equal(filterMessage({ text: ':shit:' }, filter)?.text, ':shit:');
 });

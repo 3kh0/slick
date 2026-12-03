@@ -9,7 +9,7 @@
 // https://github.com/FrostCo/AdvancedProfanityFilter.
 
 import { SlickPlugin, type ComponentType, type SlackMessage } from '$slick';
-import { buildFilter, type ApfSettings } from './apf.ts';
+import { buildFilter, resolveStyle, type ApfSettings } from './apf.ts';
 import Filter from './filter.ts';
 import { filterMessage } from './message.ts';
 import * as meta from './meta.ts';
@@ -19,20 +19,19 @@ type SearchProps = {
 };
 
 const LIVE = [
-  'filterMethod',
   'filterProfanity',
   'terms',
+  'style',
+  'replacement',
+  'keepFirstLetter',
+  'keepLastLetter',
+  'censorFixedLength',
+  'preserveCase',
+  'substitutionMark',
   'allowlist',
   'wordMatchMethod',
   'wordRepeat',
   'wordSeparators',
-  'defaultSubstitution',
-  'preserveCase',
-  'substitutionMark',
-  'censorCharacter',
-  'censorFixedLength',
-  'keepFirstLetter',
-  'keepLastLetter',
 ] as const;
 
 export default class Censorship extends SlickPlugin<typeof meta.settings> {
@@ -64,7 +63,9 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
     );
     const wordlist = Object.keys(this.filter?.wordlists[0]?.list ?? {});
     this.log(
-      wordlist.length ? `filtering with ${wordlist.length} words (${this.config.filterMethod})` : 'no terms configured',
+      wordlist.length
+        ? `filtering with ${wordlist.length} words (${resolveStyle(this.config.style)})`
+        : 'no terms configured',
     );
   }
 
