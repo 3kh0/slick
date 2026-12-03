@@ -28,6 +28,7 @@ export const PLUGINS = [
   'HaikuWarning',
   'HcaStatus',
   'HideResolved',
+  'HoldForActions',
   'HuddleMuteDetector',
   'HumanCount',
   'IgnoreTime',
