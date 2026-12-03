@@ -18,10 +18,12 @@ type MatchData = {
   internalCaptureGroups: boolean;
 };
 
-function randomArrayElement(array: string[]): string {
-  const length = array.length;
-  if (length <= 1) return array[0];
-  return array[Math.floor(Math.random() * length)];
+// stable per word so every surface and re-render shows the same choice (upstream picks at random)
+function pickFor(match: string, subs: string[]): string {
+  if (subs.length <= 1) return subs[0];
+  let hash = 0;
+  for (const char of match.toLowerCase()) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  return subs[hash % subs.length];
 }
 
 export default class Filter {
@@ -158,20 +160,7 @@ export default class Filter {
             const unicodeMatch = word.unicode || Word.containsDoubleByte(match);
             if (unicodeMatch) processedMatch = match.replace(Word.emojiRegExp, this.cfg.censorCharacter);
 
-            // Filter
-            let censoredString = '';
-            const censorLength = this.cfg.censorFixedLength > 0 ? this.cfg.censorFixedLength : processedMatch.length;
-
-            if (this.cfg.preserveFirst && this.cfg.preserveLast) {
-              censoredString =
-                processedMatch[0] + this.cfg.censorCharacter.repeat(censorLength - 2) + processedMatch.slice(-1);
-            } else if (this.cfg.preserveFirst) {
-              censoredString = processedMatch[0] + this.cfg.censorCharacter.repeat(censorLength - 1);
-            } else if (this.cfg.preserveLast) {
-              censoredString = this.cfg.censorCharacter.repeat(censorLength - 1) + processedMatch.slice(-1);
-            } else {
-              censoredString = this.cfg.censorCharacter.repeat(censorLength);
-            }
+            let censoredString = this.mask(processedMatch, /\s/.test(word.value));
 
             if (internalCaptureGroups) {
               censoredString = captureGroups[0] + censoredString + captureGroups[2];
@@ -193,7 +182,7 @@ export default class Filter {
             if (this.checkAllowlist(match, string, matchStartIndex, word)) {
               return match;
             } // Check for allowlisted match
-            let sub = this.shuffleSubstitution(word.subs);
+            let sub = pickFor(match, word.subs);
 
             // Support backreferences for REGEX match method (only checks for 1 capture group)
             if (word.matchMethod == MATCH_METHODS.REGEX && captureGroups.length && word.sub.includes('\\1')) {
@@ -269,7 +258,20 @@ export default class Filter {
     return str;
   }
 
-  shuffleSubstitution(subs: string[]): string {
-    return randomArrayElement(subs);
+  /** Censor `match`; a multi-word term keeps its spaces when there is no fixed length. */
+  mask(match: string, keepSpaces: boolean): string {
+    const { censorCharacter, censorFixedLength, preserveFirst, preserveLast } = this.cfg;
+    if (keepSpaces && censorFixedLength <= 0) {
+      const last = match.length - 1;
+      return match.replace(/\S/g, (char, index: number) =>
+        (preserveFirst && index === 0) || (preserveLast && index === last) ? char : censorCharacter,
+      );
+    }
+    const length = censorFixedLength > 0 ? censorFixedLength : match.length;
+    const fill = (count: number) => censorCharacter.repeat(Math.max(0, count));
+    if (preserveFirst && preserveLast && length > 1) return match[0] + fill(length - 2) + match.slice(-1);
+    if (preserveFirst) return match[0] + fill(length - 1);
+    if (preserveLast) return fill(length - 1) + match.slice(-1);
+    return fill(length);
   }
 }

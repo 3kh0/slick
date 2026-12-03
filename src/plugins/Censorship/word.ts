@@ -196,13 +196,18 @@ export default class Word {
         i++;
       }
 
-      // Add the current character
-      val += this.escaped[i];
+      if (/\s/.test(this.escaped[i])) {
+        while (/\s/.test(this.escaped[i + 1] ?? '')) i++;
+        val += '\\s+';
+      } else {
+        // Add the current character
+        val += this.escaped[i];
 
-      // Repeating characters
-      // Word: /w+o+r+d+/g
-      if (this.matchRepeated) {
-        val += '+';
+        // Repeating characters
+        // Word: /w+o+r+d+/g
+        if (this.matchRepeated) {
+          val += '+';
+        }
       }
 
       // Character separators

@@ -197,3 +197,29 @@ test('mrkdwn links, mentions and emoji codes keep their targets and codes', () =
   assert.equal(filterString('at 10:30 shit', filter), 'at 10:30 crap');
   assert.equal(filterMessage({ text: ':shit:' }, filter)?.text, ':shit:');
 });
+
+test('a word with several substitutions always gets the same one', () => {
+  const pick = (overrides: Partial<ApfSettings>) => buildFilter(settingsWith(overrides)).replaceText('hell');
+  const first = pick({ terms: 'hell=nope;;nada;;nah' });
+  for (let i = 0; i < 20; i++) assert.equal(pick({ terms: 'hell=nope;;nada;;nah' }), first);
+  assert.equal(buildFilter(settingsWith({ terms: 'hell=nope;;nada;;nah' })).replaceText('HELL'), first.toUpperCase());
+});
+
+test('multi-word terms match any spacing and keep their spaces when masked', () => {
+  const terms = { terms: 'job interview', filterProfanity: false, style: 'stars' };
+  assert.equal(filtered('big job interview!', terms), 'big *** *********!');
+  assert.equal(filtered('job   interview', terms), '***   *********');
+  assert.equal(filtered('job\ninterview', terms), '***\n*********');
+  assert.equal(filtered('job interview', { ...terms, keepFirstLetter: true, keepLastLetter: true }), 'j** ********w');
+  assert.equal(filtered('job interview', { ...terms, censorFixedLength: 4 }), '****');
+  assert.equal(filtered('job   interview', { ...terms, style: 'substitute', replacement: 'nope' }), 'nope');
+  assert.equal(filtered('job  interview', { ...terms, wordRepeat: true }), '***  *********');
+  assert.equal(filtered('f u c k', { style: 'stars' }), '*******');
+});
+
+test('masks never break on matches shorter than the kept letters', () => {
+  const both = { terms: 'x', filterProfanity: false, style: 'stars', keepFirstLetter: true, keepLastLetter: true };
+  assert.equal(filtered('x marks', both), 'x marks');
+  assert.equal(filtered('x', { ...both, keepLastLetter: false, censorFixedLength: 1 }), 'x');
+  assert.equal(filtered('job', { ...both, terms: 'job', censorFixedLength: 1 }), 'j');
+});
