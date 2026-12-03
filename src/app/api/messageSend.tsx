@@ -11,7 +11,9 @@ type PatchComponent = <P>(name: string, replacer: ComponentReplacer<P>) => () =>
 type SendProps = { prepareAndSendMessage: (opts: { delta: Delta }) => Promise<unknown> };
 type EditProps = { prepareAndSaveEditMessage: (opts: { delta: Delta }) => Promise<unknown> };
 
-export type DeltaTransform = (delta: Delta) => Delta;
+export type DeltaContext = { edit: boolean };
+
+export type DeltaTransform = (delta: Delta, context: DeltaContext) => Delta;
 
 type RegisteredTransform = { transform: DeltaTransform; label: string };
 
@@ -35,12 +37,12 @@ function isUsableDelta(value: unknown, input: Delta): value is Delta {
 export function setupMessageSendDelta(patchComponent: PatchComponent) {
   const transforms = new Map<DeltaTransform, RegisteredTransform>();
 
-  function applyTransforms(delta: Delta): Delta {
+  function applyTransforms(delta: Delta, context: DeltaContext): Delta {
     let result = delta;
     for (const registered of transforms.values()) {
       const input = result;
       try {
-        const transformed = registered.transform(input);
+        const transformed = registered.transform(input, context);
         if (isUsableDelta(transformed, input)) {
           result = transformed;
         } else {
@@ -57,7 +59,7 @@ export function setupMessageSendDelta(patchComponent: PatchComponent) {
     patchComponent<SendProps>(name, (Original) => (props) => {
       const send = React.useCallback(
         (opts: { delta: Delta }) => {
-          const delta = applyTransforms(opts.delta);
+          const delta = applyTransforms(opts.delta, { edit: false });
           return props.prepareAndSendMessage({ ...opts, delta });
         },
         [props.prepareAndSendMessage],
@@ -68,7 +70,8 @@ export function setupMessageSendDelta(patchComponent: PatchComponent) {
 
   patchComponent<EditProps>('BaseEditMessage', (Original) => (props) => {
     const save = React.useCallback(
-      (opts: { delta: Delta }) => props.prepareAndSaveEditMessage({ ...opts, delta: applyTransforms(opts.delta) }),
+      (opts: { delta: Delta }) =>
+        props.prepareAndSaveEditMessage({ ...opts, delta: applyTransforms(opts.delta, { edit: true }) }),
       [props.prepareAndSaveEditMessage],
     );
     return <Original {...props} prepareAndSaveEditMessage={save} />;

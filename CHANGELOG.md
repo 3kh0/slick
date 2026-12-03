@@ -8,7 +8,19 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- Censorship is now powered by a port of the Advanced Profanity Filter extension: substitute, censor or remove matched words, with its built-in profanity wordlist and substitutions, custom `word=sub` terms, an allowlist and per-term match options.
+- HoldForActions hides the message hover toolbar until you hold Shift (or a key you pick), and lets you arrange which buttons show.
+- Censorship can now substitute or remove words as well as mask them, and catches stretched or spaced-out swear words like "fuuuck" and "f-u-c-k".
+
+## Build 165
+
+### New
+
+- Australian adds an Australia button to the message box that sends your messages upside down, with Australian versions of emoji.
+- MessageLogger can show just a message's original text, without the edits in between, from the message menu.
+
+### Fixed
+
+- MessageLogger keeps a message's original text even when it's edited many times before being deleted.
 
 ## Build 164
 

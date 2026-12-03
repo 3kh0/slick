@@ -18,6 +18,25 @@ export const visibleEdits = (edits: Edit[] | undefined): Edit[] => edits?.filter
 export const withEditsHidden = (edits: Edit[] | undefined, hidden: boolean): Edit[] | undefined =>
   edits?.map(({ hidden: _, ...edit }) => (hidden ? { ...edit, hidden: true } : edit));
 
+/** Fold overflow into the first edit rather than dropping it, so an edit flood can't erase the original. */
+export function condense(edits: Edit[], max = MAX_EDITS_PER_MESSAGE): Edit[] {
+  const real = edits.filter((edit) => edit.oldText !== edit.newText);
+  const extra = real.length - max;
+  if (extra <= 0) return real;
+  const merged = { ...real[0]!, newText: real[extra]!.newText };
+  const rest = real.slice(extra + 1);
+  return merged.oldText === merged.newText ? rest : [merged, ...rest];
+}
+
+export type EditView = 'full' | 'original' | 'hidden';
+
+export function withEditView<T extends { edits?: Edit[]; originalOnly?: boolean }>(entry: T, view: EditView): T {
+  const next = { ...entry, edits: withEditsHidden(entry.edits, view === 'hidden') };
+  if (view === 'original') next.originalOnly = true;
+  else delete next.originalOnly;
+  return next;
+}
+
 const HEAVY_FIELDS = ['blocks', 'attachments', 'files', 'metadata'] as const;
 
 export function weigh(value: unknown): number {
@@ -81,9 +100,12 @@ export function evictable(entries: Iterable<[string, { at?: number }]>, retentio
 export function normalize(entry: { message?: SlackMessage; edits?: Edit[] }): boolean {
   let changed = false;
 
-  if (entry.edits && entry.edits.length > MAX_EDITS_PER_MESSAGE) {
-    entry.edits = entry.edits.slice(-MAX_EDITS_PER_MESSAGE);
-    changed = true;
+  if (entry.edits) {
+    const edits = condense(entry.edits);
+    if (edits.length !== entry.edits.length) {
+      entry.edits = edits;
+      changed = true;
+    }
   }
   for (const edit of entry.edits ?? []) {
     for (const field of ['oldText', 'newText'] as const) {
@@ -111,7 +133,7 @@ type Mergeable = {
 };
 
 export function mergeEntry<T extends Mergeable>(stored: T, live: T): T {
-  const edits = [...(stored.edits ?? []), ...(live.edits ?? [])].slice(-MAX_EDITS_PER_MESSAGE);
+  const edits = condense([...(stored.edits ?? []), ...(live.edits ?? [])]);
   return {
     ...stored,
     ...live,
