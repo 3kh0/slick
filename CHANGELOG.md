@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - HoldForActions hides the message hover toolbar until you hold Shift (or a key you pick), and lets you arrange which buttons show.
+- Censorship can now substitute or remove words as well as mask them, and catches stretched or spaced-out swear words like "fuuuck" and "f-u-c-k".
 
 ## Build 165
 

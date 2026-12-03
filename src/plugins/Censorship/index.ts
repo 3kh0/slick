@@ -1,18 +1,38 @@
-// Mask configured words by transforming `state.messages` on read, so React
-// never sees the original (no flash of the uncensored word).
+// Mask, substitute or remove configured words by transforming `state.messages`
+// on read, so React never sees the original (no flash of the uncensored word).
 //
 // `messages` is nested two levels (`messages[channelId][ts]`): the patchSlice
 // callback gets a channel bucket, not a message.
+//
+// Matching is the Advanced Profanity Filter extension's own engine
+// (Word/Wordlist/Filter, GPL-3.0), ported from
+// https://github.com/FrostCo/AdvancedProfanityFilter.
 
 import { SlickPlugin, type ComponentType, type SlackMessage } from '$slick';
-import { compile, censorMessage, emptyMatcher, type Matcher } from './censor.ts';
+import { buildFilter, resolveStyle, type ApfSettings } from './apf.ts';
+import Filter from './filter.ts';
+import { filterMessage } from './message.ts';
 import * as meta from './meta.ts';
 
 type SearchProps = {
   result?: { messages?: SlackMessage[] };
 };
 
-const LIVE = ['filterProfanity', 'terms', 'style', 'replacement', 'keepFirstLetter', 'keepLastLetter'] as const;
+const LIVE = [
+  'filterProfanity',
+  'terms',
+  'style',
+  'replacement',
+  'keepFirstLetter',
+  'keepLastLetter',
+  'censorFixedLength',
+  'preserveCase',
+  'substitutionMark',
+  'allowlist',
+  'wordMatchMethod',
+  'wordRepeat',
+  'wordSeparators',
+] as const;
 
 export default class Censorship extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['react', 'redux'] as const;
@@ -24,13 +44,13 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
   static readonly settings = meta.settings;
   static readonly liveSettings = LIVE;
 
-  private matcher: Matcher = emptyMatcher;
+  private filter: Filter | undefined;
 
   start() {
     this.compile();
     this.api.redux.patchSlice<object>('messages', (_channelId, bucket) => {
       if (!bucket || typeof bucket !== 'object') return bucket;
-      return this.api.redux.mapEntries<SlackMessage>(bucket, (_ts, message) => this.censor(message));
+      return this.api.redux.mapEntries<SlackMessage>(bucket, (_ts, message) => this.apply(message));
     });
     this.patchMessageRows();
     this.patchSearch();
@@ -39,9 +59,14 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
       'showNotification',
       (original) =>
         (args: { message?: SlackMessage }, ...rest: unknown[]) =>
-          original(args?.message ? { ...args, message: this.censor(args.message) } : args, ...rest),
+          original(args?.message ? { ...args, message: this.apply(args.message) } : args, ...rest),
     );
-    this.log(this.matcher.pattern ? 'masking configured terms in messages' : 'no terms configured');
+    const wordlist = Object.keys(this.filter?.wordlists[0]?.list ?? {});
+    this.log(
+      wordlist.length
+        ? `filtering with ${wordlist.length} words (${resolveStyle(this.config.style)})`
+        : 'no terms configured',
+    );
   }
 
   onSettingsChange() {
@@ -52,11 +77,14 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
   }
 
   private compile() {
-    this.matcher = compile(this.config);
+    this.filter = buildFilter(this.config as unknown as ApfSettings);
+    for (const skipped of this.filter.wordlists[0]?.skipped ?? []) {
+      this.log(`skipped '${skipped.word}':`, skipped.reason);
+    }
   }
 
-  private censor(message?: SlackMessage): SlackMessage | undefined {
-    return censorMessage(message, this.matcher);
+  private apply(message?: SlackMessage): SlackMessage | undefined {
+    return this.filter ? filterMessage(message, this.filter) : message;
   }
 
   /** These rows receive copied message props, so the store patch alone can't
@@ -66,7 +94,7 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
       this.api.patchComponent<{ msg?: SlackMessage }>(name, (Original) => (props) => {
         const React = this.api.react;
         const version = this.api.redux.usePatchVersion();
-        const msg = React.useMemo(() => this.censor(props.msg), [props.msg, version]);
+        const msg = React.useMemo(() => this.apply(props.msg), [props.msg, version]);
         return React.createElement(Original, { ...props, msg });
       });
     }
@@ -77,7 +105,7 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<{ msg?: SlackMessage }>('ActivityItem', (Original) => (props) => {
       const React = this.api.react;
       const version = this.api.redux.usePatchVersion();
-      const msg = React.useMemo(() => this.censor(props.msg), [props.msg, version]);
+      const msg = React.useMemo(() => this.apply(props.msg), [props.msg, version]);
       return React.createElement(Original, { ...props, msg });
     });
   }
@@ -96,7 +124,7 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
     const result = React.useMemo(() => {
       const found = props.result?.messages;
       if (!found?.length) return props.result;
-      const next = found.map((msg) => this.censor(msg) ?? msg);
+      const next = found.map((msg) => this.apply(msg) ?? msg);
       return next.some((msg, i) => msg !== found[i]) ? { ...props.result, messages: next } : props.result;
     }, [props.result, version]);
     return React.createElement(Original, { ...props, result });
