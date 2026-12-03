@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- HoldForActions hides the message hover action toolbar unless you hold a configured modifier key (Shift by default), keeping it visible while its overflow menu is open, with an option to apply only in threads.
+- HoldForActions hides the message hover toolbar until you hold Shift (or a key you pick), and lets you choose which buttons show.
 
 ## Build 165
 
