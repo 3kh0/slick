@@ -1,38 +1,36 @@
 export type HoldKey = 'shift' | 'alt' | 'control' | 'meta';
 export type ModifierEvent = Pick<KeyboardEvent, 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>;
 export type Mode = 'always' | 'hold' | 'hidden';
-export type ButtonConfig = { id: string; mode: Mode; name?: string };
+export type ButtonConfig = { id: string; mode: Mode; name?: string; icon?: string };
 export type ToolbarConfig = { buttons: ButtonConfig[] };
-export type Action = { id?: string; name?: unknown };
+export type Action = { id?: string; name?: unknown; icon?: unknown };
 
 export const QUICK_REACTIONS = 'quick_reactions';
 export const MORE_ACTIONS = 'more_actions';
-export const PINNED = [QUICK_REACTIONS, MORE_ACTIONS];
 export const THREAD_CONTAINERS = ['Thread', 'Threads'];
-export const MODES: { value: Mode; label: string }[] = [
-  { value: 'always', label: 'Always' },
-  { value: 'hold', label: 'While holding' },
-  { value: 'hidden', label: 'Hidden' },
-];
 
-export const CATALOG: { id: string; name: string }[] = [
-  { id: QUICK_REACTIONS, name: 'Quick reactions' },
-  { id: 'add_reaction', name: 'Add reaction' },
-  { id: 'comment', name: 'Reply in thread' },
-  { id: 'jump', name: 'Open in channel' },
-  { id: 'share_message', name: 'Forward' },
-  { id: 'later', name: 'Save for later' },
-  { id: 'add_to_later_todos', name: 'Add to-do' },
-  { id: 'add_to_list', name: 'Add to list' },
-  { id: 'pin', name: 'Pin' },
-  { id: MORE_ACTIONS, name: 'More actions' },
-];
+// Slack always renders these first and last, outside actionsForButtons
+const PINNED: Record<string, { name: string; icon: string }> = {
+  [QUICK_REACTIONS]: { name: 'Quick reactions', icon: 'emoji' },
+  [MORE_ACTIONS]: { name: 'More actions', icon: 'ellipsis-vertical-filled' },
+};
 
 // in actionsForButtons but Slack renders no button for it
 const NO_BUTTON = new Set(['open_in_a_child_window']);
 
+export const isPinned = (id: string) => id in PINNED;
+
 export function resolveHoldKey(value: unknown): HoldKey {
   return value === 'alt' || value === 'control' || value === 'meta' ? value : 'shift';
+}
+
+export function keyLabel(
+  key: HoldKey,
+  mac = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent),
+): string {
+  if (key === 'alt') return mac ? 'Option' : 'Alt';
+  if (key === 'meta') return mac ? 'Cmd' : 'Meta';
+  return key === 'control' ? 'Ctrl' : 'Shift';
 }
 
 export function isKeyHeld(event: ModifierEvent, key: HoldKey): boolean {
@@ -43,49 +41,96 @@ export function isKeyHeld(event: ModifierEvent, key: HoldKey): boolean {
 }
 
 export function buttonName(button: ButtonConfig): string {
-  return CATALOG.find((entry) => entry.id === button.id)?.name ?? button.name ?? button.id.replaceAll('_', ' ');
+  return PINNED[button.id]?.name ?? button.name ?? button.id.replaceAll('_', ' ');
+}
+
+export function buttonIcon(button: ButtonConfig): string | undefined {
+  return PINNED[button.id]?.icon ?? button.icon;
 }
 
 export function defaultConfig(): ToolbarConfig {
-  return { buttons: CATALOG.map(({ id }) => ({ id, mode: 'hold' })) };
+  return {
+    buttons: [
+      { id: QUICK_REACTIONS, mode: 'hold' },
+      { id: MORE_ACTIONS, mode: 'hold' },
+    ],
+  };
 }
 
 const isMode = (value: unknown): value is Mode => value === 'always' || value === 'hold' || value === 'hidden';
+const text = (value: unknown) => (typeof value === 'string' && value ? value.slice(0, 160) : undefined);
 
 export function mergeConfig(stored: unknown): ToolbarConfig {
   const saved = (stored as Partial<ToolbarConfig> | undefined)?.buttons;
   if (!Array.isArray(saved)) return defaultConfig();
-  const known = new Set(CATALOG.map((entry) => entry.id));
   const seen = new Set<string>();
   const buttons: ButtonConfig[] = [];
   for (const item of saved) {
-    if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 160 || seen.has(item.id)) continue;
-    if (!known.has(item.id) && typeof item.name !== 'string') continue;
-    seen.add(item.id);
-    buttons.push({
-      id: item.id,
-      mode: isMode(item.mode) ? item.mode : 'hold',
-      ...(typeof item.name === 'string' && !known.has(item.id) ? { name: item.name.slice(0, 160) } : {}),
-    });
+    const id = text(item?.id);
+    if (!id || seen.has(id) || (!isPinned(id) && !text(item.name))) continue;
+    seen.add(id);
+    const mode = isMode(item.mode) ? item.mode : 'hold';
+    if (isPinned(id)) buttons.push({ id, mode });
+    else buttons.push({ id, mode, name: text(item.name), ...(text(item.icon) ? { icon: text(item.icon) } : {}) });
   }
-  for (const { id } of CATALOG) if (!seen.has(id)) buttons.push({ id, mode: 'hold' });
+  if (!seen.has(QUICK_REACTIONS)) buttons.unshift({ id: QUICK_REACTIONS, mode: 'hold' });
+  if (!seen.has(MORE_ACTIONS)) buttons.push({ id: MORE_ACTIONS, mode: 'hold' });
   return { buttons };
 }
 
+function iconName(icon: unknown): string | undefined {
+  if (typeof icon === 'string') return icon;
+  return text((icon as { props?: { name?: unknown } } | null)?.props?.name);
+}
+
 export function discoverButtons(config: ToolbarConfig, actions: Action[] | undefined): ToolbarConfig {
-  const known = new Set(config.buttons.map((button) => button.id));
-  const added: ButtonConfig[] = [];
+  let buttons: ButtonConfig[] | null = null;
+  let anchor = config.buttons.findIndex((button) => button.id === QUICK_REACTIONS);
   for (const action of actions ?? []) {
     const id = action?.id;
-    if (!id || known.has(id) || NO_BUTTON.has(id)) continue;
-    known.add(id);
-    added.push({ id, mode: 'hold', name: typeof action.name === 'string' ? action.name.replace(/…$/, '') : id });
+    if (!id || NO_BUTTON.has(id) || isPinned(id)) continue;
+    const list = buttons ?? config.buttons;
+    const known = list.findIndex((button) => button.id === id);
+    if (known >= 0) {
+      anchor = known;
+      continue;
+    }
+    buttons ??= [...config.buttons];
+    const name = typeof action.name === 'string' ? action.name.replace(/…$/, '') : id.replaceAll('_', ' ');
+    const icon = iconName(action.icon);
+    buttons.splice(++anchor, 0, { id, mode: 'hold', name, ...(icon ? { icon } : {}) });
   }
-  if (!added.length) return config;
-  const more = config.buttons.findIndex((button) => button.id === MORE_ACTIONS);
-  const buttons = [...config.buttons];
-  buttons.splice(more < 0 ? buttons.length : more, 0, ...added);
-  return { buttons };
+  return buttons ? { buttons } : config;
+}
+
+/** Every button back to While holding, in Slack's order where a recent toolbar shows it. */
+export function resetConfig(current: ToolbarConfig, recent: Iterable<Action[]>): ToolbarConfig {
+  let next = defaultConfig();
+  for (const actions of recent) next = discoverButtons(next, actions);
+  const known = new Set(next.buttons.map((button) => button.id));
+  const rest = current.buttons
+    .filter((button) => !known.has(button.id))
+    .map((button): ButtonConfig => ({ ...button, mode: 'hold' }));
+  return { buttons: [...next.buttons.slice(0, -1), ...rest, next.buttons.at(-1)!] };
+}
+
+/** Move a button into the toolbar row at `index` (among reorderable shown buttons), or change only its mode. */
+export function placeButton(config: ToolbarConfig, id: string, mode: Mode, index?: number): ToolbarConfig {
+  const current = config.buttons.find((button) => button.id === id);
+  if (!current) return config;
+  const moved = { ...current, mode };
+  if (index === undefined || mode === 'hidden' || isPinned(id))
+    return { buttons: config.buttons.map((button) => (button.id === id ? moved : button)) };
+  const rest = config.buttons.filter((button) => button.id !== id);
+  const row = rest.filter((button) => button.mode !== 'hidden' && !isPinned(button.id));
+  const before = row[index];
+  const at = before
+    ? rest.indexOf(before)
+    : row.length
+      ? rest.indexOf(row.at(-1)!) + 1
+      : rest.findIndex((button) => button.id === MORE_ACTIONS);
+  rest.splice(at < 0 ? rest.length : at, 0, moved);
+  return { buttons: rest };
 }
 
 export function planToolbar<A extends Action>(config: ToolbarConfig, actions: A[] | undefined, revealed: boolean) {

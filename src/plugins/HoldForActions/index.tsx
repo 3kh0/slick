@@ -6,11 +6,12 @@ import { SlickPlugin } from '$slick';
 import { ToolbarEditor, type EditorHost } from './editor.tsx';
 import {
   type Action,
-  defaultConfig,
   discoverButtons,
   isKeyHeld,
+  keyLabel,
   mergeConfig,
   planToolbar,
+  resetConfig,
   resolveHoldKey,
   THREAD_CONTAINERS,
   type ToolbarConfig,
@@ -33,7 +34,7 @@ const STORAGE_KEY = 'toolbar';
 const NO_MORE_CLASS = 'slick-hfa-no-more';
 
 export default class HoldForActions extends SlickPlugin<typeof meta.settings> implements EditorHost {
-  static readonly requiredAPIs = [] as const;
+  static readonly requiredAPIs = ['elements'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -44,8 +45,13 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
 
   private readonly held = new this.api.Store(false);
   private readonly threadsOnly = new this.api.Store(false);
+  readonly keyName = new this.api.Store('Shift');
+  get Icon() {
+    return this.api.elements.SvgIcon;
+  }
   store!: EditorHost['store'] & { set(value: ToolbarConfig): void };
   private writes: Promise<unknown> = Promise.resolve();
+  private readonly recent = new Map<string, Action[]>();
 
   update(next: ToolbarConfig): void {
     const merged = mergeConfig(next);
@@ -58,7 +64,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
   }
 
   reset(): void {
-    this.update(defaultConfig());
+    this.update(resetConfig(this.store.get(), this.recent.values()));
   }
 
   async start() {
@@ -66,20 +72,35 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
     if (!this.api.isActive()) return;
     this.store = new this.api.Store(mergeConfig(stored));
     this.threadsOnly.set(this.config.threadsOnly === true);
+    this.keyName.set(keyLabel(resolveHoldKey(this.config.key)));
 
     this.api.setStyle(`
       .${NO_MORE_CLASS} [data-qa="more_message_actions"] { display: none !important; }
-      .slick-hfa-editor { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
-      .slick-hfa-hint { margin: 0 0 4px; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; }
-      .slick-hfa-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px;
-        border: 1px solid var(--dt_color-otl-ter); background: var(--dt_color-base-sec, #f8f8f8); }
-      .slick-hfa-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .slick-hfa-order { display: inline-flex; flex: none; width: 52px; }
-      .slick-hfa-order button { border: 0; background: transparent; color: inherit; border-radius: 4px; padding: 4px; cursor: pointer; }
-      .slick-hfa-order button:hover { background: var(--dt_color-surf-pry-hover, #8882); }
-      .slick-hfa-order button:disabled { opacity: .3; cursor: default; }
-      .slick-hfa-mode { padding: 4px 8px; border-radius: 6px; cursor: pointer; border: 1px solid var(--dt_color-otl-ter);
-        background: var(--dt_color-base-pry, #fff); color: inherit; }
+      .slick-hfa-editor { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+      .slick-hfa-hint { margin: 0; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; }
+      .slick-hfa-label { margin-top: 6px; font-weight: 700; font-size: 13px; }
+      .slick-hfa-toolbar, .slick-hfa-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; align-self: flex-start;
+        min-height: 36px; padding: 2px; border-radius: 8px; border: 1px solid var(--dt_color-otl-ter);
+        background: var(--dt_color-base-pry, #fff); }
+      .slick-hfa-toolbar--preview { opacity: .85; }
+      .slick-hfa-tray { align-self: stretch; border-style: dashed; background: transparent; }
+      .slick-hfa-tray--active { border-color: var(--dt_color-content-hgl-1, #1d9bd1); }
+      .slick-hfa-tray .slick-hfa-tile { opacity: .6; }
+      .slick-hfa-tile { position: relative; display: inline-flex; align-items: center; justify-content: center;
+        width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit;
+        cursor: grab; touch-action: none; user-select: none; }
+      span.slick-hfa-tile { cursor: default; }
+      button.slick-hfa-tile:hover { background: var(--dt_color-surf-pry-hover, #8882); }
+      .slick-hfa-tile:focus-visible { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: -2px; }
+      .slick-hfa-tile--always { background: color-mix(in srgb, var(--dt_color-content-hgl-1, #1d9bd1) 22%, transparent); }
+      .slick-hfa-tile--always::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px;
+        border-radius: 50%; background: var(--dt_color-content-hgl-1, #1d9bd1); }
+      span.slick-hfa-tile--always { background: transparent; }
+      span.slick-hfa-tile--always::after { display: none; }
+      .slick-hfa-tile--dragging { opacity: .35; }
+      .slick-hfa-tile-text { font-weight: 700; text-transform: uppercase; }
+      .slick-hfa-empty { padding: 0 10px; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; }
+      .slick-hfa-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .slick-hfa-reset { align-self: flex-start; margin-top: 4px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
         border: 1px solid var(--dt_color-otl-ter); background: transparent; color: inherit; }
     `);
@@ -118,6 +139,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         const scoped = !threadsOnly || THREAD_CONTAINERS.includes(props.messageContainerType ?? '');
         const revealed = held || popover || !scoped;
         const plan = planToolbar(config, props.actionsForButtons, revealed);
+        if (props.actionsForButtons) this.recent.set(props.messageContainerType ?? '', props.actionsForButtons);
         if (discoverButtons(config, props.actionsForButtons) !== config)
           queueMicrotask(() => {
             if (!this.api.isActive()) return;
@@ -147,6 +169,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
 
   onSettingsChange(): void {
     this.threadsOnly.set(this.config.threadsOnly === true);
+    this.keyName.set(keyLabel(resolveHoldKey(this.config.key)));
     this.held.set(false);
   }
 
