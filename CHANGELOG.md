@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- HoldForActions hides the message hover action toolbar unless you hold a configured modifier key (Shift by default), keeping it visible while its overflow menu is open, with an option to apply only in threads.
+
 ## Build 165
 
 ### New
