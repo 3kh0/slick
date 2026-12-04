@@ -91,6 +91,44 @@ test('letting go short of the line runs nothing', (t) => {
   assert.deepEqual(h.log, ['start', 'end false']);
 });
 
+test('sliding back below the line cancels, even when the slide back slows down', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.send(Array.from({ length: 20 }, () => [-6, 0]));
+  h.send([8, 14, 13, 11, 9, 7].map((d): [number, number] => [d, 0]));
+  h.pause(200);
+  t.mock.timers.tick(200);
+  assert.deepEqual(h.log, ['start', 'haptic', 'end false']);
+});
+
+test('pulling back from the furthest point disarms, even past the line, and pushing out re-arms', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.send(Array.from({ length: 30 }, () => [-6, 0]));
+  h.send(Array.from({ length: 20 }, () => [3, 0]));
+  h.pause(400);
+  t.mock.timers.tick(400);
+  assert.deepEqual(h.log, ['start', 'haptic', 'end false']);
+
+  const again = harness();
+  again.send(Array.from({ length: 30 }, () => [-6, 0]));
+  again.send(Array.from({ length: 20 }, () => [3, 0]));
+  again.send(Array.from({ length: 20 }, () => [-3, 0]));
+  again.pause(400);
+  t.mock.timers.tick(400);
+  assert.deepEqual(again.log, ['start', 'haptic', 'haptic', 'commit 1 release', 'end true']);
+});
+
+test('lifting off while sliding back cancels, even past the line', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  h.send(Array.from({ length: 30 }, () => [-6, 0]));
+  h.send([14, 13, 11, 9, 7].map((d): [number, number] => [d, 0]));
+  h.pause(200);
+  t.mock.timers.tick(200);
+  assert.deepEqual(h.log, ['start', 'haptic', 'end false']);
+});
+
 test('momentum after a quick flick is read as the lift and swallowed', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();

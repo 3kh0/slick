@@ -4,6 +4,7 @@ export type Sides = Record<Side, boolean>;
 export type Tuning = {
   thresholdPx: number;
   hysteresisPx: number;
+  pullBackPx: number;
   maxTravelPx: number;
   resistance: number;
   axisLockPx: number;
@@ -25,6 +26,7 @@ export type Tuning = {
 export const DEFAULT_TUNING: Tuning = {
   thresholdPx: 90,
   hysteresisPx: 12,
+  pullBackPx: 20,
   maxTravelPx: 200,
   resistance: 0.5,
   axisLockPx: 6,
@@ -104,6 +106,7 @@ export function createSwipeEngine(opts: EngineOptions) {
   let raw = 0;
   let offset = 0;
   let armed: Side | 0 = 0;
+  let peak = 0;
   let accX = 0;
   let accY = 0;
   let lastT = -Infinity;
@@ -178,6 +181,7 @@ export function createSwipeEngine(opts: EngineOptions) {
         raw = 0;
         offset = 0;
         armed = 0;
+        peak = 0;
         samples = [];
         hist = [{ t, fx, abs: Math.abs(fx) }];
         opts.onStart(row);
@@ -226,8 +230,12 @@ export function createSwipeEngine(opts: EngineOptions) {
     const a = Math.abs(offset);
     const side: Side = offset >= 0 ? 1 : -1;
     const thr = tuning.thresholdPx;
-    if (armed === 0 && a >= thr && offset !== 0) setArmed(side, tuning);
-    else if (armed !== 0 && (armed !== side || a < thr - tuning.hysteresisPx)) setArmed(0, tuning);
+    peak = Math.sign(offset) === Math.sign(peak) ? Math.max(Math.abs(peak), a) * side : offset;
+    const pulledBack = Math.abs(peak) - a;
+    if (armed === 0 && a >= thr && offset !== 0 && pulledBack <= tuning.pullBackPx - tuning.hysteresisPx)
+      setArmed(side, tuning);
+    else if (armed !== 0 && (armed !== side || a < thr - tuning.hysteresisPx || pulledBack > tuning.pullBackPx))
+      setArmed(0, tuning);
     update(tuning);
     if (armed !== 0 && tuning.commit === 'threshold') commit(armed, 'threshold');
   }
@@ -235,6 +243,7 @@ export function createSwipeEngine(opts: EngineOptions) {
   function lift(t: number, tuning: Tuning) {
     const n = tuning.decayEvents;
     const run = hist.slice(-(n + 1));
+    if (Math.sign(run[0].fx) !== Math.sign(raw)) return release(t, tuning, undefined, true);
     const before = hist[hist.length - n - 2];
     const dt = Math.max(4, run[0].t - (before ? before.t : run[0].t - 8.3));
     const speed = run[0].fx / dt;
@@ -287,6 +296,7 @@ export function createSwipeEngine(opts: EngineOptions) {
     raw = 0;
     offset = 0;
     armed = 0;
+    peak = 0;
     samples = [];
     hist = [];
     row = null;

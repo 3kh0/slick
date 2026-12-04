@@ -1,5 +1,5 @@
 export type Surface = 'channel' | 'thread' | 'activity';
-export type CatalogEntry = { key: string; name: string };
+export type CatalogEntry = { key: string; name: string; short?: string };
 export type Catalog = { message: CatalogEntry[]; activity: CatalogEntry[] };
 
 export const SURFACES: { id: Surface; title: string }[] = [
@@ -9,20 +9,20 @@ export const SURFACES: { id: Surface; title: string }[] = [
 ];
 
 export const MESSAGE_SEEDS: CatalogEntry[] = [
-  { key: 'msg:comment', name: 'Reply in thread' },
-  { key: 'msg:add_reaction', name: 'Add reaction…' },
-  { key: 'msg:share_message', name: 'Forward message…' },
-  { key: 'msg:add_to_later_todos', name: 'Add to-do' },
-  { key: 'msg:later', name: 'Add to saved' },
-  { key: 'msg:mark_unread', name: 'Mark unread' },
-  { key: 'msg:remind_later', name: 'Add a reminder…' },
-  { key: 'msg:subscribe', name: 'Turn notifications for replies on/off' },
+  { key: 'msg:comment', name: 'Reply in thread', short: 'Reply' },
+  { key: 'msg:add_reaction', name: 'Add reaction…', short: 'React' },
+  { key: 'msg:share_message', name: 'Forward message…', short: 'Forward' },
+  { key: 'msg:add_to_later_todos', name: 'Add to-do', short: 'To-do' },
+  { key: 'msg:later', name: 'Add to saved', short: 'Save' },
+  { key: 'msg:mark_unread', name: 'Mark unread', short: 'Unread' },
+  { key: 'msg:remind_later', name: 'Add a reminder…', short: 'Remind' },
+  { key: 'msg:subscribe', name: 'Turn notifications for replies on/off', short: 'Follow' },
   { key: 'msg:copy_link', name: 'Copy link' },
-  { key: 'msg:copy_text', name: 'Copy message' },
-  { key: 'msg:edit_message', name: 'Edit message' },
-  { key: 'msg:pin', name: 'Pin to channel' },
-  { key: 'msg:add_to_list', name: 'Add to list…' },
-  { key: 'msg:delete_message', name: 'Delete message…' },
+  { key: 'msg:copy_text', name: 'Copy message', short: 'Copy' },
+  { key: 'msg:edit_message', name: 'Edit message', short: 'Edit' },
+  { key: 'msg:pin', name: 'Pin to channel', short: 'Pin' },
+  { key: 'msg:add_to_list', name: 'Add to list…', short: 'List' },
+  { key: 'msg:delete_message', name: 'Delete message…', short: 'Delete' },
 ];
 
 export const ACTIVITY_TOGGLES: Record<string, { name: string; elementNames?: RegExp; labels?: string[] }> = {
@@ -40,28 +40,28 @@ export const ACTIVITY_TOGGLES: Record<string, { name: string; elementNames?: Reg
 };
 
 export const ACTIVITY_SEEDS: CatalogEntry[] = [
-  { key: 'act:read', name: ACTIVITY_TOGGLES.read.name },
-  { key: 'act:todo', name: ACTIVITY_TOGGLES.todo.name },
-  { key: 'act:later', name: ACTIVITY_TOGGLES.later.name },
-  { key: 'act:activity_remind_me_twenty_min', name: 'Remind me in 20 minutes' },
-  { key: 'act:activity_remind_me_one_hour', name: 'Remind me in 1 hour' },
-  { key: 'act:activity_remind_me_three_hours', name: 'Remind me in 3 hours' },
-  { key: 'act:activity_remind_me_tomorrow', name: 'Remind me tomorrow' },
-  { key: 'act:activity_remind_me_next_week', name: 'Remind me next week' },
-  { key: 'act:activity_remind_me_custom', name: 'Remind me… (custom)' },
-  { key: 'act:follow', name: ACTIVITY_TOGGLES.follow.name },
+  { key: 'act:read', name: ACTIVITY_TOGGLES.read.name, short: 'Read' },
+  { key: 'act:todo', name: ACTIVITY_TOGGLES.todo.name, short: 'To-do' },
+  { key: 'act:later', name: ACTIVITY_TOGGLES.later.name, short: 'Later' },
+  { key: 'act:activity_remind_me_twenty_min', name: 'Remind me in 20 minutes', short: '20 min' },
+  { key: 'act:activity_remind_me_one_hour', name: 'Remind me in 1 hour', short: '1 hour' },
+  { key: 'act:activity_remind_me_three_hours', name: 'Remind me in 3 hours', short: '3 hours' },
+  { key: 'act:activity_remind_me_tomorrow', name: 'Remind me tomorrow', short: 'Tomorrow' },
+  { key: 'act:activity_remind_me_next_week', name: 'Remind me next week', short: 'Next week' },
+  { key: 'act:activity_remind_me_custom', name: 'Remind me… (custom)', short: 'Remind' },
+  { key: 'act:follow', name: ACTIVITY_TOGGLES.follow.name, short: 'Follow' },
   { key: 'act:activity_copy_link', name: 'Copy link' },
-  { key: 'act:activity_clear_all_before', name: 'Clear all before…' },
-  { key: 'act:activity_open_in_home', name: 'Open in home' },
-  { key: 'act:split', name: ACTIVITY_TOGGLES.split.name },
-  { key: 'act:window', name: ACTIVITY_TOGGLES.window.name },
-  { key: 'act:mute', name: ACTIVITY_TOGGLES.mute.name },
+  { key: 'act:activity_clear_all_before', name: 'Clear all before…', short: 'Clear all' },
+  { key: 'act:activity_open_in_home', name: 'Open in home', short: 'Open' },
+  { key: 'act:split', name: ACTIVITY_TOGGLES.split.name, short: 'Split view' },
+  { key: 'act:window', name: ACTIVITY_TOGGLES.window.name, short: 'New window' },
+  { key: 'act:mute', name: ACTIVITY_TOGGLES.mute.name, short: 'Mute' },
 ];
 
 export const HOVER_SEEDS: CatalogEntry[] = [
-  { key: 'hover:eraser', name: 'Clear notification' },
-  { key: 'hover:check', name: 'Mark complete' },
-  { key: 'hover:clock', name: 'Reschedule…' },
+  { key: 'hover:eraser', name: 'Clear notification', short: 'Clear' },
+  { key: 'hover:check', name: 'Mark complete', short: 'Done' },
+  { key: 'hover:clock', name: 'Reschedule…', short: 'Reschedule' },
 ];
 
 const HOVER_SKIP = new Set(['mark-as-read', 'mark-as-unread', 'ellipsis-vertical-filled']);
@@ -248,10 +248,11 @@ export function normalizeEmoji(text: string): string {
 export function actionLabel(value: string, catalog: Catalog): string {
   const parsed = parseAction(value);
   if (parsed.kind === 'none') return '';
-  if (parsed.kind === 'react') return `React :${parsed.emoji}:`;
+  if (parsed.kind === 'react') return `:${parsed.emoji}:`;
   const entry = [...MESSAGE_SEEDS, ...ACTIVITY_SEEDS, ...HOVER_SEEDS, ...catalog.message, ...catalog.activity].find(
     (item) => item.key === value,
   );
+  if (entry?.short) return entry.short;
   if (entry) return entry.name.replace(/^.* › /, '').replace(/…$/, '');
   if (parsed.kind === 'activity') return parsed.key.replace(/^act(label)?:/, '').replaceAll('_', ' ');
   if (parsed.kind === 'hover') return parsed.icon.replaceAll('-', ' ');

@@ -63,25 +63,51 @@ export const REVEAL_CSS = `
 .${BG_CLASS}.leaving { opacity: 0; transition: opacity var(--settle, 260ms) ease-out; }
 .${BG_CLASS} > span {
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
+  width: var(--w, 0px);
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 44px);
-  font-size: 13px;
+  justify-content: center;
+  overflow: hidden;
+  container-type: size;
+}
+.${BG_CLASS}[data-side='1'] > span { left: 0; }
+.${BG_CLASS}[data-side='-1'] > span { right: 0; }
+.${BG_CLASS} i {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 12px);
+  font-style: normal;
+  font-size: 11px;
   font-weight: 700;
-  white-space: nowrap;
-  transform: translateY(-50%) scale(calc(0.75 + var(--p) * 0.25));
+  line-height: 1.2;
+  text-align: center;
+  transform: scale(calc(0.8 + var(--p) * 0.2));
   opacity: calc(0.35 + var(--p) * 0.65);
   transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.${BG_CLASS} > span > b { overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.${BG_CLASS} b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font-weight: inherit;
+}
 .${BG_CLASS} svg { flex: none; }
-.${BG_CLASS}[data-side='1'] > span { left: 22px; }
-.${BG_CLASS}[data-side='-1'] > span { right: 22px; flex-direction: row-reverse; }
-.${BG_CLASS}.armed > span { transform: translateY(-50%) scale(1.12); }
+.${BG_CLASS}.armed i { transform: scale(1.08); }
+@container (max-height: 60px) {
+  .${BG_CLASS} i { flex-direction: row; gap: 6px; font-size: 12px; }
+  .${BG_CLASS} b { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container (max-width: 64px) {
+  .${BG_CLASS} b { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .${BG_CLASS} > span, .${BG_CLASS}.leaving { transition: none; }
+  .${BG_CLASS} i, .${BG_CLASS}.leaving { transition: none; }
 }
 `;
 
@@ -122,11 +148,14 @@ export class Reveal {
       const icon = new DOMParser().parseFromString(ICONS[look.icon] ?? ICONS.bolt, 'image/svg+xml');
       const name = doc.createElement('b');
       name.textContent = text;
-      label.replaceChildren(doc.importNode(icon.documentElement, true), name);
+      const inner = doc.createElement('i');
+      inner.append(doc.importNode(icon.documentElement, true), name);
+      label.replaceChildren(inner);
       bg.dataset.side = String(side);
       bg.style.setProperty('--c', look.color);
     }
     bg.style.setProperty('--p', Math.min(1, progress).toFixed(3));
+    bg.style.setProperty('--w', `${Math.abs(offset).toFixed(1)}px`);
     bg.classList.toggle('armed', armed);
     content.style.setProperty('transform', `translateX(${offset.toFixed(2)}px)`);
   }

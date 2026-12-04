@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  actionLabel,
   activityKey,
   activityMenuEntries,
   coerceCatalog,
@@ -142,4 +143,11 @@ test('hoverEntries keeps toolbar buttons the menu does not already cover', () =>
       { key: 'hover:ai-sparkle', name: 'Catch up' },
     ],
   );
+});
+
+test('actionLabel prefers the short name, then the menu name without its parent', () => {
+  const catalog = { message: [{ key: 'msg:view_stats', name: 'More › View message activity…' }], activity: [] };
+  assert.equal(actionLabel('msg:comment', catalog), 'Reply');
+  assert.equal(actionLabel('msg:view_stats', catalog), 'View message activity');
+  assert.equal(actionLabel('react:eyes', catalog), ':eyes:');
 });
