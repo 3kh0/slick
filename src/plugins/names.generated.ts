@@ -59,6 +59,7 @@ export const PLUGINS = [
   'SlimMessageBox',
   'Snappy',
   'StreamerMode',
+  'SwipeActions',
   'UserPronouns',
   'WhoReacted',
 ] as const;
