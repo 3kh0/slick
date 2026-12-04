@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Highlights
+
+- SwipeActions lets you swipe a message or Activity item sideways with two fingers on a trackpad to run an action you pick, like replying, saving, reacting or clearing it.
+
 ### New
 
 - Slack windows now rubber-band when you scroll past the edge on macOS.
