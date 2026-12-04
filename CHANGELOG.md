@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Slack windows now rubber-band when you scroll past the edge on macOS.
+
 ## Build 166
 
 ### New
