@@ -4,7 +4,7 @@ export const id = 'Nicknames';
 export const pluginName = 'Nicknames';
 export const description = 'Set local nicknames for users and apps';
 export const category: PluginCategory = 'people';
-export const defaultEnabled = true;
+export const defaultEnabled = false;
 
 export const settings = {
   names: {
