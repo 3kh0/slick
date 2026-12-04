@@ -89,7 +89,7 @@ type Parts = { bg: HTMLElement; label: HTMLElement; content: HTMLElement; key: s
 
 export class Reveal {
   private parts = new Map<HTMLElement, Parts>();
-  private timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  private timers = new Map<HTMLElement, number>();
 
   constructor(private readonly reducedMotion: () => boolean) {}
 
@@ -140,15 +140,16 @@ export class Reveal {
     content.style.setProperty('transform', 'translateX(0px)');
     bg.style.setProperty('--settle', `${Math.round(ms * 0.8)}ms`);
     bg.classList.add('leaving');
-    clearTimeout(this.timers.get(row));
+    const win = row.ownerDocument.defaultView ?? window;
+    win.clearTimeout(this.timers.get(row));
     this.timers.set(
       row,
-      setTimeout(() => this.finish(row), ms + 40),
+      win.setTimeout(() => this.finish(row), ms + 40),
     );
   }
 
   finish(row: HTMLElement): void {
-    clearTimeout(this.timers.get(row));
+    (row.ownerDocument.defaultView ?? window).clearTimeout(this.timers.get(row));
     this.timers.delete(row);
     const parts = this.parts.get(row);
     if (!parts) return;

@@ -100,6 +100,15 @@ test('toggle keys match either state of the item', () => {
   assert.equal(findTemplateItem(activityTemplate, 'act:follow'), undefined);
 });
 
+test('to-do and Later are separate actions when a menu offers both', () => {
+  const both = [
+    { label: 'Save for later', click },
+    { label: 'Add to-do', click },
+  ];
+  assert.equal(findTemplateItem(both, 'act:todo')?.label, 'Add to-do');
+  assert.equal(findTemplateItem(both, 'act:later')?.label, 'Save for later');
+});
+
 test('mergeEntries only grows, and returns the same catalog when nothing is new', () => {
   const catalog = emptyCatalog();
   assert.equal(mergeEntries(catalog, 'message', [{ key: 'msg:comment', name: 'Seeded already' }]), catalog);

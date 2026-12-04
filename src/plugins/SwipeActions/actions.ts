@@ -31,7 +31,8 @@ export const ACTIVITY_TOGGLES: Record<string, { name: string; elementNames?: Reg
     name: 'Turn notifications for replies on/off',
     elementNames: /^activity_(stop|start)_following_thread$/,
   },
-  todo: { name: 'Add / remove to-do', labels: ['Add to-do', 'Remove to-do', 'Save for later', 'Remove from Later'] },
+  todo: { name: 'Add / remove to-do', labels: ['Add to-do', 'Remove to-do'] },
+  later: { name: 'Save for later / remove from Later', labels: ['Save for later', 'Remove from Later'] },
   mute: { name: 'Mute / unmute channel', elementNames: /^activity_(un)?mute$/ },
   // Slack only names these on some item types.
   split: { name: 'Open in split view', elementNames: /^activity_open_split_view$/, labels: ['Open in split view'] },
@@ -41,6 +42,7 @@ export const ACTIVITY_TOGGLES: Record<string, { name: string; elementNames?: Reg
 export const ACTIVITY_SEEDS: CatalogEntry[] = [
   { key: 'act:read', name: ACTIVITY_TOGGLES.read.name },
   { key: 'act:todo', name: ACTIVITY_TOGGLES.todo.name },
+  { key: 'act:later', name: ACTIVITY_TOGGLES.later.name },
   { key: 'act:activity_remind_me_twenty_min', name: 'Remind me in 20 minutes' },
   { key: 'act:activity_remind_me_one_hour', name: 'Remind me in 1 hour' },
   { key: 'act:activity_remind_me_three_hours', name: 'Remind me in 3 hours' },
@@ -263,8 +265,8 @@ const LOOKS: [RegExp, Look][] = [
   [/^hover:eraser$/, { icon: 'clear', color: '#e01e5a' }],
   [/^hover:check$/, { icon: 'check', color: '#2bac76' }],
   [/^hover:clock$/, { icon: 'clock', color: '#7c3085' }],
-  [/^msg:(later|star|save)$|^act:todo$/, { icon: 'bookmark', color: '#e01e5a' }],
-  [/^msg:add_to_later_todos$/, { icon: 'check', color: '#2bac76' }],
+  [/^msg:(later|star|save)$|^act:later$/, { icon: 'bookmark', color: '#e01e5a' }],
+  [/^msg:add_to_later_todos$|^act:todo$/, { icon: 'check', color: '#2bac76' }],
   [/^msg:mark_(thread_)?unread$|^act:read$/, { icon: 'unread', color: '#e8912d' }],
   [/^msg:share_message$/, { icon: 'forward', color: '#2bac76' }],
   [/^msg:copy_link$|_copy_link$/, { icon: 'link', color: '#616061' }],

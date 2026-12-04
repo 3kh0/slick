@@ -56,6 +56,7 @@ const ROW = '.c-virtual_list__item';
 const ACTIVITY_LIST = '.p-activity_ia4_list';
 const HOVER_BUTTONS = '[class*="activity_row_content__actions__"] button';
 const MESSAGE_VIEWS = '.p-message_pane, .p-unreads_view';
+const KIT_BG = '.c-message_kit__background';
 const THREAD_PANES = '[data-qa="threads_flexpane"], .p-threads_flexpane, .p-threads_view';
 const CATALOG_KEY = 'catalog';
 const FIBER_HOPS = 80;
@@ -87,7 +88,7 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
   private tuning: Tuning = DEFAULT_TUNING;
   private reveal = new Reveal(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   private engines = new Set<{ dispose(): void }>();
-  private handler: MessageHandler | null | undefined;
+  private handler: MessageHandler | undefined;
   private writes: Promise<unknown> = Promise.resolve();
   private hoverScan = false;
 
@@ -100,7 +101,7 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
     this.watchDocument(document);
     this.api.onDocument((doc) => this.watchDocument(doc));
     this.discoverMenus();
-    void this.loadCatalog();
+    this.writes = this.loadCatalog().catch((error) => this.log(`could not load actions: ${String(error)}`));
   }
 
   stop(): void {
@@ -115,8 +116,14 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
   }
 
   setAction(key: ActionSetting, value: string): void {
+    const before = this.values.get()[key];
     this.values.set({ ...this.values.get(), [key]: value });
-    void this.api.settings.set(key, value);
+    const undo = () => {
+      this.log(`could not save ${key}`);
+      if (this.api.isActive() && this.values.get()[key] === value)
+        this.values.set({ ...this.values.get(), [key]: before });
+    };
+    this.api.settings.set(key, value).then((saved) => saved || undo(), undo);
   }
 
   private readValues(): Values {
@@ -171,7 +178,7 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
   private scanHoverButtons(): void {
     if (this.hoverScan) return;
     this.hoverScan = true;
-    setTimeout(() => {
+    window.setTimeout(() => {
       this.hoverScan = false;
       if (!this.api.isActive()) return;
       const buttons = [...document.querySelectorAll(`${ACTIVITY_LIST} ${HOVER_BUTTONS}`)].map((button) => ({
@@ -223,6 +230,9 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
       },
       onCommit: (row, side) => this.run(row, side),
       onEnd: (row) => this.reveal.end(row),
+      now: () => win.performance.now(),
+      setTimer: (run, ms) => win.setTimeout(run, ms),
+      clearTimer: (id) => win.clearTimeout(id as number),
     });
     this.engines.add(engine);
 
@@ -242,7 +252,7 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
 
   private surfaceOf(row: Element): Surface | null {
     if (row.closest(ACTIVITY_LIST)) return row.querySelector('.c-message_kit__hover') ? 'activity' : null;
-    if (!row.querySelector('.c-message_kit__background')) return null;
+    if (!row.querySelector(KIT_BG)) return null;
     if (row.closest(THREAD_PANES)) return 'thread';
     return row.closest(MESSAGE_VIEWS) ? 'channel' : null;
   }
@@ -358,12 +368,10 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
     await entry.click(event);
   }
 
-  private messageHandler(): MessageHandler | null {
-    if (this.handler !== undefined) return this.handler;
-    const found = this.api.getExport<MessageHandler>(
+  private messageHandler(): MessageHandler | undefined {
+    this.handler ??= this.api.getExport<MessageHandler>(
       (value): value is MessageHandler => typeof value === 'function' && value.name === 'handle_message_actions',
     );
-    this.handler = found ?? null;
     return this.handler;
   }
 
@@ -379,7 +387,7 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
   }
 
   private messageContext(row: HTMLElement): MessageContext | null {
-    const start = row.querySelector('.c-message_kit__background');
+    const start = row.querySelector(KIT_BG);
     let fiber: Fiber | null | undefined = start ? this.api.getFiberFromNode(start) : null;
     let message: Record<string, any> | undefined;
     let containerType: string | undefined;

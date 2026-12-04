@@ -11,6 +11,8 @@ export type Tuning = {
   direction: 'natural' | 'reversed';
   commit: 'release' | 'threshold';
   idleMs: number;
+  holdMs: number;
+  holdMinDelta: number;
   decayEvents: number;
   decayMinDelta: number;
   decayRatio: number;
@@ -30,6 +32,8 @@ export const DEFAULT_TUNING: Tuning = {
   direction: 'natural',
   commit: 'release',
   idleMs: 120,
+  holdMs: 300,
+  holdMinDelta: 3,
   decayEvents: 4,
   decayMinDelta: 12,
   decayRatio: 0.85,
@@ -52,6 +56,8 @@ export type EngineOptions = {
   onCommit(row: HTMLElement, side: Side, how: CommitHow): void;
   onEnd(row: HTMLElement, committed: boolean): void;
   now?: () => number;
+  setTimer?: (run: () => void, ms: number) => unknown;
+  clearTimer?: (id: unknown) => void;
 };
 
 type Stage = 'idle' | 'deciding' | 'tracking' | 'passthrough' | 'coasting';
@@ -90,6 +96,8 @@ export function isDecaying(hist: Sample[], tuning: Tuning): boolean {
 
 export function createSwipeEngine(opts: EngineOptions) {
   const now = opts.now ?? (() => performance.now());
+  const setTimer = opts.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
+  const clearTimer = opts.clearTimer ?? ((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>));
   let stage: Stage = 'idle';
   let row: HTMLElement | null = null;
   let sides: Sides = NO_SIDES;
@@ -100,24 +108,32 @@ export function createSwipeEngine(opts: EngineOptions) {
   let accY = 0;
   let lastT = -Infinity;
   let lastMag = 0;
+  let lastDx = 0;
   let hist: Sample[] = [];
   let samples: { t: number; raw: number }[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: unknown;
 
   const allowed = (value: number) => (value > 0 ? sides[1] : value < 0 ? sides[-1] : true);
 
   function onWheel(event: WheelEvent) {
     const tuning = opts.tuning();
-    const t = now();
-    const fresh = t - lastT > tuning.idleMs;
-    const mag = Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY));
+    // The event's own time: events queued behind a slow render keep their real spacing.
+    const t = event.timeStamp > 0 ? event.timeStamp : now();
+    const gap = t - lastT;
+    const ax = Math.abs(event.deltaX);
+    const ay = Math.abs(event.deltaY);
+    const held = stage === 'tracking' && lastMag >= tuning.holdMinDelta && gap <= tuning.holdMs && ax >= ay;
+    const fresh = gap > tuning.idleMs && !held;
+    const mag = Math.max(ax, ay);
     const newTouch =
       !fresh &&
-      tuning.newTouchDrop > 0 &&
-      (stage === 'coasting' || stage === 'passthrough') &&
-      t - lastT >= tuning.newTouchGapMs &&
-      lastMag >= 4 &&
-      mag <= lastMag * tuning.newTouchDrop;
+      (((stage === 'coasting' || stage === 'passthrough') &&
+        tuning.newTouchDrop > 0 &&
+        gap >= tuning.newTouchGapMs &&
+        lastMag >= 4 &&
+        mag <= lastMag * tuning.newTouchDrop) ||
+        (stage === 'coasting' &&
+          ((ay >= 4 && ay > 2 * ax) || (ax >= 2 && lastDx !== 0 && Math.sign(event.deltaX) !== Math.sign(lastDx)))));
     const prevStage = stage;
 
     if (fresh) {
@@ -128,6 +144,7 @@ export function createSwipeEngine(opts: EngineOptions) {
     }
     lastT = t;
     lastMag = mag;
+    if (event.deltaX) lastDx = event.deltaX;
     schedule(tuning);
 
     let consumed = false;
@@ -276,16 +293,19 @@ export function createSwipeEngine(opts: EngineOptions) {
     if (ended) opts.onEnd(ended, committed);
   }
 
+  // A finger resting mid-swipe sends nothing, so a stop that isn't momentum dying out waits longer.
+  const waitLeft = (tuning: Tuning) =>
+    (stage === 'tracking' && lastMag >= tuning.holdMinDelta ? tuning.holdMs : tuning.idleMs) - (now() - lastT);
+
   function schedule(tuning: Tuning) {
-    clearTimeout(timer);
-    timer = setTimeout(tick, tuning.idleMs + 10);
+    clearTimer(timer);
+    timer = setTimer(tick, Math.max(0, waitLeft(tuning)) + 10);
   }
 
   function tick() {
     const tuning = opts.tuning();
-    const t = now();
-    if (t - lastT <= tuning.idleMs) return schedule(tuning);
-    if (stage === 'tracking') release(t, tuning);
+    if (waitLeft(tuning) >= 0) return schedule(tuning);
+    if (stage === 'tracking') release(now(), tuning);
     stage = 'idle';
   }
 
@@ -296,7 +316,7 @@ export function createSwipeEngine(opts: EngineOptions) {
     },
     dispose() {
       this.cancel();
-      clearTimeout(timer);
+      clearTimer(timer);
     },
   };
 }
