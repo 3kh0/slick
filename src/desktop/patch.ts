@@ -150,7 +150,10 @@ export function applyPatches(
   overrides.BrowserWindow = new Proxy(OrigBrowserWindow, {
     construct(Target: any, [opts = {}]: any[]) {
       if (opts.transparent) return new Target(opts);
-      const window = new Target({ ...opts, webPreferences: { ...opts.webPreferences, devTools: true } });
+      const window = new Target({
+        ...opts,
+        webPreferences: { ...opts.webPreferences, devTools: true, scrollBounce: true },
+      });
       try {
         onWindow?.(window);
       } catch (error) {
@@ -192,7 +195,11 @@ export function applyPatches(
           overrideBrowserWindowOptions: {
             ...result.overrideBrowserWindowOptions,
             ...popupOptions(details, process.platform),
-            webPreferences: { ...result.overrideBrowserWindowOptions?.webPreferences, devTools: true },
+            webPreferences: {
+              ...result.overrideBrowserWindowOptions?.webPreferences,
+              devTools: true,
+              scrollBounce: true,
+            },
           },
         };
       });
