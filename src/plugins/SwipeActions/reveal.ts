@@ -2,9 +2,18 @@ import type { Look } from './actions.ts';
 import type { Side } from './engine.ts';
 
 const ROW_CLASS = 'slick-swipe-active';
-export const REVEAL_BG_CLASS = 'slick-swipe-bg';
-const BG_CLASS = REVEAL_BG_CLASS;
+const BG_CLASS = 'slick-swipe-bg';
 const SETTLE_MS = 320;
+const KIT = '.c-message_kit__background, .c-message_kit__hover';
+
+// Some rows start with hidden aria-label spans; slide the child holding the message.
+export function rowContent(row: HTMLElement): HTMLElement | null {
+  for (const child of Array.from(row.children)) {
+    if (child.classList.contains(BG_CLASS)) continue;
+    if (child.matches(KIT) || child.querySelector(KIT)) return child as HTMLElement;
+  }
+  return null;
+}
 
 const svg = (body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -85,8 +94,8 @@ export class Reveal {
   constructor(private readonly reducedMotion: () => boolean) {}
 
   start(row: HTMLElement): void {
-    const content = row.firstElementChild;
-    if (!(content instanceof HTMLElement)) return;
+    const content = rowContent(row);
+    if (!content) return;
     this.finish(row);
     const doc = row.ownerDocument;
     const bg = doc.createElement('div');

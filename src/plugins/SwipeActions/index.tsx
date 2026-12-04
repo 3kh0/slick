@@ -17,7 +17,7 @@ import {
 import { type ActionSetting, EDITOR_CSS, type EditorHost, SwipeEditor, type Values } from './editor.tsx';
 import { createSwipeEngine, DEFAULT_TUNING, type Side, type Sides, type Tuning } from './engine.ts';
 import * as meta from './meta.ts';
-import { REVEAL_BG_CLASS, REVEAL_CSS, Reveal } from './reveal.ts';
+import { REVEAL_CSS, Reveal, rowContent } from './reveal.ts';
 
 type Store<T> = { get(): T; set(value: T): void; use(): T };
 type Fiber = { memoizedProps?: Record<string, any> | null; return?: Fiber | null };
@@ -248,9 +248,11 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
   }
 
   private findRow(target: EventTarget | null): HTMLElement | null {
-    const row = target instanceof Element ? target.closest<HTMLElement>(ROW) : null;
+    // Pop-out windows have their own Element, so instanceof checks miss their nodes.
+    const node = target as Element | null;
+    const row = node?.nodeType === 1 ? node.closest<HTMLElement>(ROW) : null;
     if (!row || !this.surfaceOf(row)) return null;
-    return inHorizontalScroller(target as Element, row) ? null : row;
+    return inHorizontalScroller(node as Element, row) ? null : row;
   }
 
   private actionFor(row: Element, side: Side): string {
@@ -365,8 +367,8 @@ export default class SwipeActions extends SlickPlugin<typeof meta.settings> impl
     return this.handler;
   }
 
-  private findProps(row: Element, test: (props: Record<string, any>) => unknown): Record<string, any> | null {
-    let start = row.querySelector(`:scope > :not(.${REVEAL_BG_CLASS})`);
+  private findProps(row: HTMLElement, test: (props: Record<string, any>) => unknown): Record<string, any> | null {
+    let start: Element | null = rowContent(row);
     while (start?.firstElementChild) start = start.firstElementChild;
     let fiber: Fiber | null | undefined = start ? this.api.getFiberFromNode(start) : null;
     for (let hops = 0; fiber && hops < FIBER_HOPS; hops++, fiber = fiber.return) {
