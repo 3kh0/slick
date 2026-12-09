@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- BetterHuddles lets you raise and lower your hand and see raised hands from other participants.
+
 ## Build 167
 
 ### Highlights

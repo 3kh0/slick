@@ -77,6 +77,7 @@ function setup({
         camera: [],
         shaders: [],
         stopped: 0,
+        setHandRaised: (raised) => options.callbacks.onRaisedHandsChanged(new Set(raised ? [options.localUserId] : [])),
         setMuted: (muted) => void media.muted.push(muted),
         setAudioInput: async (id) => void media.inputs.push(id),
         setAudioOutput: async (id) => void media.outputs.push(id),
@@ -109,6 +110,35 @@ function setup({
     mediaOptions: () => mediaOptions!,
   };
 }
+
+describe('huddleCall raised hands', () => {
+  it('toggles your hand only while connected and clears it when leaving', async () => {
+    const { call, mediaOptions } = setup();
+    call.toggleHand();
+    assert.equal(call.state.get().raisedHands.size, 0);
+    await call.join('C1');
+    assert.equal(mediaOptions().roomId, 'R123');
+    call.toggleHand();
+    assert.deepEqual([...call.state.get().raisedHands], ['U_ME']);
+    call.toggleHand();
+    assert.equal(call.state.get().raisedHands.size, 0);
+    call.toggleHand();
+    await call.leave();
+    assert.equal(call.state.get().raisedHands.size, 0);
+  });
+
+  it('ignores hand updates from a previous call', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    const old = callbacks();
+    old.onRaisedHandsChanged(new Set(['U_OTHER']));
+    assert.deepEqual([...call.state.get().raisedHands], ['U_OTHER']);
+    await call.leave();
+    await call.join('C2');
+    old.onRaisedHandsChanged(new Set(['U_OTHER']));
+    assert.equal(call.state.get().raisedHands.size, 0);
+  });
+});
 
 describe('huddleCall join', () => {
   it('joins via rooms.join and connects Chime with the returned credentials as you', async () => {

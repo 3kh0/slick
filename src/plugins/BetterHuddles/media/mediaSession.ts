@@ -15,6 +15,7 @@ export interface MediaCallbacks {
   onSpeaking: (userIds: Set<string>) => void;
   /** Slack user ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (userIds: Set<string>) => void;
+  onRaisedHandsChanged: (userIds: Set<string>) => void;
   /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
   onEnded: (reason: string) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
@@ -36,6 +37,7 @@ export interface VideoTile {
 }
 
 export interface MediaSession {
+  setHandRaised: (raised: boolean) => void;
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
@@ -60,6 +62,7 @@ export interface MediaSessionOptions {
   audioOutputId?: string;
   cameraInputId?: string;
   credentials: ChimeCredentials;
+  roomId: string;
   /** Your Slack user id, for your own speaking indicator. */
   localUserId: string;
   callbacks: MediaCallbacks;

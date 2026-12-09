@@ -54,6 +54,28 @@ function MuteButton() {
   );
 }
 
+function HandButton({ onControlError }: Pick<ControlsProps, 'onControlError'>) {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const raised = state.raisedHands.has(state.localUserId);
+  return (
+    <ControlButton
+      label={raised ? 'Lower hand' : 'Raise hand'}
+      icon="hand"
+      pressed={raised}
+      tone={raised ? 'active' : 'default'}
+      disabled={state.status !== 'connected'}
+      onClick={() => {
+        try {
+          call.toggleHand();
+        } catch (error) {
+          onControlError("Couldn't change your raised hand", error);
+        }
+      }}
+    />
+  );
+}
+
 function LeaveButton() {
   const { call } = useHuddleUi();
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
@@ -87,6 +109,7 @@ export function CompactControls({ onControlError }: Pick<ControlsProps, 'onContr
   return (
     <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
       <MuteButton />
+      <HandButton onControlError={onControlError} />
       <InvitePeople />
       <ThreadButton onControlError={onControlError} />
       <LeaveButton />
@@ -127,6 +150,7 @@ export function Controls({ onControlError, fullscreen, onToggleFullscreen, onTog
         disabled={!connected}
         onClick={run("Couldn't change screen sharing", call.toggleScreenShare)}
       />
+      <HandButton onControlError={onControlError} />
       <ControlButton
         label={fullscreen ? 'Exit full screen' : 'Full screen'}
         icon={fullscreen ? 'minimize' : 'maximize'}

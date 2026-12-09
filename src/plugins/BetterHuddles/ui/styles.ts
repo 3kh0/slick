@@ -206,7 +206,7 @@ export const CALL_WINDOW_CSS = `
   box-shadow: 0 0 0 3px var(--sbh-speaking-ring), 0 0 18px 4px var(--sbh-speaking-glow);
 }
 /* Icons in the pill and corner scale with the tile too. */
-.sbh-pill svg, .sbh-corner-button svg {
+.sbh-pill svg, .sbh-corner-button svg, .sbh-hand-badge svg {
   width: calc(14px * var(--sbh-scale, 1));
   height: calc(14px * var(--sbh-scale, 1));
 }
@@ -259,6 +259,16 @@ export const CALL_WINDOW_CSS = `
   right: var(--sbh-inset);
   bottom: var(--sbh-inset);
   display: flex;
+  gap: calc(8px * var(--sbh-scale, 1));
+}
+.sbh-hand-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: calc(4px * var(--sbh-scale, 1)) calc(8px * var(--sbh-scale, 1));
+  border-radius: 999px;
+  background: var(--sbh-success);
+  color: #ffffff;
 }
 .sbh-pill {
   display: inline-flex;
