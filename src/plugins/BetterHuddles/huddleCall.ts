@@ -21,6 +21,7 @@ export interface CallState {
   speaking: Set<string>;
   /** Slack user ids with their microphone muted (from Chime; may lag a moment). */
   mutedUsers: Set<string>;
+  raisedHands: Set<string>;
   /** Slack user ids connected to the call (from Chime presence). */
   participants: string[];
   /** Your Slack user id in the team the call was joined with. */
@@ -49,6 +50,7 @@ export const IDLE_CALL: CallState = {
   muted: false,
   speaking: new Set(),
   mutedUsers: new Set(),
+  raisedHands: new Set(),
   participants: [],
   localUserId: '',
   connectedAt: 0,
@@ -153,7 +155,8 @@ export function createHuddleCall({
     localUserId: string,
     thisAttempt: number,
     muted: boolean,
-    cameraInputId?: string,
+    cameraInputId: string | undefined,
+    roomId: string,
   ) {
     const isCurrent = () => thisAttempt === attempt;
     const patch = (change: Partial<CallState>) => isCurrent() && state.update((current) => ({ ...current, ...change }));
@@ -162,12 +165,14 @@ export function createHuddleCall({
       audioOutputId: preferences.get().audioOutputId,
       cameraInputId,
       credentials,
+      roomId,
       localUserId,
       startMuted: muted,
       log: log.add,
       callbacks: {
         onSpeaking: (speaking) => patch({ speaking }),
         onMutedChanged: (mutedUsers) => patch({ mutedUsers }),
+        onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
         onTilesChanged: (tiles) => patch({ tiles }),
         onParticipantsChanged: (participants) => patch({ participants }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
@@ -224,7 +229,7 @@ export function createHuddleCall({
         if (room) await tellSlackWeLeft(room, 'user_initiated');
         return;
       }
-      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, cameraInputId);
+      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, cameraInputId, roomId);
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
         await session.stop();
@@ -350,6 +355,11 @@ export function createHuddleCall({
     leave,
     dismiss,
     toggleMute,
+    toggleHand: () => {
+      const current = state.get();
+      if (current.status !== 'connected' || !media) return;
+      media.setHandRaised(!current.raisedHands.has(current.localUserId));
+    },
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
     setAudioPreferences: (devices: Pick<CallPreferences, 'audioInputId' | 'audioOutputId'>) =>
