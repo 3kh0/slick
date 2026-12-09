@@ -65,13 +65,13 @@ modules:
         path: ../..
         dest: slick
       - type: archive
-        url: https://github.com/electron/electron/releases/download/v45.3.2/electron-v45.3.2-linux-x64.zip
-        sha256: 0ae270dcca192d2f0a0e2be585307a2460f59303d76b7d19171fc6442d72a829
+        url: https://github.com/electron/electron/releases/download/v45.6.0/electron-v45.6.0-linux-x64.zip
+        sha256: eff2a0a09060c5ab97420a0bcc00d23c43e704553f13d5d4407a42ffad6ac772
         dest: electron
         only-arches: [x86_64]
       - type: archive
-        url: https://github.com/electron/electron/releases/download/v45.3.2/electron-v45.3.2-linux-arm64.zip
-        sha256: e869334b60a1768b2cbb0ae066d25de333511cbb1957cdac9a345e120d41e11b
+        url: https://github.com/electron/electron/releases/download/v45.6.0/electron-v45.6.0-linux-arm64.zip
+        sha256: cfd7a0d5a21fd69a52f58447d016006486012634f10d5954772f286a3a68d395
         dest: electron
         only-arches: [aarch64]
       - type: file
