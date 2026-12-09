@@ -14,6 +14,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - WhoReacted no longer clips the edges of people's avatars.
+- Nix builds now use Electron 45 to match newer Slack installations.
 
 ## Build 167
 
