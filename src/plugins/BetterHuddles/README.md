@@ -8,6 +8,8 @@ Use **Add people** in any call layout to find people by display name or real nam
 
 Use **Raise hand** in any call layout to raise your hand, and **Lower hand** to put it down. A hand badge appears beside your name and other participants’ names, including people using Slack’s own huddle client.
 
+Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s settings to hide camera-off tiles. Screen shares and people with raised hands stay visible. This is off by default and changes the layout immediately without reconnecting.
+
 ## Audio and themes
 
 The call follows the active Slack/Slick theme. **Huddle settings** in the call controls has separate **Microphone** and **Speaker** selectors; changes apply during the call and are remembered for the next one. A disconnected saved device falls back to the system default when joining. Switching microphones preserves mute.

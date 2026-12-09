@@ -26,6 +26,8 @@ export interface HuddleUiServices {
   useParticipantSide: () => 'left' | 'right';
   setParticipantSide: (side: 'left' | 'right') => void;
   useCompactNoVideo: () => boolean;
+  useHideNonVideo: () => boolean;
+  setHideNonVideo: (hide: boolean) => void;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.

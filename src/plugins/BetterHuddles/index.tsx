@@ -36,7 +36,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   // Moving the call UI must not restart its media session.
-  static readonly liveSettings = ['layout', 'compactNoVideo', 'participantSide'];
+  static readonly liveSettings = ['layout', 'compactNoVideo', 'participantSide', 'hideNonVideo'];
 
   private call: HuddleCall | null = null;
   private root: ReactRoot | null = null;
@@ -48,10 +48,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly compactNoVideo = createValueStore(true);
+  private readonly hideNonVideo = createValueStore(false);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
+    this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
@@ -144,6 +146,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange(changed: string[]) {
+    this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
@@ -320,6 +323,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         void this.api.settings.set('participantSide', side);
       },
       useCompactNoVideo: () => React.useSyncExternalStore(this.compactNoVideo.subscribe, this.compactNoVideo.get),
+      useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
+      setHideNonVideo: (hide) => {
+        void this.api.settings.set('hideNonVideo', hide);
+      },
     };
   }
 }

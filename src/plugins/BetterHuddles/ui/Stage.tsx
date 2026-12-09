@@ -38,9 +38,10 @@ interface StageProps {
 }
 
 export function Stage({ onControlError, onToggleSettings }: StageProps) {
-  const { call, useParticipantSide, useCompactNoVideo } = useHuddleUi();
+  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo } = useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
+  const hideNonVideo = useHideNonVideo();
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const state = useCallState();
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -51,7 +52,10 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
   // Chime reports you first; Slack's room list shows you last, after the people
   // already there. buildStageEntries appends the local user when they're missing from the list.
   const others = state.participants.filter((userId) => userId !== state.localUserId);
-  const entries = state.status === 'connected' ? buildStageEntries(state.tiles, others, state.localUserId) : [];
+  const entries =
+    state.status === 'connected'
+      ? buildStageEntries(state.tiles, others, state.localUserId, { hideNonVideo, raisedHands: state.raisedHands })
+      : [];
   const { expanded, main, sidebar } = stageSections(entries, expandedKey);
   React.useEffect(() => {
     if (!expanded) setExpandedKey(null);
@@ -130,6 +134,11 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
       {state.status === 'joining' && (
         <p className="sbh-stage-status" role="status">
           Connecting…
+        </p>
+      )}
+      {state.status === 'connected' && hideNonVideo && entries.length === 0 && (
+        <p className="sbh-stage-status" role="status">
+          No cameras or screen shares to show. Camera-off participants are hidden.
         </p>
       )}
       {main.length > 0 && (
