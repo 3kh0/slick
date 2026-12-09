@@ -5,6 +5,7 @@ import type { OperationStore } from './operations.ts';
 import { addProtocolFeatures } from './protocol.ts';
 import { addExtraTools } from './extraTools.ts';
 import type { AgentTool } from './toolAccess.ts';
+import { STATE_LIMITS } from './state.ts';
 
 export type AgentToolOptions = {
   isToolEnabled?: (name: string) => boolean;
@@ -442,9 +443,19 @@ export async function createAgentServer(
     (args, signal) => backend('find_actions', args, signal),
   );
   add(
+    'slack_get_state',
+    'Read part of Slack’s Redux state by dot path, such as peers.self or prefs.user. Values past depth are summarized; credential-like fields are redacted. Slack-private shape that can change.',
+    {
+      path: z.string().max(512).default(''),
+      depth: z.number().int().min(1).max(STATE_LIMITS.maxDepth).default(STATE_LIMITS.depth),
+    },
+    true,
+    (args, signal) => backend('get_state', args, signal),
+  );
+  add(
     'slack_dispatch_action',
-    'Invoke a named Slack Redux thunk with a JSON argument. Can perform any action available to the signed-in user.',
-    { name: text, args: z.json().optional() },
+    'Invoke a named Slack Redux thunk with a JSON argument. Can perform any action available to the signed-in user. Some actions, such as huddle camera controls, only work on the client store.',
+    { name: text, args: z.json().optional(), store: z.enum(['team', 'client']).default('team') },
     false,
     (args, signal) => backend('dispatch_action', args, signal),
   );
