@@ -11,6 +11,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles can hide participants with their cameras off while keeping raised hands and screen shares visible.
 - BetterHuddles lets you raise and lower your hand and see raised hands from other participants.
 
+### Fixed
+
+- WhoReacted no longer clips the edges of people's avatars.
+
 ## Build 167
 
 ### Highlights

@@ -70,7 +70,9 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
         pointer-events: none;
       }
       .slick-wr__av {
-        display: block;
+        display: flex;
+        box-sizing: content-box;
+        line-height: 0;
         width: 16px;
         height: 16px;
         flex-shrink: 0;
@@ -80,6 +82,16 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
         /* Matched to the pill, so overlapping avatars stay separated. */
         border: 1px solid var(--dt_color-surf-pry);
         background-color: var(--dt_color-surf-pry);
+      }
+      .slick-wr__av .c-avatar,
+      .slick-wr__av .c-base_icon__width_only_container,
+      .slick-wr__av img {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+      }
+      .slick-wr__av img {
+        object-fit: contain;
       }
       .slick-wr__av:first-child {
         margin-left: 0;
