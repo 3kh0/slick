@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- ChatTabs keeps context menus positioned correctly in compact mode and the tab bar background consistent after settings changes.
+
 ## Build 169
 
 ### New
