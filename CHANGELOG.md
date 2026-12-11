@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- UserGroupMembership adds a Join or Leave button to user group details.
+
 ## Build 169
 
 ### New
