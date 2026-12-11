@@ -8,7 +8,7 @@ import { readPreviewSelection, type PreviewSelection } from './preview.ts';
 import { openHuddleThread } from './huddleThread.ts';
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
-import { callWithFallback, candidateTeams, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
+import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
@@ -239,10 +239,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private services(call: HuddleCall, doc: Document, detached: boolean): HuddleUiServices {
     const { members, channels } = this.api;
-    const currentTeams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
+    // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
+    const roomTeams = () =>
+      preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
     const fetchRoom = async (roomId: string) =>
-      (await callWithFallback<{ room?: unknown }>(currentTeams(), 'screenhero.rooms.info', { room: roomId })).result
-        .room;
+      (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
     return {
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
@@ -317,7 +318,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           roomId,
           topic,
           rename: (args) =>
-            callWithFallback(currentTeams(), 'screenhero.rooms.rename', { room: args.roomId, room_name: args.topic }),
+            callWithFallback(roomTeams(), 'screenhero.rooms.rename', { room: args.roomId, room_name: args.topic }),
         });
       },
       useMember: members.useMember,

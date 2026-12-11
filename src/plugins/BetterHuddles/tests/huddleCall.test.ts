@@ -261,6 +261,15 @@ describe('huddleCall in a call', () => {
     await assert.rejects(call.selectAudioInput('missing'), /device vanished/);
     assert.equal(call.preferences.get().audioInputId, undefined);
   });
+  it('remembers the token rooms.join worked with until you leave', async () => {
+    const { call } = setup();
+    assert.equal(call.joinedTeam(), null);
+    await call.join('C1');
+    assert.equal(call.joinedTeam()?.id, 'T1');
+    await call.leave();
+    assert.equal(call.joinedTeam(), null);
+  });
+
   it('leaves: stops audio, tells Slack with the same token, and can keep the request alive through unload', async () => {
     const { call, posts, medias } = setup();
     await call.join('C1');

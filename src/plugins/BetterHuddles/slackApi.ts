@@ -68,6 +68,10 @@ export function candidateTeams(teams: Record<string, RawTeam>, routeId: string |
   return ordered.filter((team, index) => ordered.findIndex((other) => other.id === team.id) === index);
 }
 
+export function preferTeam(teams: TeamCredential[], first: TeamCredential | null): TeamCredential[] {
+  return first ? [first, ...teams.filter((team) => team.id !== first.id)] : teams;
+}
+
 export type SlackParams = Record<string, string | number | boolean>;
 
 function methodUrl(team: TeamCredential, method: string): string {

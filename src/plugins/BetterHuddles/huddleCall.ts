@@ -354,6 +354,7 @@ export function createHuddleCall({
     join,
     leave,
     dismiss,
+    joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
     toggleHand: () => {
       const current = state.get();
