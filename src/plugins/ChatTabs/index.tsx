@@ -144,7 +144,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
     this.api.setStyle(`
       .slick-chat-tabs-layout { display:contents; }
       .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px); }
-      .slick-chat-tabs { position:absolute; top:0; left:0; right:0; z-index:1; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); border-bottom:1px solid var(--dt_color-otl-ter, #8885); }
+      .slick-chat-tabs { position:absolute; top:0; left:0; right:0; z-index:1; background:var(--dt_color-base-sec, #f8f8f8); color:var(--dt_color-content-pry, #1d1c1d); border-bottom:1px solid var(--dt_color-otl-ter, #8885); }
       .slick-chat-tabs[hidden] { display:none; }
       .slick-chat-tabs__menu { position:fixed; inset:unset; margin:0; min-width:200px; padding:4px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:6px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 4px 16px #0003; }
       .slick-chat-tabs__menu button { display:block; width:100%; padding:6px 12px; border:0; border-radius:3px; text-align:left; background:transparent; color:inherit; }
@@ -157,9 +157,8 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       .slick-chat-tabs__new:hover { background:color-mix(in srgb, currentColor 9%, transparent); }
       .slick-chat-tabs__new:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); }
       .slick-chat-tabs__row { display:flex; align-items:center; gap:4px; padding:5px 8px; }
-      .slick-chat-tabs__list { display:flex; gap:4px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
-      .slick-chat-tabs__tab { display:flex; align-items:center; flex:none; max-width:220px; border-radius:6px; border:1px solid transparent; }
-      .slick-chat-tabs__tab { position:relative; user-select:none; }
+      .slick-chat-tabs__list { display:flex; gap:4px; min-width:0; width:100%; overflow-x:scroll; scrollbar-width:thin; }
+      .slick-chat-tabs__tab { display:flex; align-items:center; flex:none; width:25%; min-width:25%; max-width:25%; border-radius:6px; border:1px solid transparent; position:relative; user-select:none; }
       .slick-chat-tabs__tab[data-dragging] { opacity:.45; }
       .slick-chat-tabs__tab[data-drop]::after { content:''; position:absolute; top:2px; bottom:2px; width:3px; border-radius:2px; background:var(--dt_color-theme-base-inv-pry, #1264a3); pointer-events:none; }
       .slick-chat-tabs__tab[data-drop=before]::after { left:-3px; }
@@ -169,7 +168,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       .slick-chat-tabs__tab:hover { background:color-mix(in srgb, currentColor 7%, transparent); }
       .slick-chat-tabs button:not(.slick-chat-tabs__select):hover { background:color-mix(in srgb, currentColor 9%, transparent); }
       .slick-chat-tabs button:focus-visible, .slick-chat-tabs input:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); outline-offset:-2px; }
-      .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:0; padding:6px 8px; }
+      .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:max-content; flex-basis:100%; padding:6px 8px; }
       .slick-chat-tabs__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .slick-chat-tabs__channel-icon { display:flex; flex:none; align-items:center; opacity:.85; }
       .slick-chat-tabs__avatars { display:flex; align-items:center; flex:none; padding-right:1px; }
