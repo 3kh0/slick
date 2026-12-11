@@ -25,6 +25,10 @@ const ICONS = {
     ],
     ['path', { d: 'm15 5 4 4' }],
   ],
+  captions: [
+    ['rect', { x: '3', y: '5', width: '18', height: '14', rx: '2', ry: '2' }],
+    ['path', { d: 'M7 15h4M15 15h2M7 11h2M13 11h4' }],
+  ],
   'message-square': [['path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }]],
   mic: [
     ['path', { d: 'M12 19v3' }],

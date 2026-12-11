@@ -1,5 +1,6 @@
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
+import { Captions } from './Captions.tsx';
 import { formatHuddleDuration, peopleCountLabel } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { CompactControls, Controls } from './Controls.tsx';
@@ -292,6 +293,7 @@ export function CallWindow() {
       </div>
       {state.status !== 'failed' && (
         <footer className="sbh-footer">
+          {state.captionsOn && <Captions />}
           {notice && (
             <p className="sbh-notice" role="status">
               {notice}
