@@ -6,6 +6,8 @@ Calls open in a separate, movable desktop window by default, with a unified macO
 
 Use **Add people** in any call layout to find people by display name or real name, select multiple people, and send invitations. The picker shows profile pictures, suggested people, current participants, and invitation feedback. Arrow keys and Enter select search results; Backspace removes the last selection when the search is empty. **Copy huddle link** copies Slack’s own shareable link. Inviting someone does not add them to the conversation.
 
+Use **Huddle topic** in any call layout to add or edit the huddle’s topic (up to 250 characters). The dialog opens with the current topic.
+
 Use **Raise hand** in any call layout to raise your hand, and **Lower hand** to put it down. A hand badge appears beside your name and other participants’ names, including people using Slack’s own huddle client.
 
 Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s settings to hide camera-off tiles. Screen shares and people with raised hands stay visible. This is off by default and changes the layout immediately without reconnecting.

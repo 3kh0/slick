@@ -1,5 +1,6 @@
 export const CALL_WINDOW_CSS = `
-.sbh-invite {
+.sbh-invite,
+.sbh-topic {
   width: min(520px, calc(100vw - 32px));
   box-sizing: border-box;
   max-height: calc(100vh - 32px);
@@ -12,9 +13,9 @@ export const CALL_WINDOW_CSS = `
   box-shadow: 0 12px 48px #0006;
   font: inherit;
 }
-.sbh-invite::backdrop { background: #0008; }
+.sbh-invite::backdrop, .sbh-topic::backdrop { background: #0008; }
 .sbh-invite-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-.sbh-invite h2 { margin: 0; font-size: 22px; line-height: 1.3; }
+.sbh-invite h2, .sbh-topic h2 { margin: 0; font-size: 22px; line-height: 1.3; }
 .sbh-invite-description { opacity: .8; margin: 12px 0 16px; }
 .sbh-invite-close, .sbh-invite-chip button {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -61,8 +62,13 @@ export const CALL_WINDOW_CSS = `
 .sbh-invite-feedback [role="alert"] { color: var(--dt_color-content-imp, #e891a4); }
 .sbh-invite-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 16px; border-top: 1px solid var(--sbh-control-bg); }
 .sbh-invite-copy { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 6px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.sbh-invite .sbh-invite-send { background: var(--dt_color-base-inv-hgl-1, #007a5a); color: #fff; }
-.sbh-invite button:disabled { opacity: .5; cursor: default; }
+.sbh-invite .sbh-invite-send, .sbh-topic .sbh-invite-send { background: var(--dt_color-base-inv-hgl-1, #007a5a); color: #fff; }
+.sbh-invite button:disabled, .sbh-topic button:disabled { opacity: .5; cursor: default; }
+.sbh-topic-input {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 16px; padding: 10px;
+  border: 1px solid var(--dt_color-otl-pry, #888); border-radius: 6px; background: transparent; color: inherit; font: inherit;
+}
+.sbh-topic-input:focus { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: 1px; }
 .sbh-window {
   --sbh-stage-bg: var(--dt_color-base-pry, #1a1d21);
   --sbh-tile-bg: #000000;
