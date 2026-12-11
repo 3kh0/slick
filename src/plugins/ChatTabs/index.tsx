@@ -168,7 +168,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       .slick-chat-tabs__tab:hover { background:color-mix(in srgb, currentColor 7%, transparent); }
       .slick-chat-tabs button:not(.slick-chat-tabs__select):hover { background:color-mix(in srgb, currentColor 9%, transparent); }
       .slick-chat-tabs button:focus-visible, .slick-chat-tabs input:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); outline-offset:-2px; }
-      .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:max-content; flex-basis:100%; padding:6px 8px; }
+      .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:0; flex-basis:100%; padding:6px 8px; }
       .slick-chat-tabs__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .slick-chat-tabs__channel-icon { display:flex; flex:none; align-items:center; opacity:.85; }
       .slick-chat-tabs__avatars { display:flex; align-items:center; flex:none; padding-right:1px; }
