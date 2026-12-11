@@ -142,7 +142,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
         <Original {...props} />
       );
     });
-        if (!this.config.compactMode) {
+    if (!this.config.compactMode) {
       // CSS for normal mode tabs.
       this.api.setStyle(`
         .slick-chat-tabs-layout { display:contents; }
@@ -287,7 +287,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
 
   onSettingsChange() {
     this.settingsVersion.set(this.settingsVersion.get() + 1);
-        if (!this.config.compactMode) {
+    if (!this.config.compactMode) {
       // CSS for normal mode tabs.
       this.api.setStyle(`
         .slick-chat-tabs-layout { display:contents; }

@@ -11,8 +11,7 @@ export const settings = {
     type: 'boolean',
     label: 'Enable compact tabs',
     default: false,
-    description: 
-      'Makes tabs skinnier to not clutter UI.'
+    description: 'Makes tabs skinnier to not clutter UI.',
   },
   chatNavigation: {
     type: 'select',
