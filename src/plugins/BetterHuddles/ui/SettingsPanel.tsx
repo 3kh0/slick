@@ -12,8 +12,9 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanelProps) {
-  const { useParticipantSide, setParticipantSide } = useHuddleUi();
+  const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
   const participantSide = useParticipantSide();
+  const hideNonVideo = useHideNonVideo();
   return (
     <aside
       className="sbh-settings"
@@ -41,6 +42,17 @@ export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanel
           <option value="left">Left</option>
           <option value="right">Right</option>
         </select>
+      </label>
+      <label className="sbh-settings-section">
+        <span>
+          <input
+            type="checkbox"
+            checked={hideNonVideo}
+            onChange={(event) => setHideNonVideo(event.currentTarget.checked)}
+          />{' '}
+          Hide non-video participants
+        </span>
+        <span className="sbh-hint">Raised hands and screen shares stay visible.</span>
       </label>
       <AudioSettings onControlError={onControlError} />
       <h3>Video effect</h3>

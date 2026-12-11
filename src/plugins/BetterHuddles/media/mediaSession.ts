@@ -1,3 +1,5 @@
+import type { TranscriptResult } from '../captions.ts';
+
 /**
  * The media side of a huddle (audio, camera, screen share). Slack hands
  * rooms.join callers an AWS Chime meeting + attendee (`call.free_willy`); the
@@ -15,6 +17,7 @@ export interface MediaCallbacks {
   onSpeaking: (userIds: Set<string>) => void;
   /** Slack user ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (userIds: Set<string>) => void;
+  onRaisedHandsChanged: (userIds: Set<string>) => void;
   /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
   onEnded: (reason: string) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
@@ -23,6 +26,8 @@ export interface MediaCallbacks {
   onScreenShareEnded: () => void;
   /** Slack user ids connected to the call's audio, in join order (you included). */
   onParticipantsChanged: (userIds: string[]) => void;
+  /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
+  onTranscript: (result: TranscriptResult) => void;
 }
 
 /** One video stream to show. `tileId` is what `bindTile` attaches a <video> to. */
@@ -36,6 +41,7 @@ export interface VideoTile {
 }
 
 export interface MediaSession {
+  setHandRaised: (raised: boolean) => void;
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
@@ -60,6 +66,7 @@ export interface MediaSessionOptions {
   audioOutputId?: string;
   cameraInputId?: string;
   credentials: ChimeCredentials;
+  roomId: string;
   /** Your Slack user id, for your own speaking indicator. */
   localUserId: string;
   callbacks: MediaCallbacks;

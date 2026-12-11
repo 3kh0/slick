@@ -1,7 +1,8 @@
-// Mute, camera, screen share, full screen and leave, for the huddle you're in.
+// Mute, camera, screen share, captions, full screen, topic and leave, for the huddle you're in.
 
 import { useCallState, useHuddleUi } from './context.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { HuddleTopic } from './HuddleTopic.tsx';
 import { InvitePeople } from './InvitePeople.tsx';
 
 type Tone = 'default' | 'active' | 'warning' | 'danger';
@@ -54,6 +55,28 @@ function MuteButton() {
   );
 }
 
+function HandButton({ onControlError }: Pick<ControlsProps, 'onControlError'>) {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const raised = state.raisedHands.has(state.localUserId);
+  return (
+    <ControlButton
+      label={raised ? 'Lower hand' : 'Raise hand'}
+      icon="hand"
+      pressed={raised}
+      tone={raised ? 'active' : 'default'}
+      disabled={state.status !== 'connected'}
+      onClick={() => {
+        try {
+          call.toggleHand();
+        } catch (error) {
+          onControlError("Couldn't change your raised hand", error);
+        }
+      }}
+    />
+  );
+}
+
 function LeaveButton() {
   const { call } = useHuddleUi();
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
@@ -87,8 +110,10 @@ export function CompactControls({ onControlError }: Pick<ControlsProps, 'onContr
   return (
     <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
       <MuteButton />
+      <HandButton onControlError={onControlError} />
       <InvitePeople />
       <ThreadButton onControlError={onControlError} />
+      <HuddleTopic />
       <LeaveButton />
     </div>
   );
@@ -127,6 +152,15 @@ export function Controls({ onControlError, fullscreen, onToggleFullscreen, onTog
         disabled={!connected}
         onClick={run("Couldn't change screen sharing", call.toggleScreenShare)}
       />
+      <HandButton onControlError={onControlError} />
+      <ControlButton
+        label={state.captionsOn ? 'Turn off captions' : 'Turn on captions'}
+        icon="captions"
+        pressed={state.captionsOn}
+        tone={state.captionsOn ? 'active' : 'default'}
+        disabled={!connected}
+        onClick={run("Couldn't turn on captions", call.toggleCaptions)}
+      />
       <ControlButton
         label={fullscreen ? 'Exit full screen' : 'Full screen'}
         icon={fullscreen ? 'minimize' : 'maximize'}
@@ -135,6 +169,7 @@ export function Controls({ onControlError, fullscreen, onToggleFullscreen, onTog
       />
       <ControlButton label="Huddle settings" icon="settings" onClick={onToggleSettings} />
       <ThreadButton onControlError={onControlError} />
+      <HuddleTopic />
       <InvitePeople />
       <LeaveButton />
     </div>

@@ -18,6 +18,8 @@ export interface HuddleUiServices {
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;
   inviteMember: (roomId: string, userId: string) => Promise<void>;
+  loadTopic: (roomId: string) => Promise<string>;
+  setTopic: (roomId: string, topic: string) => Promise<void>;
   /** Slick's `members.useMember` (a hook: same call order every render). */
   useMember: (userId: string) => SlackMember | undefined;
   /** "#general" / a DM partner's name for a conversation id. */
@@ -26,6 +28,8 @@ export interface HuddleUiServices {
   useParticipantSide: () => 'left' | 'right';
   setParticipantSide: (side: 'left' | 'right') => void;
   useCompactNoVideo: () => boolean;
+  useHideNonVideo: () => boolean;
+  setHideNonVideo: (hide: boolean) => void;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.

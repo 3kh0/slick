@@ -10,7 +10,7 @@ export function toolNames(value: unknown, tools: readonly AgentTool[]): string[]
 
 export function toolGroup(tool: AgentTool): string {
   if (
-    /^slack_(api|evaluate|dispatch_action|find_actions|read_ui|click|type|keypress|hover|scroll|screenshot|open)$/.test(
+    /^slack_(api|evaluate|dispatch_action|find_actions|get_state|read_ui|click|type|keypress|hover|scroll|screenshot|open)$/.test(
       tool.name,
     )
   )

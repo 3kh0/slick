@@ -7,6 +7,8 @@ import { attributeMessage } from './attribution.ts';
 import { ToolControls } from './toolControls.tsx';
 import { ConnectionControls } from './connectionControls.tsx';
 import type { ToolAccessState } from './toolAccess.ts';
+import { readPath, snapshot as stateSnapshot } from './state.ts';
+import { getByProps } from '../../app/slack/webpack.ts';
 
 export default class SlickMCP extends SlickPlugin<typeof meta.settings> {
   static readonly id = meta.id;
@@ -122,13 +124,8 @@ export default class SlickMCP extends SlickPlugin<typeof meta.settings> {
       };
     }
     if (action === 'evaluate') {
-      const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-      return new AsyncFunction('api', 'redux', 'document', 'window', String(args.code))(
-        this.api,
-        this.api.redux,
-        document,
-        window,
-      );
+      if (typeof args.fn !== 'function') throw new Error('Evaluation code must be compiled by Slick MCP');
+      return args.fn(this.api, this.api.redux, document, window);
     }
     if (action === 'api') {
       const outgoing = this.config.messageAttribution
@@ -149,7 +146,14 @@ export default class SlickMCP extends SlickPlugin<typeof meta.settings> {
         .thunkNames()
         .filter((name) => name.toLowerCase().includes(args.query.toLowerCase()))
         .slice(0, 200);
-    if (action === 'dispatch_action') return this.api.redux.dispatchThunk(args.name, args.args);
+    if (action === 'get_state') return stateSnapshot(readPath(this.api.redux.getRawState(), args.path), args.depth);
+    if (action === 'dispatch_action') {
+      if (args.store !== 'client') return this.api.redux.dispatchThunk(args.name, args.args);
+      const creator = await this.api.redux.waitForThunkCreator(args.name);
+      const client = getByProps<{ dispatchForClientStore(action: unknown): unknown }>(['dispatchForClientStore']);
+      if (!client) throw new Error('Slack client store is not available');
+      return client.dispatchForClientStore(creator(args.args));
+    }
     if (action === 'read_ui') {
       const root = document.querySelector<HTMLElement>(args.selector);
       if (!root) throw new Error('Snapshot root not found');

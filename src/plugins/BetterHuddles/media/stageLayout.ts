@@ -16,7 +16,12 @@ export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
  * Screen shares first, then each participant (camera if on, else photo), then
  * any camera Chime couldn't match to a participant so no video is ever dropped.
  */
-export function buildStageEntries(tiles: VideoTile[], participantIds: string[], localUserId: string): StageEntry[] {
+export function buildStageEntries(
+  tiles: VideoTile[],
+  participantIds: string[],
+  localUserId: string,
+  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string> } = {},
+): StageEntry[] {
   const people =
     participantIds.includes(localUserId) || !localUserId ? [...participantIds] : [...participantIds, localUserId];
   const cameras = tiles.filter((tile) => !tile.isContent);
@@ -33,7 +38,10 @@ export function buildStageEntries(tiles: VideoTile[], participantIds: string[], 
   const unmatched: StageEntry[] = cameras
     .filter((tile) => !placed.has(tile.tileId))
     .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
-  return [...shares, ...participants, ...unmatched];
+  const visibleParticipants = participants.filter(
+    (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
+  );
+  return [...shares, ...visibleParticipants, ...unmatched];
 }
 
 export const PARTICIPANT_ASPECT_RATIO = 1;

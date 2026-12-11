@@ -4,6 +4,7 @@ import {
   callWithFallback,
   candidateTeams,
   postSlackMethod,
+  preferTeam,
   readLocalConfigTeams,
   routeTeamId,
   SlackApiError,
@@ -154,5 +155,20 @@ describe('callWithFallback', () => {
 
   it('explains when there is no token at all', async () => {
     await assert.rejects(callWithFallback([], 'rooms.join', {}), /Couldn't find a Slack token/);
+  });
+});
+
+describe('preferTeam', () => {
+  it('moves the preferred token to the front without repeating it', () => {
+    const teams = [credential('T1'), credential('T2'), credential('E1')];
+    assert.deepEqual(
+      preferTeam(teams, credential('E1')).map((entry) => entry.id),
+      ['E1', 'T1', 'T2'],
+    );
+    assert.deepEqual(
+      preferTeam(teams, credential('T9')).map((entry) => entry.id),
+      ['T9', 'T1', 'T2', 'E1'],
+    );
+    assert.equal(preferTeam(teams, null), teams);
   });
 });

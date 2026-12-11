@@ -125,6 +125,7 @@ export interface StageTileProps {
   height: number;
   speaking: boolean;
   muted: boolean;
+  handRaised: boolean;
   /** This tile is you (your camera, effect or photo). */
   isYou: boolean;
   shaderOn: boolean;
@@ -141,6 +142,7 @@ export function StageTile({
   height,
   speaking,
   muted,
+  handRaised,
   isYou,
   shaderOn,
   onRatio,
@@ -217,6 +219,11 @@ export function StageTile({
         </div>
       )}
       <figcaption className="sbh-caption">
+        {handRaised && !isScreenShare && (
+          <span className="sbh-hand-badge" role="img" aria-label="Hand raised" title="Hand raised">
+            <Icon name="hand" size={14} />
+          </span>
+        )}
         <NamePill
           name={label.name}
           pronouns={label.pronouns}

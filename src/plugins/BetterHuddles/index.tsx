@@ -7,7 +7,8 @@ import { loadPreferences, savePreferences } from './preferences.ts';
 import { readPreviewSelection, type PreviewSelection } from './preview.ts';
 import { openHuddleThread } from './huddleThread.ts';
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
-import { callWithFallback, candidateTeams, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
+import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
+import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
@@ -36,7 +37,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   // Moving the call UI must not restart its media session.
-  static readonly liveSettings = ['layout', 'compactNoVideo', 'participantSide'];
+  static readonly liveSettings = ['layout', 'compactNoVideo', 'participantSide', 'hideNonVideo'];
 
   private call: HuddleCall | null = null;
   private root: ReactRoot | null = null;
@@ -48,10 +49,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly compactNoVideo = createValueStore(true);
+  private readonly hideNonVideo = createValueStore(false);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
+    this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
@@ -144,6 +147,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange(changed: string[]) {
+    this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
@@ -235,6 +239,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private services(call: HuddleCall, doc: Document, detached: boolean): HuddleUiServices {
     const { members, channels } = this.api;
+    // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
+    const roomTeams = () =>
+      preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
+    const fetchRoom = async (roomId: string) =>
+      (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
     return {
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
@@ -298,17 +307,20 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         openHuddleThread({
           getCall: call.state.get,
           getCachedThread: (roomId) => this.api.redux.getRawState()?.huddlesCanvas?.byHuddleId?.[roomId]?.thread,
-          getRoom: async (roomId) =>
-            (
-              await callWithFallback<{ room?: unknown }>(
-                candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)),
-                'screenhero.rooms.info',
-                { room: roomId },
-              )
-            ).result.room,
+          getRoom: fetchRoom,
           showThread: (target) => this.api.redux.dispatchThunk('showThread', target),
           focusSlack: () => window.focus(),
         }),
+      loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
+      setTopic: async (roomId, topic) => {
+        await setHuddleTopic({
+          getCall: call.state.get,
+          roomId,
+          topic,
+          rename: (args) =>
+            callWithFallback(roomTeams(), 'screenhero.rooms.rename', { room: args.roomId, room_name: args.topic }),
+        });
+      },
       useMember: members.useMember,
       conversationLabel: (channelId) =>
         conversationLabel(channels.getCachedChannel(channelId), (userId) => {
@@ -320,6 +332,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         void this.api.settings.set('participantSide', side);
       },
       useCompactNoVideo: () => React.useSyncExternalStore(this.compactNoVideo.subscribe, this.compactNoVideo.get),
+      useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
+      setHideNonVideo: (hide) => {
+        void this.api.settings.set('hideNonVideo', hide);
+      },
     };
   }
 }

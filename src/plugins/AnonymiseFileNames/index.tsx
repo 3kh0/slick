@@ -115,10 +115,18 @@ export default class AnonymiseFileNames extends SlickPlugin<typeof meta.settings
           return original.call(this);
         }
 
-        originals.set(this, real);
         const cached = names.get(this);
-        if (cached !== undefined) return useOriginal.has(this) ? real : cached;
+        if (cached !== undefined) return useOriginal.has(this) ? (originals.get(this) ?? real) : cached;
 
+        // A copy made from a file renamed here, like an image another plugin re-encoded.
+        const source = uploadedNames.get(real);
+        if (source !== undefined) {
+          originals.set(this, source);
+          names.set(this, real);
+          return real;
+        }
+
+        originals.set(this, real);
         const anonymised = anonymise(real);
         names.set(this, anonymised);
         const known = uploadedNames.get(anonymised);

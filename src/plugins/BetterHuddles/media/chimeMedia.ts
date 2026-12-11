@@ -13,7 +13,9 @@ import {
   type AudioVideoObserver,
   type MeetingSessionStatus,
 } from './chimeSdk.ts';
+import { transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
+import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls } from './audioDevices.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
@@ -53,7 +55,12 @@ function describeStatus(status: MeetingSessionStatus): string {
  * volume into the speaking tracker. Our own attendee id is known up front, so
  * your indicator works even if Slack's ExternalUserId format can't be parsed.
  */
-function watchSpeakers(audioVideo: AudioVideoFacade, options: MediaSessionOptions, localAttendeeId: string): void {
+function watchSpeakers(
+  audioVideo: AudioVideoFacade,
+  options: MediaSessionOptions,
+  localAttendeeId: string,
+  removeAttendee: (attendeeId: string) => void,
+): void {
   const tracker = createSpeakingTracker(options.callbacks.onSpeaking, options.callbacks.onMutedChanged);
   const participants = createParticipantTracker(options.callbacks.onParticipantsChanged);
   const userByAttendee = new Map<string, string>();
@@ -62,6 +69,7 @@ function watchSpeakers(audioVideo: AudioVideoFacade, options: MediaSessionOption
     if (!userId) return;
     participants.update(attendeeId, userId, present);
     if (!present) {
+      removeAttendee(attendeeId);
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
       userByAttendee.delete(attendeeId);
       tracker.remove(userId);
@@ -144,11 +152,28 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     ...(options.cameraInputId ? { deviceId: { exact: options.cameraInputId } } : {}),
   });
 
+  const hands = createHandRaiseControls(audioVideo, {
+    roomId: options.roomId,
+    localUserId: options.localUserId,
+    onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
+  });
   let stopped = false;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped);
+  const onTranscriptEvent = (event: unknown) => {
+    if (event && typeof event === 'object' && 'type' in event) {
+      logger.info(`transcription ${String(event.type)}`);
+      return;
+    }
+    const result = transcriptResultFrom(event, ({ attendeeId, externalUserId }) =>
+      attendeeId === localAttendeeId ? options.localUserId : slackUserIdFromExternalId(externalUserId),
+    );
+    if (result) options.callbacks.onTranscript(result);
+  };
   async function stop(): Promise<void> {
     if (stopped) return;
     stopped = true;
+    hands.stop();
+    audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
     // Video teardown failing (e.g. a camera that already vanished) mustn't leave the call's audio running.
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
     audioVideo.stop();
@@ -163,7 +188,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await audio.setAudioInput(available('audioinput', options.audioInputId));
     await audioVideo.bindAudioElement(speakerOutput);
     await audio.setAudioOutput(available('audiooutput', options.audioOutputId));
-    watchSpeakers(audioVideo, options, localAttendeeId);
+    watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
+    audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
       void stop();
       options.callbacks.onEnded(reason);
@@ -172,6 +198,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
     audioVideo.start();
     await started;
+    hands.start();
     if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
     else audioVideo.realtimeUnmuteLocalAudio();
   } catch (error) {
@@ -181,6 +208,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
 
   return {
     ...audio,
+    setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setCamera: video.setCamera,
     setShader: video.setShader,

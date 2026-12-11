@@ -33,11 +33,24 @@ test('execution transports text as data with HTML and JavaScript delimiters esca
   assert.equal(calls.length, 1);
 });
 
-test('evaluation code is passed to its explicit renderer action as data', async () => {
-  const code = 'return await Promise.resolve({ value: "<sample>" });';
+test('evaluation code reaches the page as a compiled function, not a string to eval', async () => {
+  const code = 'return await Promise.resolve({ value: "<sample>", api: typeof api, doc: document });';
+  const script = executionScript('evaluate', { code });
   const { context, calls } = fixture();
-  await runInNewContext(executionScript('evaluate', { code }), context);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ action: 'evaluate', args: { code } }]);
+  await runInNewContext(script, context);
+  const [call] = calls as { action: string; args: { fn?: unknown; code?: unknown } }[];
+  assert.equal(call?.action, 'evaluate');
+  assert.equal(call?.args.code, undefined);
+  assert.equal(typeof call?.args.fn, 'function');
+  const result = await (call!.args.fn as (...args: unknown[]) => Promise<unknown>)({}, {}, 'D', {});
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { value: '<sample>', api: 'object', doc: 'D' });
+});
+
+test('evaluation code cannot close the compiled function early', () => {
+  assert.throws(
+    () => executionScript('evaluate', { code: '}); globalThis.escaped = true; (async function () {' }),
+    SyntaxError,
+  );
 });
 
 test('disabled plugins and mismatched operation scopes cannot dispatch actions', async () => {

@@ -29,6 +29,12 @@ export const settings = {
       { value: 'right', label: 'Right' },
     ],
   },
+  hideNonVideo: {
+    type: 'boolean',
+    label: 'Hide non-video participants',
+    description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
+    default: false,
+  },
   compactNoVideo: {
     type: 'boolean',
     label: 'Compact participant strip',

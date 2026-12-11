@@ -30,7 +30,7 @@ The focused tools take inspiration from [Slack's official MCP server](https://do
 
 Use the returned cursors/page numbers to paginate. User/channel search filters each returned directory page by name, ID, or profile/topic fields; follow the next cursor even when a page has no matches. `slack_read_file` returns metadata; `slack_download_file` downloads the actual file bytes.
 
-`slack_api` covers additional Web API methods, including lists, bookmarks, pins, and profile updates. Its JSON parameters are encoded for Slack's API. `slack_find_actions` and `slack_dispatch_action` expose Slack's named Redux thunks; these are Slack-private contracts and may change.
+`slack_api` covers additional Web API methods, including lists, bookmarks, pins, and profile updates. Its JSON parameters are encoded for Slack's API. `slack_find_actions` and `slack_dispatch_action` expose Slack's named Redux thunks; pass `store: "client"` for actions Slack keeps on its client store, such as huddle camera controls. `slack_get_state` reads Redux state by dot path, bounded by depth and size, with credential-like fields redacted. These are Slack-private contracts and may change.
 
 `slack_read_ui`, `slack_click`, `slack_type`, and `slack_keypress` operate on the actual desktop page. UI snapshots include visible text and window-scoped element references; take a fresh snapshot after navigation. Typing into Slack's composer uses Quill and does not send until a separate action presses Enter or clicks Send. `slack_evaluate` accepts an async JavaScript function body with `api`, `redux`, `document`, and `window` in scope for advanced operations. It has full page access, not Node or Electron main-process access.
 

@@ -6,6 +6,26 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 169
+
+### New
+
+- Australian now turns images upside down before they upload while you're sending upside down.
+- BetterHuddles lets you add or change the huddle topic from the call controls.
+- BetterHuddles can show live captions, using Slack's own huddle transcription.
+
+## Build 168
+
+### New
+
+- BetterHuddles can hide participants with their cameras off while keeping raised hands and screen shares visible.
+- BetterHuddles lets you raise and lower your hand and see raised hands from other participants.
+
+### Fixed
+
+- WhoReacted no longer clips the edges of people's avatars.
+- Nix builds now use Electron 45 to match newer Slack installations.
+
 ## Build 167
 
 ### Highlights

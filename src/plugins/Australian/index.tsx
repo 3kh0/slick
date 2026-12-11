@@ -1,6 +1,8 @@
 import { SlickPlugin, type Delta } from '$slick';
 import { aussieBlocks } from './emoji.ts';
 import { flipOps } from './flip.ts';
+import { flipImage, isFlippableImage } from './image.ts';
+import { flipUploads } from './upload.ts';
 import * as meta from './meta.ts';
 
 type DeltaConstructor = new (ops?: unknown[]) => Delta;
@@ -12,7 +14,7 @@ const AUSTRALIA =
   'M18 18.9L19.9 19L19.8 20.2L18.7 20.4L18 19.3Z';
 
 export default class Australian extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['elements', 'onMessageSendDelta', 'onMessageSendBlocks'] as const;
+  static readonly requiredAPIs = ['elements', 'redux', 'onMessageSendDelta', 'onMessageSendBlocks'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -20,7 +22,7 @@ export default class Australian extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
 
-  static readonly liveSettings = ['active'];
+  static readonly liveSettings = ['active', 'flipImages'];
 
   private listeners = new Set<() => void>();
   private emoji = new Set<string>();
@@ -37,6 +39,13 @@ export default class Australian extends SlickPlugin<typeof meta.settings> {
     // Block Kit has emoji as their own elements, whichever composer sent them
     this.api.onMessageSendBlocks((blocks) =>
       this.config.active && this.emoji.size ? aussieBlocks(blocks, (name) => this.emoji.has(name)) : blocks,
+    );
+    this.api.redux.patchThunk(
+      'addAndUploadPendingFile',
+      flipUploads(
+        (file): file is File => !!this.config.active && !!this.config.flipImages && isFlippableImage(file),
+        flipImage,
+      ),
     );
     this.installButton();
     void this.loadEmoji();
