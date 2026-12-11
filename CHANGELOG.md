@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Australian now turns images upside down before they upload while you're sending upside down.
+
 ## Build 168
 
 ### New
