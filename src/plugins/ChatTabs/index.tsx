@@ -35,6 +35,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   static readonly liveSettings = [
+    'compactMode',
     'chatNavigation',
     'threadView',
     'autoThreadTabs',
@@ -141,53 +142,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
         <Original {...props} />
       );
     });
-    this.api.setStyle(`
-      .slick-chat-tabs-layout { display:contents; }
-      .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px); }
-      .slick-chat-tabs { position:absolute; top:0; left:0; right:0; z-index:1; background:var(--dt_color-base-sec, #f8f8f8); color:var(--dt_color-content-pry, #1d1c1d); border-bottom:1px solid var(--dt_color-otl-ter, #8885); }
-      .slick-chat-tabs[hidden] { display:none; }
-      .slick-chat-tabs__menu { position:fixed; inset:unset; margin:0; min-width:200px; padding:4px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:6px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 4px 16px #0003; }
-      .slick-chat-tabs__menu button { display:block; width:100%; padding:6px 12px; border:0; border-radius:3px; text-align:left; background:transparent; color:inherit; }
-      .slick-chat-tabs__menu button:disabled { opacity:.4; }
-      .slick-chat-tabs__menu button:enabled:is(:hover,:focus-visible) { background:var(--dt_color-base-hgl-1, #8882); outline:none; }
-      .slick-chat-tabs[data-collapsed=true] { border-bottom:0; }
-      .slick-chat-tabs-search { display:flex; align-items:center; gap:8px; min-width:0; width:100%; -webkit-app-region:no-drag; }
-      .slick-chat-tabs-search > .p-top_nav__search__container { flex:1; min-width:0; }
-      .slick-chat-tabs__new { display:flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; border:0; padding:4px; border-radius:5px; color:inherit; background:transparent; cursor:pointer; -webkit-app-region:no-drag; }
-      .slick-chat-tabs__new:hover { background:color-mix(in srgb, currentColor 9%, transparent); }
-      .slick-chat-tabs__new:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); }
-      .slick-chat-tabs__row { display:flex; align-items:center; gap:4px; padding:5px 8px; }
-      .slick-chat-tabs__list { display:flex; gap:4px; min-width:0; width:100%; overflow-x:scroll; scrollbar-width:thin; }
-      .slick-chat-tabs__tab { display:flex; align-items:center; flex:none; width:25%; min-width:25%; max-width:25%; border-radius:6px; border:1px solid transparent; position:relative; user-select:none; }
-      .slick-chat-tabs__tab[data-dragging] { opacity:.45; }
-      .slick-chat-tabs__tab[data-drop]::after { content:''; position:absolute; top:2px; bottom:2px; width:3px; border-radius:2px; background:var(--dt_color-theme-base-inv-pry, #1264a3); pointer-events:none; }
-      .slick-chat-tabs__tab[data-drop=before]::after { left:-3px; }
-      .slick-chat-tabs__tab[data-drop=after]::after { right:-3px; }
-      .slick-chat-tabs__tab:has([aria-selected=true]) { background:var(--dt_color-base-sec, #8882); border-color:var(--dt_color-otl-ter, #8885); }
-      .slick-chat-tabs button { color:inherit; background:transparent; border:0; border-radius:4px; cursor:pointer; }
-      .slick-chat-tabs__tab:hover { background:color-mix(in srgb, currentColor 7%, transparent); }
-      .slick-chat-tabs button:not(.slick-chat-tabs__select):hover { background:color-mix(in srgb, currentColor 9%, transparent); }
-      .slick-chat-tabs button:focus-visible, .slick-chat-tabs input:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); outline-offset:-2px; }
-      .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:max-content; flex-basis:100%; padding:6px 8px; }
-      .slick-chat-tabs__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-      .slick-chat-tabs__channel-icon { display:flex; flex:none; align-items:center; opacity:.85; }
-      .slick-chat-tabs__avatars { display:flex; align-items:center; flex:none; padding-right:1px; }
-      .slick-chat-tabs__avatar { display:block; width:20px; height:20px; flex:none; object-fit:cover; border-radius:5px; outline:2px solid var(--dt_color-base-pry, #fff); }
-      .slick-chat-tabs__avatar + .slick-chat-tabs__avatar { margin-left:-6px; }
-      .slick-chat-tabs__avatar--fallback { display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; background:var(--dt_color-base-sec, #8883); }
-      .slick-chat-tabs__close { padding:4px 8px; flex:none; font-size:19px; }
-      .slick-chat-tabs__picker { position:fixed; z-index:1000; width:min(360px, 90vw); padding:10px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:8px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 8px 24px #0003; }
-      .slick-chat-tabs__picker input { width:100%; padding:8px; color:inherit; background:var(--dt_color-base-sec, #8881); border:1px solid var(--dt_color-otl-ter, #8885); border-radius:4px; }
-      .slick-chat-tabs__results { max-height:280px; overflow-y:auto; margin-top:6px; }
-      .slick-chat-tabs__results button { display:flex; align-items:center; gap:9px; width:100%; padding:8px; text-align:left; }
-      .slick-chat-tabs__results button[aria-selected=true] { background:color-mix(in srgb, currentColor 8%, transparent); }
-      .slick-chat-tabs__picker-heading { padding:9px 8px 3px; font-size:12px; opacity:.65; }
-      .slick-chat-tabs__picker-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-      .slick-chat-tabs__split-drop { position:fixed; right:8px; bottom:8px; width:clamp(160px, 30vw, 360px); z-index:1000; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:20px; text-align:center; border:1px dashed currentColor; border-radius:8px; background:color-mix(in srgb, var(--dt_color-base-pry, #fff) 92%, transparent); color:var(--dt_color-content-pry, #1d1c1d); }
-      .slick-chat-tabs__split-drop[data-over=true] { border-style:solid; box-shadow:inset 0 0 0 1px currentColor; }
-      .slick-chat-tabs__split-drop > span { font-size:13px; opacity:.7; }
-      .slick-chat-tabs__notice { padding:4px 12px; font-size:12px; }
-    `);
+    this.updateStyle();
     this.api.patchComponent<{ windowId?: string }>('ClientPrimaryView', (Original) => (props) => {
       const active = this.active.use();
       if (!active || (props.windowId && props.windowId !== 'main')) return <Original {...props} />;
@@ -226,6 +181,117 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
 
   onSettingsChange() {
     this.settingsVersion.set(this.settingsVersion.get() + 1);
+    this.updateStyle();
+  }
+
+  private updateStyle() {
+    if (!this.config.compactMode) {
+      // CSS for normal mode tabs.
+      this.api.setStyle(`
+        .slick-chat-tabs-layout { display:contents; }
+        .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px); }
+        .slick-chat-tabs { position:absolute; top:0; left:0; right:0; z-index:1; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); border-bottom:1px solid var(--dt_color-otl-ter, #8885); }
+        .slick-chat-tabs[hidden] { display:none; }
+        .slick-chat-tabs__menu { position:fixed; inset:unset; margin:0; min-width:200px; padding:4px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:6px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 4px 16px #0003; }
+        .slick-chat-tabs__menu button { display:block; width:100%; padding:6px 12px; border:0; border-radius:3px; text-align:left; background:transparent; color:inherit; }
+        .slick-chat-tabs__menu button:disabled { opacity:.4; }
+        .slick-chat-tabs__menu button:enabled:is(:hover,:focus-visible) { background:var(--dt_color-base-hgl-1, #8882); outline:none; }
+        .slick-chat-tabs[data-collapsed=true] { border-bottom:0; }
+        .slick-chat-tabs-search { display:flex; align-items:center; gap:8px; min-width:0; width:100%; -webkit-app-region:no-drag; }
+        .slick-chat-tabs-search > .p-top_nav__search__container { flex:1; min-width:0; }
+        .slick-chat-tabs__new { display:flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; border:0; padding:4px; border-radius:5px; color:inherit; background:transparent; cursor:pointer; -webkit-app-region:no-drag; }
+        .slick-chat-tabs__new:hover { background:color-mix(in srgb, currentColor 9%, transparent); }
+        .slick-chat-tabs__new:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); }
+        .slick-chat-tabs__row { display:flex; align-items:center; gap:4px; padding:5px 8px; }
+        .slick-chat-tabs__list { display:flex; gap:4px; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+        .slick-chat-tabs__tab { display:flex; align-items:center; flex:none; max-width:220px; border-radius:6px; border:1px solid transparent; }
+        .slick-chat-tabs__tab { position:relative; user-select:none; }
+        .slick-chat-tabs__tab[data-dragging] { opacity:.45; }
+        .slick-chat-tabs__tab[data-drop]::after { content:''; position:absolute; top:2px; bottom:2px; width:3px; border-radius:2px; background:var(--dt_color-theme-base-inv-pry, #1264a3); pointer-events:none; }
+        .slick-chat-tabs__tab[data-drop=before]::after { left:-3px; }
+        .slick-chat-tabs__tab[data-drop=after]::after { right:-3px; }
+        .slick-chat-tabs__tab:has([aria-selected=true]) { background:var(--dt_color-base-sec, #8882); border-color:var(--dt_color-otl-ter, #8885); }
+        .slick-chat-tabs button { color:inherit; background:transparent; border:0; border-radius:4px; cursor:pointer; }
+        .slick-chat-tabs__tab:hover { background:color-mix(in srgb, currentColor 7%, transparent); }
+        .slick-chat-tabs button:not(.slick-chat-tabs__select):hover { background:color-mix(in srgb, currentColor 9%, transparent); }
+        .slick-chat-tabs button:focus-visible, .slick-chat-tabs input:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3); outline-offset:-2px; }
+        .slick-chat-tabs__select { display:flex; align-items:center; gap:7px; min-width:0; padding:6px 8px; }
+        .slick-chat-tabs__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .slick-chat-tabs__channel-icon { display:flex; flex:none; align-items:center; opacity:.85; }
+        .slick-chat-tabs__avatars { display:flex; align-items:center; flex:none; padding-right:1px; }
+        .slick-chat-tabs__avatar { display:block; width:20px; height:20px; flex:none; object-fit:cover; border-radius:5px; outline:2px solid var(--dt_color-base-pry, #fff); }
+        .slick-chat-tabs__avatar + .slick-chat-tabs__avatar { margin-left:-6px; }
+        .slick-chat-tabs__avatar--fallback { display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; background:var(--dt_color-base-sec, #8883); }
+        .slick-chat-tabs__close { padding:4px 8px; flex:none; font-size:19px; }
+        .slick-chat-tabs__picker { position:fixed; z-index:1000; width:min(360px, 90vw); padding:10px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:8px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 8px 24px #0003; }
+        .slick-chat-tabs__picker input { width:100%; padding:8px; color:inherit; background:var(--dt_color-base-sec, #8881); border:1px solid var(--dt_color-otl-ter, #8885); border-radius:4px; }
+        .slick-chat-tabs__results { max-height:280px; overflow-y:auto; margin-top:6px; }
+        .slick-chat-tabs__results button { display:flex; align-items:center; gap:9px; width:100%; padding:8px; text-align:left; }
+        .slick-chat-tabs__results button[aria-selected=true] { background:color-mix(in srgb, currentColor 8%, transparent); }
+        .slick-chat-tabs__picker-heading { padding:9px 8px 3px; font-size:12px; opacity:.65; }
+        .slick-chat-tabs__picker-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+        .slick-chat-tabs__split-drop { position:fixed; right:8px; bottom:8px; width:clamp(160px, 30vw, 360px); z-index:1000; display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:20px; text-align:center; border:1px dashed currentColor; border-radius:8px; background:color-mix(in srgb, var(--dt_color-base-pry, #fff) 92%, transparent); color:var(--dt_color-content-pry, #1d1c1d); }
+        .slick-chat-tabs__split-drop[data-over=true] { border-style:solid; box-shadow:inset 0 0 0 1px currentColor; }
+        .slick-chat-tabs__split-drop > span { font-size:13px; opacity:.7; }
+        .slick-chat-tabs__notice { padding:4px 12px; font-size:12px; }
+      `);
+    } else {
+      // CSS for compact mode tabs.
+      this.api.setStyle(`
+        .slick-chat-tabs-layout { display:contents !important; }
+        .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px) !important; }
+        .slick-chat-tabs { position:absolute !important; top:0 !important; left:0 !important; right:0 !important; z-index:1 !important; background:var(--dt_color-base-pry, #fff) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; border-bottom:1px solid var(--dt_color-otl-ter, #8885) !important; }
+        .slick-chat-tabs[hidden] { display:none !important; }
+        .slick-chat-tabs__menu { position:fixed !important; inset:unset; margin:0 !important; min-width:200px !important; padding:4px !important; border:1px solid var(--dt_color-otl-ter, #8885) !important; border-radius:6px !important; background:var(--dt_color-base-pry, #fff) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; box-shadow:0 4px 16px #0003 !important; }
+        .slick-chat-tabs__menu button { display:block !important; width:100% !important; padding:6px 12px !important; border:0 !important; border-radius:3px !important; text-align:left !important; background:transparent !important; color:inherit !important; }
+        .slick-chat-tabs__menu button:disabled { opacity:.4 !important; }
+        .slick-chat-tabs__menu button:enabled:is(:hover,:focus-visible) { background:var(--dt_color-base-hgl-1, #8882) !important; outline:none !important; }
+        .slick-chat-tabs[data-collapsed=true] { border-bottom:0 !important; }
+        .slick-chat-tabs-search { display:flex !important; align-items:center !important; gap:8px !important; min-width:0 !important; width:100% !important; -webkit-app-region:no-drag !important; }
+        .slick-chat-tabs-search > .p-top_nav__search__container { flex:1 !important; min-width:0 !important; }
+        .slick-chat-tabs__new { display:flex !important; align-items:center !important; justify-content:center !important; flex:none !important; width:28px !important; height:28px !important; border:0 !important; padding:4px !important; border-radius:5px !important; color:inherit !important; background:transparent !important; cursor:pointer !important; -webkit-app-region:no-drag !important; }
+        .slick-chat-tabs__new:hover { background:color-mix(in srgb, currentColor 9%, transparent) !important; }
+        .slick-chat-tabs__new:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3) !important; }
+        .slick-chat-tabs__row { display:flex !important; align-items:center !important; gap:4px !important;  margin-bottom: -1px !important;max-height: 6vh !important;margin-top: 5px !important;padding-left: 5px !important; padding-top: 0px !important; padding-bottom: 0px !important; max-height: 30px !important; }
+        .slick-chat-tabs__list { display:flex !important; gap:4px !important; min-width:0 !important; overflow-x:auto !important; scrollbar-width:thin !important; }
+        .slick-chat-tabs__tab { display:flex !important; align-items:center !important; flex:none !important; max-width:220px !important; border-radius:6px !important; border:1px solid transparent !important; }
+        .slick-chat-tabs__tab { position:relative !important; user-select:none !important; }
+        .slick-chat-tabs__tab[data-dragging] { opacity:.45 !important; }
+        .slick-chat-tabs__tab[data-drop]::after { content:'' !important; position:absolute !important; top:2px !important; bottom:2px !important; width:3px !important; border-radius:2px !important; background:var(--dt_color-theme-base-inv-pry, #1264a3) !important; pointer-events:none !important; }
+        .slick-chat-tabs__tab[data-drop=before]::after { left:-3px !important; }
+        .slick-chat-tabs__tab[data-drop=after]::after { right:-3px !important; }
+        .slick-chat-tabs__tab:has([aria-selected=true]) { background:var(--dt_color-base-sec, #8882) !important; border-color:var(--dt_color-otl-ter, #8885) !important; }
+        .slick-chat-tabs button { color:inherit !important; background:transparent !important; border:0 !important; border-radius:4px !important; cursor:pointer !important; }
+        .slick-chat-tabs__tab:hover { background:color-mix(in srgb, currentColor 7%, transparent) !important; }
+        .slick-chat-tabs button:not(.slick-chat-tabs__select):hover { background:color-mix(in srgb, currentColor 9%, transparent) !important; }
+        .slick-chat-tabs button:focus-visible, .slick-chat-tabs input:focus-visible { outline:2px solid var(--dt_color-theme-base-inv-pry, #1264a3) !important; outline-offset:-2px !important; }
+        .slick-chat-tabs__select { display:flex !important; align-items:center !important; gap:7px !important;  padding:2px 8px !important; min-width: 0 !important;}
+        .slick-chat-tabs__name { overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; }
+        .slick-chat-tabs__channel-icon { display:flex !important; flex:none !important; align-items:center !important; opacity:.85 !important; }
+        .slick-chat-tabs__avatars { display:flex !important; align-items:center !important; flex:none !important; padding-right:1px !important; }
+        .slick-chat-tabs__avatar { display:block !important; width:20px !important; height:20px !important; flex:none !important; object-fit:cover !important; border-radius:5px !important; outline:2px solid var(--dt_color-base-pry, #fff) !important; }
+        .slick-chat-tabs__avatar + .slick-chat-tabs__avatar { margin-left:-6px !important; }
+        .slick-chat-tabs__avatar--fallback { display:flex !important; align-items:center !important; justify-content:center !important; font-size:9px !important; font-weight:700 !important; background:var(--dt_color-base-sec, #8883) !important; }
+        .slick-chat-tabs__close { padding:4px 8px !important; flex:none !important; font-size:19px !important; }
+        .slick-chat-tabs__picker { position:fixed !important; z-index:1000 !important; width:min(360px, 90vw) !important; padding:10px !important; border:1px solid var(--dt_color-otl-ter, #8885) !important; border-radius:8px !important; background:var(--dt_color-base-pry, #fff) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; box-shadow:0 8px 24px #0003 !important; }
+        .slick-chat-tabs__picker input { width:100% !important; padding:8px !important; color:inherit !important; background:var(--dt_color-base-sec, #8881) !important; border:1px solid var(--dt_color-otl-ter, #8885) !important; border-radius:4px !important; }
+        .slick-chat-tabs__results { max-height:280px !important; overflow-y:auto !important; margin-top:6px !important; }
+        .slick-chat-tabs__results button { display:flex !important; align-items:center !important; gap:9px !important; width:100% !important; padding:8px !important; text-align:left !important; }
+        .slick-chat-tabs__results button[aria-selected=true] { background:color-mix(in srgb, currentColor 8%, transparent) !important; }
+        .slick-chat-tabs__picker-heading { padding:9px 8px 3px !important; font-size:12px !important; opacity:.65 !important; }
+        .slick-chat-tabs__picker-name { overflow:hidden !important; white-space:nowrap !important; text-overflow:ellipsis !important; }
+        .slick-chat-tabs__split-drop { position:fixed !important; right:8px !important; bottom:8px !important; width:clamp(160px, 30vw, 360px) !important; z-index:1000 !important; display:flex !important; flex-direction:column !important; gap:12px !important; align-items:center !important; justify-content:center !important; padding:20px !important; text-align:center !important; border:1px dashed currentColor !important; border-radius:8px !important; background:color-mix(in srgb, var(--dt_color-base-pry, #fff) 92%, transparent) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; }
+        .slick-chat-tabs__split-drop[data-over=true] { border-style:solid !important; box-shadow:inset 0 0 0 1px currentColor !important; }
+        .slick-chat-tabs__split-drop > span { font-size:13px !important; opacity:.7 !important; }
+        .slick-chat-tabs__notice { padding:4px 12px !important; font-size:12px !important; }
+        .slick-chat-tabs__list { overflow-x: scroll !important; }
+        .slick-chat-tabs__tab { width: 25% !important; min-width: 25% !important; }
+        .slick-chat-tabs { background: var(--dt_color-base-sec, #f8f8f8) !important; }
+        .slick-chat-tabs__tab { max-width: 25% !important; }
+        .slick-chat-tabs__list { width: 100% !important; }
+        .slick-chat-tabs__select { min-width: 0 !important;flex-basis: 100% !important; }
+      `);
+    }
   }
 
   private sidebarClick = (event: MouseEvent) => {

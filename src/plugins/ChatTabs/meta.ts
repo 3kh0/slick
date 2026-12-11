@@ -7,6 +7,12 @@ export const description =
 export const category: PluginCategory = 'app';
 export const defaultEnabled = false;
 export const settings = {
+  compactMode: {
+    type: 'boolean',
+    label: 'Enable compact tabs',
+    default: false,
+    description: 'Makes tabs skinnier to not clutter UI.',
+  },
   chatNavigation: {
     type: 'select',
     label: 'Opening a chat from Slack',
