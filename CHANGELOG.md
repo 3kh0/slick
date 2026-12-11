@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - Australian now turns images upside down before they upload while you're sending upside down.
+- BetterHuddles lets you add or change the huddle topic from the call controls.
 
 ## Build 168
 

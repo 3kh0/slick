@@ -1,7 +1,8 @@
-// Mute, camera, screen share, full screen and leave, for the huddle you're in.
+// Mute, camera, screen share, full screen, topic and leave, for the huddle you're in.
 
 import { useCallState, useHuddleUi } from './context.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { HuddleTopic } from './HuddleTopic.tsx';
 import { InvitePeople } from './InvitePeople.tsx';
 
 type Tone = 'default' | 'active' | 'warning' | 'danger';
@@ -112,6 +113,7 @@ export function CompactControls({ onControlError }: Pick<ControlsProps, 'onContr
       <HandButton onControlError={onControlError} />
       <InvitePeople />
       <ThreadButton onControlError={onControlError} />
+      <HuddleTopic />
       <LeaveButton />
     </div>
   );
@@ -159,6 +161,7 @@ export function Controls({ onControlError, fullscreen, onToggleFullscreen, onTog
       />
       <ControlButton label="Huddle settings" icon="settings" onClick={onToggleSettings} />
       <ThreadButton onControlError={onControlError} />
+      <HuddleTopic />
       <InvitePeople />
       <LeaveButton />
     </div>
