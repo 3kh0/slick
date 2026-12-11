@@ -408,6 +408,21 @@ export const CALL_WINDOW_CSS = `
   font-size: 13px;
 }
 .sbh-window:not(.sbh-window--filled) .sbh-header { cursor: grab; }
+.sbh-cc {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  height: calc(3 * 1.4em);
+  max-width: 760px;
+  margin: 0 auto 12px;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sbh-cc-line { flex: none; margin: 0; overflow-wrap: anywhere; }
+.sbh-cc-line strong { margin-right: 4px; }
+.sbh-cc-waiting { opacity: 0.6; }
 /* Settings slide over the stage. */
 .sbh-body { position: relative; }
 .sbh-settings {

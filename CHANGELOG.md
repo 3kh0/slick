@@ -10,6 +10,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - Australian now turns images upside down before they upload while you're sending upside down.
 - BetterHuddles lets you add or change the huddle topic from the call controls.
+- BetterHuddles can show live captions, using Slack's own huddle transcription.
 
 ## Build 168
 

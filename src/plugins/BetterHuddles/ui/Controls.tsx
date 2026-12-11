@@ -1,4 +1,4 @@
-// Mute, camera, screen share, full screen, topic and leave, for the huddle you're in.
+// Mute, camera, screen share, captions, full screen, topic and leave, for the huddle you're in.
 
 import { useCallState, useHuddleUi } from './context.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -153,6 +153,14 @@ export function Controls({ onControlError, fullscreen, onToggleFullscreen, onTog
         onClick={run("Couldn't change screen sharing", call.toggleScreenShare)}
       />
       <HandButton onControlError={onControlError} />
+      <ControlButton
+        label={state.captionsOn ? 'Turn off captions' : 'Turn on captions'}
+        icon="captions"
+        pressed={state.captionsOn}
+        tone={state.captionsOn ? 'active' : 'default'}
+        disabled={!connected}
+        onClick={run("Couldn't turn on captions", call.toggleCaptions)}
+      />
       <ControlButton
         label={fullscreen ? 'Exit full screen' : 'Full screen'}
         icon={fullscreen ? 'minimize' : 'maximize'}

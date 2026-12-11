@@ -1,3 +1,5 @@
+import type { TranscriptResult } from '../captions.ts';
+
 /**
  * The media side of a huddle (audio, camera, screen share). Slack hands
  * rooms.join callers an AWS Chime meeting + attendee (`call.free_willy`); the
@@ -24,6 +26,8 @@ export interface MediaCallbacks {
   onScreenShareEnded: () => void;
   /** Slack user ids connected to the call's audio, in join order (you included). */
   onParticipantsChanged: (userIds: string[]) => void;
+  /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
+  onTranscript: (result: TranscriptResult) => void;
 }
 
 /** One video stream to show. `tileId` is what `bindTile` attaches a <video> to. */

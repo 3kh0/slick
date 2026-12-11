@@ -29,6 +29,7 @@ function setup({
   cameraError,
   leaveError,
   shaderError,
+  startTranscriptionError,
 }: {
   joinResult?: unknown;
   joinError?: Error;
@@ -36,6 +37,7 @@ function setup({
   cameraError?: Error;
   leaveError?: Error;
   shaderError?: Error;
+  startTranscriptionError?: Error;
 } = {}) {
   const saved: CallPreferences[] = [];
   const posts: { team: string; method: string; params: Record<string, unknown>; keepalive?: boolean }[] = [];
@@ -44,6 +46,7 @@ function setup({
   let mediaOptions: MediaSessionOptions | undefined;
   let releaseMedia: (() => void) | undefined;
   const holdMedia = { enabled: false };
+  const holdPost: { method: string; release?: () => void } = { method: '' };
 
   const call = createHuddleCall({
     preferences: { ...DEFAULT_PREFERENCES, shaderSource: 'void mainImage(out vec4 c, in vec2 p) {}' },
@@ -62,6 +65,8 @@ function setup({
       options?: { keepalive?: boolean },
     ) => {
       posts.push({ team: team.id, method, params, keepalive: options?.keepalive });
+      if (method === holdPost.method) await new Promise<void>((resolve) => (holdPost.release = resolve));
+      if (method === 'rooms.startTranscription' && startTranscriptionError) throw startTranscriptionError;
       if (leaveError) throw leaveError;
       return { ok: true };
     }) as never,
@@ -104,6 +109,7 @@ function setup({
     posts,
     medias,
     holdMedia,
+    holdPost,
     saved,
     release: () => releaseMedia?.(),
     callbacks: () => callbacks!,
@@ -422,5 +428,98 @@ describe('huddleCall video effect', () => {
     await call.leave();
     await call.join('C2');
     assert.equal(call.state.get().shaderOn, false);
+  });
+});
+
+describe('huddleCall captions', () => {
+  const transcript = (resultId: string, text: string) => ({
+    resultId,
+    words: [{ userId: 'U_OTHER', text, startMs: 1000, endMs: 1300 }],
+  });
+  const methods = (posts: { method: string }[]) => posts.map((post) => post.method);
+
+  it('asks Slack to transcribe with the token rooms.join used, and keeps words only while captions are on', async () => {
+    const { call, posts, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onTranscript(transcript('r0', 'before'));
+    await call.toggleCaptions();
+    assert.deepEqual(posts.at(-1), {
+      team: 'T1',
+      method: 'rooms.startTranscription',
+      params: { call_id: 'R123' },
+      keepalive: undefined,
+    });
+    assert.equal(call.state.get().captionsOn, true);
+    callbacks().onTranscript(transcript('r1', 'hello'));
+    assert.deepEqual(
+      call.state.get().captions.map((word) => word.text),
+      ['hello'],
+    );
+    await call.toggleCaptions();
+    assert.deepEqual(posts.at(-1)?.method, 'rooms.stopTranscription');
+    assert.equal(call.state.get().captionsOn, false);
+    assert.deepEqual(call.state.get().captions, []);
+    callbacks().onTranscript(transcript('r2', 'after'));
+    assert.deepEqual(call.state.get().captions, []);
+  });
+
+  it('turns captions back off and reports why when Slack refuses', async () => {
+    const { call, posts } = setup({
+      startTranscriptionError: new SlackApiError('rooms.startTranscription', 'permission_denied'),
+    });
+    await call.join('C1');
+    await assert.rejects(call.toggleCaptions(), /permission_denied/);
+    assert.equal(call.state.get().captionsOn, false);
+    await call.leave();
+    assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription', 'rooms.leave']);
+  });
+
+  it('releases transcription when you leave, even through unload', async () => {
+    const { call, posts } = setup();
+    await call.join('C1');
+    await call.toggleCaptions();
+    await call.leave({ keepalive: true });
+    const stop = posts.find((post) => post.method === 'rooms.stopTranscription');
+    assert.deepEqual(stop, {
+      team: 'T1',
+      method: 'rooms.stopTranscription',
+      params: { call_id: 'R123' },
+      keepalive: true,
+    });
+    assert.equal(posts.at(-1)?.method, 'rooms.leave');
+    assert.equal(call.state.get().captionsOn, false);
+  });
+
+  it('releases transcription that Slack started after you had already left', async () => {
+    const { call, posts, holdPost } = setup();
+    await call.join('C1');
+    holdPost.method = 'rooms.startTranscription';
+    const turningOn = call.toggleCaptions();
+    await call.leave();
+    holdPost.method = '';
+    holdPost.release?.();
+    await turningOn;
+    assert.deepEqual(methods(posts), [
+      'rooms.join',
+      'rooms.startTranscription',
+      'rooms.leave',
+      'rooms.stopTranscription',
+    ]);
+  });
+
+  it('releases transcription when Chime ends the call', async () => {
+    const { call, posts, callbacks } = setup();
+    await call.join('C1');
+    await call.toggleCaptions();
+    callbacks().onEnded('The huddle ended.');
+    await Promise.resolve();
+    assert.equal(posts.at(-1)?.method, 'rooms.stopTranscription');
+  });
+
+  it("does nothing when you're not in a huddle", async () => {
+    const { call, posts } = setup();
+    await call.toggleCaptions();
+    assert.deepEqual(posts, []);
+    assert.equal(call.state.get().captionsOn, false);
   });
 });

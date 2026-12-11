@@ -13,6 +13,7 @@ import {
   type AudioVideoObserver,
   type MeetingSessionStatus,
 } from './chimeSdk.ts';
+import { transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls } from './audioDevices.ts';
@@ -158,10 +159,21 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   });
   let stopped = false;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped);
+  const onTranscriptEvent = (event: unknown) => {
+    if (event && typeof event === 'object' && 'type' in event) {
+      logger.info(`transcription ${String(event.type)}`);
+      return;
+    }
+    const result = transcriptResultFrom(event, ({ attendeeId, externalUserId }) =>
+      attendeeId === localAttendeeId ? options.localUserId : slackUserIdFromExternalId(externalUserId),
+    );
+    if (result) options.callbacks.onTranscript(result);
+  };
   async function stop(): Promise<void> {
     if (stopped) return;
     stopped = true;
     hands.stop();
+    audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
     // Video teardown failing (e.g. a camera that already vanished) mustn't leave the call's audio running.
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
     audioVideo.stop();
@@ -177,6 +189,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await audioVideo.bindAudioElement(speakerOutput);
     await audio.setAudioOutput(available('audiooutput', options.audioOutputId));
     watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
+    audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
       void stop();
       options.callbacks.onEnded(reason);
