@@ -26,7 +26,14 @@ export type SendAsHost = {
 };
 
 type Membership = { member: boolean; canJoin: boolean; error?: string };
-type ReactAsTarget = { reactionKey: string; name: string; at: { x: number; y: number }; done?: () => void };
+type ReactAsTarget = {
+  reactionKey: string;
+  name: string;
+  at: { x: number; y: number };
+  done?: () => void;
+  release?: () => void;
+};
+type HoverContext = React.Context<{ setHover?: (hover: boolean) => void } | null>;
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
 type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
 
@@ -34,6 +41,9 @@ type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
 const isReactDomClient = (exp: any): exp is ReactDomClient =>
   typeof exp?.createRoot === 'function' &&
   (typeof exp.hydrateRoot === 'function' || String(exp.createRoot).includes('formatProdErrorMessage(299)'));
+// MessageHover counts setHover(true) holds and keeps the hover bar up while any are held.
+const isHoverContext = (exp: any): exp is HoverContext =>
+  exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'HoverContext';
 const NO_USERS: string[] = [];
 type ComposerInfo = { channelId?: string; threadTs?: string; channelName?: string; isDm?: boolean };
 
@@ -56,6 +66,8 @@ export class SendAs {
   /** The message the hover bar or emoji picker around a button reacts to. */
   private readonly reactionTarget = React.createContext<string | null>(null);
   private readonly reactAs;
+  private readonly hoverContext;
+  private readonly NoHover: HoverContext = React.createContext<{ setHover?: (hover: boolean) => void } | null>(null);
   private menuRoot: { root: ReactRoot; host: HTMLElement } | null = null;
   private stopped = false;
 
@@ -64,6 +76,7 @@ export class SendAs {
     this.memberships = new host.api.Store<Record<string, Membership & { at: number }>>({});
     this.composerFiles = new host.api.Store<Record<string, number>>({});
     this.reactAs = new host.api.Store<ReactAsTarget | null>(null);
+    this.hoverContext = new host.api.Store<HoverContext | undefined>(undefined);
   }
 
   uploadsLocked(): boolean {
@@ -207,6 +220,7 @@ export class SendAs {
 
   stop() {
     this.stopped = true;
+    this.closeReactAs();
     this.menuRoot?.root.unmount();
     this.menuRoot?.host.remove();
     this.menuRoot = null;
@@ -406,6 +420,7 @@ export class SendAs {
     }
 
     // Quick reactions in the hover bar.
+    void this.api.waitForExport<HoverContext>(isHoverContext).then((context) => this.hoverContext.set(context));
     this.api.patchComponent<{ reactionKey?: string }>('BaseMessageActionsContainer', (Original) => (props) => (
       <this.reactionTarget.Provider value={props.reactionKey ?? null}>
         <Original {...props} />
@@ -415,7 +430,7 @@ export class SendAs {
       const reactionKey = React.useContext(this.reactionTarget);
       if (!reactionKey || typeof props.emoji !== 'string') return <Original {...props} />;
       return (
-        <Trigger reactionKey={reactionKey} name={props.emoji}>
+        <Trigger reactionKey={reactionKey} name={props.emoji} holdHover>
           <Original {...props} />
         </Trigger>
       );
@@ -451,37 +466,47 @@ export class SendAs {
       reactionKey,
       name,
       closePicker,
+      holdHover,
       children,
     }: {
       reactionKey: string;
       name: string;
       closePicker?: boolean;
+      holdHover?: boolean;
       children: React.ReactNode;
-    }) => (
-      <span
-        style={{ display: 'contents' }}
-        onContextMenu={(event) => {
-          if (!this.altList().length) return;
-          event.preventDefault();
-          event.stopPropagation();
-          const picker = closePicker ? (event.target as Element).closest('.p-emoji_picker') : null;
-          this.openReactAs({
-            reactionKey,
-            name,
-            at: { x: event.clientX, y: event.clientY },
-            done: picker
-              ? () => picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))
-              : undefined,
-          });
-        }}
-      >
-        {children}
-      </span>
-    );
+    }) => {
+      const setHover = React.useContext(this.hoverContext.use() ?? this.NoHover)?.setHover;
+      return (
+        <span
+          style={{ display: 'contents' }}
+          onContextMenu={(event) => {
+            if (!this.altList().length) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const picker = closePicker ? (event.target as Element).closest('.p-emoji_picker') : null;
+            const hold = holdHover ? setHover : undefined;
+            hold?.(true);
+            this.openReactAs({
+              reactionKey,
+              name,
+              at: { x: event.clientX, y: event.clientY },
+              done: picker
+                ? () =>
+                    picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))
+                : undefined,
+              release: hold && (() => hold(false)),
+            });
+          }}
+        >
+          {children}
+        </span>
+      );
+    };
   }
 
   /** The menu lives in its own root so it outlasts the hover bar or picker that opened it. */
   private openReactAs(target: ReactAsTarget) {
+    this.reactAs.get()?.release?.();
     this.reactAs.set(target);
     if (this.menuRoot) return;
     void this.api.waitForExport<ReactDomClient>(isReactDomClient).then((dom) => {
@@ -495,10 +520,15 @@ export class SendAs {
     });
   }
 
+  private closeReactAs() {
+    this.reactAs.get()?.release?.();
+    this.reactAs.set(null);
+  }
+
   private readonly ReactAsMenu = () => {
     const target = this.reactAs.use();
     if (!target) return null;
-    const close = () => this.reactAs.set(null);
+    const close = () => this.closeReactAs();
     const { reactionKey, name } = target;
     return (
       <Popover
