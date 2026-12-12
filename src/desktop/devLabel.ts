@@ -64,7 +64,7 @@ export function labelWindow(window: Electron.BrowserWindow, label: string, platf
 
 const css = ([r, g, b]: Rgb) => `rgb(${r} ${g} ${b})`;
 
-// A strip of hazard tape along the top edge, with the label hanging off it beside the macOS traffic lights.
+// A strip of hazard tape along the top edge, with the branch beside the macOS traffic lights.
 export function labelCss(label: string, platform: NodeJS.Platform): string {
   const rgb = labelColor(label);
   return `
@@ -81,15 +81,15 @@ html::before {
 }
 html::after {
   content: ${JSON.stringify(label)} / '';
-  top: ${TAPE}px;
-  left: ${platform === 'darwin' ? 80 : 56}px;
-  max-width: 180px;
+  top: 10px;
+  left: ${platform === 'darwin' ? 84 : 56}px;
+  max-width: clamp(72px, 12vw, 160px);
   overflow: hidden;
-  padding: 0 8px 1px;
-  border-radius: 0 0 6px 6px;
-  background: ${css(rgb)};
-  color: ${css(DARK)};
-  font: 600 11px/15px system-ui, sans-serif;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, ${css(rgb)} 22%, #141414);
+  color: color-mix(in srgb, ${css(rgb)} 65%, white);
+  font: 600 11px/18px ui-monospace, monospace;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
