@@ -244,7 +244,7 @@ function createCtx(plugin: SlickMainPlugin, entry: () => Registered): MainCtx {
       async fetch(url, init) {
         need('net');
         const response = await fetch(url, init);
-        return { status: response.status, body: await response.text() };
+        return { status: response.status, body: await response.text(), setCookie: response.headers.getSetCookie() };
       },
     },
 

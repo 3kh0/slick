@@ -120,7 +120,7 @@ Slick discovers these integrations before calling `start()`. Accessing one you d
 | `onMessageSendBlocks` | `api.onMessageSendBlocks(transform)`: synchronous Block Kit transform for sends, edits and scheduled drafts. |
 | `addSendCheck`        | `api.addSendCheck(check)`: hold a message back in the composer by returning (or resolving) `false`.          |
 
-Base helpers don't need a `requiredAPIs` entry: `patchComponent`, module/component discovery, `setStyle`, `onDocument`, `deferResizeWork`, `Store`, `storage`, `Cache`, `storedFileUrl`, `settings`, `userAPI`, `fetch`, `main`, `loader`, `id`, and `signal`.
+Base helpers don't need a `requiredAPIs` entry: `patchComponent`, `patchExport` (wraps one of the plain functions in `HOOKABLE_EXPORTS` in [`webpack.ts`](../app/slack/webpack.ts); add a name there to hook another), module/component discovery, `setStyle`, `onDocument`, `deferResizeWork`, `Store`, `storage`, `Cache`, `storedFileUrl`, `settings`, `userAPI`, `fetch`, `main`, `loader`, `id`, and `signal`.
 
 For exact signatures, start with [`SlickAPI` in pluginManager.ts](../app/pluginManager.ts), then the implementations in [`app/slack`](../app/slack) and [`app/api`](../app/api). This is code patching Slack internals, not a Salesforce-blessed SDK. Component names and shapes can change.
 
@@ -173,7 +173,7 @@ Supported types, defined in [`shared/settings.ts`](../shared/settings.ts):
 | `names`    | Map of Slack user IDs to names. See [Nicknames](Nicknames/meta.ts).                                               |
 | `schedule` | Rules with `days`, `start`, `end`, and `status`, plus `statuses` choices. See [OfficeHours](OfficeHours/meta.ts). |
 
-All settings have a `label` and can have a `description`. Set `hidden: true` to leave one out of the generated rows when your own [panel](#custom-plugin-settings-and-message-actions) edits it. To save a value from your own UI, use `await this.api.settings.set('selectionColor', '#00aa88')`. Mutating `this.config` directly doesn't persist anything.
+All settings have a `label` and can have a `description`. Set `hidden: true` to leave one out of the generated rows when your own [panel](#custom-plugin-settings-and-message-actions) edits it. Set `when: { setting: 'other', is: true }` to show a row only while another setting has that value; declare it right after the setting it depends on. To save a value from your own UI, use `await this.api.settings.set('selectionColor', '#00aa88')`. Mutating `this.config` directly doesn't persist anything.
 
 By default, saving a setting restarts the plugin. For live updates to the selection-color example, add these members and move the CSS call into `applyStyle()`:
 

@@ -217,7 +217,7 @@ test('native SSB completion automatically reopens the parked client with fresh s
   assert.equal(sender.getURL(), 'https://app.slack.com/client');
   assert.match(hidden.getURL(), /auth.loginMagicBulk/);
   assert.equal(steps.at(-1), '1:https://app.slack.com/client');
-  assert.ok(pages.some((page) => page.includes('Finishing your Slack sign-in')));
+  assert.ok(pages.some((page) => page.includes('Switching accounts')));
   assert.ok(events.some(({ event }) => event === 'signin.complete'));
   assert.doesNotMatch(JSON.stringify(events), /new-secret|magic_tokens|saved-token/);
   assert.equal(navigation.takeHandoff(sender), null);
@@ -234,7 +234,7 @@ test('failed SSB leaves an actionable page and never boots the previous account'
     async () => {},
   );
   assert.equal(sender.getURL(), 'about:blank');
-  assert.ok(pages.some((page) => page.includes('Sign-in needs attention') && page.includes('Continue to Slack')));
+  assert.ok(pages.some((page) => page.includes("Sign-in didn't finish") && page.includes('Sign in again')));
   assert.ok(events.some(({ event }) => event === 'signin.waiting'));
 });
 

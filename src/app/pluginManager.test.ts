@@ -42,6 +42,7 @@ const bundle = await build({
       export const getByProps = () => {};
       export const getExport = () => {};
       export const getValueSource = () => {};
+      export const hookExport = () => () => {};
       export const moduleSources = () => {};
       export const waitForExport = () => new Promise(() => {});
       export const getStore = () => null;

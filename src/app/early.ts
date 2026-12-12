@@ -51,6 +51,7 @@ export type EarlyCore = typeof core & { claimed: bridge.SlickBridge };
       webpack.CHUNK_GLOBALS.some((n) => !!g[n]),
     );
     webpack.installWebpackHooks({ allowExisting: false });
+    webpack.installExportHooks();
     if (c.loader === 'extension' && !c.safeMode && !g[snappyBoot.SNAPPY_OPT_IN]) {
       Object.defineProperty(g, snappyBoot.SNAPPY_LATE, {
         value: () => {

@@ -19,6 +19,7 @@ import './slack/rtm.ts';
 import {
   CHUNK_GLOBALS,
   exposeDebugGlobals as exposeWebpackDebug,
+  installExportHooks,
   installWebpackHooks,
   stats as webpackStats,
 } from './slack/webpack.ts';
@@ -75,6 +76,7 @@ function main() {
       CHUNK_GLOBALS.some((name) => !!(globalThis as any)[name]),
     );
     installWebpackHooks({ allowExisting: bridge.loader === 'userscript' });
+    installExportHooks();
     exposeWebpackDebug();
     exposeReactDebug();
     exposeReduxDebug();
