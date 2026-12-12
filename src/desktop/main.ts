@@ -20,6 +20,7 @@ import {
 } from './pluginHost.js';
 import { watchHotUpdates } from './hot.js';
 import { applyAppIcon, applyWindowIcon, defaultAppIcon } from './appIcon.js';
+import { devLabel, labelWindow } from './devLabel.ts';
 import { refreshInstalledIcons } from './iconRefresh.js';
 import { readStoredSettings, watchSettings } from './settingsFile.js';
 import { applyPatches, setMenuHandlers } from './patch.js';
@@ -247,7 +248,12 @@ function startSlack(asar: string) {
 
   // Packaged builds carry the icon in the bundle, exe or .desktop entry; a bare Electron binary shows Electron's.
   if (!app.isPackaged) app.on('browser-window-created', (_event, window) => applyWindowIcon(window, defaultAppIcon()));
-  applyPatches(asar, slickResourcesPath, windowCreated, interceptAccountSignIn);
+  const label = devLabel(app.isPackaged);
+  const onWindow = (window: Electron.BrowserWindow) => {
+    if (label) labelWindow(window, label, process.platform);
+    windowCreated(window);
+  };
+  applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn);
   setupBridge();
   setupPluginRpc();
 
