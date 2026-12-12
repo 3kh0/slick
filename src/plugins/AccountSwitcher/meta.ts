@@ -42,4 +42,11 @@ export const settings = {
     default: true,
     when: { setting: 'sendAs', is: true },
   },
+  markRead: {
+    type: 'boolean',
+    label: 'Mark read on the account you send as',
+    description: "Conversations you read are marked read for that account too, if it's in them.",
+    default: true,
+    when: { setting: 'sendAs', is: true },
+  },
 } as const satisfies SettingsSchema;

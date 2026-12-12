@@ -14,7 +14,7 @@ export type Alt = { accountId: string; memberId: string; label?: string };
 
 export type SendAsHost = {
   api: Api;
-  config: () => { restore: string; restoreMinutes: number; liveConnection: boolean };
+  config: () => { restore: string; restoreMinutes: number; liveConnection: boolean; markRead: boolean };
   /** Saved accounts usable in this workspace, including the signed-in one. */
   accounts: () => WorkspaceAccountSummary[];
   memberId: (account: WorkspaceAccountSummary) => string | undefined;
@@ -172,6 +172,7 @@ export class SendAs {
         remembered: (id) => this.remembered.get(id),
       });
       if (!accountId) {
+        if (method === 'conversations.mark' || method === 'subscriptions.thread.mark') this.mirrorMark(method, args);
         if (typeof args.send_as_user_id === 'string') {
           const clean = { ...args };
           delete clean.send_as_user_id;
@@ -198,6 +199,18 @@ export class SendAs {
         return { ...result, args, method };
       };
     });
+  }
+
+  private mirrorMark(method: string, args: ApiArgs) {
+    const alt = this.asSignedIn ? null : this.actingAlt();
+    const channel = args.channel;
+    if (!alt || !this.host.config().markRead || typeof channel !== 'string' || typeof args.ts !== 'string') return;
+    if (this.membership(alt.accountId, channel)?.member === false) return;
+    const mark = { channel, ts: args.ts, ...(typeof args.thread_ts === 'string' && { thread_ts: args.thread_ts }) };
+    void this.callAs(alt.accountId, method, mark).then(
+      (result) => !result.ok && this.host.log(`${method} as another account failed`, result.error),
+      (error: unknown) => this.host.log(`${method} as another account failed`, error),
+    );
   }
 
   // The alt can't clear the signed-in account's draft, so it would linger in Drafts and on other devices.

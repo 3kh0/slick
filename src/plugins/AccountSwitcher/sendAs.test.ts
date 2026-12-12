@@ -22,6 +22,12 @@ test('sends follow the selected account, and stay as you otherwise', () => {
   assert.equal(routeFor('chat.command', { command: '/x' }, context({ acting: ALT_ACCOUNT })), ALT_ACCOUNT);
 });
 
+test('read marks stay on your own account; the alt gets a copy separately', () => {
+  const ctx = context({ acting: ALT_ACCOUNT });
+  assert.equal(routeFor('conversations.mark', { channel: 'C1', ts: '1.1' }, ctx), null);
+  assert.equal(routeFor('subscriptions.thread.mark', { channel: 'C1', thread_ts: '1.1', ts: '1.2' }, ctx), null);
+});
+
 test('the pending copy marker routes a send even after switching back', () => {
   assert.equal(routeFor('chat.postMessage', { send_as_user_id: ALT_MEMBER }, context()), ALT_ACCOUNT);
   assert.equal(routeFor('chat.postMessage', { send_as_user_id: 'U0STRANGER' }, context()), null);

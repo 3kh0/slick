@@ -14,6 +14,8 @@ export const SEND_AS_METHODS = new Set([
   'files.completeUpload',
   'conversations.info',
   'conversations.join',
+  'conversations.mark',
+  'subscriptions.thread.mark',
   'blocks.actions',
   'chat.attachmentAction',
   'chat.attachmentSuggestion',

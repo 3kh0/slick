@@ -54,7 +54,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly liveSettings = ['restore', 'restoreMinutes', 'liveConnection'];
+  static readonly liveSettings = ['restore', 'restoreMinutes', 'liveConnection', 'markRead'];
 
   private accountsStore = new this.api.Store<WorkspaceAccountSummary[]>([]);
   private workspacesStore = new this.api.Store<SavedWorkspace[]>([]);
