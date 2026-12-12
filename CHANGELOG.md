@@ -6,8 +6,15 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Highlights
+
+- BetterHuddles lets you choose toolbar buttons and hide controls when idle.
+- BetterHuddles lets you shrink individual screen shares to participant tiles.
+
 ### Fixed
 
+- BetterHuddles fits participant photos beside shared screens when space allows.
+- BetterHuddles floats captions over the call without shrinking the video.
 - ChatTabs keeps context menus positioned correctly in compact mode and the tab bar background consistent after settings changes.
 
 ## Build 169

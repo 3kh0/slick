@@ -3,11 +3,20 @@ import { describe, it } from 'node:test';
 import {
   fitGrid,
   stageSections,
+  stripTileSize,
   tileTextScale,
   PARTICIPANT_ASPECT_RATIO,
   type StageEntry,
   type TileRect,
 } from '../../media/stageLayout.ts';
+
+it('fits two cameras and two square photos beside a share, then scrolls for large groups', () => {
+  const size = stripTileSize([9 / 16, 1, 9 / 16, 1], 512, 188, 12);
+  assert.equal(size, 152);
+  assert.equal(stripTileSize([1, 1], 512, 188, 12), 188);
+  assert.equal(stripTileSize(Array(12).fill(1), 512, 188, 12), 96);
+  assert.equal(stripTileSize([16 / 9, 1], 320, 148, 12), 110);
+});
 
 const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId });
 const video = (tileId: number, userId: string, isContent = false): StageEntry => ({
@@ -47,6 +56,17 @@ describe('stage tiling', () => {
       before.sidebar.map((entry) => entry.userId),
     );
     assert.equal(after.sidebar.length, 5);
+  });
+
+  it('moves shares individually to the strip and returns to a shared grid when all are compact', () => {
+    const entries = [video(1, 'A', true), video(2, 'B', true), photo('A'), photo('B')];
+    const one = stageSections(entries, null, ['tile-1']);
+    assert.deepEqual(one.main, [entries[1]]);
+    assert.deepEqual(one.sidebar, [entries[0], ...entries.slice(2)]);
+    const both = ['tile-1', 'tile-2'];
+    assert.deepEqual(stageSections(entries, null, both).main, entries);
+    assert.deepEqual(stageSections(entries, null, both).sidebar, []);
+    assert.deepEqual(stageSections(entries, 'tile-1', both).main, [entries[0]]);
   });
 
   it('shows all shares in the main area until one is expanded', () => {

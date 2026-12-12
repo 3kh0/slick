@@ -217,8 +217,44 @@ function InlineLayoutSelect() {
   );
 }
 
+function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: boolean) {
+  React.useEffect(() => {
+    const element = ref.current;
+    const view = element?.ownerDocument.defaultView;
+    if (!enabled || !element || !view) return;
+    const keys = element.ownerDocument;
+    let timer: number;
+    const wake = () => {
+      element.removeAttribute('data-idle');
+      view.clearTimeout(timer);
+      timer = view.setTimeout(() => element.setAttribute('data-idle', ''), 3000);
+    };
+    wake();
+    element.addEventListener('pointermove', wake);
+    element.addEventListener('pointerdown', wake);
+    keys.addEventListener('keydown', wake, true);
+    element.addEventListener('focusin', wake);
+    return () => {
+      view.clearTimeout(timer);
+      element.removeAttribute('data-idle');
+      element.removeEventListener('pointermove', wake);
+      element.removeEventListener('pointerdown', wake);
+      keys.removeEventListener('keydown', wake, true);
+      element.removeEventListener('focusin', wake);
+    };
+  }, [enabled, ref]);
+}
+
 export function CallWindow() {
-  const { call, conversationLabel, document: uiDocument, detached, useInlineLayout, setInlineLayout } = useHuddleUi();
+  const {
+    call,
+    conversationLabel,
+    document: uiDocument,
+    detached,
+    useInlineLayout,
+    setInlineLayout,
+    useToolbar,
+  } = useHuddleUi();
   const inlineLayout = useInlineLayout();
   const layout = detached ? 'page' : inlineLayout;
   const expandedLayout = React.useRef<'page' | 'window'>('window');
@@ -233,6 +269,11 @@ export function CallWindow() {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   // Once opened, the panel stays mounted (just hidden) so unapplied shader edits survive closing it.
   const [settingsMounted, setSettingsMounted] = React.useState(false);
+  const { autoHideControls } = useToolbar();
+  useIdleControls(
+    windowRef,
+    autoHideControls && !settingsOpen && layout !== 'minimized' && state.status === 'connected',
+  );
   const { notice, report } = useNotice(call.log);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   React.useEffect(() => {
@@ -287,13 +328,13 @@ export function CallWindow() {
         ) : (
           <Stage onControlError={report} onToggleSettings={toggleSettings} />
         )}
+        {state.status === 'connected' && state.captionsOn && <Captions />}
         {settingsMounted && state.status !== 'failed' && (
           <SettingsPanel hidden={!settingsOpen} onClose={() => setSettingsOpen(false)} onControlError={report} />
         )}
       </div>
       {state.status !== 'failed' && (
         <footer className="sbh-footer">
-          {state.captionsOn && <Captions />}
           {notice && (
             <p className="sbh-notice" role="status">
               {notice}

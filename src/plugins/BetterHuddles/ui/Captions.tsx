@@ -31,12 +31,14 @@ export function Captions() {
     return () => clearTimeout(timer);
   }, [nextExpiry]);
 
+  if (!lines.length) return null;
   return (
     <div className="sbh-cc" role="region" aria-label="Captions">
-      {lines.length === 0 && <p className="sbh-cc-line sbh-cc-waiting">Captions are on.</p>}
-      {lines.map((line) => (
-        <CaptionLineView key={line.key} line={line} />
-      ))}
+      <div>
+        {lines.map((line) => (
+          <CaptionLineView key={line.key} line={line} />
+        ))}
+      </div>
     </div>
   );
 }

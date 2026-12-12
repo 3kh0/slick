@@ -177,6 +177,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-icon-button:hover { background: var(--sbh-control-bg); }
 .sbh-body { min-height: 0; }
 .sbh-stage {
+  overflow: clip;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
@@ -195,7 +196,10 @@ export const CALL_WINDOW_CSS = `
 .sbh-participant-strip--horizontal { flex-direction: row; overflow-x: auto; overflow-y: hidden; align-items: center; }
 .sbh-share-expand { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; color: white; cursor: zoom-in; }
 .sbh-share-expand[aria-pressed="true"] { cursor: zoom-out; }
-.sbh-share-expand span { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #0009; }
+.sbh-share-size { border: 0; padding: 0; color: white; cursor: pointer; }
+.sbh-share-expand span, .sbh-share-size { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #0009; }
+.sbh-share-size { right: 42px; }
+.sbh-share-size:hover { background: #000d; }
 .sbh-share-expand:focus-visible { outline: 2px solid white; outline-offset: -3px; }
 .sbh-stage-status { margin: 0; font-size: 18px; opacity: 0.8; }
 .sbh-tile {
@@ -306,14 +310,24 @@ export const CALL_WINDOW_CSS = `
 .sbh-bars i:nth-child(4) { animation-delay: -0.15s; }
 @keyframes sbh-talk { 0%, 100% { height: 5px; } 50% { height: 14px; } }
 @media (prefers-reduced-motion: reduce) { .sbh-bars i { animation: none; height: 10px; } }
-.sbh-footer { padding: 12px 16px 20px; }
+.sbh-footer { overflow-y: auto; padding: 0 8px; }
 .sbh-notice { margin: 0 0 8px; font-size: 13px; text-align: center; color: var(--dt_color-content-imp, #ffd6e0); }
-.sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.sbh-footer .sbh-controls { padding: 4px 0 12px; }
+.sbh-more-closed { display: contents; }
+.sbh-more-closed > .sbh-control { display: none; }
+.sbh-more { display: flex; order: -1; flex: 0 0 100%; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.sbh-control[aria-expanded="true"] { background: var(--sbh-control-hover); }
+.sbh-window[data-idle] .sbh-controls:not(:hover):not(:has(:focus-visible, [aria-expanded="true"], dialog[open])) {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+}
 .sbh-control {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -327,7 +341,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-control--active, .sbh-control--active:hover:not(:disabled) { background: var(--sbh-success); color: #ffffff; }
 .sbh-control--warning, .sbh-control--warning:hover:not(:disabled) { background: var(--sbh-control-text); color: var(--sbh-stage-bg); }
 .sbh-control--warning:hover:not(:disabled) { filter: brightness(0.9); }
-.sbh-control--danger, .sbh-control--danger:hover:not(:disabled) { width: 64px; border-radius: 26px; background: var(--sbh-danger); color: #ffffff; }
+.sbh-control--danger, .sbh-control--danger:hover:not(:disabled) { width: 52px; border-radius: 26px; background: var(--sbh-danger); color: #ffffff; }
 .sbh-control--active:hover:not(:disabled), .sbh-control--danger:hover:not(:disabled) { filter: brightness(1.1); }
 .sbh-failure {
   display: grid;
@@ -410,19 +424,27 @@ export const CALL_WINDOW_CSS = `
 .sbh-window:not(.sbh-window--filled) .sbh-header { cursor: grab; }
 .sbh-cc {
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 2px;
-  height: calc(3 * 1.4em);
-  max-width: 760px;
-  margin: 0 auto 12px;
-  overflow: hidden;
+  flex-direction: column-reverse;
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(680px, calc(100% - 48px));
+  max-height: min(3lh, calc(100% - 20px));
+  padding: 6px 12px;
+  box-sizing: content-box;
+  border-radius: 10px;
+  background: rgb(12 12 16 / 82%);
+  color: white;
+  text-align: center;
+  overflow-y: auto;
   font-size: 15px;
   line-height: 1.4;
 }
-.sbh-cc-line { flex: none; margin: 0; overflow-wrap: anywhere; }
+.sbh-cc > div { flex: none; }
+.sbh-cc-line { line-height: inherit; margin: 0; overflow-wrap: anywhere; }
 .sbh-cc-line strong { margin-right: 4px; }
-.sbh-cc-waiting { opacity: 0.6; }
 /* Settings slide over the stage. */
 .sbh-body { position: relative; }
 .sbh-settings {
@@ -450,6 +472,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-settings h2, .sbh-settings h3 { margin: 0; font-weight: 900; }
 .sbh-settings h2 { font-size: 16px; }
 .sbh-settings h3 { font-size: 14px; }
+.sbh-toolbar-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .sbh-settings-section { display: flex; flex-direction: column; gap: 8px; }
 .sbh-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sbh-select {

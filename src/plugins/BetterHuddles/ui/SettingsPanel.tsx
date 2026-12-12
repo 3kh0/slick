@@ -1,5 +1,6 @@
 // Audio devices and video effects, alongside the call stage.
 
+import { buttonKeys, toolbarButtons } from '../meta.ts';
 import { useHuddleUi } from './context.ts';
 import { Icon } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
@@ -13,6 +14,8 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanelProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
+  const { useToolbar, setToolbarOption } = useHuddleUi();
+  const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
   const hideNonVideo = useHideNonVideo();
   return (
@@ -53,6 +56,45 @@ export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanel
           Hide non-video participants
         </span>
         <span className="sbh-hint">Raised hands and screen shares stay visible.</span>
+      </label>
+      <label className="sbh-settings-section">
+        <span>
+          <input
+            type="checkbox"
+            checked={compactControls}
+            onChange={(event) => setToolbarOption('compactControls', event.currentTarget.checked)}
+          />{' '}
+          Compact controls
+        </span>
+      </label>
+      {compactControls && (
+        <div className="sbh-settings-section">
+          <strong>Show on toolbar</strong>
+          <span className="sbh-hint">Unchecked buttons move to More options. Leave stays on the toolbar.</span>
+          <div className="sbh-toolbar-options">
+            {buttonKeys.map((key) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={pinned.includes(key)}
+                  onChange={(event) => setToolbarOption(key, event.currentTarget.checked)}
+                />{' '}
+                {toolbarButtons[key].label}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <label className="sbh-settings-section">
+        <span>
+          <input
+            type="checkbox"
+            checked={autoHideControls}
+            onChange={(event) => setToolbarOption('autoHideControls', event.currentTarget.checked)}
+          />{' '}
+          Auto-hide controls after three seconds
+        </span>
+        <span className="sbh-hint">Move the pointer or press a key to bring them back.</span>
       </label>
       <AudioSettings onControlError={onControlError} />
       <h3>Video effect</h3>
