@@ -8,7 +8,7 @@ import { SendAs } from './actAs.tsx';
 import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
 import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
 import { comboFromEvent } from './shortcut.ts';
-import { AccountAvatar, MENU_CSS } from './ui.tsx';
+import { AccountAvatar, MENU_CSS, memberName } from './ui.tsx';
 import {
   captureCandidate,
   scopedMemberId,
@@ -89,8 +89,14 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         accounts: () => this.accountsStore.get(),
         useAccounts: () => this.accountsStore.use(),
         memberId: (account) => this.memberId(account),
-        currentUserId: () => this.currentUserId,
-        teamId: () => this.currentTeamId,
+        currentUserId: () => {
+          this.syncScope();
+          return this.currentUserId;
+        },
+        teamId: () => {
+          this.syncScope();
+          return this.currentTeamId;
+        },
         prefs: () => this.prefsStore.get(),
         log: (...args) => this.log(...args),
         openManage: () => this.openManage(),
@@ -165,7 +171,10 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
   }
 
   private setShortcut(accountId: string, shortcut: string | null) {
-    const next = withShortcut(this.prefsStore.get(), accountId, shortcut);
+    this.savePrefs(withShortcut(this.prefsStore.get(), accountId, shortcut));
+  }
+
+  private savePrefs(next: AccountPrefs) {
     this.prefsStore.set(next);
     void this.api.storage.set('prefs', next);
   }
@@ -193,9 +202,8 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
   }
 
   private setColor(accountId: string, color: string) {
-    const next = { ...this.prefsStore.get(), [accountId]: { ...this.prefsStore.get()[accountId], color } };
-    this.prefsStore.set(next);
-    void this.api.storage.set('prefs', next);
+    const prefs = this.prefsStore.get();
+    this.savePrefs({ ...prefs, [accountId]: { ...prefs[accountId], color } });
   }
 
   private openManage() {
@@ -300,6 +308,12 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     return { localConfig, teamId, team: getActiveTeam(localConfig) };
   }
 
+  // The capture loop only polls, so a workspace switch would otherwise leave send-as on the old team.
+  private syncScope() {
+    const route = /^\/client\/([^/]+)/.exec(location.pathname)?.[1];
+    if (route && route !== this.currentTeamId && this.updateCurrentScope()) void this.refresh();
+  }
+
   private updateCurrentScope(): boolean {
     const { teamId, team } = this.activeTeam();
     const userId = this.api.members.getCurrentMemberId() ?? null;
@@ -401,7 +415,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     const { Button } = this.api.elements;
     const Body = () => {
       const member = members.useMember(userId ?? '');
-      const name = member?.profile?.display_name || member?.real_name;
+      const name = memberName(member);
       const [started, setStarted] = React.useState(false);
       const [copied, setCopied] = React.useState(false);
       const openBrowser = () => {

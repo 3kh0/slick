@@ -168,9 +168,9 @@ export function installExportHooks(): void {
     const name = original.name;
     let chain: ((...args: any[]) => any) | null = null;
     let chainVersion = -1;
-    return function hookedExport(this: unknown, ...args: any[]) {
+    return function hookedExport(...args: any[]) {
       const wrappers = exportHooks.get(name);
-      if (!wrappers?.length) return original.apply(this, args);
+      if (!wrappers?.length) return original(...args);
       if (chainVersion !== exportHooksVersion || !chain) {
         chain = wrappers.reduce<(...a: any[]) => any>(
           (fn, wrap) => wrap(fn),
@@ -183,7 +183,6 @@ export function installExportHooks(): void {
   });
 }
 
-/** Wrap one of HOOKABLE_EXPORTS at runtime; returns the remover. */
 export function hookExport(name: HookableExport, wrap: ExportWrapper): () => void {
   if (!HOOKABLE_EXPORTS.includes(name)) throw new Error(`[slick] ${name} is not a hookable export`);
   const list = exportHooks.get(name) ?? [];

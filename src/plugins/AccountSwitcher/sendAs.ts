@@ -1,4 +1,3 @@
-/** Every method the main half will make as a saved account. */
 export const SEND_AS_METHODS = new Set([
   'chat.postMessage',
   'chat.update',
@@ -21,7 +20,6 @@ export const SEND_AS_METHODS = new Set([
   'chat.attachmentSuggestion',
 ]);
 
-/** Calls that follow whoever you're acting as. */
 const ACTING_METHODS = new Set([
   'chat.postMessage',
   'chat.command',
@@ -32,11 +30,8 @@ const ACTING_METHODS = new Set([
 
 export type RouteContext = {
   acting: string | null;
-  /** Workspace member id -> saved account id, for every alt usable in this workspace. */
   alts: ReadonlyMap<string, string>;
-  /** Author of a message, from Redux. */
   authorOf: (channel: string, ts: string) => string | undefined;
-  /** Account remembered for a client_msg_id, file id or draft id. */
   remembered: (id: string) => string | undefined;
 };
 
@@ -65,7 +60,6 @@ function idsIn(value: unknown): string[] {
   return [];
 }
 
-/** Which saved account a call should go out as, or null for the signed-in account. */
 export function routeFor(method: string, args: ApiArgs | undefined, context: RouteContext): string | null {
   if (!SEND_AS_METHODS.has(method) || !args) return null;
   const sendAs = typeof args.send_as_user_id === 'string' ? context.alts.get(args.send_as_user_id) : undefined;
@@ -97,10 +91,7 @@ const SERVER_DRAFT_ID = /^Dr[A-Z0-9]+$/;
 
 export type AltCall = { method: string; args: ApiArgs; signedInDraft?: string };
 
-/**
- * Drafts always live on the signed-in account. A routed call that names one of its drafts goes
- * out without it (scheduling becomes a fresh draft on the alt); the caller deletes the original.
- */
+// Drafts live on the signed-in account, so a routed call drops its draft id and the caller deletes the original.
 export function altCall(method: string, args: ApiArgs, remembered: (id: string) => string | undefined): AltCall {
   const draftId = args.draft_id;
   if (typeof draftId !== 'string' || remembered(draftId) || method === 'drafts.delete') return { method, args };
@@ -115,7 +106,6 @@ export function altCall(method: string, args: ApiArgs, remembered: (id: string) 
   return SERVER_DRAFT_ID.test(draftId) ? { method, args: rest, signedInDraft: draftId } : { method, args: rest };
 }
 
-/** Form fields for the main half: strings only, Slack-internal envelope fields dropped. */
 export function formArgs(args: ApiArgs): Record<string, string> {
   const form: Record<string, string> = {};
   for (const [key, value] of Object.entries(args)) {
@@ -127,7 +117,6 @@ export function formArgs(args: ApiArgs): Record<string, string> {
   return form;
 }
 
-/** Ids worth remembering from a successful call, so follow-ups go out as the same account. */
 export function idsToRemember(method: string, args: ApiArgs, result: Record<string, unknown>): string[] {
   const ids: string[] = [];
   if (typeof args.client_msg_id === 'string') ids.push(args.client_msg_id);
@@ -140,7 +129,7 @@ export function idsToRemember(method: string, args: ApiArgs, result: Record<stri
   return ids;
 }
 
-/** A Slack-shaped API error, so Slack's own failure handling (resend button, toasts) runs. */
+// A Slack-shaped API error, so Slack's own failure handling (resend button, toasts) runs.
 export function slackError(method: string, args: ApiArgs, data: Record<string, unknown>): Error {
   const code = typeof data.error === 'string' ? data.error : 'unknown_error';
   return Object.assign(new Error(`${method} not ok: ${code} (as another account)`), {

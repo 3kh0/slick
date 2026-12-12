@@ -213,15 +213,7 @@ async function checkyCheck(
 ): Promise<SessionCookie[]> {
   let host: URL;
   try {
-    host = new URL(account.team.url ?? '');
-    if (
-      host.protocol !== 'https:' ||
-      !host.hostname.endsWith('.slack.com') ||
-      host.username ||
-      host.password ||
-      host.port
-    )
-      throw new Error('bad host');
+    host = slackHost(account.team);
   } catch {
     throw new Error('This saved account is incomplete. Remove it and add it again.');
   }
@@ -333,7 +325,7 @@ async function loadAccount(ctx: MainCtx, accountId: unknown, teamId: unknown) {
   return { account, team };
 }
 
-/** Slack rotates `d` now and then; a stale copy signs the saved account out. */
+// Slack rotates `d` now and then; a stale copy signs the saved account out.
 async function keepRefreshedCookie(ctx: MainCtx, accountId: string, setCookie: string[] | undefined) {
   const fresh = setCookie
     ?.map((header) => /^d=([^;]*)/.exec(header)?.[1])
@@ -544,6 +536,8 @@ const plugin: SlickMainPlugin = {
     async liveOpen(ctx, args) {
       const [accountId, teamId, socket] = args;
       if (!live) return false;
+      const open = typeof accountId === 'string' && typeof teamId === 'string' && live.reuse(accountId, teamId);
+      if (open) return open;
       const { account, team } = await loadAccount(ctx, accountId, teamId);
       const info = record(socket) ? socket : {};
       if (typeof info.url !== 'string') throw new Error('bad socket url');

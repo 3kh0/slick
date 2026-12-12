@@ -1,6 +1,6 @@
 import { isCombo } from './shortcut.ts';
 
-/** Per-account display preferences; credential-free, kept in plugin storage. */
+// Per-account display preferences; credential-free, kept in plugin storage.
 export type AccountPrefs = Record<string, { color?: string; shortcut?: string }>;
 
 export const ACCOUNT_COLORS = ['#e8912d', '#2bac76', '#e01e5a', '#1d9bd1', '#9b59b6', '#ecb22e'];
@@ -30,7 +30,6 @@ export function readPrefs(value: unknown): AccountPrefs {
   return prefs;
 }
 
-/** Gives one account a shortcut, taking it from any other account that had it. */
 export function withShortcut(prefs: AccountPrefs, accountId: string, shortcut: string | null): AccountPrefs {
   const next: AccountPrefs = {};
   for (const [id, entry] of Object.entries(prefs)) {

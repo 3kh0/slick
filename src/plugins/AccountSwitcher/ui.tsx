@@ -1,5 +1,8 @@
 export const isMac = () => /Mac/.test(globalThis.navigator?.platform ?? '');
 
+type NamedMember = { profile?: { display_name?: string }; real_name?: string } | null | undefined;
+export const memberName = (member: NamedMember) => member?.profile?.display_name || member?.real_name || undefined;
+
 export function AccountAvatar({ url, color }: { url?: string; color?: string }) {
   return (
     <span className="slick-actas-account">

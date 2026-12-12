@@ -3,12 +3,11 @@ import type { Store } from '../../app/store.ts';
 import type { SendAs } from './actAs.tsx';
 import { ACCOUNT_COLORS, accountColor, type AccountPrefs } from './prefs.ts';
 import { CYCLE_COMBOS, comboFromEvent, formatCombo } from './shortcut.ts';
-import { isMac, Popover } from './ui.tsx';
+import { isMac, memberName, Popover } from './ui.tsx';
 import type { WorkspaceAccountSummary } from './session.ts';
 
 export type ManageHost = {
   api: SlickAPI;
-  /** Every saved account, newest first. */
   all: Store<WorkspaceAccountSummary[]>;
   prefs: Store<AccountPrefs>;
   setColor: (accountId: string, color: string) => void;
@@ -135,7 +134,7 @@ export function makeManageAccounts(host: ManageHost) {
       ([, team]) => !team.enterpriseId || !account.workspaces?.[team.enterpriseId],
     );
     const firstIcon = workspaces.find(([, team]) => team.iconUrl)?.[1].iconUrl;
-    const name = member?.profile?.display_name || member?.real_name || account.label?.split(' · ')[0] || account.userId;
+    const name = memberName(member) || account.label?.split(' · ')[0] || account.userId;
     const realName = member?.profile?.real_name && member.profile.real_name !== name ? member.profile.real_name : null;
     const color = isAlt ? accountColor(prefs, account.userId, alts) : undefined;
     const sending = acting === account.userId;

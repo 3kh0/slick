@@ -1,11 +1,10 @@
 import type { SlickAPI } from '$slick';
 import type { WorkspaceAccountSummary } from './session.ts';
 import { formatCombo } from './shortcut.ts';
-import { AccountAvatar, CheckIcon, isMac, MemberAvatar, Popover } from './ui.tsx';
+import { AccountAvatar, CheckIcon, isMac, MemberAvatar, memberName, Popover } from './ui.tsx';
 import { altCall, formArgs, idsToRemember, routeFor, slackError, type ApiArgs } from './sendAs.ts';
 import { accountColor, type AccountPrefs } from './prefs.ts';
 
-type Api = SlickAPI;
 type Thunk = (dispatch: unknown, getState: () => any, extra?: unknown) => unknown;
 type ThunkCreator = (...args: any[]) => Thunk | unknown;
 type ApiResult = Record<string, unknown> & { ok: boolean };
@@ -13,11 +12,9 @@ type ApiResult = Record<string, unknown> & { ok: boolean };
 export type Alt = { accountId: string; memberId: string; label?: string };
 
 export type SendAsHost = {
-  api: Api;
+  api: SlickAPI;
   config: () => { restore: string; restoreMinutes: number; liveConnection: boolean; markRead: boolean };
-  /** Saved accounts usable in this workspace, including the signed-in one. */
   accounts: () => WorkspaceAccountSummary[];
-  /** Hook form of accounts(), for components that must update when the list loads. */
   useAccounts: () => WorkspaceAccountSummary[];
   memberId: (account: WorkspaceAccountSummary) => string | undefined;
   currentUserId: () => string | null;
@@ -60,20 +57,28 @@ type ComposerInfo = { channelId?: string; threadTs?: string; channelName?: strin
 const MEMBERSHIP_TTL = 5 * 60_000;
 const COMMAND_WAIT_MS = 3_000;
 const JOIN_CONFIRM_MS = 4_000;
+const REMEMBER_LIMIT = 500;
+const CYCLE_HINT = () => formatCombo('Ctrl+Shift+]', isMac());
+
+function remember<K, V>(map: Map<K, V>, key: K, value: V) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > REMEMBER_LIMIT) map.delete(map.keys().next().value as K);
+}
 
 export class SendAs {
   readonly acting;
   private readonly memberships;
-  /** Attachment count per mounted composer; switching is locked while any has files. */
+  // Attachment count per mounted composer; switching is locked while any has files.
   private readonly composerFiles;
   private restoreQueued = false;
   private readonly remembered = new Map<string, string>();
   private readonly ephemerals = new Map<string, Record<string, unknown>>();
   private restoreTimer: ReturnType<typeof setTimeout> | undefined;
   private lastChannel: string | undefined;
-  private asSignedIn = false;
+  // Reactions picked as "You" while acting, as channel:ts:name; each one exempts only its own call.
+  private readonly signedInReactions = new Set<string>();
   private readonly composer = React.createContext<ComposerInfo>({});
-  /** The message the hover bar or emoji picker around a button reacts to. */
   private readonly reactionTarget = React.createContext<string | null>(null);
   private readonly reactAs;
   private readonly hoverContext;
@@ -114,7 +119,6 @@ export class SendAs {
     return this.host.currentUserId() ?? (typeof fromState === 'string' ? fromState : null);
   }
 
-  /** member id -> account id, for alts usable in this workspace (never the signed-in account). */
   alts(): Map<string, string> {
     const current = this.me();
     const map = new Map<string, string>();
@@ -143,7 +147,7 @@ export class SendAs {
     return id ? (this.altList().find((alt) => alt.accountId === id) ?? null) : null;
   }
 
-  /** Attachments belong to whoever uploaded them, so switching waits until they're sent or removed. */
+  // Attachments belong to whoever uploaded them, so switching waits until they're sent or removed.
   setActing(accountId: string | null, force = false): boolean {
     const previous = this.acting.get();
     const next = accountId && this.altList().some((alt) => alt.accountId === accountId) ? accountId : null;
@@ -168,7 +172,7 @@ export class SendAs {
     this.switchByKey(order[(index + step + order.length) % order.length] ?? null);
   }
 
-  /** Shortcuts skip the menu's hints, so landing outside the channel gets a toast, or no switch at all. */
+  // Shortcuts skip the menu's hints, so landing outside the channel gets a toast, or no switch at all.
   switchByKey(accountId: string | null) {
     const alt = accountId ? this.altList().find((entry) => entry.accountId === accountId) : null;
     const channelId = this.api.channels.getCurrentChannelId();
@@ -191,7 +195,7 @@ export class SendAs {
     void this.checkMembership(alt.accountId, channelId).then(() => {
       if (this.acting.get() !== alt.accountId || !outside()) return;
       const member = this.api.members.getCachedMember(alt.memberId);
-      const name = member?.profile?.display_name || member?.real_name || alt.label || 'That account';
+      const name = memberName(member) || alt.label || 'That account';
       const channel = this.api.redux.getRawState()?.channels?.[channelId];
       const text = this.membership(alt.accountId, channelId)?.canJoin
         ? `${name} isn't in ${channel?.name ? `#${channel.name}` : 'this channel'}. Join from the Send as menu.`
@@ -202,7 +206,6 @@ export class SendAs {
     });
   }
 
-  /** Drops an identity that stopped being valid, e.g. after removing it or changing workspace. */
   revalidate() {
     if (this.acting.get() && !this.actingAlt()) this.setActing(null, true);
     this.applyColor();
@@ -230,7 +233,7 @@ export class SendAs {
     setTimeout(() => this.rerenderComposers());
   }
 
-  /** Composers on screen only gain or lose the picker when Slack renders them again, so nudge them. */
+  // Composers on screen only gain or lose the picker when Slack renders them again, so nudge them.
   private rerenderComposers() {
     for (const input of document.querySelectorAll('[data-qa=message_input]')) {
       let fiber: Fiber | null | undefined = this.api.getFiberFromNode(input);
@@ -275,7 +278,7 @@ export class SendAs {
       const args = options?.args as ApiArgs | undefined;
       if (typeof method !== 'string' || !args) return original(options, ...rest);
       const accountId = routeFor(method, args, {
-        acting: this.asSignedIn ? null : (this.actingAlt()?.accountId ?? null),
+        acting: this.consumeSignedInReaction(method, args) ? null : (this.actingAlt()?.accountId ?? null),
         alts: this.alts(),
         authorOf: (channel, ts) => this.authorOf(channel, ts),
         remembered: (id) => this.remembered.get(id),
@@ -301,7 +304,7 @@ export class SendAs {
           this.host.log(`${method} as another account failed`, result.error);
           throw slackError(method, args, result);
         }
-        for (const id of idsToRemember(call.method, call.args, result)) this.remembered.set(id, accountId);
+        for (const id of idsToRemember(call.method, call.args, result)) remember(this.remembered, id, accountId);
         if (call.signedInDraft) this.deleteSignedInDraft(call.signedInDraft);
         if (method === 'chat.postMessage' || method === 'files.completeUpload') this.followThread(args, result);
         if (method === 'chat.postMessage' || method === 'chat.command') this.afterSend();
@@ -310,8 +313,13 @@ export class SendAs {
     });
   }
 
+  private consumeSignedInReaction(method: string, args: ApiArgs): boolean {
+    if (method !== 'reactions.add' && method !== 'reactions.remove') return false;
+    return this.signedInReactions.delete(`${args.channel}:${args.timestamp}:${args.name}`);
+  }
+
   private mirrorMark(method: string, args: ApiArgs) {
-    const alt = this.asSignedIn ? null : this.actingAlt();
+    const alt = this.actingAlt();
     const channel = args.channel;
     if (!alt || !this.host.config().markRead || typeof channel !== 'string' || typeof args.ts !== 'string') return;
     if (this.membership(alt.accountId, channel)?.member === false) return;
@@ -352,7 +360,7 @@ export class SendAs {
     return typeof message?.user === 'string' ? message.user : undefined;
   }
 
-  /** Slack draws the pending copy with xArgs.send_as_user_id, so it never flips from you to the alt. */
+  // Slack draws the pending copy with xArgs.send_as_user_id, so it never flips from you to the alt.
   private patchSend() {
     this.api.redux.patchThunk('sendMessage', (original: ThunkCreator) => (args: any, ...rest: unknown[]) => {
       const alt = this.actingAlt();
@@ -403,14 +411,15 @@ export class SendAs {
     return Array.isArray(entry?.users) ? entry.users : NO_USERS;
   }
 
-  /** Toggles a reaction as a saved alt: optimistic update first, reverted if Slack says no. */
   async toggleReaction(accountId: string | null, key: string, name: string) {
     if (!accountId) {
-      this.asSignedIn = true;
+      const [, ts, channel] = key.split('-');
+      const marker = `${channel}:${ts}:${name}`;
+      this.signedInReactions.add(marker);
       try {
         await this.api.redux.dispatchThunk('changeReactionFromUserAction', { key, name });
       } finally {
-        this.asSignedIn = false;
+        this.signedInReactions.delete(marker);
       }
       return;
     }
@@ -436,7 +445,8 @@ export class SendAs {
       'changeReactionFromUserAction',
       (original: ThunkCreator) =>
         (args: any = {}, ...rest: unknown[]) => {
-          const alt = this.asSignedIn ? null : this.actingAlt();
+          const [, ts, channel] = typeof args.key === 'string' ? args.key.split('-') : [];
+          const alt = this.signedInReactions.has(`${channel}:${ts}:${args.name}`) ? null : this.actingAlt();
           if (!alt || typeof args.key !== 'string' || typeof args.name !== 'string') return original(args, ...rest);
           return () => this.toggleReaction(alt.accountId, args.key, args.name);
         },
@@ -545,7 +555,7 @@ export class SendAs {
     };
   }
 
-  /** The menu lives in its own root so it outlasts the hover bar or picker that opened it. */
+  // The menu lives in its own root so it outlasts the hover bar or picker that opened it.
   private openReactAs(target: ReactAsTarget) {
     this.reactAs.get()?.release?.();
     this.reactAs.set(target);
@@ -605,7 +615,7 @@ export class SendAs {
     const member = this.api.members.useMember(memberId);
     const users =
       this.api.redux.useReduxState((state) => this.reactionUsers(target.reactionKey, target.name, state)) ?? NO_USERS;
-    const label = member?.profile?.display_name || member?.real_name || alt?.label || 'You';
+    const label = memberName(member) || alt?.label || 'You';
     const reacted = users.includes(memberId);
     return (
       <button
@@ -670,7 +680,7 @@ export class SendAs {
             <Original {...props} />
           </this.composer.Provider>
         );
-      const name = member?.profile?.display_name || member?.real_name || alt.label || 'another account';
+      const name = memberName(member) || alt.label || 'another account';
       const membership = props.channelId ? this.membership(alt.accountId, props.channelId) : undefined;
       const outside = !!membership && isOutside(membership);
       const placeholder = !outside ? (
@@ -708,12 +718,13 @@ export class SendAs {
   }
 
   membership(accountId: string, channelId: string): Membership | undefined {
-    const entry = this.memberships.get()[`${accountId}:${channelId}`];
+    const entry = this.memberships.get()[`${this.host.teamId()}:${accountId}:${channelId}`];
     return entry && Date.now() - entry.at < MEMBERSHIP_TTL ? entry : undefined;
   }
 
   async checkMembership(accountId: string, channelId: string, force = false) {
     if (!force && this.membership(accountId, channelId)) return;
+    const teamId = this.host.teamId();
     let value: Membership;
     try {
       const result = await this.callAs(accountId, 'conversations.info', { channel: channelId });
@@ -734,7 +745,8 @@ export class SendAs {
     } catch (error) {
       value = { member: false, canJoin: false, error: error instanceof Error ? error.message : 'failed' };
     }
-    this.memberships.set({ ...this.memberships.get(), [`${accountId}:${channelId}`]: { ...value, at: Date.now() } });
+    const key = `${teamId}:${accountId}:${channelId}`;
+    this.memberships.set({ ...this.memberships.get(), [key]: { ...value, at: Date.now() } });
   }
 
   async join(accountId: string, channelId: string) {
@@ -776,7 +788,7 @@ export class SendAs {
       }, [alt?.accountId, channelId]);
       const membership = alt && channelId ? this.membership(alt.accountId, channelId) : undefined;
       const selected = (alt?.accountId ?? null) === acting;
-      const name = member?.profile?.display_name || member?.real_name || alt?.label || 'You';
+      const name = memberName(member) || alt?.label || 'You';
       const color = alt ? accountColor(this.host.prefs(), alt.accountId, this.altList()) : undefined;
       const locked = !selected && this.uploadsLocked();
       const shortcut = this.host.prefs()[alt?.accountId ?? this.signedInAccountId() ?? '']?.shortcut;
@@ -856,10 +868,10 @@ export class SendAs {
       const [open, setOpen] = React.useState<{ x: number; y: number } | null>(null);
       const alt = acting ? this.actingAlt() : null;
       const member = members.useMember(alt?.memberId ?? this.me() ?? '');
-      const name = member?.profile?.display_name || member?.real_name || alt?.label;
+      const name = memberName(member) || alt?.label;
       const tip = alt
-        ? `Sending as ${name} (${isMac() ? '⌃⇧]' : 'Ctrl+Shift+]'} to switch)`
-        : `Send as another account (${isMac() ? '⌃⇧]' : 'Ctrl+Shift+]'} to switch)`;
+        ? `Sending as ${name} (${CYCLE_HINT()} to switch)`
+        : `Send as another account (${CYCLE_HINT()} to switch)`;
       return (
         <>
           <Tooltip tip={tip} position="top">
@@ -890,7 +902,7 @@ export class SendAs {
             <Popover at={open} above alignEnd onClose={() => setOpen(null)} label="Send as">
               <div className="slick-actas-heading">
                 Send as
-                <kbd className="slick-actas-kbd">{isMac() ? '⌃⇧]' : 'Ctrl+Shift+]'}</kbd>
+                <kbd className="slick-actas-kbd">{CYCLE_HINT()}</kbd>
               </div>
               <AltRow
                 alt={null}
@@ -962,13 +974,16 @@ export class SendAs {
   }
 
   private livePending = new Map<string, Promise<boolean>>();
+  private readonly liveOpen = new Set<string>();
 
   async ensureLive(accountId: string, waitMs = 0): Promise<boolean> {
     if (!this.host.config().liveConnection) return false;
     const teamId = this.host.teamId();
-    const socket = this.socketInfo();
-    if (!teamId || !socket) return false;
+    if (!teamId) return false;
     const key = `${accountId}:${teamId}`;
+    if (this.liveOpen.has(key)) return true;
+    const socket = this.socketInfo();
+    if (!socket) return false;
     let pending = this.livePending.get(key);
     if (!pending) {
       pending = this.api.main
@@ -985,11 +1000,8 @@ export class SendAs {
   }
 
   private async sendTyping(accountId: string, channelId: string, threadTs?: string) {
-    if (!this.host.config().liveConnection) return;
-    const teamId = this.host.teamId();
-    if (!teamId) return;
     if (!(await this.ensureLive(accountId))) return;
-    await this.api.main.call('liveTyping', accountId, teamId, channelId, threadTs).catch(() => {});
+    await this.api.main.call('liveTyping', accountId, this.host.teamId(), channelId, threadTs).catch(() => {});
   }
 
   private installLive() {
@@ -1003,6 +1015,11 @@ export class SendAs {
       },
       { capture: true, signal: this.api.signal },
     );
+    this.api.main.on('live-status', (payload) => {
+      const { accountId, teamId, state } = (payload ?? {}) as { accountId?: string; teamId?: string; state?: string };
+      if (state === 'open') this.liveOpen.add(`${accountId}:${teamId}`);
+      else this.liveOpen.delete(`${accountId}:${teamId}`);
+    });
     this.api.main.on('live-event', (payload) => {
       const { accountId, teamId, event } = (payload ?? {}) as {
         accountId?: string;
@@ -1012,7 +1029,7 @@ export class SendAs {
       if (!event || teamId !== this.host.teamId() || typeof event.channel !== 'string') return;
       const ts = typeof event.ts === 'string' ? event.ts : `${(Date.now() / 1000).toFixed(6)}`;
       const alt = this.altList().find((entry) => entry.accountId === accountId);
-      this.ephemerals.set(`${event.channel}:${ts}`, {
+      remember(this.ephemerals, `${event.channel}:${ts}`, {
         ...event,
         ts,
         is_ephemeral: true,

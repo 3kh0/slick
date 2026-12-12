@@ -16,7 +16,6 @@ const PUNCTUATION: Record<string, string> = {
 };
 const MAC_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' };
 
-/** Ctrl+Shift+] and [ cycle through accounts. */
 export const CYCLE_COMBOS = new Set(['Ctrl+Shift+]', 'Ctrl+Shift+[']);
 
 const COMBO = /^(?:(?:Ctrl|Alt|Shift|Meta)\+)+(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|[[\]\\;',./\-=`])$/;
@@ -35,7 +34,7 @@ function keyName(code: string): string | null {
   return PUNCTUATION[code] ?? null;
 }
 
-/** A shortcut needs Ctrl, Alt or Meta, so typing (even with Shift) never triggers one. */
+// A shortcut needs Ctrl, Alt or Meta, so typing (even with Shift) never triggers one.
 export function comboFromEvent(event: KeyEventLike): string | null {
   if (!event.ctrlKey && !event.altKey && !event.metaKey) return null;
   const key = keyName(event.code);

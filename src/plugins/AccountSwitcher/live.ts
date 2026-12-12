@@ -15,6 +15,8 @@ export type LiveTarget = {
 
 type Connection = {
   key: string;
+  accountId: string;
+  teamId: string;
   socket: WebSocket;
   ready: Promise<boolean>;
   idle?: ReturnType<typeof setTimeout>;
@@ -40,7 +42,6 @@ export function liveSocketUrl(target: LiveTarget): string {
   return url.href;
 }
 
-/** One live socket per saved account and workspace, opened on demand and closed when idle. */
 export function createLiveConnections(ctx: MainCtx) {
   const connections = new Map<string, Connection>();
   const key = (accountId: string, teamId: string) => `${accountId}:${teamId}`;
@@ -61,24 +62,39 @@ export function createLiveConnections(ctx: MainCtx) {
     try {
       connection.socket.close();
     } catch {}
+    status(connection.accountId, connection.teamId, 'closed');
+  }
+
+  function reuse(accountId: string, teamId: string): Promise<boolean> | undefined {
+    const existing = connections.get(key(accountId, teamId));
+    if (existing) touch(existing);
+    return existing?.ready;
   }
 
   function open(target: LiveTarget): Promise<boolean> {
     const id = key(target.accountId, target.teamId);
-    const existing = connections.get(id);
-    if (existing) {
-      touch(existing);
-      return existing.ready;
-    }
+    const existing = reuse(target.accountId, target.teamId);
+    if (existing) return existing;
     // Electron's Node WebSocket takes undici's non-standard `headers` init.
     const socket = new WebSocket(liveSocketUrl(target), {
       headers: { Cookie: target.cookie, Origin: 'https://app.slack.com' },
     } as unknown as string[]);
     let settle: (ok: boolean) => void = () => {};
     const ready = new Promise<boolean>((resolve) => (settle = resolve));
-    const connection: Connection = { key: id, socket, ready, nextId: 1 };
+    const connection: Connection = {
+      key: id,
+      accountId: target.accountId,
+      teamId: target.teamId,
+      socket,
+      ready,
+      nextId: 1,
+    };
     connections.set(id, connection);
-    const timer = setTimeout(() => settle(false), HELLO_MS);
+    const timer = setTimeout(() => {
+      settle(false);
+      // Drop it so the next open reconnects instead of reusing a failed handshake.
+      if (connections.get(id) === connection) close(id);
+    }, HELLO_MS);
     socket.addEventListener('message', (event) => {
       if (typeof event.data !== 'string') return;
       let data: Record<string, unknown>;
@@ -99,11 +115,7 @@ export function createLiveConnections(ctx: MainCtx) {
     socket.addEventListener('close', () => {
       clearTimeout(timer);
       settle(false);
-      if (connections.get(id) === connection) {
-        connections.delete(id);
-        clearTimeout(connection.idle);
-      }
-      status(target.accountId, target.teamId, 'closed');
+      if (connections.get(id) === connection) close(id);
     });
     socket.addEventListener('error', () => ctx.log?.('live.error', {}));
     touch(connection);
@@ -129,10 +141,5 @@ export function createLiveConnections(ctx: MainCtx) {
     for (const id of Array.from(connections.keys())) if (!accountId || id.startsWith(`${accountId}:`)) close(id);
   }
 
-  return {
-    open,
-    typing,
-    close: closeAccount,
-    isOpen: (accountId: string, teamId: string) => connections.has(key(accountId, teamId)),
-  };
+  return { open, reuse, typing, close: closeAccount };
 }
