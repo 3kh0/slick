@@ -96,7 +96,7 @@ export function Popover({
 export const MENU_CSS = `
 .slick-actas-menu {
   inset: unset; position: fixed; z-index: 10000; margin: 0;
-  width: 300px; max-width: calc(100vw - 12px); padding: 8px 0;
+  width: max-content; min-width: 300px; max-width: min(380px, calc(100vw - 12px)); padding: 8px 0;
   border: 1px solid var(--dt_color-otl-ter, #fff2); border-radius: 8px;
   background: var(--dt_color-base-pry, #1a1d21); color: var(--dt_color-content-pry, inherit);
   box-shadow: 0 0 0 1px #0000000a, 0 8px 24px #0000004d; font-size: 15px; overflow: hidden;
@@ -126,7 +126,9 @@ export const MENU_CSS = `
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; font-weight: 600;
 }
 .slick-actas-row--plain .slick-actas-row__name { font-weight: 400; }
-.slick-actas-row__hint { font-size: 13px; color: var(--dt_color-content-sec, inherit); }
+.slick-actas-row__hint {
+  font-size: 13px; color: var(--dt_color-content-sec, inherit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .slick-actas-row__check { flex: 0 0 auto; margin-left: auto; }
 .slick-actas-kbd + .slick-actas-row__check { margin-left: 4px; }
 .slick-actas-account { position: relative; flex: 0 0 auto; display: inline-flex; }

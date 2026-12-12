@@ -39,6 +39,7 @@ type ComposerInfo = { channelId?: string; threadTs?: string; channelName?: strin
 
 const MEMBERSHIP_TTL = 5 * 60_000;
 const COMMAND_WAIT_MS = 3_000;
+const JOIN_CONFIRM_MS = 4_000;
 
 export class SendAs {
   readonly acting;
@@ -640,14 +641,30 @@ export class SendAs {
     const { members, elements } = this.api;
     const { Tooltip } = elements;
 
-    const AltRow = ({ alt, channelId, close }: { alt: Alt | null; channelId?: string; close: () => void }) => {
+    const AltRow = ({
+      alt,
+      channelId,
+      channelName,
+      close,
+    }: {
+      alt: Alt | null;
+      channelId?: string;
+      channelName?: string;
+      close: () => void;
+    }) => {
       const acting = this.acting.use();
       this.memberships.use();
       this.composerFiles.use();
       const current = this.me() ?? '';
       const member = members.useMember(alt?.memberId ?? current);
       const [joining, setJoining] = React.useState(false);
+      const [armed, setArmed] = React.useState(false);
       const [error, setError] = React.useState<string | null>(null);
+      React.useEffect(() => {
+        if (!armed) return;
+        const timer = setTimeout(() => setArmed(false), JOIN_CONFIRM_MS);
+        return () => clearTimeout(timer);
+      }, [armed]);
       React.useEffect(() => {
         if (alt && channelId) void this.checkMembership(alt.accountId, channelId);
       }, [alt?.accountId, channelId]);
@@ -658,6 +675,8 @@ export class SendAs {
       const locked = !selected && this.uploadsLocked();
       const shortcut = this.host.prefs()[alt?.accountId ?? this.signedInAccountId() ?? '']?.shortcut;
       const outside = !!membership && isOutside(membership) && !membership.canJoin;
+      const joinable = !!alt && !!channelId && !!membership && !membership.member && membership.canJoin;
+      const where = channelName ? `#${channelName}` : 'this channel';
       const status = locked
         ? 'Send or remove attachments to switch'
         : !alt
@@ -669,7 +688,11 @@ export class SendAs {
               : membership.member
                 ? 'In this conversation'
                 : membership.canJoin
-                  ? 'Not in this channel'
+                  ? joining
+                    ? 'Joining…'
+                    : armed
+                      ? `Click again to join ${where}`
+                      : 'Not in this channel · Click to join'
                   : 'Not in this conversation';
       return (
         <div className="slick-actas-pick" data-selected={selected}>
@@ -677,11 +700,31 @@ export class SendAs {
             type="button"
             role="menuitemradio"
             aria-checked={selected}
-            aria-disabled={locked || outside}
-            disabled={locked || outside}
+            aria-disabled={locked || outside || joining}
+            disabled={locked || outside || joining}
             className="slick-actas-row"
-            onClick={() => {
-              if (this.setActing(alt?.accountId ?? null)) close();
+            data-armed={armed || undefined}
+            onClick={async () => {
+              if (!joinable) {
+                if (this.setActing(alt?.accountId ?? null)) close();
+                return;
+              }
+              // Joining shows in the channel, so it takes a second click.
+              if (!armed) {
+                setArmed(true);
+                setError(null);
+                return;
+              }
+              setArmed(false);
+              setJoining(true);
+              try {
+                await this.join(alt!.accountId, channelId!);
+                if (this.setActing(alt!.accountId)) close();
+              } catch (failure) {
+                setError(failure instanceof Error ? failure.message : 'Could not join');
+              } finally {
+                setJoining(false);
+              }
             }}
           >
             <AccountAvatar url={member?.profile?.image_48} color={color} />
@@ -692,26 +735,6 @@ export class SendAs {
             {shortcut && <kbd className="slick-actas-kbd">{formatCombo(shortcut, isMac())}</kbd>}
             {selected && <CheckIcon />}
           </button>
-          {alt && channelId && membership?.canJoin && !locked && (
-            <button
-              type="button"
-              className="c-button c-button--outline c-button--small slick-actas-join"
-              disabled={joining}
-              onClick={async () => {
-                setJoining(true);
-                setError(null);
-                try {
-                  await this.join(alt.accountId, channelId);
-                } catch (failure) {
-                  setError(failure instanceof Error ? failure.message : 'Could not join');
-                } finally {
-                  setJoining(false);
-                }
-              }}
-            >
-              {joining ? 'Joining…' : 'Join'}
-            </button>
-          )}
         </div>
       );
     };
@@ -758,10 +781,21 @@ export class SendAs {
                 Send as
                 <kbd className="slick-actas-kbd">{isMac() ? '⌃⇧]' : 'Ctrl+Shift+]'}</kbd>
               </div>
-              <AltRow alt={null} channelId={composer.channelId} close={() => setOpen(null)} />
+              <AltRow
+                alt={null}
+                channelId={composer.channelId}
+                channelName={composer.channelName}
+                close={() => setOpen(null)}
+              />
               <div className="slick-actas-separator" role="separator" />
               {this.altList().map((entry) => (
-                <AltRow key={entry.accountId} alt={entry} channelId={composer.channelId} close={() => setOpen(null)} />
+                <AltRow
+                  key={entry.accountId}
+                  alt={entry}
+                  channelId={composer.channelId}
+                  channelName={composer.channelName}
+                  close={() => setOpen(null)}
+                />
               ))}
               {this.host.openManage && (
                 <>
@@ -945,6 +979,6 @@ const CSS = `
 }
 .slick-actas-button__name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slick-actas-button__caret { flex: 0 0 auto; opacity: .8; }
-.slick-actas-pick .slick-actas-join { flex: 0 0 auto; margin-right: 16px; }
+.slick-actas-row[data-armed] .slick-actas-row__hint { color: inherit; opacity: 1; font-weight: 700; }
 
 `;
