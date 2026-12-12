@@ -25,6 +25,8 @@ export type ScheduleRule = { days: number[]; start: string; end: string; status:
 export type Setting = {
   /** Left out of the generated rows, for a setting the plugin edits from its own panel. */
   hidden?: boolean;
+  /** Only shown while another setting of the same plugin has this value and is itself shown. */
+  when?: { setting: string; is: boolean | number | string };
 } & (
   | { type: 'boolean'; label: string; description?: string; default: boolean; restartRequired?: boolean }
   | {
@@ -155,6 +157,18 @@ export function resolveSettings(
   }
   const enabled = stored && typeof stored.enabled === 'boolean' ? stored.enabled : defaultEnabled;
   return { ...resolved, enabled };
+}
+
+export function whenMet(schema: SettingsSchema, setting: Setting, values: Record<string, unknown>): boolean {
+  for (let rule = setting.when, depth = 0; rule && depth < 8; depth++) {
+    if (values[rule.setting] !== rule.is) return false;
+    rule = schema[rule.setting]?.when;
+  }
+  return true;
+}
+
+export function settingShown(schema: SettingsSchema, setting: Setting, values: Record<string, unknown>): boolean {
+  return !setting.hidden && whenMet(schema, setting, values);
 }
 
 export function changedKeys(before: PluginSettings, after: PluginSettings): string[] {
