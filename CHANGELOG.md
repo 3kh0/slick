@@ -12,6 +12,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AccountSwitcher has a Manage accounts window for switching, removing and checking saved accounts.
 - AccountSwitcher accounts can each have a keyboard shortcut, set from Manage accounts.
 - AccountSwitcher marks conversations you read as read on the account you're sending as too.
+- AccountSwitcher's react-as menu also opens when you right-click an emoji in the reaction picker or hover bar, and holding Shift keeps it open.
 
 ## Build 170
 

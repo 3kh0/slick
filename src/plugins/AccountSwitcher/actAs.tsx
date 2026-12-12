@@ -26,6 +26,15 @@ export type SendAsHost = {
 };
 
 type Membership = { member: boolean; canJoin: boolean; error?: string };
+type ReactAsTarget = { reactionKey: string; name: string; at: { x: number; y: number }; done?: () => void };
+type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
+type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
+
+// Slack's react-dom/client, recognised by React's "not a DOM container" error (#299).
+const isReactDomClient = (exp: any): exp is ReactDomClient =>
+  typeof exp?.createRoot === 'function' &&
+  (typeof exp.hydrateRoot === 'function' || String(exp.createRoot).includes('formatProdErrorMessage(299)'));
+const NO_USERS: string[] = [];
 type ComposerInfo = { channelId?: string; threadTs?: string; channelName?: string; isDm?: boolean };
 
 const MEMBERSHIP_TTL = 5 * 60_000;
@@ -43,11 +52,17 @@ export class SendAs {
   private lastChannel: string | undefined;
   private asSignedIn = false;
   private readonly composer = React.createContext<ComposerInfo>({});
+  /** The message the hover bar or emoji picker around a button reacts to. */
+  private readonly reactionTarget = React.createContext<string | null>(null);
+  private readonly reactAs;
+  private menuRoot: { root: ReactRoot; host: HTMLElement } | null = null;
+  private stopped = false;
 
   constructor(private host: SendAsHost) {
     this.acting = new host.api.Store<string | null>(null);
     this.memberships = new host.api.Store<Record<string, Membership & { at: number }>>({});
     this.composerFiles = new host.api.Store<Record<string, number>>({});
+    this.reactAs = new host.api.Store<ReactAsTarget | null>(null);
   }
 
   uploadsLocked(): boolean {
@@ -156,6 +171,10 @@ export class SendAs {
   }
 
   stop() {
+    this.stopped = true;
+    this.menuRoot?.root.unmount();
+    this.menuRoot?.host.remove();
+    this.menuRoot = null;
     clearTimeout(this.restoreTimer);
     void this.api.main.call('liveClose').catch(() => {});
   }
@@ -288,10 +307,10 @@ export class SendAs {
     });
   }
 
-  private reactionUsers(key: string, name: string): string[] {
-    const list = this.api.redux.getRawState()?.reactions?.[key];
+  private reactionUsers(key: string, name: string, state = this.api.redux.getRawState()): string[] {
+    const list = state?.reactions?.[key];
     const entry = Array.isArray(list) ? list.find((reaction: { name?: string }) => reaction?.name === name) : null;
-    return Array.isArray(entry?.users) ? entry.users : [];
+    return Array.isArray(entry?.users) ? entry.users : NO_USERS;
   }
 
   /** Toggles a reaction as a saved alt: optimistic update first, reverted if Slack says no. */
@@ -333,7 +352,7 @@ export class SendAs {
         },
     );
 
-    const ReactAsMenu = this.makeReactAsMenu();
+    const Trigger = this.makeReactAsTrigger();
     for (const name of ['ReactionBar', 'Reaction']) {
       this.api.patchComponent<{ currentUser?: string; reactionKey?: string; name?: string }>(
         name,
@@ -341,89 +360,171 @@ export class SendAs {
           const acting = this.acting.use();
           const alt = acting ? this.actingAlt() : null;
           const patched = alt ? <Original {...props} currentUser={alt.memberId} /> : <Original {...props} />;
-          if (name !== 'Reaction' || !props.reactionKey || !props.name || !this.altList().length) return patched;
+          if (name !== 'Reaction' || !props.reactionKey || !props.name) return patched;
           return (
-            <ReactAsMenu reactionKey={props.reactionKey} name={props.name}>
+            <Trigger reactionKey={props.reactionKey} name={props.name}>
               {patched}
-            </ReactAsMenu>
+            </Trigger>
           );
         },
       );
     }
+
+    // Quick reactions in the hover bar.
+    this.api.patchComponent<{ reactionKey?: string }>('BaseMessageActionsContainer', (Original) => (props) => (
+      <this.reactionTarget.Provider value={props.reactionKey ?? null}>
+        <Original {...props} />
+      </this.reactionTarget.Provider>
+    ));
+    this.api.patchComponent<{ emoji?: unknown }>('MessageActionButton', (Original) => (props) => {
+      const reactionKey = React.useContext(this.reactionTarget);
+      if (!reactionKey || typeof props.emoji !== 'string') return <Original {...props} />;
+      return (
+        <Trigger reactionKey={reactionKey} name={props.emoji}>
+          <Original {...props} />
+        </Trigger>
+      );
+    });
+
+    // The reaction emoji picker.
+    this.api.patchComponent<{ ts?: string; channelId?: string }>('EmojiPickerPopover', (Original) => (props) => (
+      <this.reactionTarget.Provider
+        value={props.ts && props.channelId ? `message-${props.ts}-${props.channelId}` : null}
+      >
+        <Original {...props} />
+      </this.reactionTarget.Provider>
+    ));
+    this.api.patchComponent<{ emoji?: unknown; isMultiSkintoneCapable?: boolean }>(
+      'EmojiListEmojiButton',
+      (Original) => (props) => {
+        const reactionKey = React.useContext(this.reactionTarget);
+        if (!reactionKey || typeof props.emoji !== 'string') return <Original {...props} />;
+        const tone = this.api.redux.getRawState()?.prefs?.user?.preferred_skin_tone;
+        const name =
+          props.isMultiSkintoneCapable && tone && tone !== '1' ? `${props.emoji}::skin-tone-${tone}` : props.emoji;
+        return (
+          <Trigger reactionKey={reactionKey} name={name} closePicker>
+            <Original {...props} />
+          </Trigger>
+        );
+      },
+    );
   }
 
-  private makeReactAsMenu() {
-    const { members } = this.api;
-    const Row = ({
-      alt,
+  private makeReactAsTrigger() {
+    return ({
       reactionKey,
       name,
-      close,
-    }: {
-      alt: Alt | null;
-      reactionKey: string;
-      name: string;
-      close: () => void;
-    }) => {
-      const current = this.me();
-      const memberId = alt?.memberId ?? current ?? '';
-      const member = members.useMember(memberId);
-      const users = this.reactionUsers(reactionKey, name);
-      const label = member?.profile?.display_name || member?.real_name || alt?.label || 'You';
-      return (
-        <button
-          type="button"
-          role="menuitemcheckbox"
-          aria-checked={users.includes(memberId)}
-          className="slick-actas-row"
-          onClick={() => {
-            close();
-            void this.toggleReaction(alt?.accountId ?? null, reactionKey, name);
-          }}
-        >
-          <AccountAvatar
-            url={member?.profile?.image_48}
-            color={alt ? accountColor(this.host.prefs(), alt.accountId, this.altList()) : undefined}
-          />
-          <span className="slick-actas-row__name">{label}</span>
-          {users.includes(memberId) && <CheckIcon />}
-        </button>
-      );
-    };
-    const ReactAsMenu = ({
-      reactionKey,
-      name,
+      closePicker,
       children,
     }: {
       reactionKey: string;
       name: string;
+      closePicker?: boolean;
       children: React.ReactNode;
-    }) => {
-      const [at, setAt] = React.useState<{ x: number; y: number } | null>(null);
-      return (
-        <span
-          style={{ display: 'contents' }}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            setAt({ x: event.clientX, y: event.clientY });
-          }}
-        >
-          {children}
-          {at && (
-            <Popover at={at} onClose={() => setAt(null)} label={`React with :${name}: as`}>
-              <div className="slick-actas-heading">React with :{name}: as</div>
-              <Row alt={null} reactionKey={reactionKey} name={name} close={() => setAt(null)} />
-              {this.altList().map((alt) => (
-                <Row key={alt.accountId} alt={alt} reactionKey={reactionKey} name={name} close={() => setAt(null)} />
-              ))}
-            </Popover>
-          )}
-        </span>
-      );
-    };
-    return ReactAsMenu;
+    }) => (
+      <span
+        style={{ display: 'contents' }}
+        onContextMenu={(event) => {
+          if (!this.altList().length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const picker = closePicker ? (event.target as Element).closest('.p-emoji_picker') : null;
+          this.openReactAs({
+            reactionKey,
+            name,
+            at: { x: event.clientX, y: event.clientY },
+            done: picker
+              ? () => picker.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))
+              : undefined,
+          });
+        }}
+      >
+        {children}
+      </span>
+    );
   }
+
+  /** The menu lives in its own root so it outlasts the hover bar or picker that opened it. */
+  private openReactAs(target: ReactAsTarget) {
+    this.reactAs.set(target);
+    if (this.menuRoot) return;
+    void this.api.waitForExport<ReactDomClient>(isReactDomClient).then((dom) => {
+      if (this.stopped || this.menuRoot) return;
+      const host = document.createElement('div');
+      host.className = 'slick-actas-host';
+      document.body.append(host);
+      const root = dom.createRoot(host);
+      root.render(<this.ReactAsMenu />);
+      this.menuRoot = { root, host };
+    });
+  }
+
+  private readonly ReactAsMenu = () => {
+    const target = this.reactAs.use();
+    if (!target) return null;
+    const close = () => this.reactAs.set(null);
+    const { reactionKey, name } = target;
+    return (
+      <Popover
+        key={`${reactionKey}:${name}:${target.at.x}:${target.at.y}`}
+        at={target.at}
+        onClose={close}
+        label={`React with :${name}: as`}
+      >
+        <div className="slick-actas-heading">
+          React with :{name}: as
+          <kbd className="slick-actas-kbd" title="Hold Shift to pick more than one">
+            ⇧
+          </kbd>
+        </div>
+        <this.ReactAsRow alt={null} target={target} close={close} />
+        {this.altList().map((alt) => (
+          <this.ReactAsRow key={alt.accountId} alt={alt} target={target} close={close} />
+        ))}
+      </Popover>
+    );
+  };
+
+  private readonly ReactAsRow = ({
+    alt,
+    target,
+    close,
+  }: {
+    alt: Alt | null;
+    target: ReactAsTarget;
+    close: () => void;
+  }) => {
+    const memberId = alt?.memberId ?? this.me() ?? '';
+    const member = this.api.members.useMember(memberId);
+    const users =
+      this.api.redux.useReduxState((state) => this.reactionUsers(target.reactionKey, target.name, state)) ?? NO_USERS;
+    const label = member?.profile?.display_name || member?.real_name || alt?.label || 'You';
+    const reacted = users.includes(memberId);
+    return (
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={reacted}
+        className="slick-actas-row"
+        onClick={(event) => {
+          if (!event.shiftKey) {
+            close();
+            // After the menu unmounts, or its Escape handler swallows the picker's.
+            if (target.done) setTimeout(target.done);
+          }
+          void this.toggleReaction(alt?.accountId ?? null, target.reactionKey, target.name);
+        }}
+      >
+        <AccountAvatar
+          url={member?.profile?.image_48}
+          color={alt ? accountColor(this.host.prefs(), alt.accountId, this.altList()) : undefined}
+        />
+        <span className="slick-actas-row__name">{label}</span>
+        {reacted && <CheckIcon />}
+      </button>
+    );
+  };
 
   private patchComposer() {
     this.api.patchComponent<{
