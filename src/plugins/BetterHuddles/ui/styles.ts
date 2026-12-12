@@ -88,7 +88,8 @@ export const CALL_WINDOW_CSS = `
   --sbh-tile-radius: 10px;
 
   position: fixed;
-  z-index: 10000;
+  /* Slack's rail is 1000 and earlier in the page; its menus and dialogs are 1000+ and portal in later. */
+  z-index: 1000;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -324,6 +325,7 @@ export const CALL_WINDOW_CSS = `
   overflow: hidden;
 }
 .sbh-control {
+  position: relative;
   display: grid;
   place-items: center;
   width: 40px;
@@ -380,6 +382,91 @@ export const CALL_WINDOW_CSS = `
   word-break: break-word;
   user-select: text;
 }
+.sbh-window > .sbh-header { grid-area: 1 / 1 / 2 / -1; }
+.sbh-window > .sbh-body { grid-area: 2 / 1; }
+.sbh-window > .sbh-footer { grid-area: 3 / 1; }
+.sbh-window--thread { grid-template-columns: minmax(0, 1fr) var(--sbh-thread-width, 400px); }
+.sbh-thread {
+  position: relative;
+  grid-column: 2;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 8px 8px 0;
+  overflow: hidden;
+  border: 1px solid var(--dt_color-otl-sec, #ffffff1a);
+  border-radius: 8px;
+  background: var(--dt_color-base-pry, #1a1d21);
+  color: var(--dt_color-content-pry, #ffffff);
+  line-height: normal;
+}
+.sbh-thread--overlay {
+  z-index: 3;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0 8px;
+  box-shadow: 0 12px 32px #0006;
+}
+.sbh-thread > .p-flexpane { flex: 1 1 auto; min-height: 0; }
+.sbh-thread-resize {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.sbh-thread-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--dt_color-content-hgl-1, #1d9bd1);
+  opacity: 0;
+  transition: opacity 0.12s ease 0.1s;
+}
+.sbh-thread-resize:hover::after, .sbh-thread-resize[data-dragging]::after, .sbh-thread-resize:focus-visible::after { opacity: 1; }
+.sbh-thread-close {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.sbh-thread-close:hover { background: var(--sbh-control-hover); }
+.sbh-thread-failed { display: grid; align-content: center; justify-items: center; gap: 12px; height: 100%; padding: 16px; text-align: center; }
+.sbh-thread-failed p { margin: 0; }
+.sbh-control-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border: 2px solid var(--sbh-stage-bg);
+  border-radius: 9px;
+  background: var(--sbh-danger);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.sbh-control-badge:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; }
 .sbh-resize { position: absolute; z-index: 2; touch-action: none; }
 .sbh-resize--n, .sbh-resize--s { left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
 .sbh-resize--n { top: 0; }

@@ -58,12 +58,21 @@ export function createCallPresentation({
 
 export function prepareCallDocument(source: Document, target: Document): () => void {
   target.title = 'Huddle — Slick';
-  for (const sheet of source.querySelectorAll('link[rel="stylesheet"]')) target.head.appendChild(sheet.cloneNode(true));
   const base = target.createElement('style');
   base.textContent =
     CALL_WINDOW_CSS +
     '\nhtml,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:var(--dt_color-base-pry,#1a1d21);color:var(--dt_color-content-pry,#fff)}';
   target.head.appendChild(base);
+  // Slack loads stylesheets with its chunks (the thread pane's among them), so keep copying new ones.
+  const copied = new Set<string>();
+  const copySheets = () => {
+    for (const sheet of source.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
+      if (copied.has(sheet.href)) continue;
+      copied.add(sheet.href);
+      target.head.insertBefore(sheet.cloneNode(true), base);
+    }
+  };
+  copySheets();
 
   let frame = 0;
   const view = source.defaultView!;
@@ -84,9 +93,12 @@ export function prepareCallDocument(source: Document, target: Document): () => v
   const observer = new MutationObserver(schedule);
   observer.observe(source.body, { attributes: true, attributeFilter: ['class', 'style'] });
   observer.observe(source.head, { childList: true, characterData: true, subtree: true });
+  const sheets = new MutationObserver(copySheets);
+  sheets.observe(source.head, { childList: true });
   sync();
   return () => {
     observer.disconnect();
+    sheets.disconnect();
     if (frame) view.cancelAnimationFrame(frame);
   };
 }
