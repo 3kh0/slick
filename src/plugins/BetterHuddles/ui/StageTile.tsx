@@ -132,6 +132,8 @@ export interface StageTileProps {
   onRatio: (aspectRatio: number) => void;
   onToggleShader: () => void;
   onOpenSettings: () => void;
+  compactShare: boolean;
+  onToggleCompact: () => void;
   expanded?: boolean;
   onToggleExpanded?: () => void;
 }
@@ -148,6 +150,8 @@ export function StageTile({
   onRatio,
   onToggleShader,
   onOpenSettings,
+  compactShare,
+  onToggleCompact,
   expanded = false,
   onToggleExpanded,
 }: StageTileProps) {
@@ -158,6 +162,7 @@ export function StageTile({
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
+  const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
   const talking = speaking && !isScreenShare;
 
   let media: React.ReactNode;
@@ -210,6 +215,17 @@ export function StageTile({
           <span>
             <Icon name={expanded ? 'minimize-2' : 'maximize-2'} size={18} />
           </span>
+        </button>
+      )}
+      {isScreenShare && !expanded && (
+        <button
+          type="button"
+          className="sbh-share-size"
+          title={sizeLabel}
+          aria-label={`${sizeLabel} (${label.name})`}
+          onClick={onToggleCompact}
+        >
+          <Icon name={compactShare ? 'monitor-up' : 'grid-3x3'} size={18} />
         </button>
       )}
       {isYou && !isScreenShare && (

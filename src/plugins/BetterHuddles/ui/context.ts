@@ -1,6 +1,7 @@
 // What the call window needs from the plugin, handed down once instead of
 // threading props through every tile.
 
+import type { ToolbarButton } from '../meta.ts';
 import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
@@ -27,6 +28,8 @@ export interface HuddleUiServices {
   /** The "shrink people without video" setting, live (a hook). */
   useParticipantSide: () => 'left' | 'right';
   setParticipantSide: (side: 'left' | 'right') => void;
+  useToolbar: () => { compactControls: boolean; autoHideControls: boolean; pinned: ToolbarButton[] };
+  setToolbarOption: (key: 'compactControls' | 'autoHideControls' | ToolbarButton, value: boolean) => void;
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;

@@ -4,6 +4,7 @@ import {
   fitGrid,
   PARTICIPANT_ASPECT_RATIO,
   stageSections,
+  stripTileSize,
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi } from './context.ts';
@@ -43,6 +44,7 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
   const compact = useCompactNoVideo();
   const hideNonVideo = useHideNonVideo();
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
+  const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
   const state = useCallState();
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
@@ -56,27 +58,36 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
     state.status === 'connected'
       ? buildStageEntries(state.tiles, others, state.localUserId, { hideNonVideo, raisedHands: state.raisedHands })
       : [];
-  const { expanded, main, sidebar } = stageSections(entries, expandedKey);
+  const { expanded, main, sidebar } = stageSections(entries, expandedKey, compactKeys);
   React.useEffect(() => {
     if (!expanded) setExpandedKey(null);
     else stageRef.current?.focus({ preventScroll: true });
   }, [expanded?.key]);
   const stacked = sidebar.length > 0 && stageSize.width < 640;
-  const stripHeight = stacked ? Math.floor(Math.min(compact ? 120 : 160, stageSize.height * 0.25)) : 0;
-  const sidebarWidth = sidebar.length ? Math.floor(Math.min(compact ? 200 : 280, stageSize.width * 0.24)) : 0;
-  const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
-  const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
   const ratioOf = (entry: StageEntry) =>
     entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
-  const rects = fitGrid(main.map(ratioOf), mainWidth - 1, mainHeight - 1, TILE_GAP);
-  const sidebarTileWidth = Math.max(
-    1,
-    stacked ? Math.floor((stripHeight - 12) * PARTICIPANT_ASPECT_RATIO) : sidebarWidth - 12,
+  const stripSize = stripTileSize(
+    sidebar.map((entry) => (stacked ? ratioOf(entry) : 1 / ratioOf(entry))),
+    stacked ? stageSize.width : stageSize.height,
+    Math.max(
+      1,
+      Math.floor(
+        stacked
+          ? Math.min(compact ? 120 : 160, stageSize.height * 0.25)
+          : Math.min(compact ? 200 : 280, stageSize.width * 0.24),
+      ) - 12,
+    ),
+    TILE_GAP,
   );
-  const sidebarSize = (entry: StageEntry) => {
-    const height = stacked ? Math.max(1, stripHeight - 12) : Math.floor(sidebarTileWidth / ratioOf(entry));
-    return { width: stacked ? Math.floor(height * ratioOf(entry)) : sidebarTileWidth, height };
-  };
+  const stripHeight = stacked ? stripSize + 12 : 0;
+  const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
+  const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
+  const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
+  const rects = fitGrid(main.map(ratioOf), mainWidth - 1, mainHeight - 1, TILE_GAP);
+  const sidebarSize = (entry: StageEntry) =>
+    stacked
+      ? { width: Math.floor(stripSize * ratioOf(entry)), height: stripSize }
+      : { width: stripSize, height: Math.floor(stripSize / ratioOf(entry)) };
   const displayHeight = Math.max(
     0,
     ...rects.map((rect) => rect.height),
@@ -108,6 +119,13 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
       isYou={entry.userId === state.localUserId}
       shaderOn={state.shaderOn}
       expanded={entry.key === expanded?.key}
+      compactShare={compactKeys.includes(entry.key)}
+      onToggleCompact={() => {
+        setExpandedKey(null);
+        setCompactKeys((keys) =>
+          keys.includes(entry.key) ? keys.filter((key) => key !== entry.key) : [...keys, entry.key],
+        );
+      }}
       onToggleExpanded={() => setExpandedKey((current) => (current === entry.key ? null : entry.key))}
       onRatio={(ratio) => {
         if (entry.kind !== 'video' || videoRatios[entry.tile.tileId] === ratio) return;

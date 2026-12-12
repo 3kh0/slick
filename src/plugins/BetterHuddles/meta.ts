@@ -7,6 +7,32 @@ export const description =
 export const category: PluginCategory = 'sounds';
 export const defaultEnabled = false;
 
+const pin = (label: string, visible = false) => ({
+  type: 'boolean' as const,
+  label,
+  description: 'Show on the compact toolbar instead of under More options.',
+  default: visible,
+});
+
+export const toolbarButtons = {
+  pinMic: pin('Microphone', true),
+  pinCamera: pin('Camera', true),
+  pinShare: pin('Screen sharing', true),
+  pinCaptions: pin('Captions', true),
+  pinHand: pin('Raise hand'),
+  pinFullscreen: pin('Full screen'),
+  pinSettings: pin('Huddle settings'),
+  pinThread: pin('Thread'),
+  pinTopic: pin('Topic'),
+  pinInvite: pin('Invite people'),
+};
+export type ToolbarButton = keyof typeof toolbarButtons;
+export const buttonKeys = Object.keys(toolbarButtons) as ToolbarButton[];
+
+export function pinnedButtons(config: Partial<Record<ToolbarButton, boolean>>) {
+  return buttonKeys.filter((key) => config[key] ?? toolbarButtons[key].default);
+}
+
 export const settings = {
   layout: {
     type: 'select',
@@ -33,6 +59,19 @@ export const settings = {
     type: 'boolean',
     label: 'Hide non-video participants',
     description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
+    default: false,
+  },
+  compactControls: {
+    type: 'boolean',
+    label: 'Compact huddle controls',
+    description: 'Group secondary controls under More options.',
+    default: true,
+  },
+  ...toolbarButtons,
+  autoHideControls: {
+    type: 'boolean',
+    label: 'Auto-hide huddle controls',
+    description: 'Hide controls after three seconds of inactivity. Move the pointer or press a key to show them.',
     default: false,
   },
   compactNoVideo: {

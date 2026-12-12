@@ -53,6 +53,13 @@ export interface TileRect {
   height: number;
 }
 
+export function stripTileSize(ratios: number[], length: number, limit: number, gap: number) {
+  if (!ratios.length) return limit;
+  const available = length - (ratios.length - 1) * gap;
+  const fit = Math.floor(available / ratios.reduce((sum, ratio) => sum + ratio, 0));
+  return Math.min(limit, Math.max(96, fit));
+}
+
 export function fitGrid(aspectRatios: number[], width: number, height: number, gap: number): TileRect[] {
   if (!aspectRatios.length || width <= 0 || height <= 0) return [];
   function pack(tileHeight: number) {
@@ -98,15 +105,14 @@ export function fitGrid(aspectRatios: number[], width: number, height: number, g
   return rects;
 }
 
-export function stageSections(entries: StageEntry[], expandedKey: string | null) {
+export function stageSections(entries: StageEntry[], expandedKey: string | null, compactKeys: readonly string[] = []) {
   const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
   const expanded = shares.find((entry) => entry.key === expandedKey);
+  const featured = expanded ? [expanded] : shares.filter((entry) => !compactKeys.includes(entry.key));
   return {
     expanded,
-    main: expanded ? [expanded] : shares.length ? shares : entries,
-    sidebar: shares.length
-      ? entries.filter((entry) => (expanded ? entry.key !== expanded.key : !shares.includes(entry)))
-      : [],
+    main: featured.length ? featured : entries,
+    sidebar: featured.length ? entries.filter((entry) => !featured.includes(entry)) : [],
   };
 }
 

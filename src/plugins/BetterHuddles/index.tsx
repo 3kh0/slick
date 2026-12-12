@@ -37,7 +37,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   // Moving the call UI must not restart its media session.
-  static readonly liveSettings = ['layout', 'compactNoVideo', 'participantSide', 'hideNonVideo'];
+  static readonly liveSettings = [
+    'layout',
+    'compactNoVideo',
+    'participantSide',
+    'hideNonVideo',
+    'compactControls',
+    'autoHideControls',
+    ...meta.buttonKeys,
+  ];
 
   private call: HuddleCall | null = null;
   private root: ReactRoot | null = null;
@@ -48,12 +56,22 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private previewWindow: Window | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
+  private readonly toolbar = createValueStore({
+    compactControls: true,
+    autoHideControls: false,
+    pinned: meta.pinnedButtons({}),
+  });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
+    this.toolbar.set({
+      compactControls: this.config.compactControls !== false,
+      autoHideControls: !!this.config.autoHideControls,
+      pinned: meta.pinnedButtons(this.config),
+    });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
@@ -147,6 +165,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange(changed: string[]) {
+    this.toolbar.set({
+      compactControls: this.config.compactControls !== false,
+      autoHideControls: !!this.config.autoHideControls,
+      pinned: meta.pinnedButtons(this.config),
+    });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
@@ -330,6 +353,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {
         void this.api.settings.set('participantSide', side);
+      },
+      useToolbar: () => React.useSyncExternalStore(this.toolbar.subscribe, this.toolbar.get),
+      setToolbarOption: (key, value) => {
+        void this.api.settings.set(key, value);
       },
       useCompactNoVideo: () => React.useSyncExternalStore(this.compactNoVideo.subscribe, this.compactNoVideo.get),
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
