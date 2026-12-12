@@ -234,11 +234,17 @@ export class SendAs {
       const args = options?.args as ApiArgs | undefined;
       if (typeof method !== 'string' || !args) return original(options, ...rest);
       const accountId = routeFor(method, args, {
+        signedInMember: this.me(),
         acting: this.consumeSignedInReaction(method, args) ? null : (this.actingAlt()?.accountId ?? null),
         alts: this.alts(),
         authorOf: (channel, ts) => this.authorOf(channel, ts),
         remembered: (id) => this.remembered.get(id),
       });
+      if (accountId === undefined) {
+        return async () => {
+          throw slackError(method, args, { ok: false, error: 'sender_unavailable' });
+        };
+      }
       if (!accountId) {
         if (method === 'conversations.mark' || method === 'subscriptions.thread.mark') this.mirrorMark(method, args);
         if (typeof args.send_as_user_id === 'string') {

@@ -30,7 +30,14 @@ test('read marks stay on your own account; the alt gets a copy separately', () =
 
 test('the pending copy marker routes a send even after switching back', () => {
   assert.equal(routeFor('chat.postMessage', { send_as_user_id: ALT_MEMBER }, context()), ALT_ACCOUNT);
-  assert.equal(routeFor('chat.postMessage', { send_as_user_id: 'U0STRANGER' }, context()), null);
+});
+
+test('a queued send never falls back to another sender if its saved account disappears', () => {
+  const args = { send_as_user_id: 'U0STRANGER' };
+  assert.equal(routeFor('chat.postMessage', args, context()), undefined);
+  const ctx = context({ acting: ALT_ACCOUNT, signedInMember: 'U0MAIN' });
+  assert.equal(routeFor('chat.postMessage', args, ctx), undefined);
+  assert.equal(routeFor('chat.postMessage', { send_as_user_id: 'U0MAIN' }, ctx), null);
 });
 
 test('retries go out as whoever sent the original', () => {

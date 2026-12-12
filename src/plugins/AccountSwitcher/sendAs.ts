@@ -30,6 +30,7 @@ const ACTING_METHODS = new Set([
 
 export type RouteContext = {
   acting: string | null;
+  signedInMember?: string | null;
   alts: ReadonlyMap<string, string>;
   authorOf: (channel: string, ts: string) => string | undefined;
   remembered: (id: string) => string | undefined;
@@ -60,9 +61,12 @@ function idsIn(value: unknown): string[] {
   return [];
 }
 
-export function routeFor(method: string, args: ApiArgs | undefined, context: RouteContext): string | null {
+export function routeFor(method: string, args: ApiArgs | undefined, context: RouteContext): string | null | undefined {
   if (!SEND_AS_METHODS.has(method) || !args) return null;
   const sendAs = typeof args.send_as_user_id === 'string' ? context.alts.get(args.send_as_user_id) : undefined;
+  // A queued send can outlive its saved account. Only null may fall through to Slack.
+  if (method === 'chat.postMessage' && typeof args.send_as_user_id === 'string' && args.send_as_user_id)
+    return args.send_as_user_id === context.signedInMember ? null : sendAs;
   if (sendAs) return sendAs;
   const clientId = typeof args.client_msg_id === 'string' ? context.remembered(args.client_msg_id) : undefined;
   if (clientId) return clientId;
