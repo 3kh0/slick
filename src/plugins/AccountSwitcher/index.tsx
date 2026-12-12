@@ -24,7 +24,6 @@ type AccountRowProps = {
   userId: string;
   isCurrent: boolean;
   savedLabel?: string;
-  onRemove: (userId: string) => void;
 };
 
 const SIGN_OUT_KEYS = ['sign-out', 'signout-submenu'];
@@ -481,18 +480,14 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
 
   private makeAccountRow(): React.FC<AccountRowProps> {
     const { members } = this.api;
-    const canRemove = this.api.loader !== 'extension';
     const SvgIcon = this.SvgIcon;
 
-    return function AccountRow({ userId, isCurrent, onRemove, savedLabel }) {
-      const [removed, setRemoved] = React.useState(false);
-      const [removeHovered, setRemoveHovered] = React.useState(false);
+    return function AccountRow({ userId, isCurrent, savedLabel }) {
       const member = members.useMember(userId);
       const profile = member?.profile;
       const name = profile?.display_name || profile?.real_name || member?.real_name || savedLabel;
       const avatar = profile?.image_48;
 
-      if (removed) return null;
       return (
         <span
           style={{
@@ -551,39 +546,6 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
               }}
             />
           )}
-          {!isCurrent && canRemove && (
-            <button
-              type="button"
-              aria-label="Remove account"
-              title="Remove account"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setRemoved(true);
-                onRemove(userId);
-              }}
-              onMouseEnter={() => setRemoveHovered(true)}
-              onMouseLeave={() => setRemoveHovered(false)}
-              style={{
-                width: '20px',
-                height: '20px',
-                flex: '0 0 auto',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                borderRadius: '4px',
-                border: 0,
-                padding: 0,
-                color: removeHovered ? '#fff' : 'var(--sk_error, #e01e5a)',
-                opacity: removeHovered ? 1 : 0.6,
-                background: removeHovered ? 'var(--sk_error, #e01e5a)' : 'transparent',
-                transition: 'background-color 0.1s ease, opacity 0.1s ease, color 0.1s ease',
-              }}
-            >
-              <SvgIcon name="trash-filled" size={16} inline />
-            </button>
-          )}
         </span>
       );
     };
@@ -598,14 +560,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         const isCurrent = userId === this.currentUserId;
         return {
           key: `slick-account-switcher__${account.userId}`,
-          label: (
-            <AccountRow
-              userId={userId}
-              isCurrent={isCurrent}
-              savedLabel={account.label}
-              onRemove={() => void this.removeAccount(account.userId)}
-            />
-          ),
+          label: <AccountRow userId={userId} isCurrent={isCurrent} savedLabel={account.label} />,
           click: isCurrent ? undefined : () => void this.switchTo(account.userId),
         };
       });
