@@ -6,6 +6,8 @@ import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
 import type { InviteMember } from '../huddleInvite.ts';
+import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
+import type { SlackThreadProps } from '../slackThread.tsx';
 
 export interface HuddleUiServices {
   useInlineLayout: () => 'page' | 'window' | 'minimized';
@@ -14,7 +16,18 @@ export interface HuddleUiServices {
   detached: boolean;
   moveCall: (detached: boolean) => void;
   call: HuddleCall;
-  openThread: () => Promise<void>;
+  /** Shows or hides the huddle thread: beside the call, or in Slack when it can't be embedded. */
+  toggleThread: () => Promise<void>;
+  closeThread: () => void;
+  markThreadSeen: (replies: number) => void;
+  /** True once after the pane is opened from the toolbar, so its composer takes focus. */
+  takeThreadFocus: () => boolean;
+  showThreadInSlack: (thread: ThreadTarget) => Promise<void>;
+  useThread: () => HuddleThread | null;
+  /** The thread's live reply count from Slack's store (a hook). */
+  useReplyCount: (thread: ThreadTarget | null) => number | undefined;
+  /** Slack's own thread pane, once Slick has found it. */
+  getSlackThread: () => React.ComponentType<SlackThreadProps> | null;
   searchInviteMembers: (query: string, channelId: string) => Promise<InviteMember[]>;
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;

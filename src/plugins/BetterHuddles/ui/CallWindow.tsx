@@ -7,6 +7,7 @@ import { CompactControls, Controls } from './Controls.tsx';
 import { Icon } from './icons.tsx';
 import { SettingsPanel } from './SettingsPanel.tsx';
 import { Stage } from './Stage.tsx';
+import { ThreadPane, useThreadLayout } from './ThreadPane.tsx';
 import { useFullscreen } from './useFullscreen.ts';
 
 import {
@@ -93,6 +94,17 @@ function useWindowRect(view: Window, targetRef: React.RefObject<HTMLElement | nu
   const onResizeStart = (edge: ResizeEdge) =>
     dragWith((start, deltaX, deltaY, size) => resizeWindowFromEdge(start, edge, deltaX, deltaY, size));
   return { rect, onMoveStart: dragWith(moveWindowRect), onResizeStart };
+}
+
+function useViewWidth(view: Window): number {
+  const [width, setWidth] = React.useState(() => view.innerWidth);
+  React.useEffect(() => {
+    const update = () => setWidth(view.innerWidth);
+    update();
+    view.addEventListener('resize', update);
+    return () => view.removeEventListener('resize', update);
+  }, [view]);
+  return width;
 }
 
 function useNow(intervalMs: number, active: boolean): number {
@@ -254,7 +266,10 @@ export function CallWindow() {
     useInlineLayout,
     setInlineLayout,
     useToolbar,
+    useThread,
+    closeThread,
   } = useHuddleUi();
+  const threadOpen = !!useThread()?.open;
   const inlineLayout = useInlineLayout();
   const layout = detached ? 'page' : inlineLayout;
   const expandedLayout = React.useRef<'page' | 'window'>('window');
@@ -279,6 +294,14 @@ export function CallWindow() {
   React.useEffect(() => {
     if (layout === 'minimized') call.setVideoDisplayHeight(0);
   }, [call, layout, state.status]);
+  const minimized = layout === 'minimized' && state.status !== 'failed';
+  React.useEffect(() => {
+    if (minimized && threadOpen) closeThread();
+  }, [minimized, threadOpen, closeThread]);
+  const floating = layout !== 'page' && !fullscreen;
+  const viewWidth = useViewWidth(uiDocument.defaultView!);
+  const threadLayout = useThreadLayout(windowRef, floating ? rect.width : viewWidth);
+  const showThread = threadOpen && state.status === 'connected';
   const toggleSettings = () => {
     setSettingsMounted(true);
     setSettingsOpen(!settingsOpen);
@@ -303,15 +326,19 @@ export function CallWindow() {
           </button>
           <PresentationButton />
         </WindowHeader>
-        <CompactControls onControlError={report} />
+        <CompactControls onControlError={report} onShowThread={() => setInlineLayout(expandedLayout.current)} />
       </section>
     );
-  const floating = layout !== 'page' && !fullscreen;
   return (
     <section
       ref={windowRef}
-      className={floating ? 'sbh-window' : 'sbh-window sbh-window--filled'}
-      style={floating ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : {}}
+      className={`sbh-window${floating ? '' : ' sbh-window--filled'}${showThread && !threadLayout.overlay ? ' sbh-window--thread' : ''}`}
+      style={
+        {
+          ...(floating ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : {}),
+          '--sbh-thread-width': `${threadLayout.width}px`,
+        } as React.CSSProperties
+      }
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <WindowHeader onPointerDown={floating ? onMoveStart : undefined}>
@@ -348,6 +375,7 @@ export function CallWindow() {
           />
         </footer>
       )}
+      {showThread && <ThreadPane layout={threadLayout} />}
       {floating && <ResizeHandles onResizeStart={onResizeStart} />}
     </section>
   );

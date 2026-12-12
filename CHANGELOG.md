@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- BetterHuddles shows the huddle thread beside the call in a resizable pane, with a badge for new replies while it's closed.
+
 ## Build 170
 
 ### Highlights

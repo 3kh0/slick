@@ -5,7 +5,15 @@ import { createMediaSession } from './media/mediaSession.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
 import { readPreviewSelection, type PreviewSelection } from './preview.ts';
-import { openHuddleThread } from './huddleThread.ts';
+import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddleThread.ts';
+import {
+  createSlackThread,
+  isChildWindowProvider,
+  isModalContainer,
+  isThreadPane,
+  isWindowContext,
+  type SlackThreadProps,
+} from './slackThread.tsx';
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
@@ -64,6 +72,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
+  // Kept while the pane is closed, so the toolbar can count new replies.
+  private readonly thread = createValueStore<HuddleThread | null>(null);
+  private focusThreadComposer = false;
+  private slackThread: React.ComponentType<SlackThreadProps> | null = null;
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
@@ -185,6 +197,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.unsubscribeCall = null;
     this.presentation?.dispose();
     this.presentation = null;
+    this.thread.set(null);
     const call = this.call;
     this.call = null;
     try {
@@ -226,6 +239,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const host = doc.createElement('div');
         host.className = 'sbh-host';
+        // Slack's react-modal hides this from screen readers while a menu or dialog is open in the window.
+        if (detached) host.dataset.reactroot = '';
         host.dataset.macDesktop = String(this.api.loader === 'electron' && navigator.platform.startsWith('Mac'));
         doc.body.append(host);
         const root = reactDom.createRoot(host);
@@ -253,11 +268,31 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get().status;
     this.unsubscribeCall = call.state.subscribe(() => {
-      const status = call.state.get().status;
+      const { status, roomId } = call.state.get();
+      const thread = this.thread.get();
+      if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
       if (status === 'idle') this.presentation?.show(false);
       else if (previous === 'idle') this.presentation?.show(this.config.layout === 'separate');
       previous = status;
     });
+  }
+
+  /** Slack's thread pane, once its chunk has loaded; until then threads open in Slack itself. */
+  private findSlackThread() {
+    if (this.slackThread) return this.slackThread;
+    const Provider = this.api.getExport<any>(isChildWindowProvider);
+    const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
+    const Modals = this.api.getExport<any>(isModalContainer);
+    const WindowContext = this.api.getExport<any>(isWindowContext);
+    if (!Provider || !Thread || !Modals || !WindowContext) return null;
+    this.slackThread = createSlackThread({
+      Provider,
+      Thread,
+      Modals,
+      WindowContext,
+      teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
+    });
+    return this.slackThread;
   }
 
   private services(call: HuddleCall, doc: Document, detached: boolean): HuddleUiServices {
@@ -265,6 +300,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
     const roomTeams = () =>
       preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
+    const showThreadInSlack = async ({ channelId, threadTs }: ThreadTarget) => {
+      await this.api.redux.dispatchThunk('showThread', { channelId, threadTs });
+      window.focus();
+    };
     const fetchRoom = async (roomId: string) =>
       (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
     return {
@@ -326,14 +365,39 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           userId,
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
-      openThread: () =>
-        openHuddleThread({
+      toggleThread: async () => {
+        const known = this.thread.get();
+        if (known) {
+          this.focusThreadComposer = !known.open;
+          return this.thread.set({ ...known, open: !known.open });
+        }
+        const found = await findHuddleThread({
           getCall: call.state.get,
           getCachedThread: (roomId) => this.api.redux.getRawState()?.huddlesCanvas?.byHuddleId?.[roomId]?.thread,
           getRoom: fetchRoom,
-          showThread: (target) => this.api.redux.dispatchThunk('showThread', target),
-          focusSlack: () => window.focus(),
-        }),
+        });
+        if (!found) return;
+        if (!this.findSlackThread()) return showThreadInSlack(found);
+        this.focusThreadComposer = true;
+        this.thread.set({ ...found, open: true, seenReplies: null });
+      },
+      closeThread: () => this.thread.update((thread) => thread && { ...thread, open: false }),
+      markThreadSeen: (replies) =>
+        this.thread.update((thread) =>
+          thread && thread.seenReplies !== replies ? { ...thread, seenReplies: replies } : thread,
+        ),
+      takeThreadFocus: () => {
+        const focus = this.focusThreadComposer;
+        this.focusThreadComposer = false;
+        return focus;
+      },
+      useReplyCount: (thread) =>
+        this.api.redux.useReduxState((state) =>
+          thread ? state?.messages?.[thread.channelId]?.[thread.threadTs]?.reply_count : undefined,
+        ),
+      showThreadInSlack,
+      useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
+      getSlackThread: () => this.findSlackThread(),
       loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
       setTopic: async (roomId, topic) => {
         await setHuddleTopic({
