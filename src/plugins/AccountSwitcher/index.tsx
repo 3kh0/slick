@@ -8,7 +8,7 @@ import { SendAs } from './actAs.tsx';
 import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
 import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
 import { comboFromEvent } from './shortcut.ts';
-import { MENU_CSS } from './ui.tsx';
+import { AccountAvatar, MENU_CSS } from './ui.tsx';
 import {
   captureCandidate,
   scopedMemberId,
@@ -28,6 +28,7 @@ type AccountRowProps = {
 };
 
 const SIGN_OUT_KEYS = ['sign-out', 'signout-submenu'];
+const SIGN_IN_URL = 'https://app.slack.com/ssb/signin';
 const SWITCHER_KEY = 'slick-account-switcher';
 
 function WorkspaceIcon({ workspace }: { workspace: SavedWorkspace }) {
@@ -62,6 +63,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
   private prefsStore = new this.api.Store<AccountPrefs>({});
   private sendAs: SendAs | null = null;
   private manageModal: { close: () => void } | null = null;
+  private addModal: { close: () => void } | null = null;
   private currentUserId: string | null = null;
   private currentTeamId: string | null = null;
   private currentEnterpriseId: string | null = null;
@@ -76,7 +78,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       this.wakeCapture?.();
     });
     this.AccountRow = this.makeAccountRow();
-    this.api.setStyle(MENU_CSS + MANAGE_CSS, 'manage');
+    this.api.setStyle(MENU_CSS + MANAGE_CSS + ADD_CSS, 'manage');
     this.installShortcuts();
     void this.api.storage.get('prefs', {}).then((value) => {
       if (!this.api.signal.aborted) this.prefsStore.set(readPrefs(value));
@@ -154,6 +156,8 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     this.sendAs = null;
     this.manageModal?.close();
     this.manageModal = null;
+    this.addModal?.close();
+    this.addModal = null;
   }
 
   onSettingsChange() {
@@ -382,11 +386,97 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         return;
       }
       await this.captureCurrent();
-      const { team } = this.activeTeam();
-      await this.api.main.call('addAccount', team?.domain);
+      this.openAddDialog();
     } catch (error) {
       this.log('Add account failed', error);
     }
+  }
+
+  // Your account stays signed in until the browser hands back a sign-in link; the switch happens then.
+  private openAddDialog() {
+    this.manageModal?.close();
+    this.addModal?.close();
+    const userId = this.currentUserId;
+    const { members } = this.api;
+    const { Button } = this.api.elements;
+    const Body = () => {
+      const member = members.useMember(userId ?? '');
+      const name = member?.profile?.display_name || member?.real_name;
+      const [started, setStarted] = React.useState(false);
+      const [copied, setCopied] = React.useState(false);
+      const openBrowser = () => {
+        setStarted(true);
+        void this.api.main.call('addAccount').catch((error) => this.log('Add account failed', error));
+      };
+      const copy = () =>
+        void navigator.clipboard.writeText(SIGN_IN_URL).then(
+          () => {
+            setCopied(true);
+            setStarted(true);
+          },
+          (error: unknown) => this.log('Could not copy the sign-in link', error),
+        );
+      const saved = name ? (
+        <>
+          , and{' '}
+          <span className="slick-add__who">
+            <AccountAvatar url={member?.profile?.image_48} />
+            {name}
+          </span>{' '}
+          stays saved.
+        </>
+      ) : (
+        '.'
+      );
+      if (!started)
+        return (
+          <div className="slick-add">
+            <p className="slick-add__text">
+              Sign in to the other account in your browser. Slack switches to it when you're done{saved}
+            </p>
+            <div className="slick-add__actions">
+              <Button type="primary" size="medium" onClick={openBrowser}>
+                Open browser
+              </Button>
+              <Button type="outline" size="medium" onClick={copy}>
+                Copy link
+              </Button>
+            </div>
+          </div>
+        );
+      return (
+        <div className="slick-add">
+          <div className="slick-add__wait" role="status">
+            <span className="slick-add__spinner" aria-hidden="true" />
+            Waiting for you to sign in…
+          </div>
+          <p className="slick-add__text">
+            {copied ? 'Paste the link into any browser and sign in there' : 'Finish signing in in your browser'}. Slack
+            switches to the new account when you're done{saved}
+          </p>
+          <div className="slick-add__links">
+            <button type="button" className="c-link--button" onClick={openBrowser}>
+              {copied ? 'Open browser' : 'Open browser again'}
+            </button>
+            <button type="button" className="c-link--button" onClick={copy}>
+              {copied ? 'Copied' : 'Copy link'}
+            </button>
+          </div>
+        </div>
+      );
+    };
+    this.addModal = this.api.modal.openModal({
+      title: 'Add an account',
+      body: <Body />,
+      showSubmitButton: false,
+      cancelText: 'Cancel',
+      onClose: () => {
+        this.addModal = null;
+      },
+      onCancel: () => {
+        this.addModal = null;
+      },
+    });
   }
 
   private makeAccountRow(): React.FC<AccountRowProps> {
@@ -535,3 +625,21 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     return { key: SWITCHER_KEY, label: 'Switch account', type: 'submenu', template };
   }
 }
+
+const ADD_CSS = `
+.slick-add { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.slick-add__wait { display: flex; align-items: center; gap: 10px; color: var(--dt_color-content-sec, inherit); font-size: 13px; }
+.slick-add__spinner {
+  width: 14px; height: 14px; border-radius: 50%; flex: none;
+  border: 2px solid var(--dt_color-otl-pry, rgba(127, 127, 127, 0.3));
+  border-top-color: var(--dt_color-content-pry, currentColor);
+  animation: slick-add-spin 0.9s linear infinite;
+}
+@keyframes slick-add-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .slick-add__spinner { animation-duration: 3s; } }
+.slick-add__text { margin: 0; line-height: 1.47; }
+.slick-add__who { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; vertical-align: bottom; }
+.slick-add__who .slick-actas-avatar { width: 20px; height: 20px; }
+.slick-add__links { display: flex; gap: 16px; font-size: 15px; }
+.slick-add__actions { display: flex; gap: 8px; }
+`;

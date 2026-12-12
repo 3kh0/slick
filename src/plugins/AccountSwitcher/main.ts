@@ -572,17 +572,9 @@ const plugin: SlickMainPlugin = {
       live?.close(typeof accountId === 'string' ? accountId : undefined);
     },
 
-    async addAccount(ctx, args, sender) {
-      return sessionQueue(async () => {
-        const [domain] = args;
-        if (domain !== undefined && (typeof domain !== 'string' || !/^[a-z0-9-]+$/.test(domain)))
-          throw new Error('bad workspace domain');
-        const url = domain && domain !== 'hackclub' ? `https://${domain}.slack.com` : SLACK_URL;
-        await ctx.sessions.navigate(sender, url, { action: 'reset' }, async () => {
-          for (const name of SESSION_COOKIES) await ctx.cookies.remove(SLACK_URL, name);
-        });
-        if (domain === 'hackclub') await ctx.shell.openExternal('https://auth.hackclub.com');
-      });
+    // Slack's browser sign-in hands back a magic-login link, which onSignIn turns into the switch.
+    async addAccount(ctx) {
+      await ctx.shell.openExternal(`${SLACK_URL}/ssb/signin`);
     },
   },
 };
