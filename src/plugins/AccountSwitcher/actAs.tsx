@@ -1,7 +1,7 @@
 import type { SlickAPI } from '$slick';
 import type { WorkspaceAccountSummary } from './session.ts';
 import { formatCombo } from './shortcut.ts';
-import { AccountAvatar, CheckIcon, isMac, MemberAvatar, memberName, Popover } from './ui.tsx';
+import { AccountAvatar, CheckIcon, isMac, MemberAvatar, memberName, MenuItem, Popover } from './ui.tsx';
 import { altCall, formArgs, idsToRemember, routeFor, slackError, type ApiArgs } from './sendAs.ts';
 import { accountColor, type AccountPrefs } from './prefs.ts';
 
@@ -21,7 +21,7 @@ export type SendAsHost = {
   teamId: () => string | null;
   prefs: () => AccountPrefs;
   log: (...args: unknown[]) => void;
-  openManage?: () => void;
+  openManage: () => void;
 };
 
 type Membership = { member: boolean; canJoin: boolean; error?: string };
@@ -44,7 +44,7 @@ const isReactDomClient = (exp: any): exp is ReactDomClient =>
 const isHoverContext = (exp: any): exp is HoverContext =>
   exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'HoverContext';
 const NO_USERS: string[] = [];
-type ComposerInfo = { channelId?: string; threadTs?: string; channelName?: string; isDm?: boolean };
+type ComposerInfo = { channelId?: string; channelName?: string };
 
 const MEMBERSHIP_TTL = 5 * 60_000;
 const COMMAND_WAIT_MS = 3_000;
@@ -112,13 +112,7 @@ export class SendAs {
   }
 
   alts(): Map<string, string> {
-    const current = this.me();
-    const map = new Map<string, string>();
-    for (const account of this.host.accounts()) {
-      const member = this.host.memberId(account);
-      if (member && member !== current) map.set(member, account.userId);
-    }
-    return map;
+    return new Map(this.altList().map((alt) => [alt.memberId, alt.accountId]));
   }
 
   private signedInAccountId(): string | undefined {
@@ -374,8 +368,8 @@ export class SendAs {
   }
 
   async toggleReaction(accountId: string | null, key: string, name: string) {
+    const [type, ts, channel] = key.split('-');
     if (!accountId) {
-      const [, ts, channel] = key.split('-');
       const marker = `${channel}:${ts}:${name}`;
       this.signedInReactions.add(marker);
       try {
@@ -386,7 +380,6 @@ export class SendAs {
       return;
     }
     const alt = this.altList().find((entry) => entry.accountId === accountId);
-    const [type, ts, channel] = key.split('-');
     if (!alt || type !== 'message' || !ts || !channel) return;
     const reacted = this.reactionUsers(key, name).includes(alt.memberId);
     const local = { key, name, userId: alt.memberId, fromUserAction: true };
@@ -611,7 +604,6 @@ export class SendAs {
       placeholder?: React.ReactNode;
       className?: string;
       channelDisplayName?: string;
-      isImOrMpim?: boolean;
       isSendingDisabled?: boolean;
       pendingFileIds?: unknown;
       draftComposerFiles?: unknown;
@@ -628,40 +620,32 @@ export class SendAs {
         if (alt && props.channelId) void this.checkMembership(alt.accountId, props.channelId);
       }, [alt?.accountId, props.channelId]);
       const info = React.useMemo<ComposerInfo>(
-        () => ({
-          channelId: props.channelId,
-          threadTs: props.threadTs,
-          channelName: props.channelDisplayName,
-          isDm: props.isImOrMpim,
-        }),
-        [props.channelId, props.threadTs, props.channelDisplayName, props.isImOrMpim],
+        () => ({ channelId: props.channelId, channelName: props.channelDisplayName }),
+        [props.channelId, props.channelDisplayName],
       );
-      if (!alt)
-        return (
-          <this.composer.Provider value={info}>
-            <Original {...props} />
-          </this.composer.Provider>
+      let overrides = {};
+      if (alt) {
+        const name = memberName(member) || alt.label || 'another account';
+        const membership = props.channelId ? this.membership(alt.accountId, props.channelId) : undefined;
+        const outside = !!membership && isOutside(membership);
+        const placeholder = !outside ? (
+          <>
+            {props.placeholder ?? (props.threadTs ? 'Reply' : 'Message')} as {name}
+          </>
+        ) : membership.canJoin ? (
+          `${name} isn't in this channel. Join from the account menu to send`
+        ) : (
+          `${name} isn't in this conversation. Switch accounts to send`
         );
-      const name = memberName(member) || alt.label || 'another account';
-      const membership = props.channelId ? this.membership(alt.accountId, props.channelId) : undefined;
-      const outside = !!membership && isOutside(membership);
-      const placeholder = !outside ? (
-        <>
-          {props.placeholder ?? (props.threadTs ? 'Reply' : 'Message')} as {name}
-        </>
-      ) : membership.canJoin ? (
-        `${name} isn't in this channel. Join from the account menu to send`
-      ) : (
-        `${name} isn't in this conversation. Switch accounts to send`
-      );
+        overrides = {
+          placeholder,
+          isSendingDisabled: props.isSendingDisabled || outside,
+          className: `${props.className ?? ''} slick-actas`.trim(),
+        };
+      }
       return (
         <this.composer.Provider value={info}>
-          <Original
-            {...props}
-            placeholder={placeholder}
-            isSendingDisabled={props.isSendingDisabled || outside}
-            className={`${props.className ?? ''} slick-actas`.trim()}
-          />
+          <Original {...props} {...overrides} />
         </this.composer.Provider>
       );
     });
@@ -780,47 +764,45 @@ export class SendAs {
         'Not in this conversation'
       );
       return (
-        <div className="slick-actas-pick" data-selected={selected}>
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={selected}
-            aria-disabled={locked || outside || joining}
-            disabled={locked || outside || joining}
-            className="slick-actas-row"
-            data-armed={armed || undefined}
-            onClick={async () => {
-              if (!joinable) {
-                if (this.setActing(alt?.accountId ?? null)) close();
-                return;
-              }
-              // Joining shows in the channel, so it takes a second click.
-              if (!armed) {
-                setArmed(true);
-                setError(null);
-                return;
-              }
-              setArmed(false);
-              setJoining(true);
-              try {
-                await this.join(alt!.accountId, channelId!);
-                if (this.setActing(alt!.accountId)) close();
-              } catch (failure) {
-                setError(failure instanceof Error ? failure.message : 'Could not join');
-              } finally {
-                setJoining(false);
-              }
-            }}
-          >
-            <AccountAvatar url={member?.profile?.image_48} color={color} />
-            <span className="slick-actas-row__text">
-              <span className="slick-actas-row__name">{name}</span>
-              {(error || status) && <span className="slick-actas-row__hint">{error ?? status}</span>}
-            </span>
-            {shortcut && <kbd className="slick-actas-kbd">{formatCombo(shortcut, isMac())}</kbd>}
-            {selected && <CheckIcon />}
-          </button>
-        </div>
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={selected}
+          aria-disabled={locked || outside || joining}
+          disabled={locked || outside || joining}
+          className="slick-actas-row"
+          data-armed={armed || undefined}
+          onClick={async () => {
+            if (!joinable) {
+              if (this.setActing(alt?.accountId ?? null)) close();
+              return;
+            }
+            // Joining shows in the channel, so it takes a second click.
+            if (!armed) {
+              setArmed(true);
+              setError(null);
+              return;
+            }
+            setArmed(false);
+            setJoining(true);
+            try {
+              await this.join(alt!.accountId, channelId!);
+              if (this.setActing(alt!.accountId)) close();
+            } catch (failure) {
+              setError(failure instanceof Error ? failure.message : 'Could not join');
+            } finally {
+              setJoining(false);
+            }
+          }}
+        >
+          <AccountAvatar url={member?.profile?.image_48} color={color} />
+          <span className="slick-actas-row__text">
+            <span className="slick-actas-row__name">{name}</span>
+            {(error || status) && <span className="slick-actas-row__hint">{error ?? status}</span>}
+          </span>
+          {shortcut && <kbd className="slick-actas-kbd">{formatCombo(shortcut, isMac())}</kbd>}
+          {selected && <CheckIcon />}
+        </button>
       );
     };
 
@@ -882,22 +864,14 @@ export class SendAs {
                   close={() => setOpen(null)}
                 />
               ))}
-              {this.host.openManage && (
-                <>
-                  <div className="slick-actas-separator" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="slick-actas-row slick-actas-row--plain"
-                    onClick={() => {
-                      setOpen(null);
-                      this.host.openManage?.();
-                    }}
-                  >
-                    <span className="slick-actas-row__name">Manage accounts…</span>
-                  </button>
-                </>
-              )}
+              <div className="slick-actas-separator" role="separator" />
+              <MenuItem
+                label="Manage accounts…"
+                onClick={() => {
+                  setOpen(null);
+                  this.host.openManage();
+                }}
+              />
             </Popover>
           )}
         </>
@@ -921,9 +895,7 @@ export class SendAs {
     );
   }
 
-  private socketInfo(): { url: string; gateway?: string } | null {
-    const teamId = this.host.teamId();
-    if (!teamId) return null;
+  private socketInfo(teamId: string): { url: string; gateway?: string } {
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith('endpoints-v') || !key.endsWith(`-${teamId}`)) continue;
       try {
@@ -944,8 +916,7 @@ export class SendAs {
     if (!teamId) return false;
     const key = `${accountId}:${teamId}`;
     if (this.liveOpen.has(key)) return true;
-    const socket = this.socketInfo();
-    if (!socket) return false;
+    const socket = this.socketInfo(teamId);
     let pending = this.livePending.get(key);
     if (!pending) {
       pending = this.api.main

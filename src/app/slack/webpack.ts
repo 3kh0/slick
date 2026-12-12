@@ -157,8 +157,8 @@ export const HOOKABLE_EXPORTS = ['canEditMessage', 'canDeleteMessageHelper'] as 
 export type HookableExport = (typeof HOOKABLE_EXPORTS)[number];
 export type ExportWrapper = (original: (...args: any[]) => any) => (...args: any[]) => any;
 
+// Each change stores a new array, so a wrapper chain is cached against the array it was built from.
 const exportHooks = new Map<string, ExportWrapper[]>();
-let exportHooksVersion = 0;
 let exportHooksInstalled = false;
 
 export function installExportHooks(): void {
@@ -166,17 +166,14 @@ export function installExportHooks(): void {
   exportHooksInstalled = true;
   patchExportFunction(HOOKABLE_EXPORTS, (original) => {
     const name = original.name;
-    let chain: ((...args: any[]) => any) | null = null;
-    let chainVersion = -1;
+    let chain = original;
+    let builtFrom: ExportWrapper[] | undefined;
     return function hookedExport(...args: any[]) {
       const wrappers = exportHooks.get(name);
       if (!wrappers?.length) return original(...args);
-      if (chainVersion !== exportHooksVersion || !chain) {
-        chain = wrappers.reduce<(...a: any[]) => any>(
-          (fn, wrap) => wrap(fn),
-          (...a) => original(...a),
-        );
-        chainVersion = exportHooksVersion;
+      if (wrappers !== builtFrom) {
+        chain = wrappers.reduce((fn, wrap) => wrap(fn), original);
+        builtFrom = wrappers;
       }
       return chain(...args);
     };
@@ -187,14 +184,11 @@ export function hookExport(name: HookableExport, wrap: ExportWrapper): () => voi
   if (!HOOKABLE_EXPORTS.includes(name)) throw new Error(`[slick] ${name} is not a hookable export`);
   const list = exportHooks.get(name) ?? [];
   exportHooks.set(name, [...list, wrap]);
-  exportHooksVersion++;
-  return () => {
+  return () =>
     exportHooks.set(
       name,
       (exportHooks.get(name) ?? []).filter((entry) => entry !== wrap),
     );
-    exportHooksVersion++;
-  };
 }
 
 /** Discover initialized modules without evaluating any factory again. */

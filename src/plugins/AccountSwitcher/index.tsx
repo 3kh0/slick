@@ -222,7 +222,6 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       memberId: (account) => this.memberId(account),
       currentUserId: () => this.currentUserId,
       sendAs: this.sendAs,
-      canRemove: true,
       switchTo: (accountId) => this.switchTo(accountId),
       remove: (accountId) => this.removeAccount(accountId),
       add: () => this.addAccount(),
@@ -434,7 +433,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         <>
           , and{' '}
           <span className="slick-add__who">
-            <AccountAvatar url={member?.profile?.image_48} />
+            <AccountAvatar url={member?.profile?.image_48} size={20} />
             {name}
           </span>{' '}
           stays saved.
@@ -442,12 +441,30 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       ) : (
         '.'
       );
-      if (!started)
-        return (
-          <div className="slick-add">
-            <p className="slick-add__text">
-              Sign in to the other account in your browser. Slack switches to it when you're done{saved}
-            </p>
+      const text = !started
+        ? 'Sign in to the other account in your browser. Slack switches to it'
+        : `${copied ? 'Paste the link into any browser and sign in there' : 'Finish signing in in your browser'}. Slack switches to the new account`;
+      return (
+        <div className="slick-add">
+          {started && (
+            <div className="slick-add__wait" role="status">
+              <span className="slick-add__spinner" aria-hidden="true" />
+              Waiting for you to sign in…
+            </div>
+          )}
+          <p className="slick-add__text">
+            {text} when you're done{saved}
+          </p>
+          {started ? (
+            <div className="slick-add__links">
+              <button type="button" className="c-link--button" onClick={openBrowser}>
+                {copied ? 'Open browser' : 'Open browser again'}
+              </button>
+              <button type="button" className="c-link--button" onClick={copy}>
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+            </div>
+          ) : (
             <div className="slick-add__actions">
               <Button type="primary" size="medium" onClick={openBrowser}>
                 Open browser
@@ -456,26 +473,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
                 Copy link
               </Button>
             </div>
-          </div>
-        );
-      return (
-        <div className="slick-add">
-          <div className="slick-add__wait" role="status">
-            <span className="slick-add__spinner" aria-hidden="true" />
-            Waiting for you to sign in…
-          </div>
-          <p className="slick-add__text">
-            {copied ? 'Paste the link into any browser and sign in there' : 'Finish signing in in your browser'}. Slack
-            switches to the new account when you're done{saved}
-          </p>
-          <div className="slick-add__links">
-            <button type="button" className="c-link--button" onClick={openBrowser}>
-              {copied ? 'Open browser' : 'Open browser again'}
-            </button>
-            <button type="button" className="c-link--button" onClick={copy}>
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-          </div>
+          )}
         </div>
       );
     };
@@ -609,7 +607,6 @@ const ADD_CSS = `
 @media (prefers-reduced-motion: reduce) { .slick-add__spinner { animation-duration: 3s; } }
 .slick-add__text { margin: 0; line-height: 1.47; }
 .slick-add__who { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; vertical-align: bottom; }
-.slick-add__who .slick-actas-avatar { width: 20px; height: 20px; }
 .slick-add__links { display: flex; gap: 16px; font-size: 15px; }
 .slick-add__actions { display: flex; gap: 8px; }
 `;

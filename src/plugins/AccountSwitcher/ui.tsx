@@ -3,12 +3,25 @@ export const isMac = () => /Mac/.test(globalThis.navigator?.platform ?? '');
 type NamedMember = { profile?: { display_name?: string }; real_name?: string } | null | undefined;
 export const memberName = (member: NamedMember) => member?.profile?.display_name || member?.real_name || undefined;
 
-export function AccountAvatar({ url, color }: { url?: string; color?: string }) {
+export function AccountAvatar({ url, color, size = 28 }: { url?: string; color?: string; size?: number }) {
   return (
     <span className="slick-actas-account">
-      <MemberAvatar url={url} size={28} />
+      <MemberAvatar url={url} size={size} />
       {color && <span className="slick-actas-account__dot" style={{ background: color }} />}
     </span>
+  );
+}
+
+export function MenuItem({ label, onClick, danger }: { label: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className={`slick-actas-row slick-actas-row--plain${danger ? ' slick-manage-danger' : ''}`}
+      onClick={onClick}
+    >
+      <span className="slick-actas-row__name">{label}</span>
+    </button>
   );
 }
 
@@ -111,17 +124,15 @@ export const MENU_CSS = `
 }
 .slick-actas-heading .slick-actas-kbd { font-weight: 400; }
 .slick-actas-separator { height: 1px; margin: 8px 0; background: var(--dt_color-otl-ter, #fff2); }
-.slick-actas-pick { display: flex; align-items: center; gap: 8px; }
 .slick-actas-row {
   display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; width: 100%; min-height: 28px;
   padding: 6px 20px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .slick-actas-row--plain { padding-top: 4px; padding-bottom: 4px; }
-.slick-actas-row:not(:disabled):hover, .slick-actas-row:not(:disabled):focus-visible {
+.slick-actas-row:not(:disabled):is(:hover, :focus-visible) {
   background: var(--dt_color-base-inv-hgl-1, #1264a3); color: var(--dt_color-content-inv-pry, #fff); outline: none;
 }
-.slick-actas-row:not(:disabled):hover .slick-actas-row__hint,
-.slick-actas-row:not(:disabled):focus-visible .slick-actas-row__hint { color: inherit; opacity: .85; }
+.slick-actas-row:not(:disabled):is(:hover, :focus-visible) .slick-actas-row__hint { color: inherit; opacity: .85; }
 .slick-actas-row:disabled { cursor: default; }
 .slick-actas-row:disabled .slick-actas-account, .slick-actas-row:disabled .slick-actas-row__name { opacity: .5; }
 .slick-actas-row__text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; line-height: 1.3; }
@@ -142,7 +153,7 @@ export const MENU_CSS = `
 .slick-actas-kbd {
   margin-left: auto; font: inherit; font-size: 12px; color: var(--dt_color-content-sec, inherit);
 }
-.slick-actas-row:hover .slick-actas-kbd, .slick-actas-row:focus-visible .slick-actas-kbd { color: inherit; }
+.slick-actas-row:is(:hover, :focus-visible) .slick-actas-kbd { color: inherit; }
 .slick-actas-avatar { border-radius: 6px; flex: 0 0 auto; object-fit: cover; }
 .slick-actas-avatar--empty { display: inline-block; background: var(--dt_color-surf-sec, #fff2); }
 `;

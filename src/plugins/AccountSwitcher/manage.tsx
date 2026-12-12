@@ -3,7 +3,7 @@ import type { Store } from '../../app/store.ts';
 import type { SendAs } from './actAs.tsx';
 import { ACCOUNT_COLORS, accountColor, type AccountPrefs } from './prefs.ts';
 import { CYCLE_COMBOS, comboFromEvent, formatCombo } from './shortcut.ts';
-import { isMac, memberName, Popover } from './ui.tsx';
+import { isMac, memberName, MenuItem, Popover } from './ui.tsx';
 import type { WorkspaceAccountSummary } from './session.ts';
 
 export type ManageHost = {
@@ -15,7 +15,6 @@ export type ManageHost = {
   memberId: (account: WorkspaceAccountSummary) => string | undefined;
   currentUserId: () => string | null;
   sendAs: SendAs | null;
-  canRemove: boolean;
   switchTo: (accountId: string) => Promise<void>;
   remove: (accountId: string) => Promise<void>;
   add: () => Promise<void>;
@@ -23,6 +22,7 @@ export type ManageHost = {
 };
 
 type Check = { state: 'checking' } | { state: 'ok' } | { state: 'error'; message: string };
+const CHECK_LABELS = { checking: 'Checking…', ok: 'Session active' };
 
 export function makeManageAccounts(host: ManageHost) {
   const { members } = host.api;
@@ -141,14 +141,7 @@ export function makeManageAccounts(host: ManageHost) {
     const where = workspaces.length
       ? workspaces.map(([id, team]) => team.name || team.domain || id).join(', ')
       : account.label;
-    const status =
-      check?.state === 'checking'
-        ? 'Checking…'
-        : check?.state === 'ok'
-          ? 'Session active'
-          : check?.state === 'error'
-            ? check.message
-            : null;
+    const status = check && (check.state === 'error' ? check.message : CHECK_LABELS[check.state]);
     const canShortcut = isAlt || current || !host.sendAs;
     const shortcut = prefs[account.userId]?.shortcut;
     const shortcutTitle = host.sendAs
@@ -246,7 +239,7 @@ export function makeManageAccounts(host: ManageHost) {
               </IconButton>
             </span>
           )}
-          {(canShortcut || isAlt || (!current && host.canRemove)) && (
+          {(canShortcut || isAlt || !current) && (
             <span className="slick-manage-slot--more">
               <IconButton
                 label="More"
@@ -280,51 +273,38 @@ export function makeManageAccounts(host: ManageHost) {
                     />
                   ))}
                 </div>
-                {(canShortcut || (!current && host.canRemove)) && (
-                  <div className="slick-actas-separator" role="separator" />
-                )}
+                {(canShortcut || !current) && <div className="slick-actas-separator" role="separator" />}
               </>
             )}
             {canShortcut && (
-              <button
-                type="button"
-                role="menuitem"
-                className="slick-actas-row slick-actas-row--plain"
+              <MenuItem
+                label={shortcut ? 'Change shortcut…' : 'Add shortcut…'}
                 onClick={() => {
                   setMenu(null);
                   setRecording(true);
                 }}
-              >
-                <span className="slick-actas-row__name">{shortcut ? 'Change shortcut…' : 'Add shortcut…'}</span>
-              </button>
+              />
             )}
             {canShortcut && shortcut && (
-              <button
-                type="button"
-                role="menuitem"
-                className="slick-actas-row slick-actas-row--plain"
+              <MenuItem
+                label="Remove shortcut"
                 onClick={() => {
                   host.setShortcut(account.userId, null);
                   setMenu(null);
                 }}
-              >
-                <span className="slick-actas-row__name">Remove shortcut</span>
-              </button>
+              />
             )}
-            {!current && host.canRemove && (
+            {!current && (
               <>
                 {canShortcut && <div className="slick-actas-separator" role="separator" />}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="slick-actas-row slick-actas-row--plain slick-manage-danger"
+                <MenuItem
+                  label="Remove account…"
+                  danger
                   onClick={() => {
                     setMenu(null);
                     setConfirming(true);
                   }}
-                >
-                  <span className="slick-actas-row__name">Remove account…</span>
-                </button>
+                />
               </>
             )}
           </Popover>

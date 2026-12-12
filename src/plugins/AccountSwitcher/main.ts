@@ -211,12 +211,7 @@ async function checkyCheck(
   allowFallback = true,
   teamIds?: string[],
 ): Promise<SessionCookie[]> {
-  let host: URL;
-  try {
-    host = slackHost(account.team);
-  } catch {
-    throw new Error('This saved account is incomplete. Remove it and add it again.');
-  }
+  const host = slackHost(account.team);
 
   const probe = async (cookies: SessionCookie[]) => {
     try {
@@ -224,7 +219,7 @@ async function checkyCheck(
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          Cookie: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
+          Cookie: cookieHeader(cookies),
         },
         body: new URLSearchParams({ token: account.team.token! }).toString(),
         signal: AbortSignal.timeout(10_000),
@@ -302,9 +297,12 @@ function savedTeam(account: StoredAccount, teamId: string): LocalConfigTeam | un
   return teams[teamId] ?? Object.values(teams).find((team) => team.enterprise_id === teamId);
 }
 
+const cookieHeader = (cookies: SessionCookie[]) => cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
+
 function slackHost(team: LocalConfigTeam): URL {
-  const host = new URL(team.url ?? '');
+  const host = URL.parse(team.url ?? '');
   if (
+    !host ||
     host.protocol !== 'https:' ||
     !host.hostname.endsWith('.slack.com') ||
     host.username ||
@@ -359,9 +357,7 @@ async function callAs(ctx: MainCtx, args: unknown[]): Promise<Record<string, unk
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      Cookie: accountCookies(account)
-        .map((cookie) => `${cookie.name}=${cookie.value}`)
-        .join('; '),
+      Cookie: cookieHeader(accountCookies(account)),
     },
     body: body.toString(),
     signal: AbortSignal.timeout(30_000),
@@ -545,9 +541,7 @@ const plugin: SlickMainPlugin = {
         accountId: account.userId,
         teamId: teamId as string,
         token: team.token!,
-        cookie: accountCookies(account)
-          .map((cookie) => `${cookie.name}=${cookie.value}`)
-          .join('; '),
+        cookie: cookieHeader(accountCookies(account)),
         socketUrl: info.url,
         gateway: typeof info.gateway === 'string' ? info.gateway : undefined,
         enterpriseId: typeof team.enterprise_id === 'string' ? team.enterprise_id : undefined,
