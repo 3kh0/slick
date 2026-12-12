@@ -6,6 +6,12 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching, from a picker in the message box.
+- AccountSwitcher has a Manage accounts window for switching, removing and checking saved accounts.
+- AccountSwitcher accounts can each have a keyboard shortcut, set from Manage accounts.
+
 ## Build 170
 
 ### Highlights

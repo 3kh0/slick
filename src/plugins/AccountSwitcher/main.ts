@@ -5,6 +5,8 @@ import type { AccountSummary, SessionCookie, StoredAccount } from './types.ts';
 import { workspaceIconUrl } from './session.ts';
 import { serialQueue } from '../../shared/queue.ts';
 import { record } from '../../shared/objects.ts';
+import { createLiveConnections } from './live.ts';
+import { SEND_AS_METHODS } from './sendAs.ts';
 
 const SLACK_URL = 'https://app.slack.com';
 const COOKIE_DOMAIN = '.slack.com';
@@ -35,6 +37,8 @@ async function load(ctx: MainCtx): Promise<Record<string, StoredAccount>> {
 async function save(ctx: MainCtx, accounts: Record<string, StoredAccount>): Promise<void> {
   if (!(await ctx.secrets.write(SECRET_KEY, JSON.stringify(accounts)))) throw new Error('could not save accounts');
 }
+
+let live: ReturnType<typeof createLiveConnections> | undefined;
 
 const enqueue = serialQueue();
 const sessionQueue = serialQueue();
@@ -301,6 +305,88 @@ async function verifyWorkspaceSession(ctx: MainCtx, account: StoredAccount): Pro
   }
 }
 
+function savedTeam(account: StoredAccount, teamId: string): LocalConfigTeam | undefined {
+  const teams = account.workspaceConfig?.teams ?? { [account.teamId]: account.team };
+  return teams[teamId] ?? Object.values(teams).find((team) => team.enterprise_id === teamId);
+}
+
+function slackHost(team: LocalConfigTeam): URL {
+  const host = new URL(team.url ?? '');
+  if (
+    host.protocol !== 'https:' ||
+    !host.hostname.endsWith('.slack.com') ||
+    host.username ||
+    host.password ||
+    host.port
+  )
+    throw new Error('This saved account is incomplete. Remove it and add it again.');
+  return host;
+}
+
+async function loadAccount(ctx: MainCtx, accountId: unknown, teamId: unknown) {
+  if (typeof accountId !== 'string' || !ID.test(accountId)) throw new Error('bad user id');
+  if (typeof teamId !== 'string' || !ID.test(teamId)) throw new Error('bad team id');
+  const account = (await load(ctx))[accountId];
+  if (!account?.xoxd) throw new Error('saved account is unavailable');
+  const team = savedTeam(account, teamId);
+  if (!team?.token) throw new Error('This saved account is not in this workspace.');
+  return { account, team };
+}
+
+/** Slack rotates `d` now and then; a stale copy signs the saved account out. */
+async function keepRefreshedCookie(ctx: MainCtx, accountId: string, setCookie: string[] | undefined) {
+  const fresh = setCookie
+    ?.map((header) => /^d=([^;]*)/.exec(header)?.[1])
+    .find((value) => value && value !== 'deleted');
+  if (!fresh) return;
+  await update(ctx, (accounts) => {
+    const saved = accounts[accountId];
+    if (!saved || saved.xoxd === fresh) return;
+    saved.xoxd = fresh;
+    saved.sessionCookies = saved.sessionCookies?.map((cookie) =>
+      cookie.name === 'd' ? { ...cookie, value: fresh } : cookie,
+    );
+    ctx.log?.('send-as.cookie-refreshed', {});
+  });
+}
+
+async function callAs(ctx: MainCtx, args: unknown[]): Promise<Record<string, unknown>> {
+  const [accountId, teamId, method, params] = args;
+  if (typeof method !== 'string' || !SEND_AS_METHODS.has(method)) throw new Error('method not allowed');
+  if (!record(params)) throw new Error('bad params');
+  const { account, team } = await loadAccount(ctx, accountId, teamId);
+  const body = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'token' || typeof value !== 'string') continue;
+    body.set(key, value);
+  }
+  body.set('token', team.token!);
+  const url = new URL(`/api/${method}`, slackHost(team));
+  url.searchParams.set('slack_route', `${teamId}:${team.enterprise_id ?? teamId}`);
+  const response = await ctx.net.fetch(url.href, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: accountCookies(account)
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join('; '),
+    },
+    body: body.toString(),
+    signal: AbortSignal.timeout(30_000),
+    redirect: 'error',
+  });
+  await keepRefreshedCookie(ctx, account.userId, response.setCookie);
+  if (response.status === 429) return { ok: false, error: 'ratelimited' };
+  let result: unknown;
+  try {
+    result = JSON.parse(response.body);
+  } catch {
+    return { ok: false, error: `http_${response.status}` };
+  }
+  if (!record(result) || typeof result.ok !== 'boolean') return { ok: false, error: 'bad_response' };
+  return result;
+}
+
 const plugin: SlickMainPlugin = {
   id: 'AccountSwitcher',
   capabilities: ['cookies', 'secrets', 'net', 'shell'],
@@ -347,9 +433,12 @@ const plugin: SlickMainPlugin = {
         );
       }),
     );
+    live = createLiveConnections(ctx);
     return () => {
       stopCookies();
       stopSignIn();
+      live?.close();
+      live = undefined;
     };
   },
 
@@ -433,6 +522,54 @@ const plugin: SlickMainPlugin = {
         });
         return handoff;
       });
+    },
+
+    callAs(ctx, args) {
+      return callAs(ctx, args);
+    },
+
+    async verify(ctx, args) {
+      const [userId] = args;
+      if (typeof userId !== 'string' || !ID.test(userId)) throw new Error('bad user id');
+      const account = (await load(ctx))[userId];
+      if (!account?.team?.token || !account.xoxd) return { ok: false, error: 'This saved account is incomplete.' };
+      try {
+        await verifyWorkspaceSession(ctx, account);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : 'Could not verify this account.' };
+      }
+    },
+
+    async liveOpen(ctx, args) {
+      const [accountId, teamId, socket] = args;
+      if (!live) return false;
+      const { account, team } = await loadAccount(ctx, accountId, teamId);
+      const info = record(socket) ? socket : {};
+      if (typeof info.url !== 'string') throw new Error('bad socket url');
+      return live.open({
+        accountId: account.userId,
+        teamId: teamId as string,
+        token: team.token!,
+        cookie: accountCookies(account)
+          .map((cookie) => `${cookie.name}=${cookie.value}`)
+          .join('; '),
+        socketUrl: info.url,
+        gateway: typeof info.gateway === 'string' ? info.gateway : undefined,
+        enterpriseId: typeof team.enterprise_id === 'string' ? team.enterprise_id : undefined,
+      });
+    },
+
+    liveTyping(_ctx, args) {
+      const [accountId, teamId, channel, threadTs] = args;
+      if (![accountId, teamId, channel].every((value) => typeof value === 'string' && ID.test(value))) return false;
+      if (threadTs !== undefined && (typeof threadTs !== 'string' || !/^\d+\.\d+$/.test(threadTs))) return false;
+      return live?.typing(accountId as string, teamId as string, channel as string, threadTs) ?? false;
+    },
+
+    liveClose(_ctx, args) {
+      const [accountId] = args;
+      live?.close(typeof accountId === 'string' ? accountId : undefined);
     },
 
     async addAccount(ctx, args, sender) {

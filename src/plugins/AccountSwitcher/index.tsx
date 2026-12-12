@@ -4,6 +4,11 @@ import { SlickPlugin, type MenuTemplateItem } from '$slick';
 
 import { getActiveTeam, readLocalConfig } from '../../app/slack/localConfig.ts';
 import * as meta from './meta.ts';
+import { SendAs } from './actAs.tsx';
+import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
+import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
+import { comboFromEvent } from './shortcut.ts';
+import { MENU_CSS } from './ui.tsx';
 import {
   captureCandidate,
   scopedMemberId,
@@ -42,16 +47,21 @@ function WorkspaceIcon({ workspace }: { workspace: SavedWorkspace }) {
 }
 
 export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['elements', 'members'] as const;
+  static readonly requiredAPIs = ['elements', 'members', 'redux', 'messages', 'channels', 'modal'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
+  static readonly liveSettings = ['restore', 'restoreMinutes', 'liveConnection'];
 
   private accountsStore = new this.api.Store<WorkspaceAccountSummary[]>([]);
   private workspacesStore = new this.api.Store<SavedWorkspace[]>([]);
+  private allStore = new this.api.Store<WorkspaceAccountSummary[]>([]);
+  private prefsStore = new this.api.Store<AccountPrefs>({});
+  private sendAs: SendAs | null = null;
+  private manageModal: { close: () => void } | null = null;
   private currentUserId: string | null = null;
   private currentTeamId: string | null = null;
   private currentEnterpriseId: string | null = null;
@@ -66,6 +76,26 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       this.wakeCapture?.();
     });
     this.AccountRow = this.makeAccountRow();
+    this.api.setStyle(MENU_CSS + MANAGE_CSS, 'manage');
+    this.installShortcuts();
+    void this.api.storage.get('prefs', {}).then((value) => {
+      if (!this.api.signal.aborted) this.prefsStore.set(readPrefs(value));
+    });
+    if (this.api.loader === 'electron' && this.config.sendAs) {
+      this.sendAs = new SendAs({
+        api: this.api,
+        config: () => this.config,
+        accounts: () => this.accountsStore.get(),
+        memberId: (account) => this.memberId(account),
+        currentUserId: () => this.currentUserId,
+        teamId: () => this.currentTeamId,
+        prefs: () => this.prefsStore.get(),
+        log: (...args) => this.log(...args),
+        openManage: () => this.openManage(),
+      });
+      this.sendAs.install();
+      this.prefsStore.subscribe(() => this.sendAs?.applyColor());
+    }
 
     this.api.patchComponent<MenuFromTemplateProps>('MenuFromTemplate', (Original) => (props) => {
       const accounts = this.accountsStore.use();
@@ -117,6 +147,84 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     }
 
     void (this.api.loader === 'extension' ? this.refreshBrowserAccounts() : this.captureAndRefresh());
+  }
+
+  stop() {
+    this.sendAs?.stop();
+    this.sendAs = null;
+    this.manageModal?.close();
+    this.manageModal = null;
+  }
+
+  onSettingsChange() {
+    this.sendAs?.onSettingsChange();
+  }
+
+  private setShortcut(accountId: string, shortcut: string | null) {
+    const next = withShortcut(this.prefsStore.get(), accountId, shortcut);
+    this.prefsStore.set(next);
+    void this.api.storage.set('prefs', next);
+  }
+
+  // With send-as on, a shortcut picks who you send as; otherwise it switches to that account.
+  private installShortcuts() {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.repeat || !(event.target instanceof Element)) return;
+        if (event.target.closest('[data-slick-shortcut-recorder]')) return;
+        const combo = comboFromEvent(event);
+        const accountId = combo && accountForShortcut(this.prefsStore.get(), combo);
+        const pool = this.sendAs ? this.accountsStore.get() : this.allStore.get();
+        const account = accountId && pool.find((entry) => entry.userId === accountId);
+        if (!account) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const current = this.memberId(account) === this.currentUserId;
+        if (this.sendAs) this.sendAs.setActing(current ? null : account.userId);
+        else if (!current) void this.switchTo(account.userId);
+      },
+      { capture: true, signal: this.api.signal },
+    );
+  }
+
+  private setColor(accountId: string, color: string) {
+    const next = { ...this.prefsStore.get(), [accountId]: { ...this.prefsStore.get()[accountId], color } };
+    this.prefsStore.set(next);
+    void this.api.storage.set('prefs', next);
+  }
+
+  private openManage() {
+    if (this.api.loader === 'extension') {
+      void this.api.main.call('open').catch((error: unknown) => this.log('Could not open accounts', error));
+      return;
+    }
+    this.manageModal?.close();
+    void this.refresh();
+    const Manage = makeManageAccounts({
+      api: this.api,
+      all: this.allStore,
+      prefs: this.prefsStore,
+      setColor: (accountId, color) => this.setColor(accountId, color),
+      setShortcut: (accountId, shortcut) => this.setShortcut(accountId, shortcut),
+      memberId: (account) => this.memberId(account),
+      currentUserId: () => this.currentUserId,
+      sendAs: this.sendAs,
+      canRemove: true,
+      switchTo: (accountId) => this.switchTo(accountId),
+      remove: (accountId) => this.removeAccount(accountId),
+      add: () => this.addAccount(),
+      close: () => this.manageModal?.close(),
+    });
+    this.manageModal = this.api.modal.openModal({
+      title: 'Manage accounts',
+      body: <Manage />,
+      submitText: 'Done',
+      showCancelButton: false,
+      onClose: () => {
+        this.manageModal = null;
+      },
+    });
   }
 
   private async refreshBrowserAccounts() {
@@ -218,6 +326,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     try {
       const all = await this.api.main.call<WorkspaceAccountSummary[]>('list');
       this.workspacesStore.set(savedWorkspaces(all));
+      this.allStore.set(all.toSorted((a, b) => b.updatedAt - a.updatedAt));
       const scoped = all.filter((account) => this.memberId(account));
       const sorted = scoped.toSorted((a, b) => {
         const currentOrder =
@@ -225,6 +334,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         return currentOrder || b.updatedAt - a.updatedAt;
       });
       this.accountsStore.set(sorted);
+      this.sendAs?.revalidate();
     } catch (error) {
       this.log('Failed to refresh accounts', error);
     }
@@ -415,6 +525,11 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       key: 'slick-account-switcher__add',
       label: 'Add another account',
       click: () => void this.addAccount(),
+    });
+    template.push({
+      key: 'slick-account-switcher__manage',
+      label: 'Manage accounts…',
+      click: () => this.openManage(),
     });
 
     return { key: SWITCHER_KEY, label: 'Switch account', type: 'submenu', template };
