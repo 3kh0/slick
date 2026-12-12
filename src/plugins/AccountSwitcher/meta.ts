@@ -18,6 +18,7 @@ export const settings = {
     type: 'select',
     label: 'Switch back to your main account',
     default: 'never',
+    when: { setting: 'sendAs', is: true },
     options: [
       { value: 'never', label: 'Only when I switch' },
       { value: 'send', label: 'After each message' },
@@ -31,6 +32,7 @@ export const settings = {
     default: 10,
     min: 1,
     max: 240,
+    when: { setting: 'restore', is: 'timeout' },
   },
   liveConnection: {
     type: 'boolean',
@@ -38,5 +40,6 @@ export const settings = {
     description:
       "Shows typing as the account you picked, and shows its slash command replies. That account appears active while it's connected.",
     default: true,
+    when: { setting: 'sendAs', is: true },
   },
 } as const satisfies SettingsSchema;
