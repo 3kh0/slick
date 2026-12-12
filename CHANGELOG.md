@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching, from a picker in the message box.
+- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
 - AccountSwitcher has a Manage accounts window for switching, removing and checking saved accounts.
 - AccountSwitcher accounts can each have a keyboard shortcut, set from Manage accounts.
 - AccountSwitcher marks conversations you read as read on the account you're sending as too.

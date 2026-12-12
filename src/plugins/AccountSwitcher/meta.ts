@@ -12,7 +12,7 @@ export const settings = {
     label: 'Send as other accounts',
     description:
       'Adds an account picker to the message box. Messages, reactions, edits, uploads and slash commands go out as the account you pick. Desktop only.',
-    default: true,
+    default: false,
   },
   restore: {
     type: 'select',
