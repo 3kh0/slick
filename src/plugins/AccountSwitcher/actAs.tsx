@@ -17,6 +17,8 @@ export type SendAsHost = {
   config: () => { restore: string; restoreMinutes: number; liveConnection: boolean; markRead: boolean };
   /** Saved accounts usable in this workspace, including the signed-in one. */
   accounts: () => WorkspaceAccountSummary[];
+  /** Hook form of accounts(), for components that must update when the list loads. */
+  useAccounts: () => WorkspaceAccountSummary[];
   memberId: (account: WorkspaceAccountSummary) => string | undefined;
   currentUserId: () => string | null;
   teamId: () => string | null;
@@ -32,6 +34,14 @@ type ReactAsTarget = {
   at: { x: number; y: number };
   done?: () => void;
   release?: () => void;
+};
+type Fiber = {
+  type?: unknown;
+  stateNode?: unknown;
+  memoizedProps?: Record<string, unknown> | null;
+  return?: Fiber | null;
+  child?: Fiber | null;
+  sibling?: Fiber | null;
 };
 type HoverContext = React.Context<{ setHover?: (hover: boolean) => void } | null>;
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
@@ -216,6 +226,35 @@ export class SendAs {
     this.installRestore();
     this.applyColor();
     this.api.setStyle(CSS, 'send-as');
+    // After Slick's own patch bookkeeping, which runs in a microtask.
+    setTimeout(() => this.rerenderComposers());
+  }
+
+  /** Composers on screen only gain or lose the picker when Slack renders them again, so nudge them. */
+  private rerenderComposers() {
+    for (const input of document.querySelectorAll('[data-qa=message_input]')) {
+      let fiber: Fiber | null | undefined = this.api.getFiberFromNode(input);
+      let inside = false;
+      for (let hops = 0; fiber && hops < 80; hops++, fiber = fiber.return) {
+        const updater = fiber.stateNode as { forceUpdate?: () => void } | null;
+        if (typeof updater?.forceUpdate !== 'function') continue;
+        const type = fiber.type as { displayName?: string; name?: string } | null;
+        if ((type?.displayName ?? type?.name) === 'MessageInput') inside = true;
+        else if (inside) {
+          // The same poison Slick's patchComponent uses, so memoized children can't bail out.
+          const stack = [fiber.child];
+          while (stack.length) {
+            const node = stack.pop();
+            if (!node) continue;
+            if (node.memoizedProps && typeof node.memoizedProps === 'object')
+              node.memoizedProps = { ...node.memoizedProps, __slickPoison: 1 };
+            stack.push(node.sibling, node.child);
+          }
+          updater.forceUpdate();
+          break;
+        }
+      }
+    }
   }
 
   stop() {
@@ -225,7 +264,9 @@ export class SendAs {
     this.menuRoot?.host.remove();
     this.menuRoot = null;
     clearTimeout(this.restoreTimer);
-    void this.api.main.call('liveClose').catch(() => {});
+    // The main half closes its own connections when the whole plugin stops.
+    if (!this.api.signal.aborted) void this.api.main.call('liveClose').catch(() => {});
+    setTimeout(() => this.rerenderComposers());
   }
 
   private patchApiCall() {
@@ -655,6 +696,7 @@ export class SendAs {
 
     const Picker = this.makePicker();
     this.api.patchComponent('SendButton', (Original) => (props) => {
+      this.host.useAccounts();
       if (!this.altList().length) return <Original {...props} />;
       return (
         <>

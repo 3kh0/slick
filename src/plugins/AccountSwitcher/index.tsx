@@ -87,6 +87,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         api: this.api,
         config: () => this.config,
         accounts: () => this.accountsStore.get(),
+        useAccounts: () => this.accountsStore.use(),
         memberId: (account) => this.memberId(account),
         currentUserId: () => this.currentUserId,
         teamId: () => this.currentTeamId,
