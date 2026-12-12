@@ -12,19 +12,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
 - AccountSwitcher keeps you signed in while you add another account in your browser.
 
-## Build N` headings alone since a bot moves entries under them after each release.
-
-## Unreleased
-
-### New
-
-- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
-- AccountSwitcher has a Manage accounts window for switching, removing and checking saved accounts.
-- AccountSwitcher accounts can each have a keyboard shortcut, set from Manage accounts.
-- AccountSwitcher marks conversations you read as read on the account you're sending as too.
-- AccountSwitcher's react-as menu also opens when you right-click an emoji in the reaction picker or hover bar, and holding Shift keeps it open.
-- AccountSwitcher keeps you signed in while you add another account in your browser, and can copy the sign-in link for a different browser.
-
 ## Build 170
 
 ### Highlights
