@@ -1,5 +1,5 @@
 import type { PluginCategory, ScheduleRule, Setting, SettingValue } from '../shared/settings.ts';
-import { coerceSetting, PLUGIN_CATEGORIES } from '../shared/settings.ts';
+import { coerceSetting, PLUGIN_CATEGORIES, settingShown } from '../shared/settings.ts';
 import { fileLabel } from './api/storedFiles.ts';
 import { modalReady, type ModalHandle } from './api/modal.tsx';
 import { elementsReady } from './api/elements.ts';
@@ -1242,7 +1242,7 @@ function PluginDetail({
   }
 
   const values = config.settingsFor(info.id);
-  const entries = Object.entries(info.settings).filter(([, setting]) => !setting.hidden);
+  const entries = Object.entries(info.settings).filter(([, setting]) => settingShown(info.settings, setting, values));
   const problem = pluginProblem(info, config);
   const statusId = `slick-plugin-detail-status-${info.id}`;
   const category = categoryOf(info);

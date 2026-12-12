@@ -363,30 +363,15 @@ test('cookie failures reject switching instead of returning a reload handoff', a
   await assert.rejects(async () => call('switchTo', team.user_id), /cookie rejected/);
 });
 
-test('Hack Club browser sign-in opens only after the old client is isolated and cookies cleared', async () => {
+test('adding an account opens browser sign-in and leaves the current session alone', async () => {
   const { ctx, call, removed } = fixture();
-  let isolated = false;
-  ctx.sessions.navigate = async (_sender, url, pending, mutate) => {
-    assert.equal(url, 'https://app.slack.com');
-    assert.deepEqual(pending, { action: 'reset' });
-    isolated = true;
-    await mutate();
-  };
-  ctx.shell = {
-    openExternal: async (url) => {
-      assert.equal(isolated, true);
-      assert.deepEqual(removed, ['d', 'd-s', 'uc']);
-      assert.equal(url, 'https://auth.hackclub.com');
-    },
-  };
-  await call('addAccount', 'hackclub');
-});
-
-test('adding an account clears every Slack session cookie without forgetting saved accounts', async () => {
-  const { call, removed } = fixture();
   await call('capture', teamId, team);
+  ctx.sessions.navigate = async () => assert.fail('adding an account must not sign you out');
+  const opened: string[] = [];
+  ctx.shell = { openExternal: async (url) => void opened.push(url) };
   await call('addAccount');
-  assert.deepEqual(removed, ['d', 'd-s', 'uc']);
+  assert.deepEqual(opened, ['https://app.slack.com/ssb/signin']);
+  assert.deepEqual(removed, []);
   assert.equal(((await call('list')) as unknown[]).length, 1);
 });
 

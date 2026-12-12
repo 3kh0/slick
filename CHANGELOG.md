@@ -6,6 +6,12 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
+- AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
+- AccountSwitcher keeps you signed in while you add another account in your browser.
+
 ## Build 170
 
 ### Highlights
