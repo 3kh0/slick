@@ -5,12 +5,36 @@ const SLACK_HOME = 'https://app.slack.com/client';
 const isClient = (url: string) => /^https:\/\/app\.slack\.com\/client(?:\/|$)/.test(url);
 
 // No old workspace tokens or one-use sign-in URLs are embedded in this page.
-const signInPage = (failed = false) => `<!doctype html><meta charset="utf-8"><title>Slick sign-in</title>
-<body style="margin:0;background:#161616;color:#eee;font:16px system-ui;display:grid;place-items:center;min-height:100vh">
-<main style="max-width:420px;padding:32px"><h2>${failed ? 'Sign-in needs attention' : 'Finishing your Slack sign-in…'}</h2>
-<p style="line-height:1.6;color:#aaa">${failed ? 'Finish signing in in your browser, then continue to Slack. Your saved accounts are still available.' : 'Your previous account is safely paused. This window will reopen Slack when sign-in completes.'}</p>
-<a href="${SLACK_HOME}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#7545c4;color:white;text-decoration:none">Continue to Slack</a>
-<p style="font-size:12px;color:#aaa">Troubleshooting details are saved in account-switcher.log. No sign-in links or credentials are recorded.</p></main></body>`;
+const PAGE_STYLE = `
+:root { color-scheme: light dark; --bg: #fff; --fg: #1d1c1d; --fg2: #616061; --fg3: #868686; --line: rgba(29, 28, 29, 0.13); --tint: rgba(29, 28, 29, 0.06); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1a1d21; --fg: #d1d2d3; --fg2: #ababad; --fg3: #87898c; --line: rgba(209, 210, 211, 0.13); --tint: rgba(209, 210, 211, 0.08); }
+}
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
+  font: 15px/1.46668 Slack-Lato, Lato, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 380px; padding: 32px; display: grid; justify-items: center; text-align: center; }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+.status { margin-top: 14px; color: var(--fg2); }
+.icon { width: 48px; height: 48px; border-radius: 12px; background: var(--tint); display: grid; place-items: center; margin-bottom: 16px; }
+h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.27; font-weight: 900; }
+p { margin: 0; color: var(--fg2); }
+a { margin-top: 20px; height: 36px; padding: 0 12px; border-radius: 8px; background: #007a5a; color: #fff; font-weight: 700;
+  text-decoration: none; display: inline-flex; align-items: center; }
+a:hover { background: #148567; }
+small { margin-top: 20px; font-size: 12px; color: var(--fg3); }`;
+
+const signInPage = (failed = false) =>
+  `<!doctype html><meta charset="utf-8"><title>Slack</title><style>${PAGE_STYLE}</style><body><main>${
+    failed
+      ? `<div class="icon"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.2v4.6M10 13.6v.1"/></svg></div>
+<h1>Sign-in didn't finish</h1>
+<p>Slack couldn't sign in to that account. Sign in again to keep going. Your saved accounts come back once you're in.</p>
+<a href="${SLACK_HOME}">Sign in again</a>
+<small>Details are in account-switcher.log.</small>`
+      : `<div class="spin" aria-hidden="true"></div><div class="status" role="status">Switching accounts…</div>`
+  }</main></body>`;
 
 export function isSsbSignIn(value: string): boolean {
   try {

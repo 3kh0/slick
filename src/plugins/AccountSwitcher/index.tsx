@@ -4,6 +4,11 @@ import { SlickPlugin, type MenuTemplateItem } from '$slick';
 
 import { getActiveTeam, readLocalConfig } from '../../app/slack/localConfig.ts';
 import * as meta from './meta.ts';
+import { SendAs } from './actAs.tsx';
+import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
+import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
+import { comboFromEvent } from './shortcut.ts';
+import { AccountAvatar, MENU_CSS, memberName } from './ui.tsx';
 import {
   captureCandidate,
   scopedMemberId,
@@ -19,10 +24,10 @@ type AccountRowProps = {
   userId: string;
   isCurrent: boolean;
   savedLabel?: string;
-  onRemove: (userId: string) => void;
 };
 
 const SIGN_OUT_KEYS = ['sign-out', 'signout-submenu'];
+const SIGN_IN_URL = 'https://app.slack.com/ssb/signin';
 const SWITCHER_KEY = 'slick-account-switcher';
 
 function WorkspaceIcon({ workspace }: { workspace: SavedWorkspace }) {
@@ -42,16 +47,22 @@ function WorkspaceIcon({ workspace }: { workspace: SavedWorkspace }) {
 }
 
 export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['elements', 'members'] as const;
+  static readonly requiredAPIs = ['elements', 'members', 'redux', 'messages', 'channels', 'modal'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
+  static readonly liveSettings = ['restore', 'restoreMinutes', 'liveConnection', 'markRead'];
 
   private accountsStore = new this.api.Store<WorkspaceAccountSummary[]>([]);
   private workspacesStore = new this.api.Store<SavedWorkspace[]>([]);
+  private allStore = new this.api.Store<WorkspaceAccountSummary[]>([]);
+  private prefsStore = new this.api.Store<AccountPrefs>({});
+  private sendAs: SendAs | null = null;
+  private manageModal: { close: () => void } | null = null;
+  private addModal: { close: () => void } | null = null;
   private currentUserId: string | null = null;
   private currentTeamId: string | null = null;
   private currentEnterpriseId: string | null = null;
@@ -66,6 +77,33 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       this.wakeCapture?.();
     });
     this.AccountRow = this.makeAccountRow();
+    this.api.setStyle(MENU_CSS + MANAGE_CSS + ADD_CSS, 'manage');
+    this.installShortcuts();
+    void this.api.storage.get('prefs', {}).then((value) => {
+      if (!this.api.signal.aborted) this.prefsStore.set(readPrefs(value));
+    });
+    if (this.api.loader === 'electron' && this.config.sendAs) {
+      this.sendAs = new SendAs({
+        api: this.api,
+        config: () => this.config,
+        accounts: () => this.accountsStore.get(),
+        useAccounts: () => this.accountsStore.use(),
+        memberId: (account) => this.memberId(account),
+        currentUserId: () => {
+          this.syncScope();
+          return this.currentUserId;
+        },
+        teamId: () => {
+          this.syncScope();
+          return this.currentTeamId;
+        },
+        prefs: () => this.prefsStore.get(),
+        log: (...args) => this.log(...args),
+        openManage: () => this.openManage(),
+      });
+      this.sendAs.install();
+      this.prefsStore.subscribe(() => this.sendAs?.applyColor());
+    }
 
     this.api.patchComponent<MenuFromTemplateProps>('MenuFromTemplate', (Original) => (props) => {
       const accounts = this.accountsStore.use();
@@ -117,6 +155,87 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     }
 
     void (this.api.loader === 'extension' ? this.refreshBrowserAccounts() : this.captureAndRefresh());
+  }
+
+  stop() {
+    this.sendAs?.stop();
+    this.sendAs = null;
+    this.manageModal?.close();
+    this.manageModal = null;
+    this.addModal?.close();
+    this.addModal = null;
+  }
+
+  onSettingsChange() {
+    this.sendAs?.onSettingsChange();
+  }
+
+  private setShortcut(accountId: string, shortcut: string | null) {
+    this.savePrefs(withShortcut(this.prefsStore.get(), accountId, shortcut));
+  }
+
+  private savePrefs(next: AccountPrefs) {
+    this.prefsStore.set(next);
+    void this.api.storage.set('prefs', next);
+  }
+
+  // With send-as on, a shortcut picks who you send as; otherwise it switches to that account.
+  private installShortcuts() {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.repeat || !(event.target instanceof Element)) return;
+        if (event.target.closest('[data-slick-shortcut-recorder]')) return;
+        const combo = comboFromEvent(event);
+        const accountId = combo && accountForShortcut(this.prefsStore.get(), combo);
+        const pool = this.sendAs ? this.accountsStore.get() : this.allStore.get();
+        const account = accountId && pool.find((entry) => entry.userId === accountId);
+        if (!account) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const current = this.memberId(account) === this.currentUserId;
+        if (this.sendAs) this.sendAs.switchByKey(current ? null : account.userId);
+        else if (!current) void this.switchTo(account.userId);
+      },
+      { capture: true, signal: this.api.signal },
+    );
+  }
+
+  private setColor(accountId: string, color: string) {
+    const prefs = this.prefsStore.get();
+    this.savePrefs({ ...prefs, [accountId]: { ...prefs[accountId], color } });
+  }
+
+  private openManage() {
+    if (this.api.loader === 'extension') {
+      void this.api.main.call('open').catch((error: unknown) => this.log('Could not open accounts', error));
+      return;
+    }
+    this.manageModal?.close();
+    void this.refresh();
+    const Manage = makeManageAccounts({
+      api: this.api,
+      all: this.allStore,
+      prefs: this.prefsStore,
+      setColor: (accountId, color) => this.setColor(accountId, color),
+      setShortcut: (accountId, shortcut) => this.setShortcut(accountId, shortcut),
+      memberId: (account) => this.memberId(account),
+      currentUserId: () => this.currentUserId,
+      sendAs: this.sendAs,
+      switchTo: (accountId) => this.switchTo(accountId),
+      remove: (accountId) => this.removeAccount(accountId),
+      add: () => this.addAccount(),
+      close: () => this.manageModal?.close(),
+    });
+    this.manageModal = this.api.modal.openModal({
+      title: 'Manage accounts',
+      body: <Manage />,
+      submitText: 'Done',
+      showCancelButton: false,
+      onClose: () => {
+        this.manageModal = null;
+      },
+    });
   }
 
   private async refreshBrowserAccounts() {
@@ -188,6 +307,12 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     return { localConfig, teamId, team: getActiveTeam(localConfig) };
   }
 
+  // The capture loop only polls, so a workspace switch would otherwise leave send-as on the old team.
+  private syncScope() {
+    const route = /^\/client\/([^/]+)/.exec(location.pathname)?.[1];
+    if (route && route !== this.currentTeamId && this.updateCurrentScope()) void this.refresh();
+  }
+
   private updateCurrentScope(): boolean {
     const { teamId, team } = this.activeTeam();
     const userId = this.api.members.getCurrentMemberId() ?? null;
@@ -218,6 +343,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     try {
       const all = await this.api.main.call<WorkspaceAccountSummary[]>('list');
       this.workspacesStore.set(savedWorkspaces(all));
+      this.allStore.set(all.toSorted((a, b) => b.updatedAt - a.updatedAt));
       const scoped = all.filter((account) => this.memberId(account));
       const sorted = scoped.toSorted((a, b) => {
         const currentOrder =
@@ -225,6 +351,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         return currentOrder || b.updatedAt - a.updatedAt;
       });
       this.accountsStore.set(sorted);
+      this.sendAs?.revalidate();
     } catch (error) {
       this.log('Failed to refresh accounts', error);
     }
@@ -272,27 +399,108 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         return;
       }
       await this.captureCurrent();
-      const { team } = this.activeTeam();
-      await this.api.main.call('addAccount', team?.domain);
+      this.openAddDialog();
     } catch (error) {
       this.log('Add account failed', error);
     }
   }
 
+  // Your account stays signed in until the browser hands back a sign-in link; the switch happens then.
+  private openAddDialog() {
+    this.manageModal?.close();
+    this.addModal?.close();
+    const userId = this.currentUserId;
+    const { members } = this.api;
+    const { Button } = this.api.elements;
+    const Body = () => {
+      const member = members.useMember(userId ?? '');
+      const name = memberName(member);
+      const [started, setStarted] = React.useState(false);
+      const [copied, setCopied] = React.useState(false);
+      const openBrowser = () => {
+        setStarted(true);
+        void this.api.main.call('addAccount').catch((error) => this.log('Add account failed', error));
+      };
+      const copy = () =>
+        void navigator.clipboard.writeText(SIGN_IN_URL).then(
+          () => {
+            setCopied(true);
+            setStarted(true);
+          },
+          (error: unknown) => this.log('Could not copy the sign-in link', error),
+        );
+      const saved = name ? (
+        <>
+          , and{' '}
+          <span className="slick-add__who">
+            <AccountAvatar url={member?.profile?.image_48} size={20} />
+            {name}
+          </span>{' '}
+          stays saved.
+        </>
+      ) : (
+        '.'
+      );
+      const text = !started
+        ? 'Sign in to the other account in your browser. Slack switches to it'
+        : `${copied ? 'Paste the link into any browser and sign in there' : 'Finish signing in in your browser'}. Slack switches to the new account`;
+      return (
+        <div className="slick-add">
+          {started && (
+            <div className="slick-add__wait" role="status">
+              <span className="slick-add__spinner" aria-hidden="true" />
+              Waiting for you to sign in…
+            </div>
+          )}
+          <p className="slick-add__text">
+            {text} when you're done{saved}
+          </p>
+          {started ? (
+            <div className="slick-add__links">
+              <button type="button" className="c-link--button" onClick={openBrowser}>
+                {copied ? 'Open browser' : 'Open browser again'}
+              </button>
+              <button type="button" className="c-link--button" onClick={copy}>
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+            </div>
+          ) : (
+            <div className="slick-add__actions">
+              <Button type="primary" size="medium" onClick={openBrowser}>
+                Open browser
+              </Button>
+              <Button type="outline" size="medium" onClick={copy}>
+                Copy link
+              </Button>
+            </div>
+          )}
+        </div>
+      );
+    };
+    this.addModal = this.api.modal.openModal({
+      title: 'Add an account',
+      body: <Body />,
+      showSubmitButton: false,
+      cancelText: 'Cancel',
+      onClose: () => {
+        this.addModal = null;
+      },
+      onCancel: () => {
+        this.addModal = null;
+      },
+    });
+  }
+
   private makeAccountRow(): React.FC<AccountRowProps> {
     const { members } = this.api;
-    const canRemove = this.api.loader !== 'extension';
     const SvgIcon = this.SvgIcon;
 
-    return function AccountRow({ userId, isCurrent, onRemove, savedLabel }) {
-      const [removed, setRemoved] = React.useState(false);
-      const [removeHovered, setRemoveHovered] = React.useState(false);
+    return function AccountRow({ userId, isCurrent, savedLabel }) {
       const member = members.useMember(userId);
       const profile = member?.profile;
       const name = profile?.display_name || profile?.real_name || member?.real_name || savedLabel;
       const avatar = profile?.image_48;
 
-      if (removed) return null;
       return (
         <span
           style={{
@@ -351,39 +559,6 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
               }}
             />
           )}
-          {!isCurrent && canRemove && (
-            <button
-              type="button"
-              aria-label="Remove account"
-              title="Remove account"
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                setRemoved(true);
-                onRemove(userId);
-              }}
-              onMouseEnter={() => setRemoveHovered(true)}
-              onMouseLeave={() => setRemoveHovered(false)}
-              style={{
-                width: '20px',
-                height: '20px',
-                flex: '0 0 auto',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                borderRadius: '4px',
-                border: 0,
-                padding: 0,
-                color: removeHovered ? '#fff' : 'var(--sk_error, #e01e5a)',
-                opacity: removeHovered ? 1 : 0.6,
-                background: removeHovered ? 'var(--sk_error, #e01e5a)' : 'transparent',
-                transition: 'background-color 0.1s ease, opacity 0.1s ease, color 0.1s ease',
-              }}
-            >
-              <SvgIcon name="trash-filled" size={16} inline />
-            </button>
-          )}
         </span>
       );
     };
@@ -398,14 +573,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         const isCurrent = userId === this.currentUserId;
         return {
           key: `slick-account-switcher__${account.userId}`,
-          label: (
-            <AccountRow
-              userId={userId}
-              isCurrent={isCurrent}
-              savedLabel={account.label}
-              onRemove={() => void this.removeAccount(account.userId)}
-            />
-          ),
+          label: <AccountRow userId={userId} isCurrent={isCurrent} savedLabel={account.label} />,
           click: isCurrent ? undefined : () => void this.switchTo(account.userId),
         };
       });
@@ -416,7 +584,29 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       label: 'Add another account',
       click: () => void this.addAccount(),
     });
+    template.push({
+      key: 'slick-account-switcher__manage',
+      label: 'Manage accounts…',
+      click: () => this.openManage(),
+    });
 
     return { key: SWITCHER_KEY, label: 'Switch account', type: 'submenu', template };
   }
 }
+
+const ADD_CSS = `
+.slick-add { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.slick-add__wait { display: flex; align-items: center; gap: 10px; color: var(--dt_color-content-sec, inherit); font-size: 13px; }
+.slick-add__spinner {
+  width: 14px; height: 14px; border-radius: 50%; flex: none;
+  border: 2px solid var(--dt_color-otl-pry, rgba(127, 127, 127, 0.3));
+  border-top-color: var(--dt_color-content-pry, currentColor);
+  animation: slick-add-spin 0.9s linear infinite;
+}
+@keyframes slick-add-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .slick-add__spinner { animation-duration: 3s; } }
+.slick-add__text { margin: 0; line-height: 1.47; }
+.slick-add__who { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; vertical-align: bottom; }
+.slick-add__links { display: flex; gap: 16px; font-size: 15px; }
+.slick-add__actions { display: flex; gap: 8px; }
+`;

@@ -5,7 +5,7 @@ import { CSS_KEY, SETTINGS_KEY } from './storage.ts';
 import { USER_PLUGINS_KEY, installedPlugins, parsePluginFile, userScripts } from './userPlugins.ts';
 import { importedThemes, isThemeJson, parseThemeJson, type ThemeJson } from '../shared/themes.ts';
 import { COG_PATH } from '../shared/icons.ts';
-import { coerceSetting, type Setting, type SettingsSchema } from '../shared/settings.ts';
+import { coerceSetting, whenMet, type Setting, type SettingsSchema } from '../shared/settings.ts';
 import { appWideReason, workspaceSelection, WORKSPACE_ID } from '../shared/pluginWorkspaces.ts';
 type OptionsBrowser = ExtensionBrowser & {
   tabs: { query(options: { active: true; currentWindow: true }): Promise<{ id?: number; url?: string }[]> };
@@ -243,7 +243,27 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
     key: string;
     setting: Inline;
     input: HTMLInputElement | HTMLSelectElement;
+    field: HTMLElement;
+    schema: SettingsSchema;
   }[] = [];
+  const valueOf = (setting: Inline, input: HTMLInputElement | HTMLSelectElement) =>
+    coerceSetting(
+      setting,
+      input instanceof HTMLInputElement && input.type === 'checkbox'
+        ? input.checked
+        : setting.type === 'number'
+          ? Number(input.value)
+          : input.value,
+    ) as boolean | number | string;
+  function applyWhen() {
+    const values = new Map<string, Record<string, unknown>>();
+    for (const { id, key, setting, input } of fields) {
+      const own = values.get(id) ?? {};
+      own[key] = valueOf(setting, input);
+      values.set(id, own);
+    }
+    for (const { id, setting, field, schema } of fields) field.hidden = !whenMet(schema, setting, values.get(id) ?? {});
+  }
   for (const plugin of data.plugins) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -366,7 +386,14 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
         }
         field.append(...(setting.type === 'boolean' ? [control, copy] : [copy, control]));
         panel.append(field);
-        fields.push({ id: plugin.id as (typeof RENDERERS)[number], key, setting, input: control });
+        fields.push({
+          id: plugin.id as (typeof RENDERERS)[number],
+          key,
+          setting,
+          input: control,
+          field,
+          schema: plugin.settings ?? {},
+        });
       }
       if (entries.some(([, setting]) => !inline(setting))) {
         const more = document.createElement('p');
@@ -466,6 +493,7 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
       if (input instanceof HTMLInputElement && input.type === 'checkbox') input.checked = value === true;
       else input.value = String(value);
     }
+    applyWhen();
     loaded = true;
     settings.disabled = busy;
     theme.disabled = busy;
@@ -545,18 +573,8 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
   }
   for (const { id, key, setting, input } of fields)
     input.addEventListener('change', () => {
-      const raw =
-        input instanceof HTMLInputElement && input.type === 'checkbox'
-          ? input.checked
-          : setting.type === 'number'
-            ? Number(input.value)
-            : input.value;
-      void change({
-        property: 'pluginSetting',
-        id,
-        key,
-        value: coerceSetting(setting, raw) as boolean | number | string,
-      });
+      applyWhen();
+      void change({ property: 'pluginSetting', id, key, value: valueOf(setting, input) });
     });
   css.maxLength = MAX_TEXT;
   css.addEventListener('input', () => {

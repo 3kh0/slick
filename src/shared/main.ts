@@ -66,7 +66,8 @@ export interface MainCtx {
       patterns: string[],
       handler: (details: any) => { cancel?: boolean; redirectURL?: string } | void,
     ): () => void;
-    fetch(url: string, init?: RequestInit): Promise<{ status: number; body: string }>;
+    /** `setCookie` is only filled on desktop. */
+    fetch(url: string, init?: RequestInit): Promise<{ status: number; body: string; setCookie?: string[] }>;
   };
 
   /** requires `frames` */

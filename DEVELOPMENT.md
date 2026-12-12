@@ -29,6 +29,8 @@ bun run desktop:dev
 
 This builds a debug bundle, launches the project's Electron, and keeps a separate profile at `work/dev-profile`. Your first launch needs a Slack sign-in; later launches reuse that dev profile.
 
+To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
+
 Slick has [HMR](https://webpack.js.org/concepts/hot-module-replacement/), so you can leave it running while you edit and have your changes applied instantly. It watches `src/` and `themes/` and picks the cheapest way to apply each save:
 
 | If you save...                                                                                                                                                             | Slick will...                                                              |
