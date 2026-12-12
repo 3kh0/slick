@@ -120,7 +120,7 @@ Slick discovers these integrations before calling `start()`. Accessing one you d
 | `onMessageSendBlocks` | `api.onMessageSendBlocks(transform)`: synchronous Block Kit transform for sends, edits and scheduled drafts. |
 | `addSendCheck`        | `api.addSendCheck(check)`: hold a message back in the composer by returning (or resolving) `false`.          |
 
-Base helpers don't need a `requiredAPIs` entry: `patchComponent`, module/component discovery, `setStyle`, `onDocument`, `deferResizeWork`, `Store`, `storage`, `Cache`, `storedFileUrl`, `settings`, `userAPI`, `fetch`, `main`, `loader`, `id`, and `signal`.
+Base helpers don't need a `requiredAPIs` entry: `patchComponent`, `patchExport` (wraps one of the plain functions in `HOOKABLE_EXPORTS` in [`webpack.ts`](../app/slack/webpack.ts); add a name there to hook another), module/component discovery, `setStyle`, `onDocument`, `deferResizeWork`, `Store`, `storage`, `Cache`, `storedFileUrl`, `settings`, `userAPI`, `fetch`, `main`, `loader`, `id`, and `signal`.
 
 For exact signatures, start with [`SlickAPI` in pluginManager.ts](../app/pluginManager.ts), then the implementations in [`app/slack`](../app/slack) and [`app/api`](../app/api). This is code patching Slack internals, not a Salesforce-blessed SDK. Component names and shapes can change.
 

@@ -152,6 +152,52 @@ export function patchExportFunction(
   });
 }
 
+// Consumers capture these at module init, so only a boot-time wrapper can reach them.
+export const HOOKABLE_EXPORTS = ['canEditMessage', 'canDeleteMessageHelper'] as const;
+export type HookableExport = (typeof HOOKABLE_EXPORTS)[number];
+export type ExportWrapper = (original: (...args: any[]) => any) => (...args: any[]) => any;
+
+const exportHooks = new Map<string, ExportWrapper[]>();
+let exportHooksVersion = 0;
+let exportHooksInstalled = false;
+
+export function installExportHooks(): void {
+  if (exportHooksInstalled) return;
+  exportHooksInstalled = true;
+  patchExportFunction(HOOKABLE_EXPORTS, (original) => {
+    const name = original.name;
+    let chain: ((...args: any[]) => any) | null = null;
+    let chainVersion = -1;
+    return function hookedExport(this: unknown, ...args: any[]) {
+      const wrappers = exportHooks.get(name);
+      if (!wrappers?.length) return original.apply(this, args);
+      if (chainVersion !== exportHooksVersion || !chain) {
+        chain = wrappers.reduce<(...a: any[]) => any>(
+          (fn, wrap) => wrap(fn),
+          (...a) => original(...a),
+        );
+        chainVersion = exportHooksVersion;
+      }
+      return chain(...args);
+    };
+  });
+}
+
+/** Wrap one of HOOKABLE_EXPORTS at runtime; returns the remover. */
+export function hookExport(name: HookableExport, wrap: ExportWrapper): () => void {
+  if (!HOOKABLE_EXPORTS.includes(name)) throw new Error(`[slick] ${name} is not a hookable export`);
+  const list = exportHooks.get(name) ?? [];
+  exportHooks.set(name, [...list, wrap]);
+  exportHooksVersion++;
+  return () => {
+    exportHooks.set(
+      name,
+      (exportHooks.get(name) ?? []).filter((entry) => entry !== wrap),
+    );
+    exportHooksVersion++;
+  };
+}
+
 /** Discover initialized modules without evaluating any factory again. */
 function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
   let moduleExports = module.exports;

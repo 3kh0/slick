@@ -25,7 +25,15 @@ import {
 } from './slack/react.tsx';
 import { reduxReady } from './slack/redux.ts';
 import { rtmReady } from './slack/rtm.ts';
-import { findModuleId, getByProps, getExport, getValueSource, moduleSources, waitForExport } from './slack/webpack.ts';
+import {
+  findModuleId,
+  getByProps,
+  getExport,
+  getValueSource,
+  hookExport,
+  moduleSources,
+  waitForExport,
+} from './slack/webpack.ts';
 import { userAPI } from './api/userAPI.ts';
 import { addSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
 
@@ -100,6 +108,7 @@ async function createBaseAPI(bridge: SlickBridge, required: readonly PluginAPINa
     moduleSources,
     getFiberFromNode,
     patchComponent,
+    patchExport: hookExport,
     get redux() {
       return integrations.redux;
     },
@@ -225,6 +234,7 @@ function createScopedAPI(
       !scope.signal.aborted && config.isActive(id) && (!!appWideReason(id) || currentWorkspaceId() === workspaceId),
 
     patchComponent: tracked(base.patchComponent) as typeof base.patchComponent,
+    patchExport: tracked(base.patchExport),
 
     get redux() {
       return (redux ??= {
