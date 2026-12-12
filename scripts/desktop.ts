@@ -3,7 +3,7 @@
 // other page code reloads Slack; main/preload code restarts Electron.
 // `node scripts/desktop.ts [--safe-mode]`
 
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, watch } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -40,13 +40,33 @@ await buildAll();
 const profile = process.env.SLICK_HANDOFF_PROFILE || path.join(ROOT, 'work', 'dev-profile');
 console.log(`[dev] profile: ${profile}`);
 
+// Labels the window and icon with the branch, so parallel worktrees' dev builds stay apart.
+function devLabel(): string {
+  if (process.env.SLICK_DEV_LABEL !== undefined) return process.env.SLICK_DEV_LABEL;
+  const git = (...args: string[]) => {
+    try {
+      return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const ref = git('branch', '--show-current') || git('rev-parse', '--short', 'HEAD');
+  return ref.slice(ref.lastIndexOf('/') + 1);
+}
+
 let child: ChildProcess;
 let restarting = false;
 function launch() {
   clearStaleProfileLock(profile);
   child = spawn(electron, [DIST_DESKTOP, ...process.argv.slice(2)], {
     stdio: 'inherit',
-    env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1', SLICK_HANDOFF_PROFILE: profile, SLICK_HOT: '1' },
+    env: {
+      ...process.env,
+      ELECTRON_ENABLE_LOGGING: '1',
+      SLICK_DEV_LABEL: devLabel(),
+      SLICK_HANDOFF_PROFILE: profile,
+      SLICK_HOT: '1',
+    },
   });
   child.on('exit', (code) => {
     if (!restarting) process.exit(code ?? 0);
