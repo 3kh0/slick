@@ -382,9 +382,10 @@ export const CALL_WINDOW_CSS = `
   word-break: break-word;
   user-select: text;
 }
+.sbh-window > .sbh-header { grid-area: 1 / 1 / 2 / -1; }
+.sbh-window > .sbh-body { grid-area: 2 / 1; }
+.sbh-window > .sbh-footer { grid-area: 3 / 1; }
 .sbh-window--thread { grid-template-columns: minmax(0, 1fr) var(--sbh-thread-width, 400px); }
-.sbh-window--thread > .sbh-header { grid-column: 1 / -1; }
-.sbh-window--thread > .sbh-body, .sbh-window--thread > .sbh-footer { grid-column: 1; }
 .sbh-thread {
   position: relative;
   grid-column: 2;

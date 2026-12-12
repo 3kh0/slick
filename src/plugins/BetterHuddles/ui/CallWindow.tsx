@@ -267,6 +267,7 @@ export function CallWindow() {
     setInlineLayout,
     useToolbar,
     useThread,
+    closeThread,
   } = useHuddleUi();
   const threadOpen = !!useThread()?.open;
   const inlineLayout = useInlineLayout();
@@ -293,6 +294,10 @@ export function CallWindow() {
   React.useEffect(() => {
     if (layout === 'minimized') call.setVideoDisplayHeight(0);
   }, [call, layout, state.status]);
+  const minimized = layout === 'minimized' && state.status !== 'failed';
+  React.useEffect(() => {
+    if (minimized && threadOpen) closeThread();
+  }, [minimized, threadOpen, closeThread]);
   const floating = layout !== 'page' && !fullscreen;
   const viewWidth = useViewWidth(uiDocument.defaultView!);
   const threadLayout = useThreadLayout(windowRef, floating ? rect.width : viewWidth);

@@ -109,8 +109,8 @@ function ThreadButton({
   const toggle = async () => {
     setOpening(true);
     try {
-      await toggleThread();
       if (!open) onShowThread?.();
+      await toggleThread();
     } catch (error) {
       onControlError("Couldn't open the huddle thread", error);
     } finally {
