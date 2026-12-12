@@ -142,7 +142,41 @@ export class SendAs {
     const order: (string | null)[] = [null, ...this.altList().map((alt) => alt.accountId)];
     if (order.length < 2) return;
     const index = order.indexOf(this.acting.get());
-    this.setActing(order[(index + step + order.length) % order.length] ?? null);
+    this.switchByKey(order[(index + step + order.length) % order.length] ?? null);
+  }
+
+  /** Shortcuts skip the menu's hints, so landing outside the channel gets a toast, or no switch at all. */
+  switchByKey(accountId: string | null) {
+    const alt = accountId ? this.altList().find((entry) => entry.accountId === accountId) : null;
+    const channelId = this.api.channels.getCurrentChannelId();
+    if (!alt || !channelId) {
+      this.setActing(accountId);
+      return;
+    }
+    const Toast = this.api.getComponent<{ duration?: number; children?: React.ReactNode }>('Toast');
+    const outside = () => {
+      const membership = this.membership(alt.accountId, channelId);
+      return !!membership && isOutside(membership);
+    };
+    if (!Toast) {
+      void this.checkMembership(alt.accountId, channelId).then(() => {
+        if (!outside()) this.setActing(accountId);
+      });
+      return;
+    }
+    if (!this.setActing(accountId)) return;
+    void this.checkMembership(alt.accountId, channelId).then(() => {
+      if (this.acting.get() !== alt.accountId || !outside()) return;
+      const member = this.api.members.getCachedMember(alt.memberId);
+      const name = member?.profile?.display_name || member?.real_name || alt.label || 'That account';
+      const channel = this.api.redux.getRawState()?.channels?.[channelId];
+      const text = this.membership(alt.accountId, channelId)?.canJoin
+        ? `${name} isn't in ${channel?.name ? `#${channel.name}` : 'this channel'}. Join from the Send as menu.`
+        : `${name} isn't in this conversation, so it can't send here.`;
+      void this.api.redux
+        .dispatchThunk('enqueueToast', { element: <Toast duration={5000}>{text}</Toast> })
+        .catch((error: unknown) => this.host.log('Could not show the toast', error));
+    });
   }
 
   /** Drops an identity that stopped being valid, e.g. after removing it or changing workspace. */
@@ -677,23 +711,28 @@ export class SendAs {
       const outside = !!membership && isOutside(membership) && !membership.canJoin;
       const joinable = !!alt && !!channelId && !!membership && !membership.member && membership.canJoin;
       const where = channelName ? `#${channelName}` : 'this channel';
-      const status = locked
-        ? 'Send or remove attachments to switch'
-        : !alt
-          ? 'Your signed-in account'
-          : !channelId
-            ? null
-            : !membership
-              ? 'Checking…'
-              : membership.member
-                ? 'In this conversation'
-                : membership.canJoin
-                  ? joining
-                    ? 'Joining…'
-                    : armed
-                      ? `Click again to join ${where}`
-                      : 'Not in this channel · Click to join'
-                  : 'Not in this conversation';
+      const status = locked ? (
+        'Send or remove attachments to switch'
+      ) : !alt ? (
+        'Your signed-in account'
+      ) : !channelId ? null : !membership ? (
+        'Checking…'
+      ) : membership.member ? (
+        'In this conversation'
+      ) : membership.canJoin ? (
+        joining ? (
+          'Joining…'
+        ) : armed ? (
+          `Click again to join ${where}`
+        ) : (
+          <>
+            <span className="slick-actas-row__idle">Not in this channel</span>
+            <span className="slick-actas-row__hover">Click to join</span>
+          </>
+        )
+      ) : (
+        'Not in this conversation'
+      );
       return (
         <div className="slick-actas-pick" data-selected={selected}>
           <button
@@ -980,5 +1019,8 @@ const CSS = `
 .slick-actas-button__name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slick-actas-button__caret { flex: 0 0 auto; opacity: .8; }
 .slick-actas-row[data-armed] .slick-actas-row__hint { color: inherit; opacity: 1; font-weight: 700; }
+.slick-actas-row__hover { display: none; }
+.slick-actas-row:not(:disabled):is(:hover, :focus-visible) .slick-actas-row__hover { display: inline; }
+.slick-actas-row:not(:disabled):is(:hover, :focus-visible) .slick-actas-row__idle { display: none; }
 
 `;

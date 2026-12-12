@@ -184,7 +184,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         event.preventDefault();
         event.stopPropagation();
         const current = this.memberId(account) === this.currentUserId;
-        if (this.sendAs) this.sendAs.setActing(current ? null : account.userId);
+        if (this.sendAs) this.sendAs.switchByKey(current ? null : account.userId);
         else if (!current) void this.switchTo(account.userId);
       },
       { capture: true, signal: this.api.signal },
