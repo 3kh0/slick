@@ -11,12 +11,12 @@ type WindowContextValue = { windowId?: string; isMainWindow?: boolean };
 
 export type SlackThreadProps = ThreadTarget & { view: Window };
 
-// Slack's thread flexpane is exported only under its HOC chain
-// (withViewContainerContext(withWindow(…(WithOriginalLastReadRef)))); its module names the inner pane.
+// The outer HOC can report Connect(Component) instead of the inner component name.
 export const isThreadPane = (getSource: (value: unknown) => string) => (exp: any) =>
   exp?.$$typeof === Symbol.for('react.forward_ref') &&
   typeof exp.displayName === 'string' &&
-  exp.displayName.includes('WithOriginalLastRead') &&
+  (exp.displayName.includes('WithOriginalLastRead') ||
+    exp.displayName.startsWith('withViewContainerContext(withWindow(')) &&
   getSource(exp).includes('displayName="ThreadsFlexpane"');
 
 // What Slack wraps its own pop-outs in: the team's store, window context and drag-and-drop.
