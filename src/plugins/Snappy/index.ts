@@ -5,14 +5,21 @@ import { SlickPlugin } from '$slick';
 import { getBridge } from '../../app/bridge.ts';
 import * as meta from './meta.ts';
 import { selectorRewriter } from './selectors.ts';
-import { overrideTransitions } from './transitions.ts';
+import { overrideTransitions, scanFingerprint } from './transitions.ts';
+import { storedScanCache } from './scanCache.ts';
 import { composerSpellcheck } from './spellcheck.ts';
 import { suppressDuplicateStyles } from './duplicateStyles.ts';
+import { isDragPopover, keepBodyTraps, persistDragSuppression } from './modals.ts';
+import { shortenAnimations } from './animations.ts';
+import { composeRewriters, SCROLL_SHIELD_CSS, scrollingRewriter } from './scrolling.ts';
+import { patchFuzzyMatcher, type FuzzyMatcherClass } from './search.ts';
 
 const loader = getBridge()?.loader;
 const browserLoader = loader === 'extension' || loader === 'userscript';
 
 const QUIET_MS = 150;
+
+const named = (name: string) => (value: unknown) => typeof value === 'function' && value.name === name;
 
 const RESIZING = 'slick-resizing';
 const LEFT_BASIS = '--slick-top-nav-left-basis';
@@ -53,15 +60,30 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
       this.api.signal.addEventListener('abort', () => this.spellcheck?.dispose(), { once: true });
     }
     const selectors = this.config.optimizeSelectors ? selectorRewriter() : undefined;
-    const transitions = overrideTransitions((css, key) => this.api.setStyle(css, key), selectors);
+    const scrolling = this.config.optimizeScrolling
+      ? scrollingRewriter(() => this.api.setStyle(SCROLL_SHIELD_CSS, 'scroll-shield'))
+      : undefined;
+    const rewriter = composeRewriters([selectors, scrolling]);
+    const transitions = overrideTransitions(
+      (css, key) => this.api.setStyle(css, key),
+      rewriter,
+      storedScanCache(localStorage, 'slick:snappy:scan', `${__SLICK_VERSION__}:${scanFingerprint(rewriter)}`),
+    );
     this.api.signal.addEventListener(
       'abort',
       () => {
         transitions.stop();
         selectors?.restore();
+        scrolling?.restore();
       },
       { once: true },
     );
+    if (this.config.skipAnimations) {
+      const animations = shortenAnimations(document);
+      this.api.signal.addEventListener('abort', () => animations.stop(), { once: true });
+    }
+    if (this.config.optimizeModals) this.keepModalSiblings();
+    if (this.config.optimizeSearch) this.optimizeSearch();
 
     // Not live: the gate is registered in start/stop, so toggling restarts.
     if (this.config.optimizeResize) {
@@ -87,6 +109,28 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
 
   onSettingsChange() {
     this.spellcheck?.update(this.config.disableSpellcheck === true);
+  }
+
+  private optimizeSearch() {
+    const { signal } = this.api;
+    void this.api.waitForExport<FuzzyMatcherClass>(named('FuzzyMatcher')).then((FuzzyMatcher) => {
+      if (signal.aborted) return;
+      const normalize = this.api.getExport<() => unknown>(named('normalizeStringForMatching'));
+      const restore = patchFuzzyMatcher(FuzzyMatcher, normalize);
+      if (!restore) return this.log('Quick Switcher matcher changed; search left as is');
+      signal.addEventListener('abort', restore, { once: true });
+    });
+  }
+
+  private keepModalSiblings() {
+    const { signal } = this.api;
+    const traps = keepBodyTraps((node) => this.api.getFiberFromNode(node));
+    signal.addEventListener('abort', () => traps.stop(), { once: true });
+    void this.api.waitForComponent('Popover', isDragPopover).then((popover) => {
+      if (signal.aborted) return;
+      const drag = persistDragSuppression(popover);
+      signal.addEventListener('abort', () => drag.stop(), { once: true });
+    });
   }
 
   // Slack sizes the top nav's left container from JS, so gating resize work

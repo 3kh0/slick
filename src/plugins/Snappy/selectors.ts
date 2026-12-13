@@ -84,10 +84,11 @@ export function rewriteSelectorList(text: string): string | null {
 }
 
 export type SelectorRewriter = {
-  visit(rule: CSSStyleRule): string;
+  visit(rule: CSSStyleRule, selector?: string): string | undefined;
   flush(): void;
   discard(): void;
   restore(): void;
+  fingerprint: string;
 };
 
 // Every CSSOM mutation rebuilds the sheet's rule index on the next frame; apply a scan's rewrites at once.
@@ -95,11 +96,10 @@ export function selectorRewriter(): SelectorRewriter {
   const originals = new Map<CSSStyleRule, string>();
   let pending: [CSSStyleRule, string, string][] = [];
   return {
-    visit(rule) {
-      const before = rule.selectorText;
+    visit(rule, before = rule.selectorText) {
       if (originals.has(rule)) return before;
       const next = rewriteSelectorList(before);
-      if (!next) return before;
+      if (!next) return undefined;
       pending.push([rule, before, next]);
       return next;
     },
@@ -119,5 +119,13 @@ export function selectorRewriter(): SelectorRewriter {
       for (const [rule, text] of originals) rule.selectorText = text;
       originals.clear();
     },
+    fingerprint: [
+      CLASS_COMPOUND,
+      splitTopLevel,
+      rightmostCompoundStart,
+      splitRightmostIs,
+      rewriteSelectorList,
+      selectorRewriter,
+    ].join('\n'),
   };
 }

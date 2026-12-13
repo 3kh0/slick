@@ -32,6 +32,31 @@ export const settings = {
     description: "Rewrite Slack's slowest CSS selectors into equivalent ones Chromium can index",
     default: true,
   },
+  optimizeScrolling: {
+    type: 'boolean',
+    label: 'Smoother scroll starts',
+    description: 'Stop Slack from restyling every visible message each time a scroll starts and stops',
+    default: true,
+  },
+  skipAnimations: {
+    type: 'boolean',
+    label: 'Skip entrance animations',
+    description:
+      "Finish Slack's short slide and fade animations at once. Loading, highlight and timed animations still play",
+    default: true,
+  },
+  optimizeSearch: {
+    type: 'boolean',
+    label: 'Faster Quick Switcher search',
+    description: "Score Quick Switcher matches with an exact, faster copy of Slack's own matcher",
+    default: true,
+  },
+  optimizeModals: {
+    type: 'boolean',
+    label: 'Faster popups',
+    description: 'Stop the Quick Switcher and other popups from restyling the whole window when they open and close',
+    default: true,
+  },
   ignoreGpuBlocklist: {
     type: 'boolean',
     label: 'Ignore GPU blocklist',
