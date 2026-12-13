@@ -99,7 +99,7 @@ function compile(arch: string, binary: string, resources: string) {
     '-O',
     '-whole-module-optimization',
     '-Xfrontend',
-    '-const-gather-protocols-list',
+    '-const-gather-protocols-file',
     '-Xfrontend',
     protocols,
     '-emit-const-values-path',
