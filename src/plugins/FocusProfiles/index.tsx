@@ -1,7 +1,7 @@
 import { SlickPlugin, type MenuTemplateItem } from '$slick';
 import { NOTIFICATION_THUNKS } from '../SelfCare/break.ts';
 import { buildEmojiIndex, type EmojiIndex } from './emoji.ts';
-import { Editor, type Candidate, type EditorContext, type SectionInfo } from './editor.tsx';
+import { Editor, ManagePanel, type Candidate, type EditorContext, type SectionInfo } from './editor.tsx';
 import * as meta from './meta.ts';
 import {
   applySchedule,
@@ -34,7 +34,7 @@ import {
 } from './surfaces.ts';
 import { adjustTotal, clearCounts, hiddenCounts, type Hidden } from './unreads.ts';
 import type { Store } from '../../app/store.ts';
-import { setSwitcherHost, Switcher, type SwitcherContext } from './switcher.tsx';
+import { setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
 
 type Data = Record<string, any>;
 type HeldStatus = {
@@ -67,6 +67,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private store!: Store<FocusState>;
   private sections!: Store<SectionInfo[]>;
   private switcherOpen!: Store<boolean>;
+  private focus!: Store<string | null>;
   private switcher?: SwitcherContext;
   private savedJson = '';
   private writes = 0;
@@ -78,6 +79,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private levels = new Map<string, Level>();
   private revealed = new Set<string>();
   private prompted: string | null = null;
+  private editorsOpen = 0;
   private emojiIndex?: Promise<EmojiIndex>;
   private statusQueue: Promise<void> = Promise.resolve();
   private statusBackoff = 0;
@@ -90,6 +92,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.store = new this.api.Store<FocusState>({ profiles: [], active: null, scheduled: null });
     this.sections = new this.api.Store<SectionInfo[]>([]);
     this.switcherOpen = new this.api.Store<boolean>(false);
+    this.focus = new this.api.Store<string | null>(null);
     this.api.setStyle(css);
     this.patchSidebar();
     this.patchActivityAndSearch();
@@ -98,7 +101,12 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.patchMenus();
     this.patchTopBar();
     setSwitcherHost(this.switcherContext);
-    this.api.settings.panel(() => <Editor ctx={this.editorContext} />);
+    this.api.settings.addTab({
+      label: 'Focus profiles',
+      icon: <TargetIcon size={16} />,
+      render: () => <Editor ctx={this.editorContext} />,
+    });
+    this.api.settings.panel(() => <ManagePanel ctx={this.editorContext} open={() => this.openEditor()} />);
     window.addEventListener('keydown', this.onKeyDown, { capture: true, signal: this.api.signal });
     window.addEventListener('focus', () => void this.pull(), { signal: this.api.signal });
 
@@ -364,7 +372,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       if (id !== this.prompted) this.prompted = null;
       return;
     }
-    if (this.prompted === id) return;
+    // Opening a modal would replace the Preferences dialog the editor lives in.
+    if (this.prompted === id || this.editorsOpen) return;
     this.prompted = id;
     const profile = this.active!;
     const handle = this.api.modal.openModal({
@@ -542,11 +551,15 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   openEditor = (select?: string) => {
     this.switcherOpen.set(false);
-    this.api.modal.openModal({
-      title: 'Focus profiles',
-      body: <Editor ctx={this.editorContext} initial={select} flush />,
-      showSubmitButton: false,
-      cancelText: 'Done',
+    this.focus.set(select ?? null);
+    void this.api.settings.openTab().then((opened) => {
+      if (opened || !this.api.isActive()) return;
+      this.api.modal.openModal({
+        title: 'Focus profiles',
+        body: <Editor ctx={this.editorContext} />,
+        showSubmitButton: false,
+        cancelText: 'Done',
+      });
     });
   };
 
@@ -615,13 +628,34 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return {
       store: this.store,
       sections: this.sections,
+      focus: this.focus,
       setState: this.setState,
       candidates: this.candidates,
       isPrivate: (id) => !!this.api.redux.getRawState()?.channels?.[id]?.is_private,
       loadEmoji: this.loadEmoji,
+      switchHint: this.switchHint,
+      editing: this.editing,
       elements: this.api.elements,
     };
   }
+
+  private editing = () => {
+    this.editorsOpen++;
+    return () => {
+      this.editorsOpen--;
+      if (!this.editorsOpen && this.api.isActive()) this.guardCurrentChannel();
+    };
+  };
+
+  private switchHint = () => {
+    const keys = /Mac/.test(navigator.userAgent) ? '⌘⌥F' : 'Ctrl+Alt+F';
+    const button = this.config.showButton === true;
+    const shortcut = this.config.shortcut === true;
+    if (button && shortcut) return `Turn one on from the focus button in the top bar, or press ${keys}.`;
+    if (button) return 'Turn one on from the focus button in the top bar.';
+    if (shortcut) return `Press ${keys} to turn one on.`;
+    return 'Turn one on with its switch below.';
+  };
 
   // ---- status ------------------------------------------------------------
 

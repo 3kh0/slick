@@ -19,11 +19,11 @@ export function Emoji({ elements, name }: { elements: ElementsAPI; name: string 
   );
 }
 
-function TargetIcon() {
+export function TargetIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width={size}
+      height={size}
       viewBox="0 0 20 20"
       fill="none"
       stroke="currentColor"
@@ -175,7 +175,7 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
           <div className="slick-focus-menu__separator" role="separator" />
           <button type="button" role="menuitem" className="slick-focus-menu__item" onClick={() => ctx.openEditor()}>
             <span className="slick-focus-menu__label">
-              {state.profiles.length ? 'Edit profiles…' : 'Create a profile…'}
+              {state.profiles.length ? 'Manage profiles…' : 'Create a profile…'}
             </span>
           </button>
         </div>
