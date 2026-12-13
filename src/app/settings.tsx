@@ -596,31 +596,17 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
 
   // Adapted from Taut's MIT-licensed settings tab. Keeping Slack on its real
   // Advanced route avoids teaching its Preferences router an unknown route.
-  patchComponent<TabsProps>('Tabs', (Original) => (props) => {
+  function PreferencesTabs({ Original, props }: { Original: React.ComponentType<TabsProps>; props: TabsProps }) {
     const [selected, setSelected] = React.useState<string | null>(requestedTab.get);
     const pluginTabs = settingsTabs.use();
     const requested = requestedTab.use();
 
     const known = props.tabs.filter((tab) => tab.id !== undefined && PREFERENCES_TAB_IDS.has(tab.id));
-    const isPreferences = known.length >= MIN_PREFERENCES_TABS;
     React.useEffect(() => {
-      if (!isPreferences || !requested) return;
+      if (!requested) return;
       setSelected(requested);
       requestedTab.set(null);
-    }, [isPreferences, requested]);
-
-    if (!isPreferences) {
-      // A few matches but not enough: the set above is stale. Warn once rather
-      // than silently losing the Slick tab.
-      if (known.length && !warnedUnrecognisedTabs) {
-        warnedUnrecognisedTabs = true;
-        console.error(
-          '[slick] Slack Preferences tab ids have changed; the Slick tab has nowhere to go. Saw:',
-          props.tabs.map((tab) => tab.id),
-        );
-      }
-      return <Original {...props} />;
-    }
+    }, [requested]);
 
     const tabs = [...props.tabs];
     const advanced = tabs.find((tab) => tab.id === 'advanced');
@@ -656,6 +642,25 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
         collapsible={false}
       />
     );
+  }
+
+  // The sidebar rail renders through Tabs too, so its path takes no hooks and allocates nothing.
+  patchComponent<TabsProps>('Tabs', (Original) => (props) => {
+    let known = 0;
+    for (const tab of props.tabs) if (tab.id !== undefined && PREFERENCES_TAB_IDS.has(tab.id)) known++;
+    if (known >= MIN_PREFERENCES_TABS)
+      return <PreferencesTabs Original={Original as React.ComponentType<TabsProps>} props={props} />;
+
+    // A few matches but not enough: the set above is stale. Warn once rather
+    // than silently losing the Slick tab.
+    if (known && !warnedUnrecognisedTabs) {
+      warnedUnrecognisedTabs = true;
+      console.error(
+        '[slick] Slack Preferences tab ids have changed; the Slick tab has nowhere to go. Saw:',
+        props.tabs.map((tab) => tab.id),
+      );
+    }
+    return <Original {...props} />;
   });
 }
 

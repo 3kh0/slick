@@ -234,6 +234,30 @@ test('primitive replacement caches preserve host tags and React symbols through 
   }
 });
 
+test('host tags reach only matchers that can match them', () => {
+  const { react, core } = fixture();
+  const filtered: unknown[] = [];
+  const removeNamed = react.patchComponent(
+    { displayName: 'Named', filter: (candidate: unknown) => (filtered.push(candidate), true) },
+    () => () => null,
+  );
+  assert.equal(core.jsx('div', {}).type, 'div');
+  assert.deepEqual(filtered, []);
+
+  const replacement = () => null;
+  const removeTag = react.patchComponent({ component: 'span' }, () => replacement);
+  assert.equal(core.jsx('span', {}).type, replacement);
+  assert.equal(core.jsx('div', {}).type, 'div');
+  removeTag();
+  assert.equal(core.jsx('span', {}).type, 'span');
+
+  const removeFilter = react.patchComponent({ filter: (candidate: unknown) => candidate === 'em' }, () => replacement);
+  assert.equal(core.jsx('em', {}).type, replacement);
+  removeFilter();
+  assert.equal(core.jsx('em', {}).type, 'em');
+  removeNamed();
+});
+
 test('a failed replacer is disabled without breaking surviving replacements or their caches', () => {
   const { react, core, errors } = fixture();
   function Target() {}
