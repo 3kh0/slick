@@ -28,6 +28,7 @@ import {
   type FocusState,
   type Level,
   type Profile,
+  type Rule,
   type RuleKind,
   type Sections,
 } from './rules.ts';
@@ -427,9 +428,20 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     const state = this.api.redux.getRawState();
     const channel = state?.channels?.[id];
     if (channel?.is_im) return this.personName(channel.user) ?? 'This DM';
-    if (channel?.is_mpim) return mpimLabel(channel.name);
+    if (channel?.is_mpim) return this.groupLabel(channel);
     return channel?.name ? `#${channel.name}` : 'This conversation';
   };
+
+  private ruleLabel = (rule: Rule): string => {
+    if (rule.kind === 'person') return this.personName(rule.id) ?? rule.label;
+    if (rule.kind === 'section') return rule.label;
+    const channel = this.api.redux.getRawState()?.channels?.[rule.id];
+    if (!channel) return rule.label;
+    return channel.is_mpim ? this.groupLabel(channel) : channel.name ? `#${channel.name}` : rule.label;
+  };
+
+  private groupLabel = (channel: Data): string =>
+    mpimLabel(channel, this.personName, this.api.members.getCurrentMemberId() ?? undefined);
 
   personName = (id: string | undefined): string | undefined => {
     if (!id) return undefined;
@@ -446,7 +458,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     const channel = this.api.redux.getRawState()?.channels?.[target];
     if (channel?.is_im && isUserId(channel.user))
       return { kind: 'person', id: channel.user, label: this.personName(channel.user) ?? channel.user };
-    if (channel?.is_mpim) return { kind: 'mpim', id: target, label: mpimLabel(channel.name) };
+    if (channel?.is_mpim) return { kind: 'mpim', id: target, label: this.groupLabel(channel) };
     return { kind: 'channel', id: target, label: this.conversationLabel(target) };
   }
 
@@ -595,7 +607,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const channel = channels[id];
       if (!isConversationId(id) || !channel || channel.is_archived || channel.isNonExistent) continue;
       if (channel.is_im) continue;
-      if (channel.is_mpim) list.push({ kind: 'mpim', id, label: mpimLabel(channel.name) });
+      if (channel.is_mpim) list.push({ kind: 'mpim', id, label: this.groupLabel(channel) });
       else if (channel.is_member) list.push({ kind: 'channel', id, label: `#${channel.name ?? id}` });
     }
     for (const id of sliceKeys(members)) {
@@ -636,6 +648,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       focus: this.focus,
       setState: this.setState,
       candidates: this.candidates,
+      ruleLabel: this.ruleLabel,
       isPrivate: (id) => !!this.api.redux.getRawState()?.channels?.[id]?.is_private,
       emojiPicker: this.emojiPicker,
       switchHint: this.switchHint,

@@ -66,13 +66,24 @@ export function sliceKeys(slice: object | undefined | null): string[] {
 }
 
 /** `mpdm-alice--bob--carol-1` as `alice, bob, carol`. */
-export function mpimLabel(name: unknown): string {
+/** A group DM as its people's names, falling back to the handles in its name. */
+export function mpimLabel(
+  channel: { name?: unknown; members?: unknown } | undefined,
+  nameOf: (id: string) => string | undefined = () => undefined,
+  self?: string,
+): string {
+  const members = Array.isArray(channel?.members) ? channel.members.filter((id) => id !== self) : [];
+  const names = members.map((id) => (typeof id === 'string' ? nameOf(id) : undefined));
+  if (names.length && names.every(Boolean)) return names.join(', ');
+  const name = channel?.name;
   if (typeof name !== 'string') return 'Group DM';
   return (
     name
       .replace(/^mpdm-/, '')
       .replace(/-\d+$/, '')
-      .split('--')
+      .replace(/^@/, '')
+      .split(/--|,/)
+      .filter(Boolean)
       .join(', ') || 'Group DM'
   );
 }

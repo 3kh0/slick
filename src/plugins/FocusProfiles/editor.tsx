@@ -33,6 +33,8 @@ export type EditorContext = {
   focus: Store<string | null>;
   setState(update: (state: FocusState) => FocusState): void;
   candidates(): Candidate[];
+  /** A rule's current name, for conversations renamed since it was added. */
+  ruleLabel(rule: Rule): string;
   isPrivate(id: string): boolean;
   /** Slack's own emoji picker, once its chunk has loaded. */
   emojiPicker: Store<EmojiTrigger | null>;
@@ -639,9 +641,9 @@ function KindIcon({ ctx, kind, id, size }: { ctx: EditorContext; kind: RuleKind;
 }
 
 function RuleList({ ctx, profile, update }: { ctx: EditorContext; profile: Profile; update: Update }) {
-  const rules = profile.rules.toSorted(
-    (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.label.localeCompare(b.label),
-  );
+  const rules = profile.rules
+    .map((rule) => ({ ...rule, label: ctx.ruleLabel(rule) }))
+    .toSorted((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.label.localeCompare(b.label));
   if (!rules.length)
     return (
       <div className="slick-focus-none">
