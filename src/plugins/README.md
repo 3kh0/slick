@@ -324,6 +324,6 @@ Keep pure transforms in helper files with `node:test` tests; [ClearURLs](ClearUR
 
 ### Custom plugin settings and message actions
 
-Use `api.settings.panel(() => <YourEditor />)` to show a custom editor on the plugin’s own settings page. The panel is removed when the plugin stops.
+Use `api.settings.panel(() => <YourEditor />)` to show a custom editor on the plugin’s own settings page. The panel is removed when the plugin stops. For a bigger editor, `api.settings.addTab({ label, icon, render })` adds a tab to Slack's Preferences sidebar while the plugin runs, and `api.settings.openTab()` opens Preferences on it.
 
 Declare the `menu` API to register `api.menu.addMessageActions(({ channelId, ts }) => actions)`. Return actions with `id`, `name`, optional `icon`, and an `onSelect` callback. Return an empty list for messages without actions. Slick renders these as native menu items and closes the menu after selection; BetterMessageMenu can reorder, hide, or group them. Providers are disposed on stop. `api.menu.getMessageActions(context)` reads the active contributions for a custom menu renderer.
