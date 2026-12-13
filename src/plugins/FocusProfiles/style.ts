@@ -38,6 +38,12 @@ export const css = `
 .slick-focus-editor .c-radiogroup { margin: 0; }
 .slick-focus-editor .c-radiogroup .c-label, .slick-focus-editor .c-fieldset > .c-label { margin: 8px 0 0; }
 .slick-focus-intro { margin: 0 0 20px; color: var(--dt_color-content-pry); }
+.slick-focus-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 360px; padding: 40px 24px; text-align: center;
+}
+.slick-focus-empty__title { font-size: 18px; font-weight: 900; line-height: 24px; }
+.slick-focus-empty__text { max-width: 420px; margin: 0 0 12px; color: var(--dt_color-content-sec); }
 .slick-focus-hint { margin: 0 0 12px; }
 .slick-focus-divider { height: 1px; margin: 0 0 20px; background: var(--dt_color-otl-ter); }
 .slick-focus-actions { margin-top: 16px; }

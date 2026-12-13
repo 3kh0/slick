@@ -69,30 +69,6 @@ const HALF_HOURS = Array.from(
 const timeOptions = (current: string): SelectOption[] =>
   [...new Set([...HALF_HOURS, current])].toSorted().map((value) => ({ value, label: formatTime(value) }));
 
-const STARTERS: { name: string; emoji: string; description: string; make(): Profile }[] = [
-  {
-    name: 'Deep work',
-    emoji: ':dart:',
-    description: 'Only the conversations you choose, with a status so people know you’re heads down.',
-    make: () => ({
-      ...newProfile('Deep work'),
-      emoji: ':dart:',
-      status: { enabled: true, text: 'Deep work', emoji: '', dnd: false },
-    }),
-  },
-  {
-    name: 'After hours',
-    emoji: ':crescent_moon:',
-    description: 'Hides the channels you choose on weekday evenings and overnight.',
-    make: () => ({
-      ...newProfile('After hours'),
-      emoji: ':crescent_moon:',
-      mode: 'hide',
-      schedule: [{ days: [1, 2, 3, 4, 5], start: '18:00', end: '08:00' }],
-    }),
-  },
-];
-
 export function Editor({ ctx }: { ctx: EditorContext }) {
   const state = ctx.store.use();
   const focus = ctx.focus.use();
@@ -156,83 +132,59 @@ function ProfileList({
 }) {
   const { Button } = ctx.elements;
   const blank = () => create(newProfile(state.profiles.length ? `Profile ${state.profiles.length + 1}` : 'Work'));
+  const intro = `A focus profile hides the conversations you don’t need right now and quiets their notifications. ${ctx.switchHint()}`;
+  if (!state.profiles.length)
+    return (
+      <div className="slick-focus-empty">
+        <div className="slick-focus-empty__title">No focus profiles yet</div>
+        <p className="slick-focus-empty__text">{intro}</p>
+        <Button type="primary" size="medium" onClick={blank}>
+          Create a profile
+        </Button>
+      </div>
+    );
   return (
     <>
-      <p className="slick-focus-intro">
-        A focus profile hides the conversations you don’t need right now and quiets their notifications.{' '}
-        {ctx.switchHint()}
-      </p>
-      {state.profiles.length ? (
-        <fieldset className="c-fieldset">
-          <legend className="c-legend">Your profiles</legend>
-          <ul className="slick-focus-list">
-            {state.profiles.map((profile) => {
-              const active = profile.id === state.active;
-              return (
-                <li key={profile.id} className="slick-focus-list__item">
-                  <button
-                    type="button"
-                    className="c-button-unstyled slick-focus-list__main"
-                    onClick={() => open(profile.id)}
-                  >
-                    <EmojiTile ctx={ctx} name={profile.emoji} />
-                    <span className="slick-focus-list__text">
-                      <span className="slick-focus-list__name">
-                        <strong>{profile.name}</strong>
-                        {active && <span className="slick-focus-badge">On</span>}
-                      </span>
-                      <span className="slick-focus-list__summary">{summarize(profile, formatTime)}</span>
-                    </span>
-                    <span className="slick-focus-list__chevron" aria-hidden="true">
-                      <ctx.elements.SvgIcon name="caret-right" size={16} />
-                    </span>
-                  </button>
-                  <Switch
-                    checked={active}
-                    label={`Turn ${profile.name} ${active ? 'off' : 'on'}`}
-                    onChange={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <div className="slick-focus-actions">
-            <Button type="outline" size="medium" onClick={blank}>
-              Create a profile
-            </Button>
-          </div>
-        </fieldset>
-      ) : (
-        <fieldset className="c-fieldset">
-          <legend className="c-legend">Get started</legend>
-          <div className="c-hint slick-focus-hint">Pick a starting point. You can change everything afterwards.</div>
-          <ul className="slick-focus-list">
-            {STARTERS.map((starter) => (
-              <li key={starter.name} className="slick-focus-list__item">
+      <p className="slick-focus-intro">{intro}</p>
+      <fieldset className="c-fieldset">
+        <legend className="c-legend">Your profiles</legend>
+        <ul className="slick-focus-list">
+          {state.profiles.map((profile) => {
+            const active = profile.id === state.active;
+            return (
+              <li key={profile.id} className="slick-focus-list__item">
                 <button
                   type="button"
                   className="c-button-unstyled slick-focus-list__main"
-                  onClick={() => create(starter.make())}
+                  onClick={() => open(profile.id)}
                 >
-                  <EmojiTile ctx={ctx} name={starter.emoji} />
+                  <EmojiTile ctx={ctx} name={profile.emoji} />
                   <span className="slick-focus-list__text">
-                    <strong className="slick-focus-list__name">{starter.name}</strong>
-                    <span className="slick-focus-list__summary">{starter.description}</span>
+                    <span className="slick-focus-list__name">
+                      <strong>{profile.name}</strong>
+                      {active && <span className="slick-focus-badge">On</span>}
+                    </span>
+                    <span className="slick-focus-list__summary">{summarize(profile, formatTime)}</span>
                   </span>
                   <span className="slick-focus-list__chevron" aria-hidden="true">
                     <ctx.elements.SvgIcon name="caret-right" size={16} />
                   </span>
                 </button>
+                <Switch
+                  checked={active}
+                  label={`Turn ${profile.name} ${active ? 'off' : 'on'}`}
+                  onChange={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
+                />
               </li>
-            ))}
-          </ul>
-          <div className="slick-focus-actions">
-            <Button type="outline" size="medium" onClick={blank}>
-              Start from scratch
-            </Button>
-          </div>
-        </fieldset>
-      )}
+            );
+          })}
+        </ul>
+        <div className="slick-focus-actions">
+          <Button type="outline" size="medium" onClick={blank}>
+            Create a profile
+          </Button>
+        </div>
+      </fieldset>
     </>
   );
 }
