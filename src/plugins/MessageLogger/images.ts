@@ -109,17 +109,39 @@ export async function downloadImage(url: string, signal: AbortSignal): Promise<s
   }
   const blob = new Blob(parts, { type });
   if (blob.size <= MAX_IMAGE_BYTES) return dataURL(blob);
+  return shrinkWhenIdle(blob, signal);
+}
+
+let shrinking: Promise<unknown> = Promise.resolve();
+
+/** Resizing and encoding run one at a time in idle periods, so scrolling past images never waits on them. */
+function shrinkWhenIdle(blob: Blob, signal: AbortSignal): Promise<string | null> {
+  const run = shrinking.then(async () => {
+    await new Promise<void>((resolve) =>
+      typeof requestIdleCallback === 'function'
+        ? requestIdleCallback(() => resolve(), { timeout: 5_000 })
+        : setTimeout(resolve, 50),
+    );
+    signal.throwIfAborted();
+    return shrink(blob);
+  });
+  shrinking = run.catch(() => {});
+  return run;
+}
+
+async function shrink(blob: Blob): Promise<string | null> {
   const bitmap = await createImageBitmap(blob);
   try {
     const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(bitmap.width * scale)),
+      Math.max(1, Math.round(bitmap.height * scale)),
+    );
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.8, 0.5, 0.3]) {
-      const data = canvas.toDataURL('image/webp', quality);
+      const data = await dataURL(await canvas.convertToBlob({ type: 'image/webp', quality }));
       if (data.length <= (MAX_IMAGE_BYTES * 4) / 3 + 64) return data;
     }
     return null;

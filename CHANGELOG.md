@@ -50,6 +50,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - Saving plugin data from multiple Slack windows at once no longer corrupts it.
 - Enterprise Grid workspaces no longer appear twice when choosing where a plugin runs.
 - MessageLogger keeps deleted messages inline without adding them to Slack's channel unread history.
+- WhoReacted no longer slows down channels with lots of reactions, and MessageLogger no longer stutters scrolling while it saves image previews.
 
 ## Build 170
 
