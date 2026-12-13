@@ -1,5 +1,3 @@
-import { gunzipSync } from 'fflate';
-
 // The build compresses the offline dictionary. Source/test bundles may still
 // provide plain text. Neither path needs a fetch or dynamic code evaluation.
 export const COMPRESSED_DICTIONARY = 'gzip-base64:';
@@ -11,6 +9,7 @@ export async function decodeDictionary(source: string): Promise<string> {
     return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   }
   // Older userscript hosts can still use the plugin without native gzip.
+  const { gunzipSync } = await import('fflate');
   return new TextDecoder().decode(gunzipSync(bytes));
 }
 
