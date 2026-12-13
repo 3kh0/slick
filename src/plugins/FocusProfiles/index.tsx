@@ -11,6 +11,7 @@ import {
 import * as meta from './meta.ts';
 import {
   applySchedule,
+  chooseProfile,
   classify,
   coerceState,
   hasRule,
@@ -47,6 +48,7 @@ import { adjustTotal, clearCounts, hiddenCounts, type Hidden } from './unreads.t
 import type { Store } from '../../app/store.ts';
 import { FocusTrigger, setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
 
+type SyncResult = { json: string; conflict: boolean };
 type Data = Record<string, any>;
 type ViewInfo = { container?: string; view?: { id?: string; viewType?: string } };
 type ViewContainer = React.Context<ViewInfo | null>;
@@ -99,6 +101,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private switcher?: SwitcherContext;
   private savedJson = '';
   private writes = 0;
+  private reads = 0;
+  private macAvailable = false;
   private saving: Promise<unknown> = Promise.resolve();
   private sectionsLoaded = false;
   private sectionIndex: Sections = NO_SECTIONS;
@@ -144,6 +148,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     window.addEventListener('keydown', this.onKeyDown, { capture: true, signal: this.api.signal });
     window.addEventListener('focus', () => void this.pull(), { signal: this.api.signal });
 
+    if (this.macDesktop) this.api.main.on('profiles-changed', () => void this.pull());
     await this.pull();
     if (!this.api.isActive()) return;
     this.syncSections();
@@ -181,32 +186,59 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   // ---- state -------------------------------------------------------------
 
+  private get macDesktop() {
+    return this.api.loader === 'electron' && /Mac/.test(navigator.userAgent);
+  }
+
   private async pull() {
     const writes = this.writes;
+    const read = ++this.reads;
     await this.saving;
-    const stored = await this.api.storage.get<unknown>(STATE_KEY, null);
-    // A save since this read began is newer than what we read.
-    if (!this.api.isActive() || writes !== this.writes) return;
-    const json = JSON.stringify(stored);
+    const native = this.macDesktop
+      ? await this.api.main.call<SyncResult | null>('sync').catch((error) => {
+          this.log('could not sync macOS Focus', error);
+          return null;
+        })
+      : null;
+    const stored = native ? JSON.parse(native.json) : await this.api.storage.get<unknown>(STATE_KEY, null);
+    if (!this.api.isActive() || writes !== this.writes || read !== this.reads) return;
+    this.macAvailable = !!native;
+    const json = native?.json ?? JSON.stringify(stored);
     if (json === this.savedJson) return;
     this.savedJson = json;
     this.apply(coerceState(stored));
   }
 
   setState = (update: (state: FocusState) => FocusState) => {
-    const next = coerceState(update(this.state));
+    const current = this.state;
+    const next = coerceState(update(current));
+    const native = this.macAvailable;
     this.savedJson = JSON.stringify(next);
     this.writes++;
     this.apply(next);
     this.saving = this.saving
-      .then(() => this.api.storage.set(STATE_KEY, next))
-      .then((ok) => {
-        if (!ok) this.log('could not save focus profiles');
+      .then(async () => {
+        if (native) {
+          // Replay only this edit if a Focus or another window changed the saved state.
+          let expected = JSON.stringify(current);
+          let edit = next;
+          for (let attempt = 0; attempt < 8; attempt++) {
+            const result = await this.api.main.call<SyncResult>('sync', expected, JSON.stringify(edit));
+            if (!result.conflict) return;
+            expected = result.json;
+            edit = coerceState(update(JSON.parse(expected)));
+          }
+          throw new Error('Focus profiles changed while saving');
+        }
+        if (!(await this.api.storage.set(STATE_KEY, next))) throw new Error('Storage write failed');
       })
-      .catch((error) => this.log('could not save focus profiles', error));
+      .catch((error) => {
+        this.log('could not save focus profiles', error);
+        if (this.api.isActive()) void this.pull();
+      });
   };
 
-  setActive = (id: string | null) => this.setState((state) => ({ ...state, active: id }));
+  setActive = (id: string | null) => this.setState((state) => chooseProfile(state, id));
 
   private apply(next: FocusState) {
     const before = this.active;
@@ -227,6 +259,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private tick() {
+    if (this.macAvailable) return this.syncStatus();
     const next = applySchedule(this.state, new Date());
     if (next !== this.state) this.setState(() => next);
     else this.syncStatus();
@@ -703,6 +736,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       isPrivate: (id) => !!this.api.redux.getRawState()?.channels?.[id]?.is_private,
       emojiPicker: this.emojiPicker,
       switchHint: this.switchHint,
+      macAvailable: this.macAvailable,
+      setActive: this.setActive,
       elements: this.api.elements,
     };
   }

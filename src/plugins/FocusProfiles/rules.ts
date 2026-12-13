@@ -25,7 +25,13 @@ export type Profile = {
   schedule: Window[];
 };
 
-export type FocusState = { profiles: Profile[]; active: string | null; scheduled: string | null };
+export type MacSelection = { id: string; revision: string };
+export type FocusState = {
+  profiles: Profile[];
+  active: string | null;
+  scheduled: string | null;
+  macFocus?: MacSelection & { manual?: boolean };
+};
 
 export type Conversation = { id: string; kind: 'channel' | 'dm' | 'mpim'; user?: string };
 type Data = Record<string, any>;
@@ -165,7 +171,17 @@ export function coerceState(value: unknown): FocusState {
     profiles.push(profile);
   }
   const known = (id: unknown) => (typeof id === 'string' && ids.has(id) ? id : null);
-  return { profiles, active: known(raw.active), scheduled: known(raw.scheduled) };
+  const state: FocusState = { profiles, active: known(raw.active), scheduled: known(raw.scheduled) };
+  const focus = raw.macFocus;
+  if (record(focus) && typeof focus.revision === 'string' && focus.revision) {
+    if (known(focus.id)) {
+      state.macFocus = { id: focus.id, revision: focus.revision.slice(0, 64) };
+      if (focus.manual === true) state.macFocus.manual = true;
+    } else if (!state.active && !focus.manual) {
+      state.active = state.scheduled;
+    }
+  }
+  return state;
 }
 
 export function classify(id: string, channel: Data | undefined): Conversation {
@@ -262,13 +278,28 @@ export function scheduledProfile(profiles: readonly Profile[], now: Date): strin
   return null;
 }
 
-/**
- * Follow the schedule only when it changes, so a profile picked by hand stays
- * until the next scheduled start or end.
- */
-export function applySchedule(state: FocusState, now: Date): FocusState {
+// Track schedule edges during a macOS Focus without overriding a manual choice.
+export function applySchedule(
+  state: FocusState,
+  now: Date,
+  selection: MacSelection | null = state.macFocus ?? null,
+): FocusState {
   const scheduled = scheduledProfile(state.profiles, now);
+  const previous = state.macFocus;
+  if (selection && state.profiles.some((profile) => profile.id === selection.id)) {
+    if (previous?.revision !== selection.revision || previous.id !== selection.id)
+      return { ...state, active: selection.id, scheduled, macFocus: selection };
+    return scheduled === state.scheduled ? state : { ...state, scheduled };
+  }
+  if (previous) {
+    return { profiles: state.profiles, active: previous.manual ? state.active : scheduled, scheduled };
+  }
   if (scheduled === state.scheduled) return state;
   if (scheduled) return { ...state, active: scheduled, scheduled };
   return { ...state, active: state.active === state.scheduled ? null : state.active, scheduled: null };
+}
+
+export function chooseProfile(state: FocusState, active: string | null): FocusState {
+  if (!state.macFocus) return { ...state, active };
+  return { ...state, active, macFocus: { ...state.macFocus, manual: true } };
 }

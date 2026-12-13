@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- FocusProfiles can switch profiles automatically when a macOS Focus starts or ends.
 - FocusProfiles limits Slack to the channels and people you choose, and hides or quiets the rest.
 - BetterHuddles shows the huddle thread beside the call in a resizable pane, with a badge for new replies while it's closed.
 - AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.

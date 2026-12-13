@@ -17,6 +17,7 @@ import { versions } from '../lib/versions.ts';
 import { shellInfo, writeCodePack, writeShellInfo } from './codePack.ts';
 import { buildDesktop } from './desktop.ts';
 import { buildLinuxArm64Natives } from './linuxNatives.ts';
+import { prepareFocusFilter } from './macFocusFilter.ts';
 import { prepareMacNotificationSounds } from './macSounds.ts';
 
 /** The Electron major must track Slack's; .github/workflows/electron-watch.yml enforces it. */
@@ -47,7 +48,7 @@ const SIGN_IDENTITY = process.env.SLICK_SIGN_IDENTITY?.trim().replace(/^Develope
  * Info.plist and Resources edits break Electron's original seal ("code has no
  * resources but signature indicates they must be present").
  */
-function finishMacApp(appPath: string) {
+function finishMacApp(appPath: string, filter: ReturnType<typeof prepareFocusFilter>) {
   const car = path.join(ASSETS, 'Assets.car');
   if (existsSync(car)) {
     execFileSync('/bin/cp', [car, path.join(appPath, 'Contents', 'Resources', 'Assets.car')]);
@@ -59,11 +60,18 @@ function finishMacApp(appPath: string) {
       path.join(appPath, 'Contents', 'Info.plist'),
     ]);
   }
-  if (SIGN_IDENTITY) return;
+  if (SIGN_IDENTITY) {
+    filter?.install(appPath);
+    return;
+  }
   console.log('  • ad-hoc signing  file=' + path.relative(ROOT, appPath));
   execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', '--entitlements', MAC_ENTITLEMENTS, appPath], {
     stdio: 'pipe',
   });
+  if (filter) {
+    filter.install(appPath);
+    execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', '--entitlements', MAC_ENTITLEMENTS, appPath]);
+  }
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath], { stdio: 'pipe' });
 }
 
@@ -142,6 +150,8 @@ export async function packageDesktop({
     const source = process.env.SLICK_SLACK_RESOURCES ?? (existsSync(path.join(installed, 'app.asar')) ? installed : '');
     await prepareMacNotificationSounds(source, macSounds);
   }
+  const filter =
+    platform === 'darwin' ? prepareFocusFilter(SIGN_IDENTITY, MAC_ENTITLEMENTS, Arch[selectedArch]) : undefined;
   const shell = shellInfo(platform, Arch[selectedArch], electronVersion());
   const shellDir = writeShellInfo(shell);
   const selectedPlatform =
@@ -197,7 +207,8 @@ export async function packageDesktop({
         artifactName: 'Slick-${version}-mac-${arch}.${ext}',
         identity: SIGN_IDENTITY,
         hardenedRuntime: true,
-        entitlements: MAC_ENTITLEMENTS,
+        entitlements: filter?.entitlements ?? MAC_ENTITLEMENTS,
+        signIgnore: ['Contents/Extensions/FocusFilter\\.appex(?:/|$)'],
         entitlementsInherit: MAC_ENTITLEMENTS,
         notarize: SIGN_IDENTITY ? undefined : false,
       },
@@ -240,7 +251,7 @@ export async function packageDesktop({
 
       afterPack: async (context) => {
         if (context.electronPlatformName !== 'darwin') return;
-        finishMacApp(path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`));
+        finishMacApp(path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`), filter);
       },
 
       // release.yml uploads and attests.

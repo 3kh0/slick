@@ -40,6 +40,8 @@ export type EditorContext = {
   emojiPicker: Store<EmojiTrigger | null>;
   /** How to turn a profile on, given the plugin's settings. */
   switchHint(): string;
+  macAvailable: boolean;
+  setActive(id: string | null): void;
   elements: ElementsAPI;
 };
 
@@ -163,7 +165,7 @@ export function Editor({ ctx }: { ctx: EditorContext }) {
                 profiles: current.profiles.map((each) => (each.id === profile.id ? change(each) : each)),
               }))
             }
-            setActive={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
+            setActive={(on) => ctx.setActive(on ? profile.id : null)}
             remove={() => {
               select((state.profiles[index + 1] ?? state.profiles[index - 1])?.id ?? null);
               ctx.setState((current) => ({
@@ -372,6 +374,12 @@ function ProfileDetail({
           hand lasts until the next start or end.
         </div>
         <ScheduleEditor ctx={ctx} profile={profile} update={update} />
+        {ctx.macAvailable && (
+          <div className="c-hint slick-focus-hint">
+            To follow a macOS Focus, open System Settings → Focus, choose a Focus, then select Add Filter → Slick. The
+            Focus takes priority over schedules. If you switch by hand, your choice stays when the Focus ends.
+          </div>
+        )}
       </fieldset>
 
       <div className="slick-focus-divider" />
