@@ -14,6 +14,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
 - AccountSwitcher keeps you signed in while you add another account in your browser.
 
+### Fixed
+
+- Saving plugin data from multiple Slack windows at once no longer corrupts it.
+
 ## Build 170
 
 ### Highlights
