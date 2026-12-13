@@ -1,4 +1,4 @@
-import type { Profile, RuleKind, Window } from './rules.ts';
+import { PAGES, type Profile, type RuleKind, type Window } from './rules.ts';
 
 export type DayPreset = 'everyday' | 'weekdays' | 'weekends' | 'custom';
 
@@ -75,6 +75,8 @@ export function summarize(profile: Profile, formatTime?: (time: string) => strin
         ? `Everything except ${counted}`
         : 'Nothing hidden yet',
   ];
+  const pages = PAGES.filter((page) => profile.pages.includes(page.id)).map((page) => page.label);
+  if (pages.length) parts.push(pages.length <= 2 ? `Hides ${listPhrase(pages)}` : `Hides ${pages.length} pages`);
   const [first, ...rest] = profile.schedule;
   if (first) parts.push(describeWindow(first, formatTime) + (rest.length ? ` (+${rest.length} more)` : ''));
   if (profile.status.dnd) parts.push('Pauses notifications');

@@ -6,6 +6,8 @@ import {
   coerceState,
   newProfile,
   nextProfileName,
+  pageForRow,
+  pageForView,
   NO_SECTIONS,
   notificationChannel,
   personLevel,
@@ -162,4 +164,15 @@ test('nextProfileName skips names already taken', () => {
   assert.equal(nextProfileName([{ name: 'New profile' }]), 'New profile 2');
   assert.equal(nextProfileName([{ name: 'New profile' }, { name: 'New profile 3' }]), 'New profile 2');
   assert.equal(nextProfileName([{ name: 'Work' }]), 'New profile');
+});
+
+test('pages keep Slack order, drop unknown ids, and match their rows and views', () => {
+  const focus = coerceState({ profiles: [{ id: 'p', pages: ['saved', 'bogus', 'threads', 'saved'] }] }).profiles[0]!;
+  assert.deepEqual(focus.pages, ['threads', 'saved']);
+  assert.equal(pageForRow(focus, 'Pbookmarks')?.id, 'saved');
+  assert.equal(pageForRow(focus, 'Pdrafts'), undefined);
+  assert.equal(pageForView(focus, 'LaterList')?.id, 'saved');
+  assert.equal(pageForView(focus, 'Vall_threads')?.id, 'threads');
+  assert.equal(pageForView(focus, 'C123'), undefined);
+  assert.deepEqual(coerceState({ profiles: [{ id: 'q' }] }).profiles[0]!.pages, []);
 });

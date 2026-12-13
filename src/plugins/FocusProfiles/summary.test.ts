@@ -65,4 +65,12 @@ test('summarize describes mode, schedule and status', () => {
     summarize({ ...base, mode: 'hide', rules: [rule('person', 'U1')], status: { ...base.status, dnd: true } }),
     'Everything except 1 person · Pauses notifications',
   );
+  assert.equal(
+    summarize({ ...base, mode: 'hide', pages: ['saved', 'threads'] }),
+    'Nothing hidden yet · Hides Threads and Saved',
+  );
+  assert.equal(
+    summarize({ ...base, mode: 'hide', pages: ['unreads', 'drafts', 'huddles'] }),
+    'Nothing hidden yet · Hides 3 pages',
+  );
 });

@@ -1,7 +1,13 @@
 import { SlickPlugin, type MenuTemplateItem } from '$slick';
 import { NOTIFICATION_THUNKS } from '../SelfCare/break.ts';
-import { buildEmojiIndex, type EmojiIndex } from './emoji.ts';
-import { Editor, ManagePanel, type Candidate, type EditorContext, type SectionInfo } from './editor.tsx';
+import {
+  Editor,
+  ManagePanel,
+  type Candidate,
+  type EditorContext,
+  type EmojiTrigger,
+  type SectionInfo,
+} from './editor.tsx';
 import * as meta from './meta.ts';
 import {
   applySchedule,
@@ -14,6 +20,8 @@ import {
   nextProfileName,
   NO_SECTIONS,
   notificationChannel,
+  pageForRow,
+  pageForView,
   personLevel,
   resolveLevel,
   toggleRule,
@@ -23,6 +31,7 @@ import {
   type RuleKind,
   type Sections,
 } from './rules.ts';
+import { Blocked } from './blocked.tsx';
 import { css } from './style.ts';
 import {
   activityChannel,
@@ -38,6 +47,8 @@ import type { Store } from '../../app/store.ts';
 import { setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
 
 type Data = Record<string, any>;
+type ViewInfo = { container?: string; view?: { id?: string; viewType?: string } };
+type ViewContainer = React.Context<ViewInfo | null>;
 type HeldStatus = {
   profile: string;
   set: { text: string; emoji: string };
@@ -54,6 +65,8 @@ const SYNC_MS = 15_000;
 const SETTLE_MS = 60_000;
 const SNOOZE_MINUTES = 24 * 60;
 const MENU_KEY = 'slick-focus-profiles';
+const isViewContainerContext = (exp: any): exp is ViewContainer =>
+  exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'ViewContainerContext';
 
 export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   static readonly id = meta.id;
@@ -69,6 +82,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private sections!: Store<SectionInfo[]>;
   private switcherOpen!: Store<boolean>;
   private focus!: Store<string | null>;
+  private emojiPicker!: Store<EmojiTrigger | null>;
+  private viewContainer!: Store<ViewContainer | null>;
   private switcher?: SwitcherContext;
   private savedJson = '';
   private writes = 0;
@@ -79,9 +94,6 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private sectionsSignature = '';
   private levels = new Map<string, Level>();
   private revealed = new Set<string>();
-  private prompted: string | null = null;
-  private editorsOpen = 0;
-  private emojiIndex?: Promise<EmojiIndex>;
   private statusQueue: Promise<void> = Promise.resolve();
   private statusBackoff = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -94,11 +106,18 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.sections = new this.api.Store<SectionInfo[]>([]);
     this.switcherOpen = new this.api.Store<boolean>(false);
     this.focus = new this.api.Store<string | null>(null);
+    this.emojiPicker = new this.api.Store<EmojiTrigger | null>(null);
+    this.viewContainer = new this.api.Store<ViewContainer | null>(null);
+    void this.api.waitForComponent<any>('Connect(EmojiMenuTrigger)').then((picker) => this.emojiPicker.set(picker));
+    void this.api
+      .waitForExport<ViewContainer>(isViewContainerContext)
+      .then((context) => this.viewContainer.set(context));
     this.api.setStyle(css);
     this.patchSidebar();
     this.patchActivityAndSearch();
     this.patchNotifications();
     this.patchUnreads();
+    this.patchViews();
     this.patchMenus();
     this.patchTopBar();
     setSwitcherHost(this.switcherContext);
@@ -118,10 +137,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.timers.push(
       setInterval(() => this.tick(), TICK_MS),
       setInterval(() => void this.pull(), SYNC_MS),
-      setInterval(() => {
-        this.syncSections();
-        this.guardCurrentChannel();
-      }, 500),
+      setInterval(() => this.syncSections(), 500),
     );
   }
 
@@ -184,11 +200,9 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.invalidate();
     if (before?.id !== after?.id) {
       this.revealed.clear();
-      this.prompted = null;
       this.statusBackoff = 0;
     }
     this.syncStatus();
-    this.guardCurrentChannel();
   }
 
   private invalidate() {
@@ -234,8 +248,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<Data>('ChannelSidebar', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       this.store.use();
+      const profile = this.active;
       const rows = Array.isArray(props.rows)
-        ? keep(props.rows, (row) => row?.type !== 'channel' || !this.hides(row.id))
+        ? keep(props.rows, (row) =>
+            row?.type === 'channel' ? !this.hides(row.id) : !profile || !pageForRow(profile, row?.key),
+          )
         : props.rows;
       return <Original {...props} rows={rows} />;
     });
@@ -363,49 +380,47 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return hidden;
   }
 
-  // ---- hidden channel guard ---------------------------------------------
+  // ---- hidden views ------------------------------------------------------
 
-  private guardCurrentChannel() {
-    const id = currentChannelId();
-    // Until sections load, their channels look hidden.
-    const waiting = !this.sectionsLoaded && this.active?.rules.some((rule) => rule.kind === 'section');
-    if (!id || waiting || !this.hides(id)) {
-      if (id !== this.prompted) this.prompted = null;
-      return;
+  private patchViews() {
+    const NoContainer: ViewContainer = React.createContext<ViewInfo | null>(null);
+    this.api.patchComponent<Data>('RenderedViewContents', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      const view = React.useContext(this.viewContainer.use() ?? NoContainer);
+      const blocked = view?.container !== 'sidebar' ? this.blocked(view?.view?.id) : null;
+      if (!blocked) return <Original {...props} />;
+      return (
+        <Original {...props}>
+          <Blocked {...blocked} />
+        </Original>
+      );
+    });
+  }
+
+  /** What covers a view the active profile hides, if it does. */
+  private blocked(id: string | undefined): React.ComponentProps<typeof Blocked> | null {
+    const profile = this.active;
+    if (!profile || !id || this.revealed.has(id)) return null;
+    const page = pageForView(profile, id);
+    let title: string;
+    if (page) title = page.label;
+    else {
+      // Until sections load, their channels look hidden.
+      if (!this.sectionsLoaded && profile.rules.some((rule) => rule.kind === 'section')) return null;
+      if (!this.hides(id)) return null;
+      title = this.conversationLabel(id);
     }
-    // Opening a modal would replace the Preferences dialog the editor lives in.
-    if (this.prompted === id || this.editorsOpen) return;
-    this.prompted = id;
-    const profile = this.active!;
-    const handle = this.api.modal.openModal({
-      title: `Hidden by ${profile.name}`,
-      body: (
-        <div className="slick-focus-guard">
-          <div className="slick-focus-guard__text">
-            <this.api.elements.MrkdwnElement
-              text={`${escapeMrkdwn(this.conversationLabel(id))} is hidden by your ${profile.emoji} *${escapeMrkdwn(profile.name)}* focus profile.`}
-            />
-          </div>
-          <button
-            type="button"
-            className="c-button-unstyled slick-focus-link"
-            onClick={() => {
-              handle?.close();
-              this.setActive(null);
-            }}
-          >
-            Turn off {profile.name}
-          </button>
-        </div>
-      ),
-      submitText: 'Open anyway',
-      cancelText: 'Go back',
-      onSubmit: () => {
+    return {
+      title,
+      profile,
+      elements: this.api.elements,
+      reveal: () => {
         this.revealed.add(id);
         this.invalidate();
       },
-      onCancel: () => history.back(),
-    });
+      turnOff: () => this.setActive(null),
+    };
   }
 
   conversationLabel = (id: string): string => {
@@ -594,17 +609,6 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return list;
   };
 
-  private loadEmoji = (): Promise<EmojiIndex> => {
-    this.emojiIndex ??= this.api
-      .userAPI('emoji.list', { include_categories: 'true' }, { signal: this.api.signal })
-      .then(buildEmojiIndex)
-      .catch((error) => {
-        this.emojiIndex = undefined;
-        throw error;
-      });
-    return this.emojiIndex;
-  };
-
   private syncSections() {
     const raw = this.api.redux.getRawState()?.channelSections;
     if (!raw || raw === this.sectionsRaw) return;
@@ -633,20 +637,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       setState: this.setState,
       candidates: this.candidates,
       isPrivate: (id) => !!this.api.redux.getRawState()?.channels?.[id]?.is_private,
-      loadEmoji: this.loadEmoji,
+      emojiPicker: this.emojiPicker,
       switchHint: this.switchHint,
-      editing: this.editing,
       elements: this.api.elements,
     };
   }
-
-  private editing = () => {
-    this.editorsOpen++;
-    return () => {
-      this.editorsOpen--;
-      if (!this.editorsOpen && this.api.isActive()) this.guardCurrentChannel();
-    };
-  };
 
   private switchHint = () => {
     const keys = /Mac/.test(navigator.userAgent) ? '⌘⌥F' : 'Ctrl+Alt+F';
@@ -771,12 +766,4 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       await this.api.userAPI('dnd.endSnooze', {}, options).catch(() => {});
     await this.api.storage.delete(key);
   }
-}
-
-function currentChannelId(): string | undefined {
-  return location.pathname.match(/^\/client\/[^/]+\/([CDG][A-Z0-9]+)/)?.[1];
-}
-
-function escapeMrkdwn(text: string): string {
-  return text.replace(/[*_~`<>&]/g, '');
 }

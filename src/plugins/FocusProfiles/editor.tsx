@@ -1,13 +1,12 @@
 import type { ElementsAPI, SelectOption } from '../../app/api/elements.ts';
 import type { Store } from '../../app/store.ts';
-import { normalizeEmoji, searchEmoji, type EmojiIndex } from './emoji.ts';
 import {
   defaultRuleLevel,
-  EMOJI,
   hasRule,
   LEVELS,
   newProfile,
   nextProfileName,
+  PAGES,
   type FocusState,
   type Level,
   type Mode,
@@ -20,6 +19,12 @@ import { DAY_PRESETS, dayPreset, SHORT_DAYS, summarize, type DayPreset } from '.
 
 export type SectionInfo = { id: string; name: string; emoji: string; detail: string };
 export type Candidate = { kind: RuleKind; id: string; label: string; detail?: string };
+export type EmojiTrigger = React.ComponentType<{
+  onEmojiSelected(event: unknown, name: string): void;
+  position?: string;
+  offsetY?: number;
+  children: React.ReactElement;
+}>;
 
 export type EditorContext = {
   store: Store<FocusState>;
@@ -29,11 +34,10 @@ export type EditorContext = {
   setState(update: (state: FocusState) => FocusState): void;
   candidates(): Candidate[];
   isPrivate(id: string): boolean;
-  loadEmoji(): Promise<EmojiIndex>;
+  /** Slack's own emoji picker, once its chunk has loaded. */
+  emojiPicker: Store<EmojiTrigger | null>;
   /** How to turn a profile on, given the plugin's settings. */
   switchHint(): string;
-  /** Marks the editor as open; the returned function marks it closed. */
-  editing(): () => void;
   elements: ElementsAPI;
 };
 
@@ -80,8 +84,6 @@ export function Editor({ ctx }: { ctx: EditorContext }) {
     setSelected(focus);
     ctx.focus.set(null);
   }, [ctx.focus, focus]);
-
-  React.useEffect(() => ctx.editing(), [ctx.editing]);
 
   const { Button, SvgIcon } = ctx.elements;
   const select = (id: string | null) => {
@@ -194,7 +196,6 @@ function ProfileDetail({
   remove(): void;
 }) {
   const [confirming, setConfirming] = React.useState(false);
-  const [picking, setPicking] = React.useState<'icon' | 'status' | null>(null);
   const { Button, BasicSelect } = ctx.elements;
   const status = profile.status;
   const fallback = profile.mode === 'allow' ? 'Hide' : 'Show and notify';
@@ -209,8 +210,7 @@ function ProfileDetail({
           ctx={ctx}
           label="Icon"
           value={profile.emoji}
-          open={picking === 'icon'}
-          toggle={() => setPicking(picking === 'icon' ? null : 'icon')}
+          onChoose={(emoji) => update((p) => ({ ...p, emoji }))}
         />
         <DraftInput
           className="c-input_text slick-focus-name"
@@ -226,17 +226,6 @@ function ProfileDetail({
         </label>
       </div>
       <div className="c-hint slick-focus-summary">{summarize(profile, formatTime)}</div>
-      {picking === 'icon' && (
-        <EmojiPanel
-          ctx={ctx}
-          label="icon"
-          onChoose={(emoji) => {
-            update((p) => ({ ...p, emoji }));
-            setPicking(null);
-          }}
-          onClose={() => setPicking(null)}
-        />
-      )}
 
       <div className="slick-focus-divider" />
 
@@ -306,6 +295,28 @@ function ProfileDetail({
         </div>
       </fieldset>
 
+      <fieldset className="c-fieldset">
+        <legend className="c-legend">Sidebar pages to hide</legend>
+        <div className="c-hint slick-focus-hint">
+          Hidden pages leave your sidebar, and are covered up if you open them another way, like a keyboard shortcut.
+        </div>
+        <div className="slick-focus-pages">
+          {PAGES.map((page) => (
+            <Check
+              key={page.id}
+              checked={profile.pages.includes(page.id)}
+              onChange={(on) =>
+                update((p) => ({
+                  ...p,
+                  pages: PAGES.map((each) => each.id).filter((id) => (id === page.id ? on : p.pages.includes(id))),
+                }))
+              }
+              label={page.label}
+            />
+          ))}
+        </div>
+      </fieldset>
+
       <div className="slick-focus-divider" />
 
       <fieldset className="c-fieldset">
@@ -322,8 +333,9 @@ function ProfileDetail({
               ctx={ctx}
               label="Status emoji"
               value={status.emoji || profile.emoji}
-              open={picking === 'status'}
-              toggle={() => setPicking(picking === 'status' ? null : 'status')}
+              onChoose={(emoji) =>
+                update((p) => ({ ...p, status: { ...p.status, emoji: emoji === p.emoji ? '' : emoji } }))
+              }
             />
             <DraftInput
               className="c-input_text"
@@ -334,17 +346,6 @@ function ProfileDetail({
               onCommit={(text) => update((p) => ({ ...p, status: { ...p.status, text: text.trim() } }))}
             />
           </div>
-        )}
-        {status.enabled && picking === 'status' && (
-          <EmojiPanel
-            ctx={ctx}
-            label="status emoji"
-            onChoose={(emoji) => {
-              update((p) => ({ ...p, status: { ...p.status, emoji: emoji === p.emoji ? '' : emoji } }));
-              setPicking(null);
-            }}
-            onClose={() => setPicking(null)}
-          />
         )}
         <Check
           checked={status.dnd}
@@ -811,9 +812,7 @@ function ScheduleWindow({
   );
 }
 
-function EmojiImage({ ctx, name, index }: { ctx: EditorContext; name: string; index?: EmojiIndex | null }) {
-  const url = index?.urls.get(name.replace(/^:|:$/g, '').split('::')[0]);
-  if (url) return <img className="slick-focus-emoji slick-focus-emoji--img" src={url} alt="" loading="lazy" />;
+function EmojiImage({ ctx, name }: { ctx: EditorContext; name: string }) {
   return (
     <span className="slick-focus-emoji" aria-hidden="true">
       <ctx.elements.MrkdwnElement text={name} />
@@ -825,102 +824,30 @@ function EmojiButton({
   ctx,
   label,
   value,
-  open,
-  toggle,
+  onChoose,
 }: {
   ctx: EditorContext;
   label: string;
   value: string;
-  open: boolean;
-  toggle(): void;
+  onChoose(value: string): void;
 }) {
-  return (
+  const Picker = ctx.emojiPicker.use();
+  const button = (
     <button
       type="button"
       className="c-button-unstyled slick-focus-emoji-button"
       aria-label={`${label}: ${value}. Change`}
       title={`Change ${label.toLowerCase()}`}
-      aria-expanded={open}
-      onClick={toggle}
+      disabled={!Picker}
     >
       <EmojiImage ctx={ctx} name={value} />
     </button>
   );
-}
-
-function EmojiPanel({
-  ctx,
-  label,
-  onChoose,
-  onClose,
-}: {
-  ctx: EditorContext;
-  label: string;
-  onChoose(value: string): void;
-  onClose(): void;
-}) {
-  const [query, setQuery] = React.useState('');
-  const [index, setIndex] = React.useState<EmojiIndex | null>(null);
-  const [error, setError] = React.useState(false);
-
-  React.useEffect(() => {
-    let live = true;
-    ctx.loadEmoji().then(
-      (loaded) => live && setIndex(loaded),
-      () => live && setError(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const results = React.useMemo(() => (index ? searchEmoji(index, query) : []), [index, query]);
-  const typed = normalizeEmoji(query);
-
+  if (!Picker) return button;
   return (
-    <div className="slick-focus-emoji-panel" role="dialog" aria-label={`Choose ${label}`}>
-      <SearchField
-        placeholder="Search all emoji"
-        label="Search emoji"
-        autoFocus
-        value={query}
-        onChange={setQuery}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            onClose();
-          } else if (event.key === 'Enter') {
-            event.preventDefault();
-            const first = results[0];
-            if (first) onChoose(`:${first}:`);
-            else if (EMOJI.test(typed)) onChoose(typed);
-          }
-        }}
-      />
-      {error && !index && <div className="c-hint">Couldn’t load your workspace’s emoji. Type a name.</div>}
-      {!index && !error && <div className="c-hint">Loading emoji…</div>}
-      <div className="slick-focus-emoji-grid">
-        {results.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className="c-button-unstyled slick-focus-emoji-option"
-            title={`:${name}:`}
-            aria-label={name}
-            onClick={() => onChoose(`:${name}:`)}
-          >
-            <EmojiImage ctx={ctx} name={`:${name}:`} index={index} />
-          </button>
-        ))}
-      </div>
-      {index && !results.length && EMOJI.test(typed) && (
-        <div>
-          <ctx.elements.Button type="outline" size="small" onClick={() => onChoose(typed)}>
-            Use {typed}
-          </ctx.elements.Button>
-        </div>
-      )}
-    </div>
+    <Picker position="bottom" offsetY={5} onEmojiSelected={(_, name) => onChoose(`:${name}:`)}>
+      {button}
+    </Picker>
   );
 }
 

@@ -7,7 +7,6 @@ export const css = `
 .slick-focus-button--on { background: rgba(255, 255, 255, 0.18); border-radius: 6px; }
 .slick-focus-emoji { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; line-height: 1; flex: none; }
 .slick-focus-emoji .c-emoji, .slick-focus-emoji img { width: 18px !important; height: 18px !important; }
-.slick-focus-emoji--img { width: 20px; height: 20px; object-fit: contain; }
 
 .slick-focus-menu {
   position: fixed; z-index: 10000; min-width: 240px; max-width: 320px; padding: 6px 0;
@@ -27,7 +26,16 @@ export const css = `
 .slick-focus-menu kbd { font: inherit; font-size: 12px; opacity: 0.6; }
 .slick-focus-menu__separator { height: 1px; margin: 6px 0; background: ${fg(0.13)}; }
 
-.slick-focus-guard__text { margin: 0 0 12px; }
+.slick-focus-blocked {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  flex: 1 1 auto; height: 100%; min-height: 0; padding: 40px 24px; text-align: center;
+  background: var(--dt_color-base-pry); color: var(--dt_color-content-pry);
+}
+.slick-focus-blocked__emoji .slick-focus-emoji, .slick-focus-blocked__emoji { width: 64px; height: 64px; }
+.slick-focus-blocked__emoji .c-emoji, .slick-focus-blocked__emoji img { width: 56px !important; height: 56px !important; }
+.slick-focus-blocked__title { margin: 8px 0 0; font-size: 22px; font-weight: 900; line-height: 30px; }
+.slick-focus-blocked__text { max-width: 420px; margin: 0 0 12px; font-size: 15px; line-height: 22px; color: var(--dt_color-content-sec); }
+.slick-focus-blocked__actions { display: flex; gap: 12px; margin-bottom: 8px; }
 .slick-focus-link { color: ${accent}; cursor: pointer; }
 .slick-focus-link:hover { text-decoration: underline; }
 
@@ -88,14 +96,14 @@ export const css = `
 .slick-focus-onoff {
   display: flex; align-items: center; gap: 8px; flex: none; min-width: 64px; font-weight: 700; cursor: pointer;
 }
-.slick-focus-summary + .slick-focus-emoji-panel { margin: -8px 0 20px; }
 
 .slick-focus-fields { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 12px 16px; }
 .slick-focus-field-label { font-weight: 700; }
 .slick-focus-status { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px 25px; max-width: 480px; }
 .slick-focus-status .c-input_text { flex: 1 1 auto; min-width: 0; }
-.slick-focus-status + .slick-focus-emoji-panel { margin: 0 0 12px 25px; }
 .slick-focus-delete { margin-bottom: 8px; }
+.slick-focus-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 20px; }
+.slick-focus-editor .slick-focus-pages .c-label { margin: 0; }
 
 .slick-focus-search { position: relative; }
 .slick-focus-search__field { width: 100%; }
@@ -137,15 +145,5 @@ export const css = `
   display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 8px;
   border: 1px solid var(--dt_color-otl-sec); cursor: pointer;
 }
-.slick-focus-emoji-button:hover, .slick-focus-emoji-button[aria-expanded="true"] { background: var(--dt_color-base-pry-hover, rgba(127, 127, 127, 0.08)); }
-.slick-focus-emoji-panel {
-  display: flex; flex-direction: column; gap: 8px; max-width: 480px; padding: 12px; border-radius: 8px;
-  border: 1px solid var(--dt_color-otl-ter); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-}
-.slick-focus-emoji-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; max-height: 216px; overflow-y: auto;
-}
-.slick-focus-emoji-option { display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 6px; cursor: pointer; }
-.slick-focus-emoji-option:hover, .slick-focus-emoji-option:focus-visible { background: var(--dt_color-base-pry-hover, rgba(127, 127, 127, 0.08)); outline: none; }
-.slick-focus-emoji-option .slick-focus-emoji, .slick-focus-emoji-option .slick-focus-emoji--img { width: 24px; height: 24px; }
+.slick-focus-emoji-button:hover:not(:disabled) { background: var(--dt_color-base-pry-hover, rgba(127, 127, 127, 0.08)); }
 `;

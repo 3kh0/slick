@@ -7,6 +7,7 @@ export type RuleKind = 'channel' | 'section' | 'person' | 'mpim';
 export type Rule = { kind: RuleKind; id: string; label: string; level: Level };
 export type Window = { days: number[]; start: string; end: string };
 export type ProfileStatus = { enabled: boolean; text: string; emoji: string; dnd: boolean };
+export type PageId = 'unreads' | 'threads' | 'huddles' | 'drafts' | 'saved' | 'directories';
 
 export type Profile = {
   id: string;
@@ -16,6 +17,8 @@ export type Profile = {
   rules: Rule[];
   allDms: Level | null;
   allMpims: Level | null;
+  /** Sidebar pages to hide, and to block however they're opened. */
+  pages: PageId[];
   status: ProfileStatus;
   schedule: Window[];
 };
@@ -30,6 +33,22 @@ export const LEVELS: { value: Level; label: string }[] = [
   { value: 'quiet', label: 'Show, but don’t notify' },
   { value: 'hide', label: 'Hide' },
 ];
+
+/** Slack's sidebar rows and the view ids each page opens as. */
+export const PAGES: { id: PageId; label: string; row: string; views: readonly string[] }[] = [
+  { id: 'unreads', label: 'Unread messages', row: 'Punreads', views: ['Punreads'] },
+  { id: 'threads', label: 'Threads', row: 'Vall_threads', views: ['Vall_threads'] },
+  { id: 'huddles', label: 'Huddles', row: 'Pbrowse-huddles', views: ['Pbrowse-huddles'] },
+  { id: 'drafts', label: 'Drafts & sent', row: 'Pdrafts', views: ['Pdrafts'] },
+  { id: 'saved', label: 'Saved', row: 'Pbookmarks', views: ['Pbookmarks', 'LaterList'] },
+  { id: 'directories', label: 'Directories', row: 'unified_directory', views: ['UnifiedDirectory'] },
+];
+
+export const pageForRow = (profile: Pick<Profile, 'pages'>, row: unknown) =>
+  PAGES.find((page) => page.row === row && profile.pages.includes(page.id));
+
+export const pageForView = (profile: Pick<Profile, 'pages'>, view: unknown) =>
+  PAGES.find((page) => page.views.includes(view as string) && profile.pages.includes(page.id));
 
 const MAX_PROFILES = 50;
 const MAX_RULES = 5000;
@@ -70,6 +89,7 @@ export function newProfile(name = 'New profile'): Profile {
     rules: [],
     allDms: null,
     allMpims: null,
+    pages: [],
     status: { enabled: false, text: '', emoji: '', dnd: false },
     schedule: [],
   };
@@ -117,6 +137,7 @@ export function coerceProfile(value: unknown): Profile | null {
     rules,
     allDms: level(value.allDms),
     allMpims: level(value.allMpims),
+    pages: Array.isArray(value.pages) ? PAGES.map((page) => page.id).filter((id) => value.pages.includes(id)) : [],
     status: {
       enabled: status.enabled === true,
       text: text(status.text, 100),
