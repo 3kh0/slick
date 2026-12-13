@@ -5,6 +5,7 @@ import {
   classify,
   coerceState,
   newProfile,
+  nextProfileName,
   NO_SECTIONS,
   notificationChannel,
   personLevel,
@@ -154,4 +155,11 @@ test('notificationChannel reads the shapes Slack passes', () => {
   assert.equal(notificationChannel({ modelObject: { id: 'D2' } }), 'D2');
   assert.equal(notificationChannel({ deeplink_url: 'slack://channel?team=T1&id=C3&message=1.2' }), 'C3');
   assert.equal(notificationChannel({ title: 'x' }), undefined);
+});
+
+test('nextProfileName skips names already taken', () => {
+  assert.equal(nextProfileName([]), 'New profile');
+  assert.equal(nextProfileName([{ name: 'New profile' }]), 'New profile 2');
+  assert.equal(nextProfileName([{ name: 'New profile' }, { name: 'New profile 3' }]), 'New profile 2');
+  assert.equal(nextProfileName([{ name: 'Work' }]), 'New profile');
 });

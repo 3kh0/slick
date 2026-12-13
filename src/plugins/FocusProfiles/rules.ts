@@ -52,7 +52,16 @@ export function newId(): string {
   return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function newProfile(name = 'Work'): Profile {
+/** "New profile", then "New profile 2" and so on, skipping names already taken. */
+export function nextProfileName(profiles: readonly Pick<Profile, 'name'>[]): string {
+  const taken = new Set(profiles.map((profile) => profile.name));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? 'New profile' : `New profile ${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+export function newProfile(name = 'New profile'): Profile {
   return {
     id: newId(),
     name,

@@ -33,11 +33,11 @@ export const css = `
 
 .slick-focus-editor { color: var(--dt_color-content-pry); font-size: 15px; line-height: 22px; }
 .slick-focus-editor .c-input_text { margin: 0; }
+.slick-focus-editor button .slick-focus-emoji { pointer-events: none; }
 .slick-focus-editor .c-fieldset { margin: 0 0 24px; }
 .slick-focus-editor .c-legend { margin-bottom: 4px; }
 .slick-focus-editor .c-radiogroup { margin: 0; }
 .slick-focus-editor .c-radiogroup .c-label, .slick-focus-editor .c-fieldset > .c-label { margin: 8px 0 0; }
-.slick-focus-intro { margin: 0 0 20px; color: var(--dt_color-content-pry); }
 .slick-focus-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   min-height: 360px; padding: 40px 24px; text-align: center;
@@ -46,54 +46,49 @@ export const css = `
 .slick-focus-empty__text { max-width: 420px; margin: 0 0 12px; color: var(--dt_color-content-sec); }
 .slick-focus-hint { margin: 0 0 12px; }
 .slick-focus-divider { height: 1px; margin: 0 0 20px; background: var(--dt_color-otl-ter); }
-.slick-focus-actions { margin-top: 16px; }
 .slick-focus-manage { display: flex; align-items: center; gap: 16px; padding: 14px 16px; }
 .slick-focus-manage__text { flex: 1 1 auto; min-width: 0; }
 .slick-focus-manage__label { font-size: 15px; font-weight: 700; line-height: 22px; }
 .slick-focus-manage__description { font-size: 13px; line-height: 18px; color: var(--dt_color-content-sec); }
 
-.slick-focus-list {
-  list-style: none; margin: 8px 0 0; padding: 0; overflow: hidden;
-  border: 1px solid var(--dt_color-otl-ter); border-radius: 12px;
-}
-.slick-focus-list__item { display: flex; align-items: center; gap: 12px; padding-right: 16px; }
-.slick-focus-list__item + .slick-focus-list__item { border-top: 1px solid var(--dt_color-otl-ter); }
-.slick-focus-list__item:hover { background: var(--dt_color-base-pry-hover, rgba(127, 127, 127, 0.08)); }
-.slick-focus-list__main {
-  display: flex; align-items: center; gap: 14px; flex: 1 1 auto; min-width: 0; padding: 12px 0 12px 16px;
-  color: inherit; text-align: left; cursor: pointer;
-}
-.slick-focus-list__item:not(:has(.c-switch)) .slick-focus-list__main { padding-right: 0; }
-.slick-focus-list__text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.slick-focus-list__name { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 700; }
-.slick-focus-list__name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slick-focus-list__summary { font-size: 13px; line-height: 18px; color: var(--dt_color-content-sec); }
-.slick-focus-list__chevron { display: inline-flex; flex: none; color: var(--dt_color-content-ter); }
-.slick-focus-list__item:not(:has(.c-switch)) .slick-focus-list__chevron { margin-right: 0; }
 .slick-focus-badge {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 9999px; flex: none;
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9999px; flex: none;
   font-size: 11px; font-weight: 700; color: var(--dt_color-content-suc, #007a5a);
   background: var(--dt_color-base-suc, rgba(0, 122, 90, 0.12));
 }
-.slick-focus-tile {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px;
-  border-radius: 8px; background: var(--dt_color-surf-pry, rgba(127, 127, 127, 0.12));
+
+.slick-focus-editor { container-type: inline-size; }
+.slick-focus-split { display: flex; align-items: flex-start; gap: 28px; }
+.slick-focus-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; flex: 0 0 200px; min-width: 0; }
+.slick-focus-sidebar__title { margin: 0 0 6px; font-weight: 700; }
+.slick-focus-sidebar__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.slick-focus-sidebar__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border-radius: 6px;
+  color: var(--dt_color-content-pry); text-align: left; cursor: pointer;
 }
-.slick-focus-tile .slick-focus-emoji, .slick-focus-tile .slick-focus-emoji .c-emoji, .slick-focus-tile .slick-focus-emoji img {
-  width: 22px !important; height: 22px !important;
+.slick-focus-sidebar__item:hover { background: var(--dt_color-base-pry-hover, rgba(127, 127, 127, 0.08)); }
+.slick-focus-sidebar__item[aria-current="true"] { background: var(--dt_color-surf-pry, rgba(127, 127, 127, 0.12)); font-weight: 700; }
+.slick-focus-sidebar__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slick-focus-sidebar__add { color: var(--dt_color-content-sec); }
+.slick-focus-sidebar__plus {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px;
+  border-radius: 4px; background: var(--dt_color-surf-pry, rgba(127, 127, 127, 0.12));
+}
+.slick-focus-sidebar__hint { margin: 12px 0 0; padding: 0 8px; }
+.slick-focus-pane { flex: 1 1 auto; min-width: 0; padding-left: 28px; border-left: 1px solid var(--dt_color-otl-ter); }
+@container (max-width: 640px) {
+  .slick-focus-split { flex-direction: column; align-items: stretch; }
+  .slick-focus-sidebar { position: static; flex-basis: auto; }
+  .slick-focus-pane { padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--dt_color-otl-ter); }
 }
 
-.slick-focus-back {
-  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 16px; font-weight: 700;
-  color: var(--dt_color-content-hgl-1, #1264a3); cursor: pointer;
-}
-.slick-focus-back:hover { text-decoration: underline; }
-.slick-focus-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.slick-focus-head { display: flex; align-items: center; gap: 12px; }
+.slick-focus-summary { margin: 8px 0 20px 48px; }
 .slick-focus-name { flex: 1 1 auto; min-width: 0; font-weight: 700; }
 .slick-focus-onoff {
   display: flex; align-items: center; gap: 8px; flex: none; min-width: 64px; font-weight: 700; cursor: pointer;
 }
-.slick-focus-head + .slick-focus-emoji-panel { margin-top: -8px; margin-bottom: 20px; }
+.slick-focus-summary + .slick-focus-emoji-panel { margin: -8px 0 20px; }
 
 .slick-focus-fields { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 12px 16px; }
 .slick-focus-field-label { font-weight: 700; }

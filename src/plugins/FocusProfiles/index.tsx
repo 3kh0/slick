@@ -11,6 +11,7 @@ import {
   isConversationId,
   isUserId,
   newProfile,
+  nextProfileName,
   NO_SECTIONS,
   notificationChannel,
   personLevel,
@@ -453,7 +454,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
         key: `${MENU_KEY}-new`,
         label: 'New profile…',
         click: () => {
-          const profile = toggleRule(newProfile(profiles.length ? `Profile ${profiles.length + 1}` : 'Work'), rule);
+          const profile = toggleRule(newProfile(nextProfileName(profiles)), rule);
           this.setState((state) => ({ ...state, profiles: [...state.profiles, profile] }));
           this.openEditor(profile.id);
         },

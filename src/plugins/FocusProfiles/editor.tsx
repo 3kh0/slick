@@ -7,6 +7,7 @@ import {
   hasRule,
   LEVELS,
   newProfile,
+  nextProfileName,
   type FocusState,
   type Level,
   type Mode,
@@ -73,6 +74,7 @@ export function Editor({ ctx }: { ctx: EditorContext }) {
   const state = ctx.store.use();
   const focus = ctx.focus.use();
   const [selected, setSelected] = React.useState<string | null>(() => focus);
+  const [created, setCreated] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (!focus) return;
     setSelected(focus);
@@ -81,111 +83,95 @@ export function Editor({ ctx }: { ctx: EditorContext }) {
 
   React.useEffect(() => ctx.editing(), [ctx.editing]);
 
-  const profile = state.profiles.find((each) => each.id === selected);
-  const create = (created: Profile) => {
-    ctx.setState((current) => ({ ...current, profiles: [...current.profiles, created] }));
-    setSelected(created.id);
+  const { Button, SvgIcon } = ctx.elements;
+  const select = (id: string | null) => {
+    setSelected(id);
+    setCreated(null);
+  };
+  const create = () => {
+    const profile = newProfile(nextProfileName(state.profiles));
+    ctx.setState((current) => ({ ...current, profiles: [...current.profiles, profile] }));
+    setSelected(profile.id);
+    setCreated(profile.id);
   };
 
-  return (
-    <div className="slick-focus-editor">
-      {profile ? (
-        <ProfileDetail
-          key={profile.id}
-          ctx={ctx}
-          profile={profile}
-          active={profile.id === state.active}
-          onBack={() => setSelected(null)}
-          update={(change) =>
-            ctx.setState((current) => ({
-              ...current,
-              profiles: current.profiles.map((each) => (each.id === profile.id ? change(each) : each)),
-            }))
-          }
-          setActive={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
-          remove={() => {
-            setSelected(null);
-            ctx.setState((current) => ({
-              ...current,
-              profiles: current.profiles.filter((each) => each.id !== profile.id),
-              active: current.active === profile.id ? null : current.active,
-            }));
-          }}
-        />
-      ) : (
-        <ProfileList ctx={ctx} state={state} open={setSelected} create={create} />
-      )}
-    </div>
-  );
-}
-
-function ProfileList({
-  ctx,
-  state,
-  open,
-  create,
-}: {
-  ctx: EditorContext;
-  state: FocusState;
-  open(id: string): void;
-  create(profile: Profile): void;
-}) {
-  const { Button } = ctx.elements;
-  const blank = () => create(newProfile(state.profiles.length ? `Profile ${state.profiles.length + 1}` : 'Work'));
-  const intro = `A focus profile hides the conversations you don’t need right now and quiets their notifications. ${ctx.switchHint()}`;
   if (!state.profiles.length)
     return (
-      <div className="slick-focus-empty">
-        <div className="slick-focus-empty__title">No focus profiles yet</div>
-        <p className="slick-focus-empty__text">{intro}</p>
-        <Button type="primary" size="medium" onClick={blank}>
-          Create a profile
-        </Button>
-      </div>
-    );
-  return (
-    <>
-      <p className="slick-focus-intro">{intro}</p>
-      <fieldset className="c-fieldset">
-        <legend className="c-legend">Your profiles</legend>
-        <ul className="slick-focus-list">
-          {state.profiles.map((profile) => {
-            const active = profile.id === state.active;
-            return (
-              <li key={profile.id} className="slick-focus-list__item">
-                <button
-                  type="button"
-                  className="c-button-unstyled slick-focus-list__main"
-                  onClick={() => open(profile.id)}
-                >
-                  <EmojiTile ctx={ctx} name={profile.emoji} />
-                  <span className="slick-focus-list__text">
-                    <span className="slick-focus-list__name">
-                      <strong>{profile.name}</strong>
-                      {active && <span className="slick-focus-badge">On</span>}
-                    </span>
-                    <span className="slick-focus-list__summary">{summarize(profile, formatTime)}</span>
-                  </span>
-                  <span className="slick-focus-list__chevron" aria-hidden="true">
-                    <ctx.elements.SvgIcon name="caret-right" size={16} />
-                  </span>
-                </button>
-                <Switch
-                  checked={active}
-                  label={`Turn ${profile.name} ${active ? 'off' : 'on'}`}
-                  onChange={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
-                />
-              </li>
-            );
-          })}
-        </ul>
-        <div className="slick-focus-actions">
-          <Button type="outline" size="medium" onClick={blank}>
+      <div className="slick-focus-editor">
+        <div className="slick-focus-empty">
+          <div className="slick-focus-empty__title">No focus profiles yet</div>
+          <p className="slick-focus-empty__text">
+            A focus profile hides the conversations you don’t need right now and quiets their notifications.{' '}
+            {ctx.switchHint()}
+          </p>
+          <Button type="primary" size="medium" onClick={create}>
             Create a profile
           </Button>
         </div>
-      </fieldset>
-    </>
+      </div>
+    );
+
+  const profile = state.profiles.find((each) => each.id === selected) ?? state.profiles[0]!;
+  const index = state.profiles.indexOf(profile);
+  return (
+    <div className="slick-focus-editor">
+      <div className="slick-focus-split">
+        <nav className="slick-focus-sidebar" aria-label="Focus profiles">
+          <div className="slick-focus-sidebar__title">Profiles</div>
+          <ul className="slick-focus-sidebar__list">
+            {state.profiles.map((each) => (
+              <li key={each.id}>
+                <button
+                  type="button"
+                  className="c-button-unstyled slick-focus-sidebar__item"
+                  aria-current={each.id === profile.id ? 'true' : undefined}
+                  onClick={() => select(each.id)}
+                >
+                  <EmojiImage ctx={ctx} name={each.emoji} />
+                  <span className="slick-focus-sidebar__name">{each.name}</span>
+                  {each.id === state.active && <span className="slick-focus-badge">On</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="c-button-unstyled slick-focus-sidebar__item slick-focus-sidebar__add"
+            onClick={create}
+          >
+            <span className="slick-focus-sidebar__plus" aria-hidden="true">
+              <SvgIcon name="plus" size={16} />
+            </span>
+            New profile
+          </button>
+          <div className="c-hint slick-focus-sidebar__hint">{ctx.switchHint()}</div>
+        </nav>
+        <div className="slick-focus-pane">
+          <ProfileDetail
+            key={profile.id}
+            ctx={ctx}
+            profile={profile}
+            active={profile.id === state.active}
+            focusName={created === profile.id}
+            update={(change) =>
+              ctx.setState((current) => ({
+                ...current,
+                profiles: current.profiles.map((each) => (each.id === profile.id ? change(each) : each)),
+              }))
+            }
+            setActive={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
+            remove={() => {
+              select((state.profiles[index + 1] ?? state.profiles[index - 1])?.id ?? null);
+              ctx.setState((current) => ({
+                ...current,
+                profiles: current.profiles.filter((each) => each.id !== profile.id),
+                active: current.active === profile.id ? null : current.active,
+              }));
+            }}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -193,7 +179,7 @@ function ProfileDetail({
   ctx,
   profile,
   active,
-  onBack,
+  focusName,
   update,
   setActive,
   remove,
@@ -201,7 +187,8 @@ function ProfileDetail({
   ctx: EditorContext;
   profile: Profile;
   active: boolean;
-  onBack(): void;
+  /** Focus and select the name, for a profile that was just created. */
+  focusName: boolean;
   update: Update;
   setActive(on: boolean): void;
   remove(): void;
@@ -217,11 +204,6 @@ function ProfileDetail({
 
   return (
     <>
-      <button type="button" className="c-button-unstyled slick-focus-back" onClick={onBack}>
-        <ctx.elements.SvgIcon name="arrow-left" size={16} />
-        All profiles
-      </button>
-
       <div className="slick-focus-head">
         <EmojiButton
           ctx={ctx}
@@ -235,6 +217,7 @@ function ProfileDetail({
           label="Profile name"
           value={profile.name}
           maxLength={60}
+          autoSelect={focusName}
           onCommit={(name) => update((p) => ({ ...p, name: name.trim() || p.name }))}
         />
         <label className="slick-focus-onoff">
@@ -242,6 +225,7 @@ function ProfileDetail({
           <span>{active ? 'On' : 'Off'}</span>
         </label>
       </div>
+      <div className="c-hint slick-focus-summary">{summarize(profile, formatTime)}</div>
       {picking === 'icon' && (
         <EmojiPanel
           ctx={ctx}
@@ -455,6 +439,7 @@ function DraftInput({
   className,
   placeholder,
   maxLength,
+  autoSelect,
 }: {
   value: string;
   onCommit(value: string): void;
@@ -462,11 +447,19 @@ function DraftInput({
   className?: string;
   placeholder?: string;
   maxLength?: number;
+  autoSelect?: boolean;
 }) {
   const [draft, setDraft] = React.useState(value);
+  const input = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => setDraft(value), [value]);
+  React.useEffect(() => {
+    if (!autoSelect) return;
+    input.current?.focus();
+    input.current?.select();
+  }, [autoSelect]);
   return (
     <input
+      ref={input}
       type="text"
       className={className}
       aria-label={label}
@@ -753,7 +746,7 @@ function ScheduleWindow({
         <BasicSelect
           selectId={`slick-focus-days-${id}`}
           ariaLabel="Days"
-          width={150}
+          width={140}
           size="medium"
           options={DAY_OPTIONS}
           selectedOption={DAY_OPTIONS.find((option) => option.value === preset)}
@@ -767,7 +760,7 @@ function ScheduleWindow({
         <BasicSelect
           selectId={`slick-focus-start-${id}`}
           ariaLabel="Start"
-          width={130}
+          width={120}
           size="medium"
           maxListHeight={240}
           options={starts}
@@ -778,7 +771,7 @@ function ScheduleWindow({
         <BasicSelect
           selectId={`slick-focus-end-${id}`}
           ariaLabel="End"
-          width={130}
+          width={120}
           size="medium"
           maxListHeight={240}
           options={ends}
@@ -824,14 +817,6 @@ function EmojiImage({ ctx, name, index }: { ctx: EditorContext; name: string; in
   return (
     <span className="slick-focus-emoji" aria-hidden="true">
       <ctx.elements.MrkdwnElement text={name} />
-    </span>
-  );
-}
-
-function EmojiTile({ ctx, name }: { ctx: EditorContext; name: string }) {
-  return (
-    <span className="slick-focus-tile" aria-hidden="true">
-      <EmojiImage ctx={ctx} name={name} />
     </span>
   );
 }
