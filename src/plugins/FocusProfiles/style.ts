@@ -22,8 +22,7 @@ export const css = `
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .slick-focus-menu__item:hover, .slick-focus-menu__item:focus-visible { background: ${accent}; color: #fff; outline: none; }
-.slick-focus-menu__item[aria-checked="true"] .slick-focus-menu__label { font-weight: 700; }
-.slick-focus-menu__item[aria-checked="true"]::after { content: '✓'; margin-left: 4px; }
+.slick-focus-menu__check { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; }
 .slick-focus-menu__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slick-focus-menu kbd { font: inherit; font-size: 12px; opacity: 0.6; }
 .slick-focus-menu__separator { height: 1px; margin: 6px 0; background: ${fg(0.13)}; }

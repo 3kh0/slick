@@ -198,6 +198,9 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
               <Emoji elements={ctx.elements} name={profile.emoji} />
               <span className="slick-focus-menu__label">{profile.name}</span>
               {index < 9 && <kbd>{index + 1}</kbd>}
+              <span className="slick-focus-menu__check" aria-hidden="true">
+                {profile.id === state.active && <ctx.elements.SvgIcon name="check" size={16} />}
+              </span>
             </button>
           ))}
           <button
@@ -212,12 +215,16 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
             </span>
             <span className="slick-focus-menu__label">Off</span>
             <kbd>0</kbd>
+            <span className="slick-focus-menu__check" aria-hidden="true">
+              {!active && <ctx.elements.SvgIcon name="check" size={16} />}
+            </span>
           </button>
           <div className="slick-focus-menu__separator" role="separator" />
           <button type="button" role="menuitem" className="slick-focus-menu__item" onClick={() => ctx.openEditor()}>
             <span className="slick-focus-menu__label">
               {state.profiles.length ? 'Manage profiles…' : 'Create a profile…'}
             </span>
+            <span className="slick-focus-menu__check" aria-hidden="true" />
           </button>
         </div>
       )}
