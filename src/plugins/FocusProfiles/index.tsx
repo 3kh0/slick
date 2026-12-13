@@ -544,7 +544,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.switcherOpen.set(false);
     this.api.modal.openModal({
       title: 'Focus profiles',
-      body: <Editor ctx={this.editorContext} initial={select} />,
+      body: <Editor ctx={this.editorContext} initial={select} flush />,
       showSubmitButton: false,
       cancelText: 'Done',
     });
@@ -617,6 +617,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       sections: this.sections,
       setState: this.setState,
       candidates: this.candidates,
+      isPrivate: (id) => !!this.api.redux.getRawState()?.channels?.[id]?.is_private,
       loadEmoji: this.loadEmoji,
       elements: this.api.elements,
     };

@@ -1,4 +1,4 @@
-import type { ElementsAPI } from '../../app/api/elements.ts';
+import type { ElementsAPI, SelectOption } from '../../app/api/elements.ts';
 import type { Store } from '../../app/store.ts';
 import { normalizeEmoji, searchEmoji, type EmojiIndex } from './emoji.ts';
 import {
@@ -9,6 +9,7 @@ import {
   newProfile,
   type FocusState,
   type Level,
+  type Mode,
   type Profile,
   type Rule,
   type RuleKind,
@@ -23,14 +24,17 @@ export type EditorContext = {
   sections: Store<SectionInfo[]>;
   setState(update: (state: FocusState) => FocusState): void;
   candidates(): Candidate[];
+  isPrivate(id: string): boolean;
   loadEmoji(): Promise<EmojiIndex>;
   elements: ElementsAPI;
 };
 
+type Update = (change: (profile: Profile) => Profile) => void;
+
 const KIND_LABEL: Record<RuleKind, string> = {
-  section: 'Section',
+  section: 'Sidebar section',
   channel: 'Channel',
-  person: 'Person',
+  person: 'Direct message',
   mpim: 'Group DM',
 };
 const KIND_ORDER: RuleKind[] = ['section', 'channel', 'person', 'mpim'];
@@ -38,12 +42,20 @@ const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MAX_RESULTS = 30;
 
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'allow', label: 'Only what’s listed below' },
+  { value: 'hide', label: 'Everything except what’s listed' },
+];
+const LEVEL_OPTIONS: SelectOption[] = LEVELS.map(({ value, label }) => ({ value, label }));
+const DEFAULT = 'default';
+
 const normalize = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function Editor({ ctx, initial }: { ctx: EditorContext; initial?: string }) {
+export function Editor({ ctx, initial, flush }: { ctx: EditorContext; initial?: string; flush?: boolean }) {
   const state = ctx.store.use();
   const [selected, setSelected] = React.useState<string | undefined>(initial);
   const profile = state.profiles.find((each) => each.id === selected) ?? state.profiles[0];
+  const { Button } = ctx.elements;
 
   const update = (id: string, change: (profile: Profile) => Profile) =>
     ctx.setState((current) => ({
@@ -57,48 +69,58 @@ export function Editor({ ctx, initial }: { ctx: EditorContext; initial?: string 
     setSelected(created.id);
   };
 
+  if (!profile)
+    return (
+      <div className={`slick-focus-editor${flush ? ' slick-focus-editor--flush' : ''}`}>
+        <div className="slick-focus-empty">
+          <div className="slick-focus-empty__title">No focus profiles yet</div>
+          <div className="slick-focus-desc">
+            A profile hides the channels and people you don’t need right now, and quiets their notifications.
+          </div>
+          <Button type="primary" size="small" onClick={add}>
+            Create a profile
+          </Button>
+        </div>
+      </div>
+    );
+
   return (
-    <div className="slick-focus-editor">
+    <div className={`slick-focus-editor${flush ? ' slick-focus-editor--flush' : ''}`}>
       <div className="slick-focus-tabs" role="tablist" aria-label="Profiles">
         {state.profiles.map((each) => (
           <button
             key={each.id}
             type="button"
             role="tab"
-            aria-selected={each.id === profile?.id}
+            aria-selected={each.id === profile.id}
             className="slick-focus-tab"
             onClick={() => setSelected(each.id)}
           >
             <EmojiImage ctx={ctx} name={each.emoji} />
-            {each.name}
-            {each.id === state.active && <span className="slick-focus-badge">On</span>}
+            <span className="slick-focus-tab__name">{each.name}</span>
+            {each.id === state.active && <span className="slick-focus-dot" title="On" aria-label="On" />}
           </button>
         ))}
         <button type="button" className="slick-focus-tab slick-focus-tab--add" onClick={add}>
-          + New profile
+          <ctx.elements.SvgIcon name="plus" size={16} />
+          New profile
         </button>
       </div>
-      {profile ? (
-        <ProfileForm
-          key={profile.id}
-          ctx={ctx}
-          profile={profile}
-          active={profile.id === state.active}
-          update={(change) => update(profile.id, change)}
-          setActive={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
-          remove={() =>
-            ctx.setState((current) => ({
-              ...current,
-              profiles: current.profiles.filter((each) => each.id !== profile.id),
-              active: current.active === profile.id ? null : current.active,
-            }))
-          }
-        />
-      ) : (
-        <p className="slick-focus-hint">
-          A profile limits Slack to the channels and people you choose. Make one to get started.
-        </p>
-      )}
+      <ProfileForm
+        key={profile.id}
+        ctx={ctx}
+        profile={profile}
+        active={profile.id === state.active}
+        update={(change) => update(profile.id, change)}
+        setActive={(on) => ctx.setState((current) => ({ ...current, active: on ? profile.id : null }))}
+        remove={() =>
+          ctx.setState((current) => ({
+            ...current,
+            profiles: current.profiles.filter((each) => each.id !== profile.id),
+            active: current.active === profile.id ? null : current.active,
+          }))
+        }
+      />
     </div>
   );
 }
@@ -114,106 +136,122 @@ function ProfileForm({
   ctx: EditorContext;
   profile: Profile;
   active: boolean;
-  update(change: (profile: Profile) => Profile): void;
+  update: Update;
   setActive(on: boolean): void;
   remove(): void;
 }) {
   const [confirming, setConfirming] = React.useState(false);
+  const [picking, setPicking] = React.useState<'icon' | 'status' | null>(null);
+  const { Button, BasicSelect } = ctx.elements;
   const status = profile.status;
+  const fallback = profile.mode === 'allow' ? 'Hide, unless listed' : 'Show and notify, unless listed';
+  const dmOptions: SelectOption[] = [{ value: DEFAULT, label: fallback }, ...LEVEL_OPTIONS];
+  const pick = (value: Level | null) => dmOptions.find((option) => option.value === (value ?? DEFAULT));
+
   return (
     <div className="slick-focus-form">
-      <div className="slick-focus-row">
-        <EmojiField
+      <div className="slick-focus-head">
+        <EmojiButton
           ctx={ctx}
           label="Icon"
           value={profile.emoji}
-          onChange={(emoji) => update((p) => ({ ...p, emoji }))}
+          open={picking === 'icon'}
+          toggle={() => setPicking(picking === 'icon' ? null : 'icon')}
         />
         <DraftInput
-          className="slick-focus-input slick-focus-name"
-          label="Name"
+          className="c-input_text slick-focus-name"
+          label="Profile name"
           value={profile.name}
           maxLength={60}
           onCommit={(name) => update((p) => ({ ...p, name: name.trim() || p.name }))}
         />
-        <button type="button" className="slick-focus-button-secondary" onClick={() => setActive(!active)}>
-          {active ? 'Turn off' : 'Turn on'}
-        </button>
+        <label className="slick-focus-onoff">
+          <span>{active ? 'On' : 'Off'}</span>
+          <Switch checked={active} label={`Turn ${profile.name} on`} onChange={setActive} />
+        </label>
       </div>
+      {picking === 'icon' && (
+        <EmojiPanel
+          ctx={ctx}
+          label="icon"
+          onChoose={(emoji) => {
+            update((p) => ({ ...p, emoji }));
+            setPicking(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
 
-      <fieldset className="slick-focus-section">
-        <legend>What this profile does</legend>
-        <label className="slick-focus-choice">
-          <input
-            type="radio"
-            name={`mode-${profile.id}`}
-            checked={profile.mode === 'allow'}
-            onChange={() => update((p) => ({ ...p, mode: 'allow' }))}
+      <Section title="Conversations">
+        <Row label="Show" description="Which conversations stay in your sidebar, search and notifications.">
+          <BasicSelect
+            selectId={`slick-focus-mode-${profile.id}`}
+            ariaLabel="Show"
+            width={260}
+            size="small"
+            options={MODES}
+            selectedOption={MODES.find((mode) => mode.value === profile.mode)}
+            onSelectionChange={(option) => update((p) => ({ ...p, mode: option.value as Mode }))}
           />
-          <span>
-            <strong>Allow only</strong> — hide everything except the conversations below
-          </span>
-        </label>
-        <label className="slick-focus-choice">
-          <input
-            type="radio"
-            name={`mode-${profile.id}`}
-            checked={profile.mode === 'hide'}
-            onChange={() => update((p) => ({ ...p, mode: 'hide' }))}
+        </Row>
+        <Row label="Direct messages" description="Every DM without its own rule below.">
+          <BasicSelect
+            selectId={`slick-focus-dms-${profile.id}`}
+            ariaLabel="Direct messages"
+            width={260}
+            size="small"
+            options={dmOptions}
+            selectedOption={pick(profile.allDms)}
+            onSelectionChange={(option) =>
+              update((p) => ({ ...p, allDms: option.value === DEFAULT ? null : (option.value as Level) }))
+            }
           />
-          <span>
-            <strong>Hide</strong> — show everything except the conversations below
-          </span>
-        </label>
-        <div className="slick-focus-grid">
-          <LevelSelect
-            label="All DMs"
-            value={profile.allDms}
-            onChange={(allDms) => update((p) => ({ ...p, allDms }))}
+        </Row>
+        <Row label="Group DMs" description="Every group DM without its own rule below.">
+          <BasicSelect
+            selectId={`slick-focus-mpims-${profile.id}`}
+            ariaLabel="Group DMs"
+            width={260}
+            size="small"
+            options={dmOptions}
+            selectedOption={pick(profile.allMpims)}
+            onSelectionChange={(option) =>
+              update((p) => ({ ...p, allMpims: option.value === DEFAULT ? null : (option.value as Level) }))
+            }
           />
-          <LevelSelect
-            label="All group DMs"
-            value={profile.allMpims}
-            onChange={(allMpims) => update((p) => ({ ...p, allMpims }))}
-          />
+        </Row>
+        <div className="slick-focus-block">
+          <div className="slick-focus-label">{profile.mode === 'allow' ? 'Allowed' : 'Hidden'}</div>
+          <div className="slick-focus-desc">
+            Add channels, people, group DMs or whole sidebar sections. A conversation’s own rule beats its section.
+          </div>
+          <RuleSearch ctx={ctx} profile={profile} update={update} />
+          <RuleList ctx={ctx} profile={profile} update={update} />
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="slick-focus-section">
-        <legend>Conversations</legend>
-        <p className="slick-focus-hint">
-          Add channels, people, group DMs or whole sidebar sections. A conversation’s own rule beats its section, which
-          beats the DM switches above.
-        </p>
-        <RuleSearch ctx={ctx} profile={profile} update={update} />
-        <RuleList profile={profile} update={update} />
-      </fieldset>
-
-      <fieldset className="slick-focus-section">
-        <legend>Status</legend>
-        <label className="slick-focus-check">
-          <input
-            type="checkbox"
+      <Section title="Status">
+        <Row
+          label="Set a status"
+          description="Shown while this profile is on. Your previous status comes back when it turns off."
+        >
+          <Switch
             checked={status.enabled}
-            onChange={(event) => {
-              const enabled = event.currentTarget.checked;
-              update((p) => ({ ...p, status: { ...p.status, enabled } }));
-            }}
+            label="Set a status"
+            onChange={(enabled) => update((p) => ({ ...p, status: { ...p.status, enabled } }))}
           />
-          Set my status while this profile is on
-        </label>
+        </Row>
         {status.enabled && (
-          <div className="slick-focus-row">
-            <EmojiField
+          <div className="slick-focus-status">
+            <EmojiButton
               ctx={ctx}
               label="Status emoji"
               value={status.emoji || profile.emoji}
-              onChange={(emoji) =>
-                update((p) => ({ ...p, status: { ...p.status, emoji: emoji === p.emoji ? '' : emoji } }))
-              }
+              open={picking === 'status'}
+              toggle={() => setPicking(picking === 'status' ? null : 'status')}
             />
             <DraftInput
-              className="slick-focus-input slick-focus-name"
+              className="c-input_text slick-focus-name"
               label="Status text"
               placeholder={profile.name}
               value={status.text}
@@ -222,42 +260,86 @@ function ProfileForm({
             />
           </div>
         )}
-        <label className="slick-focus-check">
-          <input
-            type="checkbox"
-            checked={status.dnd}
-            onChange={(event) => {
-              const dnd = event.currentTarget.checked;
-              update((p) => ({ ...p, status: { ...p.status, dnd } }));
+        {status.enabled && picking === 'status' && (
+          <EmojiPanel
+            ctx={ctx}
+            label="status emoji"
+            onChoose={(emoji) => {
+              update((p) => ({ ...p, status: { ...p.status, emoji: emoji === p.emoji ? '' : emoji } }));
+              setPicking(null);
             }}
+            onClose={() => setPicking(null)}
           />
-          Pause notifications (Do Not Disturb) while this profile is on
-        </label>
-        {status.dnd && (
-          <p className="slick-focus-hint">Slack’s Do Not Disturb also pauses the conversations this profile allows.</p>
         )}
-      </fieldset>
+        <Row
+          label="Pause notifications"
+          description="Turns on Do Not Disturb, which also pauses the conversations this profile allows."
+        >
+          <Switch
+            checked={status.dnd}
+            label="Pause notifications"
+            onChange={(dnd) => update((p) => ({ ...p, status: { ...p.status, dnd } }))}
+          />
+        </Row>
+      </Section>
 
-      <fieldset className="slick-focus-section">
-        <legend>Schedule</legend>
-        <p className="slick-focus-hint">
-          Turns this profile on at the start of each window and off at the end. Switching by hand lasts until the next
-          start or end. Times use this computer’s time zone.
-        </p>
-        <ScheduleEditor profile={profile} update={update} />
-      </fieldset>
+      <Section
+        title="Schedule"
+        description="Turns this profile on at the start of each window and off at the end, in this computer’s time zone. Switching by hand lasts until the next start or end."
+      >
+        <ScheduleEditor ctx={ctx} profile={profile} update={update} />
+      </Section>
 
-      <div className="slick-focus-row slick-focus-row--end">
-        <button
-          type="button"
-          className="slick-focus-button-danger"
+      <div className="slick-focus-footer">
+        <Button
+          type="danger"
+          size="small"
           onClick={() => (confirming ? remove() : setConfirming(true))}
           onBlur={() => setConfirming(false)}
         >
           {confirming ? `Delete ${profile.name}?` : 'Delete profile'}
-        </button>
+        </Button>
       </div>
     </div>
+  );
+}
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="slick-focus-section">
+      <h3 className="slick-focus-section__title">{title}</h3>
+      {description && <div className="slick-focus-desc">{description}</div>}
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div className="slick-focus-row">
+      <div className="slick-focus-row__text">
+        <div className="slick-focus-label">{label}</div>
+        {description && <div className="slick-focus-desc">{description}</div>}
+      </div>
+      <div className="slick-focus-row__control">{children}</div>
+    </div>
+  );
+}
+
+function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange(checked: boolean): void }) {
+  return (
+    // Slack's own switch styles, as Slick's settings use them.
+    <span className="c-switch c-switch--small">
+      <input
+        className="c-switch__input"
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        aria-label={label}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
+      <span className="c-switch__visual" />
+    </span>
   );
 }
 
@@ -295,43 +377,7 @@ function DraftInput({
   );
 }
 
-function LevelSelect({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: Level | null;
-  onChange(value: Level | null): void;
-}) {
-  return (
-    <label className="slick-focus-field">
-      <span>{label}</span>
-      <select
-        className="slick-focus-select"
-        value={value ?? ''}
-        onChange={(event) => onChange((event.currentTarget.value || null) as Level | null)}
-      >
-        <option value="">Follow the mode</option>
-        {LEVELS.map((level) => (
-          <option key={level.value} value={level.value}>
-            {level.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-function RuleSearch({
-  ctx,
-  profile,
-  update,
-}: {
-  ctx: EditorContext;
-  profile: Profile;
-  update(change: (profile: Profile) => Profile): void;
-}) {
+function RuleSearch({ ctx, profile, update }: { ctx: EditorContext; profile: Profile; update: Update }) {
   const sections = ctx.sections.use();
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState(0);
@@ -387,26 +433,31 @@ function RuleSearch({
 
   return (
     <div className="slick-focus-search">
-      <input
-        type="search"
-        className="slick-focus-input"
-        placeholder="Add a channel, person, group DM or section"
-        aria-label="Add a conversation"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setSelected(0);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') setSelected((index) => Math.min(index + 1, results.length - 1));
-          else if (event.key === 'ArrowUp') setSelected((index) => Math.max(index - 1, 0));
-          else if (event.key === 'Enter' && results[active]) add(results[active]);
-          else return;
-          event.preventDefault();
-        }}
-      />
+      <div className="slick-focus-search__field">
+        <ctx.elements.SvgIcon name="search" size={16} />
+        <input
+          type="text"
+          className="c-input_text"
+          placeholder="Search channels, people and sections"
+          aria-label="Add a conversation"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setSelected(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') setSelected((index) => Math.min(index + 1, results.length - 1));
+            else if (event.key === 'ArrowUp') setSelected((index) => Math.max(index - 1, 0));
+            else if (event.key === 'Enter' && results[active]) add(results[active]);
+            else if (event.key === 'Escape' && query) setQuery('');
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        />
+      </div>
       {results.length > 0 && (
-        <div className="slick-focus-results" role="listbox">
+        <div className="slick-focus-results" role="listbox" aria-label="Matches">
           {results.map((candidate, index) => (
             <button
               key={`${candidate.kind}:${candidate.id}`}
@@ -417,76 +468,98 @@ function RuleSearch({
               onMouseEnter={() => setSelected(index)}
               onClick={() => add(candidate)}
             >
+              <KindIcon ctx={ctx} kind={candidate.kind} id={candidate.id} />
               <span className="slick-focus-result__label">{candidate.label}</span>
-              {candidate.detail && <span className="slick-focus-result__detail">{candidate.detail}</span>}
-              <span className="slick-focus-kind">{KIND_LABEL[candidate.kind]}</span>
+              <span className="slick-focus-result__detail">{candidate.detail || KIND_LABEL[candidate.kind]}</span>
             </button>
           ))}
         </div>
       )}
-      {query.trim() && !results.length && <p className="slick-focus-hint">Nothing matches “{query.trim()}”.</p>}
+      {query.trim() && !results.length && <div className="slick-focus-desc">Nothing matches “{query.trim()}”.</div>}
     </div>
   );
 }
 
-function RuleList({ profile, update }: { profile: Profile; update(change: (profile: Profile) => Profile): void }) {
+function KindIcon({ ctx, kind, id }: { ctx: EditorContext; kind: RuleKind; id: string }) {
+  if (kind === 'person') return <ctx.elements.Avatar userId={id} size={20} className="slick-focus-avatar" />;
+  const name =
+    kind === 'section' ? 'section' : kind === 'mpim' ? 'direct-messages' : ctx.isPrivate(id) ? 'lock' : 'channel';
+  return (
+    <span className="slick-focus-kind" aria-hidden="true">
+      <ctx.elements.SvgIcon name={name} size={16} />
+    </span>
+  );
+}
+
+function RuleList({ ctx, profile, update }: { ctx: EditorContext; profile: Profile; update: Update }) {
   const rules = profile.rules.toSorted(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.label.localeCompare(b.label),
   );
   if (!rules.length)
     return (
-      <p className="slick-focus-hint">
+      <div className="slick-focus-placeholder">
         {profile.mode === 'allow'
-          ? 'Nothing added yet, so this profile hides every conversation the DM switches don’t cover.'
-          : 'Nothing added yet, so this profile hides nothing.'}
-      </p>
+          ? 'Nothing listed yet, so everything is hidden apart from what the DM settings above allow.'
+          : 'Nothing listed yet, so nothing is hidden.'}
+      </div>
     );
   const same = (rule: Rule) => (each: Rule) => each.kind === rule.kind && each.id === rule.id;
   return (
     <ul className="slick-focus-rules">
       {rules.map((rule) => (
         <li key={`${rule.kind}:${rule.id}`} className="slick-focus-rule">
-          <span className="slick-focus-kind">{KIND_LABEL[rule.kind]}</span>
-          <span className="slick-focus-rule__label" title={rule.id}>
-            {rule.label}
+          <KindIcon ctx={ctx} kind={rule.kind} id={rule.id} />
+          <span className="slick-focus-rule__text">
+            <span className="slick-focus-rule__label" title={rule.label}>
+              {rule.label.replace(/^#/, '')}
+            </span>
+            <span className="slick-focus-rule__kind">{KIND_LABEL[rule.kind]}</span>
           </span>
-          <select
-            className="slick-focus-select"
-            aria-label={`What happens to ${rule.label}`}
-            value={rule.level}
-            onChange={(event) => {
-              const level = event.currentTarget.value as Level;
-              update((p) => ({ ...p, rules: p.rules.map((each) => (same(rule)(each) ? { ...each, level } : each)) }));
-            }}
-          >
-            {LEVELS.map((level) => (
-              <option key={level.value} value={level.value}>
-                {level.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="slick-focus-icon-button"
-            aria-label={`Remove ${rule.label}`}
-            title="Remove"
+          <ctx.elements.BasicSelect
+            selectId={`slick-focus-rule-${profile.id}-${rule.kind}-${rule.id}`}
+            ariaLabel={`What happens to ${rule.label}`}
+            width={200}
+            size="small"
+            options={LEVEL_OPTIONS}
+            selectedOption={LEVEL_OPTIONS.find((option) => option.value === rule.level)}
+            onSelectionChange={(option) =>
+              update((p) => ({
+                ...p,
+                rules: p.rules.map((each) => (same(rule)(each) ? { ...each, level: option.value as Level } : each)),
+              }))
+            }
+          />
+          <IconButton
+            ctx={ctx}
+            icon="close"
+            label={`Remove ${rule.label}`}
             onClick={() => update((p) => ({ ...p, rules: p.rules.filter((each) => !same(rule)(each)) }))}
-          >
-            ×
-          </button>
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-function ScheduleEditor({
-  profile,
-  update,
+function IconButton({
+  ctx,
+  icon,
+  label,
+  onClick,
 }: {
-  profile: Profile;
-  update(change: (profile: Profile) => Profile): void;
+  ctx: EditorContext;
+  icon: string;
+  label: string;
+  onClick(): void;
 }) {
+  return (
+    <button type="button" className="c-button-unstyled slick-focus-icon-button" aria-label={label} onClick={onClick}>
+      <ctx.elements.SvgIcon name={icon} size={16} />
+    </button>
+  );
+}
+
+function ScheduleEditor({ ctx, profile, update }: { ctx: EditorContext; profile: Profile; update: Update }) {
   const change = (index: number, patch: Partial<Window>) =>
     update((p) => ({ ...p, schedule: p.schedule.map((each, i) => (i === index ? { ...each, ...patch } : each)) }));
   return (
@@ -514,41 +587,45 @@ function ScheduleEditor({
               </button>
             ))}
           </div>
-          <input
-            type="time"
-            className="slick-focus-input slick-focus-time"
-            aria-label="Start"
-            value={window.start}
-            onChange={(event) => event.currentTarget.value && change(index, { start: event.currentTarget.value })}
-          />
-          <span aria-hidden="true">–</span>
-          <input
-            type="time"
-            className="slick-focus-input slick-focus-time"
-            aria-label="End"
-            value={window.end}
-            onChange={(event) => event.currentTarget.value && change(index, { end: event.currentTarget.value })}
-          />
-          <button
-            type="button"
-            className="slick-focus-icon-button"
-            aria-label="Remove this window"
-            title="Remove"
+          <div className="slick-focus-times">
+            <input
+              type="time"
+              className="c-input_text slick-focus-time"
+              aria-label="Start"
+              value={window.start}
+              onChange={(event) => event.currentTarget.value && change(index, { start: event.currentTarget.value })}
+            />
+            <span className="slick-focus-desc">to</span>
+            <input
+              type="time"
+              className="c-input_text slick-focus-time"
+              aria-label="End"
+              value={window.end}
+              onChange={(event) => event.currentTarget.value && change(index, { end: event.currentTarget.value })}
+            />
+          </div>
+          <IconButton
+            ctx={ctx}
+            icon="trash"
+            label="Remove this window"
             onClick={() => update((p) => ({ ...p, schedule: p.schedule.filter((_, i) => i !== index) }))}
-          >
-            ×
-          </button>
+          />
         </div>
       ))}
-      <button
-        type="button"
-        className="slick-focus-button-secondary"
-        onClick={() =>
-          update((p) => ({ ...p, schedule: [...p.schedule, { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' }] }))
-        }
-      >
-        + Add a time window
-      </button>
+      <div>
+        <ctx.elements.Button
+          type="outline"
+          size="small"
+          onClick={() =>
+            update((p) => ({
+              ...p,
+              schedule: [...p.schedule, { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' }],
+            }))
+          }
+        >
+          Add a time window
+        </ctx.elements.Button>
+      </div>
     </div>
   );
 }
@@ -563,25 +640,49 @@ function EmojiImage({ ctx, name, index }: { ctx: EditorContext; name: string; in
   );
 }
 
-function EmojiField({
+function EmojiButton({
   ctx,
   label,
   value,
-  onChange,
+  open,
+  toggle,
 }: {
   ctx: EditorContext;
   label: string;
   value: string;
-  onChange(value: string): void;
+  open: boolean;
+  toggle(): void;
 }) {
-  const [open, setOpen] = React.useState(false);
+  return (
+    <button
+      type="button"
+      className="c-button-unstyled slick-focus-emoji-button"
+      aria-label={`${label}: ${value}. Change`}
+      title={`Change ${label.toLowerCase()}`}
+      aria-expanded={open}
+      onClick={toggle}
+    >
+      <EmojiImage ctx={ctx} name={value} />
+    </button>
+  );
+}
+
+function EmojiPanel({
+  ctx,
+  label,
+  onChoose,
+  onClose,
+}: {
+  ctx: EditorContext;
+  label: string;
+  onChoose(value: string): void;
+  onClose(): void;
+}) {
   const [query, setQuery] = React.useState('');
   const [index, setIndex] = React.useState<EmojiIndex | null>(null);
   const [error, setError] = React.useState(false);
-  const root = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    if (!open || index) return;
     let live = true;
     ctx.loadEmoji().then(
       (loaded) => live && setIndex(loaded),
@@ -590,87 +691,57 @@ function EmojiField({
     return () => {
       live = false;
     };
-  }, [open, index]);
-
-  React.useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    document.addEventListener(
-      'mousedown',
-      (event) => {
-        if (!root.current?.contains(event.target as Node)) setOpen(false);
-      },
-      { capture: true, signal: controller.signal },
-    );
-    return () => controller.abort();
-  }, [open]);
+  }, []);
 
   const results = React.useMemo(() => (index ? searchEmoji(index, query) : []), [index, query]);
   const typed = normalizeEmoji(query);
 
-  const choose = (name: string) => {
-    onChange(name);
-    setOpen(false);
-    setQuery('');
-  };
-
   return (
-    <div className="slick-focus-emoji-field" ref={root}>
-      <button
-        type="button"
-        className="slick-focus-emoji-button"
-        aria-label={`${label}: ${value}. Change`}
-        title={value}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <EmojiImage ctx={ctx} name={value} index={index} />
-      </button>
-      {open && (
-        <div className="slick-focus-emoji-popover" role="dialog" aria-label={`Choose ${label.toLowerCase()}`}>
-          <input
-            type="search"
-            className="slick-focus-input"
-            placeholder="Search emoji"
-            aria-label="Search emoji"
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation();
-                setOpen(false);
-              } else if (event.key === 'Enter') {
-                event.preventDefault();
-                const first = results[0];
-                if (first) choose(`:${first}:`);
-                else if (EMOJI.test(typed)) choose(typed);
-              }
-            }}
-          />
-          {error && !index && (
-            <p className="slick-focus-hint">Couldn’t load your workspace’s emoji. Type a name instead.</p>
-          )}
-          {!index && !error && <p className="slick-focus-hint">Loading emoji…</p>}
-          <div className="slick-focus-emoji-grid">
-            {results.map((name) => (
-              <button
-                key={name}
-                type="button"
-                className="slick-focus-emoji-option"
-                title={`:${name}:`}
-                aria-label={name}
-                onClick={() => choose(`:${name}:`)}
-              >
-                <EmojiImage ctx={ctx} name={`:${name}:`} index={index} />
-              </button>
-            ))}
-          </div>
-          {index && !results.length && EMOJI.test(typed) && (
-            <button type="button" className="slick-focus-button-secondary" onClick={() => choose(typed)}>
-              Use {typed}
-            </button>
-          )}
+    <div className="slick-focus-emoji-panel" role="dialog" aria-label={`Choose ${label}`}>
+      <div className="slick-focus-search__field">
+        <ctx.elements.SvgIcon name="search" size={16} />
+        <input
+          type="text"
+          className="c-input_text"
+          placeholder="Search all emoji"
+          aria-label="Search emoji"
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              onClose();
+            } else if (event.key === 'Enter') {
+              event.preventDefault();
+              const first = results[0];
+              if (first) onChoose(`:${first}:`);
+              else if (EMOJI.test(typed)) onChoose(typed);
+            }
+          }}
+        />
+      </div>
+      {error && !index && <div className="slick-focus-desc">Couldn’t load your workspace’s emoji. Type a name.</div>}
+      {!index && !error && <div className="slick-focus-desc">Loading emoji…</div>}
+      <div className="slick-focus-emoji-grid">
+        {results.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className="c-button-unstyled slick-focus-emoji-option"
+            title={`:${name}:`}
+            aria-label={name}
+            onClick={() => onChoose(`:${name}:`)}
+          >
+            <EmojiImage ctx={ctx} name={`:${name}:`} index={index} />
+          </button>
+        ))}
+      </div>
+      {index && !results.length && EMOJI.test(typed) && (
+        <div>
+          <ctx.elements.Button type="outline" size="small" onClick={() => onChoose(typed)}>
+            Use {typed}
+          </ctx.elements.Button>
         </div>
       )}
     </div>
