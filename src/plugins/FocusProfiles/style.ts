@@ -27,7 +27,7 @@ export const css = `
 .slick-focus-menu kbd { font: inherit; font-size: 12px; opacity: 0.6; }
 .slick-focus-menu__separator { height: 1px; margin: 6px 0; background: ${fg(0.13)}; }
 
-.slick-focus-guard p { margin: 0 0 12px; }
+.slick-focus-guard__text { margin: 0 0 12px; }
 .slick-focus-link { color: ${accent}; cursor: pointer; }
 .slick-focus-link:hover { text-decoration: underline; }
 

@@ -28,6 +28,7 @@ import type { Store } from '../../app/store.ts';
 import { Switcher, type SwitcherContext } from './switcher.tsx';
 
 type Data = Record<string, any>;
+type StoredSection = { id: string; name: string; emoji: string; ids: string[] };
 type HeldStatus = {
   profile: string;
   set: { text: string; emoji: string };
@@ -61,12 +62,16 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private switcherOpen!: Store<boolean>;
   private switcher?: SwitcherContext;
   private savedJson = '';
+  private writes = 0;
+  private saving: Promise<unknown> = Promise.resolve();
+  private sectionsLoaded = false;
   private sectionMembers = new Map<string, string[]>();
   private levels = new Map<string, Level>();
   private revealed = new Set<string>();
   private prompted: string | null = null;
   private emojiIndex?: Promise<EmojiIndex>;
   private statusQueue: Promise<void> = Promise.resolve();
+  private statusBackoff = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
   private totals = new WeakMap<object, { version: number; mentions: number; unreads: number }>();
   private version = 0;
@@ -109,7 +114,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange() {
-    this.api.redux.refresh();
+    // Re-render the switcher for the button setting.
+    this.store.set({ ...this.state });
   }
 
   get state(): FocusState {
@@ -124,8 +130,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   // ---- state -------------------------------------------------------------
 
   private async pull() {
+    const writes = this.writes;
+    await this.saving;
     const stored = await this.api.storage.get<unknown>(STATE_KEY, null);
-    if (!this.api.isActive()) return;
+    // A save since this read began is newer than what we read.
+    if (!this.api.isActive() || writes !== this.writes) return;
     const json = JSON.stringify(stored);
     if (json === this.savedJson) return;
     this.savedJson = json;
@@ -135,10 +144,14 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   setState = (update: (state: FocusState) => FocusState) => {
     const next = coerceState(update(this.state));
     this.savedJson = JSON.stringify(next);
+    this.writes++;
     this.apply(next);
-    void this.api.storage.set(STATE_KEY, next).then((ok) => {
-      if (!ok) this.log('could not save focus profiles');
-    });
+    this.saving = this.saving
+      .then(() => this.api.storage.set(STATE_KEY, next))
+      .then((ok) => {
+        if (!ok) this.log('could not save focus profiles');
+      })
+      .catch((error) => this.log('could not save focus profiles', error));
   };
 
   setActive = (id: string | null) => this.setState((state) => ({ ...state, active: id }));
@@ -151,6 +164,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     if (before?.id !== after?.id) {
       this.revealed.clear();
       this.prompted = null;
+      this.statusBackoff = 0;
     }
     this.syncStatus();
     this.guardCurrentChannel();
@@ -172,14 +186,16 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   levelOf = (id: string): Level => {
     const profile = this.active;
-    if (!profile || this.revealed.has(id)) return 'notify';
-    const cached = this.levels.get(id);
-    if (cached) return cached;
-    const channel = this.api.redux.getRawState()?.channels?.[id];
-    const level = resolveLevel(profile, classify(id, channel), this.sectionMembers);
-    // An unloaded channel can't say whether it is a DM yet; look again next time.
-    if (channel) this.levels.set(id, level);
-    return level;
+    if (!profile) return 'notify';
+    let level = this.levels.get(id);
+    if (!level) {
+      const channel = this.api.redux.getRawState()?.channels?.[id];
+      level = resolveLevel(profile, classify(id, channel), this.sectionMembers);
+      // An unloaded channel can't say whether it is a DM yet; look again next time.
+      if (channel) this.levels.set(id, level);
+    }
+    // Opened anyway: shown, but still quiet.
+    return level === 'hide' && this.revealed.has(id) ? 'quiet' : level;
   };
 
   hides = (id: unknown): boolean => isConversationId(id) && this.levelOf(id) === 'hide';
@@ -336,7 +352,9 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   private guardCurrentChannel() {
     const id = currentChannelId();
-    if (!id || !this.hides(id)) {
+    // Until sections load, their channels look hidden.
+    const waiting = !this.sectionsLoaded && this.active?.rules.some((rule) => rule.kind === 'section');
+    if (!id || waiting || !this.hides(id)) {
       if (id !== this.prompted) this.prompted = null;
       return;
     }
@@ -347,11 +365,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       title: `Hidden by ${profile.name}`,
       body: (
         <div className="slick-focus-guard">
-          <p>
+          <div className="slick-focus-guard__text">
             <this.api.elements.MrkdwnElement
-              text={`${this.conversationLabel(id)} is hidden by your ${profile.emoji} *${escapeMrkdwn(profile.name)}* focus profile.`}
+              text={`${escapeMrkdwn(this.conversationLabel(id))} is hidden by your ${profile.emoji} *${escapeMrkdwn(profile.name)}* focus profile.`}
             />
-          </p>
+          </div>
           <button
             type="button"
             className="c-button-unstyled slick-focus-link"
@@ -430,7 +448,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private withProfileMenu(target: string | null, template: MenuTemplateItem[]): MenuTemplateItem[] {
-    if (!target || template.some((item) => item.key === MENU_KEY)) return template;
+    // Our own submenu renders through the same patched components.
+    if (!target || template.some((item) => item.key.startsWith(MENU_KEY))) return template;
     const item = this.profileMenu(target);
     if (!item) return template;
     const danger = template.findIndex((entry) => entry.danger);
@@ -581,34 +600,45 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return this.emojiIndex;
   };
 
+  private sectionsKey() {
+    const id = this.api.members.getCurrentMemberId();
+    return id ? `sections:${id}` : null;
+  }
+
+  private useSections(sections: StoredSection[]) {
+    const members = new Map<string, string[]>();
+    for (const section of sections) {
+      for (const channel of section.ids) members.set(channel, [...(members.get(channel) ?? []), section.id]);
+    }
+    this.sectionMembers = members;
+    this.sectionsLoaded = true;
+    this.sections.set(sections.map(({ id, name, emoji, ids }) => ({ id, name, emoji, count: ids.length })));
+    this.invalidate();
+  }
+
   private async loadSections() {
+    const key = this.sectionsKey();
     try {
+      // Last known sections first, so section rules apply at startup.
+      if (!this.sectionsLoaded && key) {
+        const cached = await this.api.storage.get<StoredSection[] | null>(key, null);
+        if (Array.isArray(cached) && this.api.isActive() && !this.sectionsLoaded) this.useSections(cached);
+      }
       const response = await this.api.userAPI<{ channel_sections?: Data[] }>(
         'users.channelSections.list',
         {},
         { signal: this.api.signal },
       );
       if (!this.api.isActive()) return;
-      const members = new Map<string, string[]>();
-      const list: SectionInfo[] = [];
+      const sections: StoredSection[] = [];
       for (const section of response.channel_sections ?? []) {
         const id = section?.channel_section_id;
-        const ids: unknown[] = section?.channel_ids_page?.channel_ids ?? [];
+        const ids = (section?.channel_ids_page?.channel_ids ?? []).filter(isConversationId);
         if (typeof id !== 'string' || !ids.length) continue;
-        list.push({
-          id,
-          name: section.name || sectionName(section.type),
-          emoji: section.emoji || '',
-          count: ids.length,
-        });
-        for (const channel of ids) {
-          if (!isConversationId(channel)) continue;
-          members.set(channel, [...(members.get(channel) ?? []), id]);
-        }
+        sections.push({ id, name: section.name || sectionName(section.type), emoji: section.emoji || '', ids });
       }
-      this.sectionMembers = members;
-      this.sections.set(list);
-      this.invalidate();
+      this.useSections(sections);
+      if (key) await this.api.storage.set(key, sections);
     } catch (error) {
       if (this.api.isActive()) this.log('could not load sidebar sections', error);
     }
@@ -633,9 +663,14 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private syncStatus() {
+    if (Date.now() < this.statusBackoff) return;
     this.statusQueue = this.statusQueue
       .then(() => this.applyStatus())
-      .catch((error) => this.log('could not update your status', error));
+      .catch((error) => {
+        // Don't retry a failing status call on every tick.
+        this.statusBackoff = Date.now() + 5 * 60_000;
+        this.log('could not update your status', error);
+      });
   }
 
   private currentStatus() {
@@ -658,7 +693,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       if (held) await this.releaseStatus(held);
       return;
     }
-    const set = { text: wanted.status.text, emoji: wanted.status.emoji || wanted.emoji };
+    const set = { text: wanted.status.text || wanted.name, emoji: wanted.status.emoji || wanted.emoji };
     const current = this.currentStatus();
     const ours = held && current.text === held.set.text && current.emoji === held.set.emoji;
     if (held?.profile === wanted.id && held.set.text === set.text && held.set.emoji === set.emoji) {
