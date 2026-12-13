@@ -101,7 +101,7 @@ class FuzzyMatcher {
     let a = FuzzyMatcher.searchWordBoundariesOnlyWorker(e, t, 0, n);
     if (!a)
       a = e.jumps.reduce(
-        (a: Node, r: Node) => (a || r === e ? a : FuzzyMatcher.searchWordBoundariesOnlyWorker(r, t, 1, n)),
+        (found: Node, r: Node) => (found || r === e ? found : FuzzyMatcher.searchWordBoundariesOnlyWorker(r, t, 1, n)),
         null,
       );
     return a;
@@ -121,14 +121,14 @@ class FuzzyMatcher {
     while (s.isSeparator && s.next) s = s.next;
     if (!i)
       i = e.jumps.reduce(
-        (t: Node, n: Node) =>
-          t ||
-          n.visited ||
-          n === e ||
-          ((a.searchForwardOnly || a.substringsOnly) && n.index < e.index) ||
-          (a.substringsOnly && n.index > e.index + 2)
-            ? t
-            : FuzzyMatcher.searchWordBoundariesOnlyWorker(n, s, 1, a),
+        (found: Node, jump: Node) =>
+          found ||
+          jump.visited ||
+          jump === e ||
+          ((a.searchForwardOnly || a.substringsOnly) && jump.index < e.index) ||
+          (a.substringsOnly && jump.index > e.index + 2)
+            ? found
+            : FuzzyMatcher.searchWordBoundariesOnlyWorker(jump, s, 1, a),
         null,
       );
     e.visited = false;

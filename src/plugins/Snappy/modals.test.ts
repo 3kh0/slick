@@ -140,6 +140,7 @@ test('adopts each react-modal copy once its trap appears and releases them on st
 
   const keep: boolean[] = [];
   class Modal {
+    readonly props = {};
     static setKeepBodyTrap(value: boolean) {
       keep.push(value);
     }

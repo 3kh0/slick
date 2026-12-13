@@ -446,7 +446,7 @@ export async function trace<T>(cdp: Cdp, categories: string[], fn: () => Promise
 }
 
 const isMark = (e: Json, name: string) => e.name === name && String(e.cat).includes('blink.user_timing');
-const isTask = (e: Json) => e.ph === 'X' && String(e.cat).includes('toplevel') && /RunTask$/.test(e.name);
+const isTask = (e: Json) => e.ph === 'X' && String(e.cat).includes('toplevel') && e.name.endsWith('RunTask');
 
 function topLevel(events: Json[]) {
   const byThread = new Map<string, Json[]>();
@@ -488,7 +488,7 @@ export function bootTrace(events: Json[], readyAtMs: number) {
 // Splits main-thread restyle/layout work at the bench:p:<phase> marks; each phase runs from the previous mark.
 function restylePhases(events: Json[]) {
   const marks = events
-    .filter((e) => /^bench:p:/.test(e.name) && String(e.cat).includes('blink.user_timing'))
+    .filter((e) => e.name.startsWith('bench:p:') && String(e.cat).includes('blink.user_timing'))
     .toSorted((a, b) => a.ts - b.ts);
   if (marks.length < 2) return null;
   const { pid, tid } = marks[0];

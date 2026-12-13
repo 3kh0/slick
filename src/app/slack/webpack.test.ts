@@ -191,9 +191,11 @@ function counted<T extends object>(values: T, reads: Record<string, number>): T 
 test('patchers run in registration order, each seeing the previous output, before registry and watchers', () => {
   const api = quietFixture();
   const order: string[] = [];
-  function target() {
-    return 'original';
-  }
+  const source = {
+    target() {
+      return 'original';
+    },
+  };
   api.patchModuleExports((exports: any) => {
     order.push(`generic-1:${exports.target()}`);
   });
@@ -223,7 +225,7 @@ test('patchers run in registration order, each seeing the previous output, befor
     (fn: any) => order.push(`watch:${fn()}`),
   );
 
-  const exports = api.load(counted({ target }, {}));
+  const exports = api.load(counted(source, {}));
   assert.deepEqual(order, [
     'generic-1:original',
     'fn-a:original',
