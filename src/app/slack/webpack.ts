@@ -211,20 +211,23 @@ let exportHooksInstalled = false;
 export function installExportHooks(): void {
   if (exportHooksInstalled) return;
   exportHooksInstalled = true;
-  patchExportFunction(HOOKABLE_EXPORTS, (original) => {
-    const name = original.name;
-    let chain = original;
-    let builtFrom: ExportWrapper[] | undefined;
-    return function hookedExport(...args: any[]) {
-      const wrappers = exportHooks.get(name);
-      if (!wrappers?.length) return original(...args);
-      if (wrappers !== builtFrom) {
-        chain = wrappers.reduce((fn, wrap) => wrap(fn), original);
-        builtFrom = wrappers;
-      }
-      return chain(...args);
-    };
-  });
+  for (const hookName of HOOKABLE_EXPORTS) {
+    const stop = patchExportFunction(hookName, (original) => {
+      stop();
+      const name = original.name;
+      let chain = original;
+      let builtFrom: ExportWrapper[] | undefined;
+      return function hookedExport(...args: any[]) {
+        const wrappers = exportHooks.get(name);
+        if (!wrappers?.length) return original(...args);
+        if (wrappers !== builtFrom) {
+          chain = wrappers.reduce((fn, wrap) => wrap(fn), original);
+          builtFrom = wrappers;
+        }
+        return chain(...args);
+      };
+    });
+  }
 }
 
 export function hookExport(name: HookableExport, wrap: ExportWrapper): () => void {
@@ -246,16 +249,25 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
   // Single own-property walk shared by patchExportFunction, patchModuleByExportName,
   // pendingMatchers, and exportWatchers so rspack ESM namespace getters are read once.
   let triggeredModulePatchers: Set<ModuleExportsPatcher> | undefined;
+  const watcherCount = exportWatchers.length;
+  let watchersCheckedInline = false;
   if (
-    (namedFunctionPatches.size > 0 || namedModulePatchers.size > 0) &&
+    (namedFunctionPatches.size > 0 || namedModulePatchers.size > 0 || watcherCount > 0) &&
     moduleExports &&
     typeof moduleExports === 'object'
   ) {
-    const collectValues = pendingMatchers.size > 0 || exportWatchers.length > 0;
+    const collectValues = pendingMatchers.size > 0;
     const hasFnPatches = namedFunctionPatches.size > 0;
     const hasModPatches = namedModulePatchers.size > 0;
+    watchersCheckedInline = watcherCount > 0;
     let descriptors: PropertyDescriptorMap | undefined;
     let values: any[] | null = null;
+    for (let i = 0; i < watcherCount; i++) {
+      const watcher = exportWatchers[i];
+      try {
+        if (watcher.matcher(moduleExports)) watcher.fire(moduleExports);
+      } catch {}
+    }
     for (const key in moduleExports) {
       if (!Object.hasOwn(moduleExports, key)) continue;
       let value: any;
@@ -264,7 +276,8 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
       } catch {
         continue;
       }
-      if (typeof value === 'function') {
+      const kind = typeof value;
+      if (kind === 'function') {
         const fnName = value.name;
         if (hasFnPatches && fnName) {
           const wrappers = namedFunctionPatches.get(fnName);
@@ -283,12 +296,32 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
             for (const p of patchers) triggeredModulePatchers.add(p);
           }
         }
+      } else if (kind === 'object' && value !== null) {
+        if (hasModPatches) {
+          const ctorName = value.constructor?.name;
+          if (ctorName && ctorName !== 'Object') {
+            const patchers = namedModulePatchers.get(ctorName);
+            if (patchers?.size) {
+              triggeredModulePatchers ??= new Set();
+              for (const p of patchers) triggeredModulePatchers.add(p);
+            }
+          }
+        }
+        if (watcherCount > 0) {
+          for (let i = 0; i < watcherCount; i++) {
+            const watcher = exportWatchers[i];
+            try {
+              if (watcher.matcher(value)) watcher.fire(value);
+            } catch {}
+          }
+        }
       }
       if (collectValues) (values ??= []).push(value);
     }
     if (descriptors) {
       moduleExports = Object.create(Object.getPrototypeOf(moduleExports), descriptors);
       module.exports = moduleExports;
+      watchersCheckedInline = false;
     }
     if (collectValues) ownValues = values;
   }
@@ -303,6 +336,7 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
             module.exports = replaced;
             moduleExports = replaced;
             ownValues = undefined;
+            watchersCheckedInline = false;
           }
         } catch (error) {
           console.error('[slick] module exports patcher threw:', error);
@@ -316,6 +350,7 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
           module.exports = replaced;
           moduleExports = replaced;
           ownValues = undefined;
+          watchersCheckedInline = false;
         }
       } catch (error) {
         console.error('[slick] module exports patcher threw:', error);
@@ -325,13 +360,15 @@ function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
 
   moduleRegistry.set(moduleId, moduleExports);
 
-  if (pendingMatchers.size > 0 || exportWatchers.length > 0) {
+  if (pendingMatchers.size > 0 || (exportWatchers.length > 0 && !watchersCheckedInline)) {
     if (ownValues === undefined) ownValues = readOwnValues(moduleExports);
     if (pendingMatchers.size > 0) checkPendingMatchers(moduleExports, ownValues);
-    for (let i = 0; i < exportWatchers.length; i++) {
-      const watcher = exportWatchers[i];
-      const found = matchExportOrProps(moduleExports, watcher.matcher, ownValues);
-      if (found !== undefined) watcher.fire(found);
+    if (!watchersCheckedInline) {
+      for (let i = 0; i < exportWatchers.length; i++) {
+        const watcher = exportWatchers[i];
+        const found = matchExportOrProps(moduleExports, watcher.matcher, ownValues);
+        if (found !== undefined) watcher.fire(found);
+      }
     }
   }
 

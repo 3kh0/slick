@@ -10,36 +10,28 @@ const OVERRIDE = 'transition-duration: .01ms !important; transition-delay: 0s !i
 /** Selectors per emitted rule. One unparseable selector voids its whole list. */
 const CHUNK = 200;
 const RESCAN_MS = 5_000;
-const FIRST_SCAN_MS = 3_000;
+const FIRST_SCAN_MS = 2_500;
 const SETTLE_MS = 1_000;
 const WORKSPACE = '.p-client_workspace, .p-workspace__primary_view';
 const SLICE_MS = 4;
 
 function hasDuration(style: CSSStyleDeclaration): boolean {
-  const duration = style.getPropertyValue('transition-duration');
+  const duration = style.transitionDuration ?? style.getPropertyValue('transition-duration');
   if (duration) return duration.includes('var(') || duration.split(',').some((part) => Number.parseFloat(part) > 0);
   // A shorthand built from var() leaves its longhands empty until computed.
-  return style.getPropertyValue('transition').includes('var(');
+  const shorthand = style.transition ?? style.getPropertyValue('transition');
+  return Boolean(shorthand && shorthand.includes('var('));
 }
 
 function hasFiniteAnimation(style: CSSStyleDeclaration): boolean {
-  const iter = style.getPropertyValue('animation-iteration-count');
+  const duration = style.animationDuration ?? style.getPropertyValue('animation-duration');
+  const shorthand = duration ? '' : (style.animation ?? style.getPropertyValue('animation'));
+  if (!duration && !shorthand) return false;
+  const iter = style.animationIterationCount ?? style.getPropertyValue('animation-iteration-count');
   if (iter && iter.includes('infinite')) return false;
-  const shorthand = style.getPropertyValue('animation');
   if (shorthand && shorthand.includes('infinite')) return false;
-  const duration = style.getPropertyValue('animation-duration');
   if (duration) return duration.includes('var(') || duration.split(',').some((part) => Number.parseFloat(part) > 0);
   return shorthand.includes('var(');
-}
-function* collect(rules: CSSRuleList): Generator<CSSStyleRule> {
-  for (const rule of rules) {
-    if (rule instanceof CSSStyleRule) {
-      yield rule;
-    }
-    // @media, @supports, @layer and nested rules all carry cssRules.
-    const nested = (rule as CSSGroupingRule).cssRules;
-    if (nested?.length) yield* collect(nested);
-  }
 }
 
 export type TransitionOverride = { stop(): void };
@@ -98,17 +90,27 @@ export function overrideTransitions(
       if (scanned.get(sheet) === rules.length) continue;
       const count = rules.length;
       let step = 0;
-      for (const rule of collect(rules)) {
-        const selector = rewriter?.visit(rule);
-        if (!mutated.has(rule) && rule.style) {
-          const hasT = hasDuration(rule.style);
-          const hasA = hasFiniteAnimation(rule.style);
-          if (hasT || hasA) {
-            if (typeof rule.style.setProperty === 'function') pendingMutate.push({ rule, hasT, hasA });
-            else if (hasT) fallback.add(selector ?? rule.selectorText);
+      const stack: CSSRuleList[] = [rules];
+      while (stack.length) {
+        const list = stack.pop()!;
+        for (let i = 0; i < list.length; i++) {
+          const rule = list[i];
+          if (rule instanceof CSSStyleRule) {
+            const selector = rewriter?.visit(rule);
+            const style = rule.style;
+            if (!mutated.has(rule) && style && style.length > 0) {
+              const hasT = hasDuration(style);
+              const hasA = hasFiniteAnimation(style);
+              if (hasT || hasA) {
+                if (typeof style.setProperty === 'function') pendingMutate.push({ rule, hasT, hasA });
+                else if (hasT) fallback.add(selector ?? rule.selectorText);
+              }
+            }
+            if ((++step & 255) === 0) yield;
           }
+          const nested = (rule as CSSGroupingRule).cssRules;
+          if (nested?.length) stack.push(nested);
         }
-        if ((++step & 255) === 0) yield;
       }
       visited.set(sheet, count);
     }

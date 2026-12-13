@@ -42,9 +42,15 @@ type ScrollerProto = {
 };
 
 function resolveComponentProto(component: unknown): ScrollerProto | null {
-  const fn = component as { prototype?: ScrollerProto; type?: { prototype?: ScrollerProto } } | null;
-  if (typeof fn?.prototype?.setupScrollerResizeListener === 'function') return fn.prototype;
-  if (typeof fn?.type?.prototype?.setupScrollerResizeListener === 'function') return fn.type.prototype;
+  let cur: any = component;
+  for (let depth = 0; cur && depth < 6; depth++) {
+    if (typeof cur.prototype?.setupScrollerResizeListener === 'function') return cur.prototype;
+    if (cur.originalComponent) cur = cur.originalComponent;
+    else if (cur.type) cur = cur.type;
+    else if (cur.WrappedComponent) cur = cur.WrappedComponent;
+    else if (cur.render) cur = cur.render;
+    else break;
+  }
   return null;
 }
 

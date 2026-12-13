@@ -460,8 +460,15 @@ function wrapRender<F extends (type: any, props: any, ...rest: any[]) => any>(re
 function wrapJsx<F extends (type: any, props: any, key?: any) => any>(render: F): F {
   if (renderWrappers.has(render)) return render;
   const wrapped = function (this: unknown, type: any, props: any, key?: any) {
-    if (typeof type === 'string' && !hasPrimitivePatches) {
+    const kind = typeof type;
+    if (!hasPrimitivePatches && (kind === 'string' || kind === 'symbol')) {
       return arguments.length > 2 ? render(type, props, key) : render(type, props);
+    }
+    if (type !== null && (kind === 'function' || kind === 'object') && !(props && props.__original)) {
+      const cached = resolved.get(type);
+      if (cached !== undefined) {
+        return arguments.length > 2 ? render(cached, props, key) : render(cached, props);
+      }
     }
     const resolvedType = resolveType(type, props);
     return arguments.length > 2 ? render(resolvedType, props, key) : render(resolvedType, props);
