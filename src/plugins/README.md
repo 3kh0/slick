@@ -248,7 +248,7 @@ Declare `'notifications'`. Hooks run synchronously in the following order, with 
 
 1. `api.notifications.filter(ctx => !blocked.has(ctx.senderId))` can veto an alert before Slack plays sound or hands it to the OS. Filters also see huddles, reminders and sound-only events. Check `ctx.name` and `ctx.isCall` to narrow the scope.
 2. `api.notifications.transform(({ message }) => ({ ...message, text: 'Hidden' }))` runs for message payloads. Return a new message or `undefined` to keep the current one. Never mutate Slack's objects.
-3. `api.notifications.present(ctx => ...)` can return a function to deliver a replacement when Slack dispatches the thunk. The first replacement wins. Return `undefined` to continue to the next presenter or Slack.
+3. `api.notifications.present(ctx => ({ title, body, anonymous, silent }))` changes the banner Slack builds for that alert. `anonymous` drops the sender's name and photo, the conversation name and image previews; `silent` skips Slack's sound. Later presenters override `title` and `body`; `anonymous` and `silent` add up. Return `undefined` to leave the banner alone. Check `api.notifications.canRewrite` first: when it's false, only `silent` takes effect.
 
 `ctx.originalMessage` stays unchanged while `ctx.message` reflects prior transforms. IDs (`senderId`, `channelId`, `teamId`) can be absent. A throwing hook suppresses that alert to avoid leaking content.
 

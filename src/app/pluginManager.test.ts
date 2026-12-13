@@ -30,6 +30,7 @@ const bundle = await build({
       export const patchingReady = Promise.resolve();
       export const reactReady = Promise.resolve();
       export const reduxReady = Promise.resolve({});
+      export const patchThunk = () => { globalThis.thunks++; return () => globalThis.thunks--; };
       export const rtmReady = Promise.resolve({});
       export const getComponent = () => {};
       export const getComponentSource = () => {};
@@ -78,6 +79,7 @@ async function fixture() {
     window: events,
     location: { pathname: '/client/T1/C1' },
     registrations: 0,
+    thunks: 0,
   });
   runInContext(bundle.outputFiles[0]!.text, context);
   let saved = '{}';
@@ -118,7 +120,7 @@ async function fixture() {
   class Probe extends SlickPlugin {
     static id = 'Probe';
     static pluginName = 'Probe';
-    static requiredAPIs = [];
+    static requiredAPIs = ['notifications'];
     static defaultEnabled = true;
     async start() {
       starts.push(this);
@@ -148,6 +150,22 @@ async function fixture() {
     },
   };
 }
+
+test('notification registrations share patches and release them when the plugin stops', async () => {
+  const f = await fixture();
+  await f.manager.reconcile();
+  const { notifications } = f.starts[0].api;
+  const remove = notifications.filter(() => true);
+  const count = f.context.thunks;
+  assert.ok(count > 0);
+  notifications.transform(() => undefined);
+  notifications.present(() => undefined);
+  remove();
+  assert.equal(f.context.thunks, count);
+  await f.config.setPluginEnabled('Probe', false);
+  await f.manager.reconcile();
+  assert.equal(f.context.thunks, 0);
+});
 
 test('workspace changes dispose resources, restart once and preserve the global toggle', async () => {
   const f = await fixture();

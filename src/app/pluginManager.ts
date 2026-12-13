@@ -10,7 +10,7 @@ import { readStoredFile } from './api/storedFiles.ts';
 import { Store } from './store.ts';
 import { onDocument, setStyle } from './api/css.ts';
 import { deferResizeWork } from './api/resize.ts';
-import type { PluginChannel, SlickBridge } from './bridge.ts';
+import { getBridge, type PluginChannel, type SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
 import {
   getComponent,
@@ -23,7 +23,7 @@ import {
   waitForComponent,
   waitForRenderedComponent,
 } from './slack/react.tsx';
-import { patchThunk, reduxReady } from './slack/redux.ts';
+import { getRawState, patchThunk, reduxReady } from './slack/redux.ts';
 import { rtmReady } from './slack/rtm.ts';
 import {
   findModuleId,
@@ -46,7 +46,9 @@ import { currentWorkspaceId, watchWorkspace } from './workspaces.ts';
 const loadAPIs = createAPILoader({
   redux: () => reduxReady,
   notifications: (): Promise<ReturnType<typeof import('./api/notifications.ts').setupNotifications>> =>
-    import('./api/notifications.ts').then((m) => m.setupNotifications(patchThunk)),
+    import('./api/notifications.ts').then((m) =>
+      m.setupNotifications(patchThunk, { bridge: getBridge(), global: globalThis, hookExport, getState: getRawState }),
+    ),
   rtm: () => rtmReady,
   messages: (): Promise<import('./slack/messages.ts').MessagesAPI> =>
     import('./slack/messages.ts').then((m) => m.messagesReady),
@@ -230,6 +232,7 @@ function createScopedAPI(
         filter: tracked(base.notifications.filter),
         transform: tracked(base.notifications.transform),
         present: tracked(base.notifications.present),
+        canRewrite: base.notifications.canRewrite,
         sound: tracked(base.notifications.sound),
       });
     },

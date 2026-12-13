@@ -43,6 +43,9 @@ export interface SlickBridge {
   plugin(id: string): PluginChannel;
 
   fetch(url: string, init?: RequestInit): Promise<{ status: number; body: string }>;
+
+  /** Electron: rewrite each payload Slack sends to `desktop.notice.notify`; return null to drop it. */
+  onNotify?(rewrite: (options: Record<string, unknown>) => Record<string, unknown> | null): () => void;
 }
 
 // The preload global is a one-shot claim (contextBridge makes it
