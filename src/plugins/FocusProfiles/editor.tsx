@@ -322,7 +322,13 @@ function ProfileDetail({
       <div className="slick-focus-divider" />
 
       <fieldset className="c-fieldset">
-        <legend className="c-legend">Status and notifications</legend>
+        <legend className="c-legend">While this profile is on</legend>
+        <Check
+          checked={profile.grey}
+          onChange={(grey) => update((p) => ({ ...p, grey }))}
+          label="Grey out Slack"
+          subtext="Switches to a grey theme, like Slack’s focus mode. Only on this computer."
+        />
         <Check
           checked={status.enabled}
           onChange={(enabled) => update((p) => ({ ...p, status: { ...p.status, enabled } }))}

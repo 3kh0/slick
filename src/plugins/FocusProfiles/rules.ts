@@ -19,6 +19,8 @@ export type Profile = {
   allMpims: Level | null;
   /** Sidebar pages to hide, and to block however they're opened. */
   pages: PageId[];
+  /** Slack's grey focus theme while the profile is on, on this computer only. */
+  grey: boolean;
   status: ProfileStatus;
   schedule: Window[];
 };
@@ -90,6 +92,7 @@ export function newProfile(name = 'New profile'): Profile {
     allDms: null,
     allMpims: null,
     pages: [],
+    grey: true,
     status: { enabled: false, text: '', emoji: '', dnd: false },
     schedule: [],
   };
@@ -138,6 +141,7 @@ export function coerceProfile(value: unknown): Profile | null {
     allDms: level(value.allDms),
     allMpims: level(value.allMpims),
     pages: Array.isArray(value.pages) ? PAGES.map((page) => page.id).filter((id) => value.pages.includes(id)) : [],
+    grey: value.grey !== false,
     status: {
       enabled: status.enabled === true,
       text: text(status.text, 100),

@@ -176,3 +176,10 @@ test('pages keep Slack order, drop unknown ids, and match their rows and views',
   assert.equal(pageForView(focus, 'C123'), undefined);
   assert.deepEqual(coerceState({ profiles: [{ id: 'q' }] }).profiles[0]!.pages, []);
 });
+
+test('profiles grey out Slack unless told not to', () => {
+  const [on, off] = coerceState({ profiles: [{ id: 'a' }, { id: 'b', grey: false }] }).profiles;
+  assert.equal(on!.grey, true);
+  assert.equal(off!.grey, false);
+  assert.equal(newProfile().grey, true);
+});

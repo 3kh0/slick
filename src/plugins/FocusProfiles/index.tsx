@@ -45,7 +45,7 @@ import {
 } from './surfaces.ts';
 import { adjustTotal, clearCounts, hiddenCounts, type Hidden } from './unreads.ts';
 import type { Store } from '../../app/store.ts';
-import { setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
+import { FocusTrigger, setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
 
 type Data = Record<string, any>;
 type ViewInfo = { container?: string; view?: { id?: string; viewType?: string } };
@@ -66,6 +66,16 @@ const SYNC_MS = 15_000;
 const SETTLE_MS = 60_000;
 const SNOOZE_MINUTES = 24 * 60;
 const MENU_KEY = 'slick-focus-profiles';
+// Slack's grey focus mode theme, in the shape of its ia_theme pref.
+const GREY_THEME = {
+  primary: { palette: 'gray' },
+  highlight1: { palette: 'gray' },
+  highlight2: { palette: 'mojito' },
+  important: { palette: 'gray' },
+  brightness: 6,
+  sidebarInverted: true,
+  useCustomHex: false,
+};
 const isViewContainerContext = (exp: any): exp is ViewContainer =>
   exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'ViewContainerContext';
 
@@ -82,6 +92,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private store!: Store<FocusState>;
   private sections!: Store<SectionInfo[]>;
   private switcherOpen!: Store<boolean>;
+  private switcherAnchor!: Store<HTMLElement | null>;
   private focus!: Store<string | null>;
   private emojiPicker!: Store<EmojiTrigger | null>;
   private viewContainer!: Store<ViewContainer | null>;
@@ -106,6 +117,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.store = new this.api.Store<FocusState>({ profiles: [], active: null, scheduled: null });
     this.sections = new this.api.Store<SectionInfo[]>([]);
     this.switcherOpen = new this.api.Store<boolean>(false);
+    this.switcherAnchor = new this.api.Store<HTMLElement | null>(null);
     this.focus = new this.api.Store<string | null>(null);
     this.emojiPicker = new this.api.Store<EmojiTrigger | null>(null);
     this.viewContainer = new this.api.Store<ViewContainer | null>(null);
@@ -121,6 +133,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.patchViews();
     this.patchMenus();
     this.patchTopBar();
+    this.patchFocusMode();
     setSwitcherHost(this.switcherContext);
     this.api.settings.addTab({
       label: 'Focus profiles',
@@ -152,8 +165,9 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange() {
-    // Re-render the switcher for the button setting.
+    // Re-render the switcher and Slack's focus button for the new settings.
     this.store.set({ ...this.state });
+    this.invalidate();
   }
 
   get state(): FocusState {
@@ -558,10 +572,45 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     ));
   }
 
+  // ---- Slack's focus mode -----------------------------------------------
+
+  private get replacesFocusMode() {
+    return this.config.replaceFocusMode !== false;
+  }
+
+  /** Never writes Slack's focus mode, which syncs across devices; only changes what this window reads. */
+  private patchFocusMode() {
+    this.api.redux.patchSlice('userPrefs', (key, value) =>
+      key === 'ia_theme' && this.active?.grey ? GREY_THEME : value,
+    );
+    this.api.redux.patchSlice('silentSidebar', (key, value) =>
+      key === 'focusModeActiveStartTs' && this.replacesFocusMode ? null : value,
+    );
+    this.api.patchComponent<Data>('SilentSidebarTrigger', (Original) => (props) => {
+      this.store.use();
+      return this.replacesFocusMode ? <FocusTrigger /> : <Original {...props} />;
+    });
+    const replaces = () => this.api.isActive() && this.replacesFocusMode;
+    const openSwitcher = () => {
+      this.switcherAnchor.set(document.querySelector<HTMLElement>('.slick-focus-trigger'));
+      this.switcherOpen.set(true);
+    };
+    this.api.redux.patchThunk(
+      'toggleFocusMode',
+      (original) =>
+        function (this: unknown, ...args: unknown[]) {
+          if (!replaces()) return original.apply(this, args);
+          openSwitcher();
+          return () => Promise.resolve();
+        },
+    );
+  }
+
   private get switcherContext(): SwitcherContext {
     return (this.switcher ??= {
       store: this.store,
       open: this.switcherOpen,
+      anchor: this.switcherAnchor,
       setActive: this.setActive,
       openEditor: () => this.openEditor(),
       showButton: () => this.config.showButton === true,
@@ -574,11 +623,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.code !== 'KeyF') return;
     event.preventDefault();
     event.stopPropagation();
+    this.switcherAnchor.set(null);
     this.switcherOpen.set(!this.switcherOpen.get());
   };
 
   openEditor = (select?: string) => {
     this.switcherOpen.set(false);
+    this.switcherAnchor.set(null);
     this.focus.set(select ?? null);
     void this.api.settings.openTab().then((opened) => {
       if (opened || !this.api.isActive()) return;
@@ -658,10 +709,12 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   private switchHint = () => {
     const keys = /Mac/.test(navigator.userAgent) ? '⌘⌥F' : 'Ctrl+Alt+F';
-    const button = this.config.showButton === true;
+    const places = [
+      this.replacesFocusMode && 'the focus button at the bottom of the sidebar',
+      this.config.showButton === true && 'the focus button in the top bar',
+    ].filter(Boolean);
     const shortcut = this.config.shortcut === true;
-    if (button && shortcut) return `Turn one on from the focus button in the top bar, or press ${keys}.`;
-    if (button) return 'Turn one on from the focus button in the top bar.';
+    if (places.length) return `Turn one on from ${places.join(' or ')}${shortcut ? `, or press ${keys}` : ''}.`;
     if (shortcut) return `Press ${keys} to turn one on.`;
     return 'Turn one on with its switch below.';
   };

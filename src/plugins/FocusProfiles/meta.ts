@@ -14,9 +14,16 @@ export const settings = {
     description: 'Ctrl+Alt+F (⌘⌥F on a Mac) opens the profile switcher',
     default: true,
   },
+  replaceFocusMode: {
+    type: 'boolean',
+    label: 'Replace Slack’s focus mode',
+    description:
+      'Slack’s focus button opens your profiles instead. Focus mode turned on from another device is ignored here.',
+    default: true,
+  },
   showButton: {
     type: 'boolean',
-    label: 'Show the switcher in the top bar',
-    default: true,
+    label: 'Also show the switcher in the top bar',
+    default: false,
   },
 } as const satisfies SettingsSchema;

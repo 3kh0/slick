@@ -5,6 +5,8 @@ import type { FocusState } from './rules.ts';
 export type SwitcherContext = {
   store: Store<FocusState>;
   open: Store<boolean>;
+  /** What the menu opens from; the top-bar button when unset. */
+  anchor: Store<HTMLElement | null>;
   setActive(id: string | null): void;
   openEditor(): void;
   showButton(): boolean;
@@ -52,6 +54,46 @@ export function setSwitcherHost(ctx: SwitcherContext | null): void {
   for (const listener of listeners) listener();
 }
 
+/** Stands in for Slack's focus mode button. */
+export function FocusTrigger() {
+  const current = React.useSyncExternalStore(subscribe, () => host);
+  return current ? <FocusTriggerView key={current.key} ctx={current.ctx} /> : null;
+}
+
+function FocusTriggerView({ ctx }: { ctx: SwitcherContext }) {
+  const state = ctx.store.use();
+  const open = ctx.open.use();
+  const active = state.profiles.find((profile) => profile.id === state.active);
+  const label = active ? `Focus: ${active.name}` : 'Focus profiles';
+  return (
+    <ctx.elements.Tooltip tip={open ? null : label} position="right">
+      <button
+        type="button"
+        className={`c-button-unstyled p-control_strip__circle_button slick-focus-trigger${active ? ' p-control_strip__circle_button--active' : ''}`}
+        aria-label={active ? `Focus profile: ${active.name}` : 'Focus profiles'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(event) => {
+          ctx.anchor.set(event.currentTarget);
+          ctx.open.set(!open);
+        }}
+      >
+        {active ? <Emoji elements={ctx.elements} name={active.emoji} /> : <TargetIcon size={20} />}
+      </button>
+    </ctx.elements.Tooltip>
+  );
+}
+
+type Position = { top?: number; bottom?: number; left?: number; right?: number };
+
+function placeMenu(anchor: HTMLElement | null | undefined): Position {
+  const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : undefined;
+  if (!rect?.width) return { top: 48, right: Math.max(8, window.innerWidth / 2 - 140) };
+  // Slack's focus button sits at the bottom of the rail, so open upwards from it.
+  if (rect.top > window.innerHeight / 2) return { bottom: window.innerHeight - rect.top + 6, left: rect.left };
+  return { top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) };
+}
+
 export function Switcher() {
   const current = React.useSyncExternalStore(subscribe, () => host);
   return current ? <SwitcherView key={current.key} ctx={current.ctx} /> : null;
@@ -62,29 +104,30 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const open = ctx.open.use();
   const button = React.useRef<HTMLButtonElement>(null);
   const menu = React.useRef<HTMLDivElement>(null);
-  const [position, setPosition] = React.useState<{ top: number; right: number } | null>(null);
+  const [position, setPosition] = React.useState<Position | null>(null);
   const active = state.profiles.find((profile) => profile.id === state.active);
   const showButton = ctx.showButton();
 
   React.useLayoutEffect(() => {
     if (!open) return;
-    const rect = button.current?.getBoundingClientRect();
     setPosition(
-      rect && rect.width
-        ? { top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) }
-        : { top: 48, right: Math.max(8, window.innerWidth / 2 - 140) },
+      placeMenu(ctx.anchor.get() ?? button.current ?? document.querySelector<HTMLElement>('.slick-focus-trigger')),
     );
   }, [open]);
 
   React.useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const close = () => ctx.open.set(false);
+    const close = () => {
+      ctx.open.set(false);
+      ctx.anchor.set(null);
+    };
     window.addEventListener(
       'mousedown',
       (event) => {
         const target = event.target as Node;
-        if (!menu.current?.contains(target) && !button.current?.contains(target)) close();
+        const anchor = ctx.anchor.get() ?? button.current;
+        if (!menu.current?.contains(target) && !anchor?.contains(target)) close();
       },
       { capture: true, signal: controller.signal },
     );
@@ -116,6 +159,7 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const pick = (id: string | null) => {
     ctx.setActive(id);
     ctx.open.set(false);
+    ctx.anchor.set(null);
   };
 
   return (
@@ -130,20 +174,17 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
             title={active ? `Focus: ${active.name}` : 'Focus profiles'}
             aria-haspopup="menu"
             aria-expanded={open}
-            onClick={() => ctx.open.set(!open)}
+            onClick={(event) => {
+              ctx.anchor.set(event.currentTarget);
+              ctx.open.set(!open);
+            }}
           >
             {active ? <Emoji elements={ctx.elements} name={active.emoji} /> : <TargetIcon />}
           </button>
         </div>
       )}
       {open && position && (
-        <div
-          ref={menu}
-          role="menu"
-          aria-label="Focus profiles"
-          className="slick-focus-menu"
-          style={{ top: position.top, right: position.right }}
-        >
+        <div ref={menu} role="menu" aria-label="Focus profiles" className="slick-focus-menu" style={position}>
           <div className="slick-focus-menu__header">Focus profile</div>
           {state.profiles.map((profile, index) => (
             <button
