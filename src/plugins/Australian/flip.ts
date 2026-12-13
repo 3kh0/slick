@@ -18,12 +18,14 @@ for (const token of PAIRS) {
   if (!MAP.has(down)) MAP.set(down, up);
 }
 
-const segmenter =
-  typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-    : null;
+let segmenter: Intl.Segmenter | null | undefined;
 
 function graphemes(text: string): string[] {
+  if (segmenter === undefined)
+    segmenter =
+      typeof Intl !== 'undefined' && 'Segmenter' in Intl
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null;
   if (segmenter) return Array.from(segmenter.segment(text), (it) => it.segment);
   return Array.from(text);
 }
