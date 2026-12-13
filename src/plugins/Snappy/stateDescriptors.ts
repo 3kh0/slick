@@ -1,13 +1,10 @@
-// Opt into Slack's existing tracked-state fast paths without replacing its
+// Opt into Slack's existing native fast paths without replacing its
 // implementation or writing stored experiment assignments. The caller installs
 // this patcher before Slack initializes; these choices apply for that boot.
 
-type Gate = (...args: any[]) => any;
+import type { ExportEntries } from '../../app/slack/webpack.ts';
 
-export type NativeStateGateOptions = {
-  sharedStateDescriptors: boolean;
-  stableSelectorShapes: boolean;
-};
+type Gate = (...args: any[]) => any;
 
 const gateSpecs = [
   {
@@ -22,7 +19,21 @@ const gateSpecs = [
     enumKey: 'HotPathStableShapes',
     toggleName: 'hot_path_stable_shapes',
   },
+  {
+    option: 'nativeFastPaths',
+    name: 'shouldUseVirtualListPerfFixes',
+    enumKey: 'VirtualListPerfFixes',
+    toggleName: 'virtual_list_perf_fixes',
+  },
+  {
+    option: 'nativeFastPaths',
+    name: 'shouldUseSidebarRowViewModel',
+    enumKey: 'SidebarRowViewModel',
+    toggleName: 'sidebar_row_view_model',
+  },
 ] as const;
+
+export type NativeStateGateOptions = Partial<Record<(typeof gateSpecs)[number]['option'], boolean>>;
 
 const sourcePatterns = gateSpecs.map(
   ({ name, enumKey }) =>
@@ -32,7 +43,9 @@ const sourcePatterns = gateSpecs.map(
 );
 
 /** Snapshot the requested options; changing settings requires a renderer reload. */
-export function createNativeStateGatePatcher(options: NativeStateGateOptions): (namespace: any) => any | undefined {
+export function createNativeStateGatePatcher(
+  options: NativeStateGateOptions,
+): (namespace: object, entries: ExportEntries) => object | undefined {
   const enabled = gateSpecs.map(({ option }) => options[option] === true);
   if (!enabled.some(Boolean)) return () => undefined;
 
@@ -69,38 +82,41 @@ export function createNativeStateGatePatcher(options: NativeStateGateOptions): (
     return wrapped;
   };
 
-  return (namespace) => {
-    if (!namespace || typeof namespace !== 'object') return;
-    let gates: { key: string; index: number }[] | undefined;
+  return (namespace, { keys, values }) => {
+    // Look for the toggle enum first so other modules' functions are never read.
     let recognizedEnums = 0;
-
-    for (const key in namespace) {
-      if (!Object.hasOwn(namespace, key)) continue;
-      try {
-        const value = namespace[key];
-        if (value && typeof value === 'object') {
-          for (let i = 0; i < gateSpecs.length; i++) {
-            const spec = gateSpecs[i];
-            if (enabled[i] && Object.getOwnPropertyDescriptor(value, spec.enumKey)?.value === spec.toggleName) {
-              recognizedEnums |= 1 << i;
-            }
+    for (const value of values) {
+      if (!value || typeof value !== 'object') continue;
+      for (let i = 0; i < gateSpecs.length; i++) {
+        const spec = gateSpecs[i];
+        if (!enabled[i]) continue;
+        try {
+          if (
+            Object.hasOwn(value, spec.enumKey) &&
+            Object.getOwnPropertyDescriptor(value, spec.enumKey)?.value === spec.toggleName
+          ) {
+            recognizedEnums |= 1 << i;
           }
+        } catch {
+          // An unrelated lazy export must not prevent Slack's module loading.
         }
-        const index = recognizeGate(value);
-        if (index !== undefined) (gates ??= []).push({ key, index });
-      } catch {
-        // An unrelated lazy export must not prevent Slack's module loading.
       }
     }
-    if (!recognizedEnums || !gates?.some(({ index }) => recognizedEnums & (1 << index))) return;
+    if (!recognizedEnums) return;
+
+    let gates: { key: string; index: number }[] | undefined;
+    for (let k = 0; k < values.length; k++) {
+      const index = recognizeGate(values[k]);
+      if (index !== undefined && recognizedEnums & (1 << index)) (gates ??= []).push({ key: keys[k], index });
+    }
+    if (!gates) return;
 
     const checkedGate = (value: unknown): unknown => {
       const index = recognizeGate(value);
       return index !== undefined && recognizedEnums & (1 << index) ? wrapGate(value as Gate) : value;
     };
     const descriptors = Object.getOwnPropertyDescriptors(namespace);
-    for (const { key, index } of gates) {
-      if (!(recognizedEnums & (1 << index))) continue;
+    for (const { key } of gates) {
       const descriptor = descriptors[key];
       if (!descriptor) continue;
       if ('value' in descriptor) {
