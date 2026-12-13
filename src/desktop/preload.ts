@@ -66,6 +66,8 @@ function runClientPreload() {
   const safeMode = typeof boot?.safeMode === 'boolean' ? boot.safeMode : undefined;
   const initialSettings =
     safeMode === undefined || typeof boot?.initialSettings !== 'string' ? undefined : boot.initialSettings;
+  const initialUserCss = typeof boot?.initialUserCss === 'string' ? boot.initialUserCss : undefined;
+  const hasUserPlugins = typeof boot?.hasUserPlugins === 'boolean' ? boot.hasUserPlugins : undefined;
   const paths =
     boot?.paths && typeof boot.paths === 'object' && !Array.isArray(boot.paths)
       ? (boot.paths as Record<string, string>)
@@ -86,6 +88,8 @@ function runClientPreload() {
     paths,
     safeMode: safeMode ?? false,
     initialSettings,
+    initialUserCss,
+    hasUserPlugins,
 
     readSettings: () => call('readSettings'),
     writeSettings: (text: string) => call('writeSettings', [text]),

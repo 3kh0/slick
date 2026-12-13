@@ -72,27 +72,46 @@ export function createNativeStateGatePatcher(options: NativeStateGateOptions): (
   return (namespace) => {
     if (!namespace || typeof namespace !== 'object') return;
     let gates: { key: string; index: number }[] | undefined;
-    let recognizedEnums = 0;
+    let hasObject = false;
 
     for (const key in namespace) {
       if (!Object.hasOwn(namespace, key)) continue;
+      let value: unknown;
       try {
-        const value = namespace[key];
-        if (value && typeof value === 'object') {
-          for (let i = 0; i < gateSpecs.length; i++) {
-            const spec = gateSpecs[i];
-            if (enabled[i] && Object.getOwnPropertyDescriptor(value, spec.enumKey)?.value === spec.toggleName) {
-              recognizedEnums |= 1 << i;
-            }
-          }
-        }
-        const index = recognizeGate(value);
-        if (index !== undefined) (gates ??= []).push({ key, index });
+        value = namespace[key];
       } catch {
-        // An unrelated lazy export must not prevent Slack's module loading.
+        continue;
+      }
+      if (typeof value === 'function') {
+        const name = value.name;
+        if (name === 'shouldShareReduxStateDescriptors' || name === 'shouldUseHotPathStableShapes') {
+          const index = recognizeGate(value);
+          if (index !== undefined) (gates ??= []).push({ key, index });
+        }
+      } else if (!hasObject && value && typeof value === 'object') {
+        hasObject = true;
       }
     }
-    if (!recognizedEnums || !gates?.some(({ index }) => recognizedEnums & (1 << index))) return;
+    if (!gates || !hasObject) return;
+
+    let recognizedEnums = 0;
+    for (const key in namespace) {
+      if (!Object.hasOwn(namespace, key)) continue;
+      let value: unknown;
+      try {
+        value = namespace[key];
+      } catch {
+        continue;
+      }
+      if (!value || typeof value !== 'object') continue;
+      for (let i = 0; i < gateSpecs.length; i++) {
+        const spec = gateSpecs[i];
+        if (enabled[i] && Object.getOwnPropertyDescriptor(value, spec.enumKey)?.value === spec.toggleName) {
+          recognizedEnums |= 1 << i;
+        }
+      }
+    }
+    if (!recognizedEnums || !gates.some(({ index }) => recognizedEnums & (1 << index))) return;
 
     const checkedGate = (value: unknown): unknown => {
       const index = recognizeGate(value);

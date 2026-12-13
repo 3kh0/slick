@@ -31,11 +31,17 @@ export function privilegedSchemes(): Electron.CustomScheme[] {
 }
 
 let bundleCandidates: string[] = [];
+let cachedAppUrl: string | null = null;
 
 export function appUrl(): string {
+  // In non-hot desktop builds slick.js is immutable for the process lifetime;
+  // cache its ?v=<mtime> URL to avoid sync statSync during preload boot IPC.
+  if (cachedAppUrl && !process.env.SLICK_HOT) return cachedAppUrl;
   for (const bundle of bundleCandidates) {
     try {
-      return `slick://app/slick.js?v=${Math.trunc(statSync(bundle).mtimeMs)}`;
+      const url = `slick://app/slick.js?v=${Math.trunc(statSync(bundle).mtimeMs)}`;
+      cachedAppUrl = url;
+      return url;
     } catch {}
   }
   return 'slick://app/slick.js';

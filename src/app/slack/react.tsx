@@ -40,12 +40,15 @@ function isOriginalComponentObject(value: any): value is OriginalComponentObject
   );
 }
 
+const REACT_MEMO = Symbol.for('react.memo');
+const REACT_FORWARD_REF = Symbol.for('react.forward_ref');
+
 export function getComponentName(component: any): string | null {
   if (!component) return null;
 
   if (typeof component === 'object') {
-    if (component.$$typeof === Symbol.for('react.memo')) return getComponentName(component.type);
-    if (component.$$typeof === Symbol.for('react.forward_ref')) {
+    if (component.$$typeof === REACT_MEMO) return getComponentName(component.type);
+    if (component.$$typeof === REACT_FORWARD_REF) {
       return component.displayName || component.render?.displayName || component.render?.name || null;
     }
     if (component.$$typeof === originalComponentSymbol) return component.displayName || null;
@@ -338,40 +341,48 @@ function applyReplacer<P = any>(replacer: ComponentReplacer<P>, original: Compon
   return replaced;
 }
 
+let hasPrimitivePatches = false;
+
 function resolveType(type: any, props: any): any {
   // `__original` lets a replacement render its wrapped component once.
-  if (props?.__original) {
+  if (props !== null && props !== undefined && props.__original) {
     delete props.__original;
     return type;
   }
-  if (typeof type === 'string' || typeof type === 'symbol') {
+  const kind = typeof type;
+  if (kind === 'string' || kind === 'symbol') {
+    if (!hasPrimitivePatches) return type;
     const cached = resolvedPrimitives.get(type);
     if (cached !== undefined) return cached;
     const result = resolveUncached(type);
     resolvedPrimitives.set(type, result);
     return result;
   }
-  if (type !== null && (typeof type === 'object' || typeof type === 'function')) {
+  if (type !== null && (kind === 'object' || kind === 'function')) {
     const cached = resolved.get(type);
     if (cached !== undefined) return cached;
     if (isOriginalComponentObject(type)) return type.originalComponent;
     rememberRendered(type);
+    if (replacements.size === 0) {
+      resolved.set(type, type);
+      return type;
+    }
     const result = resolveUncached(type);
     resolved.set(type, result);
     return result;
   }
-  return resolveUncached(type);
+  return replacements.size === 0 ? type : resolveUncached(type);
 }
 
 function resolveUncached(type: any): any {
-  const matched: [ComponentMatcher, ComponentReplacer][] = [];
+  let matched: [ComponentMatcher, ComponentReplacer][] | undefined;
   for (const [matches, replacer] of replacements) {
     try {
-      if (matches(type)) matched.push([matches, replacer]);
+      if (matches(type)) (matched ??= []).push([matches, replacer]);
     } catch {}
   }
 
-  if (!matched.length) return type;
+  if (!matched) return type;
 
   // Start from the marker object so several plugins can stack on one component.
   const original = getOriginalComponentObject(type) as unknown as ComponentType;
@@ -392,6 +403,8 @@ function resolveUncached(type: any): any {
 
 export type PatchMatcher<P = any> = string | { displayName?: string; filter?: Filter; component?: ComponentType<P> };
 
+const primitiveMatchers = new Set<ComponentMatcher>();
+
 /** Replace a component wherever Slack renders it. Returns a disposer. */
 export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement: ComponentReplacer<P>): () => void {
   const displayName = typeof matcher === 'string' ? matcher : matcher.displayName;
@@ -406,12 +419,18 @@ export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement
     return true;
   };
 
+  if (filter || typeof component === 'string' || typeof component === 'symbol') {
+    primitiveMatchers.add(matches);
+    hasPrimitivePatches = true;
+  }
+
   replacements.set(matches, replacement as ComponentReplacer);
   invalidateCaches();
   dirtyMemoizationCache();
 
   return () => {
     replacements.delete(matches);
+    if (primitiveMatchers.delete(matches)) hasPrimitivePatches = primitiveMatchers.size > 0;
     invalidateCaches();
     dirtyMemoizationCache();
   };
@@ -428,7 +447,24 @@ const renderWrappers = new WeakSet<object>();
 function wrapRender<F extends (type: any, props: any, ...rest: any[]) => any>(render: F): F {
   if (renderWrappers.has(render)) return render;
   const wrapped = function (this: unknown, type: any, props: any, ...rest: any[]) {
+    if (typeof type === 'string' && !hasPrimitivePatches) {
+      return render.call(this, type, props, ...rest);
+    }
     return render.call(this, resolveType(type, props), props, ...rest);
+  } as F;
+  renderWrappers.add(wrapped);
+  return wrapped;
+}
+
+// React 19 jsx/jsxs take 2-3 positional args; avoid allocating a rest array on every element.
+function wrapJsx<F extends (type: any, props: any, key?: any) => any>(render: F): F {
+  if (renderWrappers.has(render)) return render;
+  const wrapped = function (this: unknown, type: any, props: any, key?: any) {
+    if (typeof type === 'string' && !hasPrimitivePatches) {
+      return arguments.length > 2 ? render(type, props, key) : render(type, props);
+    }
+    const resolvedType = resolveType(type, props);
+    return arguments.length > 2 ? render(resolvedType, props, key) : render(resolvedType, props);
   } as F;
   renderWrappers.add(wrapped);
   return wrapped;
@@ -445,8 +481,8 @@ export const reactReady: Promise<typeof import('react')> = new Promise((resolve)
 
 export const jsxRuntimeReady: Promise<void> = new Promise((resolve) => {
   forEachExport(isJsxRuntime, (runtime) => {
-    runtime.jsx = wrapRender(runtime.jsx);
-    runtime.jsxs = wrapRender(runtime.jsxs);
+    runtime.jsx = wrapJsx(runtime.jsx);
+    runtime.jsxs = wrapJsx(runtime.jsxs);
     resolve();
   });
 });

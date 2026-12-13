@@ -43,10 +43,15 @@ export class ConfigStore {
   }
 
   async init() {
-    const [settings, userCss] = await Promise.all([
-      this.bridge.readSettings().catch(() => '{}'),
-      this.bridge.readUserCss().catch(() => ''),
-    ]);
+    const settingsPromise =
+      typeof this.bridge.initialSettings === 'string'
+        ? Promise.resolve(this.bridge.initialSettings)
+        : this.bridge.readSettings().catch(() => '{}');
+    const userCssPromise =
+      typeof this.bridge.initialUserCss === 'string'
+        ? Promise.resolve(this.bridge.initialUserCss)
+        : this.bridge.readUserCss().catch(() => '');
+    const [settings, userCss] = await Promise.all([settingsPromise, userCssPromise]);
     const initial = this.parse(settings);
     this.stored = initial.config;
     this.storedIsValid = initial.valid;

@@ -90,18 +90,87 @@ export type SelectorRewriter = {
   restore(): void;
 };
 
+const DEAD_SELECTOR = '.__slick_dead__';
+
+type DeadRuleFlags = {
+  pruneSlack6: boolean;
+  pruneRtl: boolean;
+  pruneWindowChrome: boolean;
+};
+
+function detectDeadRuleFlags(): DeadRuleFlags | null {
+  const doc = globalThis.document;
+  if (!doc?.body) return null;
+  const dir = (doc.documentElement?.dir || doc.body.dir || '').toLowerCase();
+  return {
+    pruneSlack6: !doc.body.classList.contains('use-slack6-visual-refresh'),
+    pruneRtl: dir !== 'rtl',
+    pruneWindowChrome: !doc.querySelector('window-chrome'),
+  };
+}
+
+function isDeadSelector(selector: string, flags: DeadRuleFlags): boolean {
+  if (flags.pruneSlack6 && selector.includes('.use-slack6-visual-refresh')) return true;
+  if (
+    flags.pruneRtl &&
+    (selector.includes('[dir="rtl"]') || selector.includes('[dir=rtl]') || selector.includes(':dir(rtl)'))
+  ) {
+    return true;
+  }
+  if (flags.pruneWindowChrome && selector.includes('window-chrome[data-version]:has(+ .p-client_container'))
+    return true;
+  return false;
+}
+
+/** Filters provably dead selectors from a comma-separated list, or returns null if unchanged. */
+export function pruneDeadSelectorList(text: string, flags: DeadRuleFlags): string | null {
+  if (
+    !(flags.pruneSlack6 && text.includes('.use-slack6-visual-refresh')) &&
+    !(flags.pruneRtl && text.includes('dir') && text.includes('rtl')) &&
+    !(flags.pruneWindowChrome && text.includes('window-chrome[data-version]:has(+ .p-client_container'))
+  ) {
+    return null;
+  }
+  const parts = splitTopLevel(text);
+  let pruned = false;
+  const kept: string[] = [];
+  for (const part of parts) {
+    if (isDeadSelector(part, flags)) pruned = true;
+    else kept.push(part);
+  }
+  if (!pruned) return null;
+  return kept.length ? kept.join(', ') : DEAD_SELECTOR;
+}
+
 // Every CSSOM mutation rebuilds the sheet's rule index on the next frame; apply a scan's rewrites at once.
 export function selectorRewriter(): SelectorRewriter {
   const originals = new Map<CSSStyleRule, string>();
   let pending: [CSSStyleRule, string, string][] = [];
+  let deadFlags: DeadRuleFlags | null | undefined;
   return {
     visit(rule) {
       const before = rule.selectorText;
       if (originals.has(rule)) return before;
-      const next = rewriteSelectorList(before);
-      if (!next) return before;
-      pending.push([rule, before, next]);
-      return next;
+      if (deadFlags === undefined) deadFlags = detectDeadRuleFlags();
+      let candidate = before;
+      let changed = false;
+      if (deadFlags) {
+        const pruned = pruneDeadSelectorList(candidate, deadFlags);
+        if (pruned !== null) {
+          candidate = pruned;
+          changed = true;
+        }
+      }
+      if (candidate !== DEAD_SELECTOR) {
+        const rewritten = rewriteSelectorList(candidate);
+        if (rewritten) {
+          candidate = rewritten;
+          changed = true;
+        }
+      }
+      if (!changed) return before;
+      pending.push([rule, before, candidate]);
+      return candidate;
     },
     flush() {
       for (const [rule, before, next] of pending) {

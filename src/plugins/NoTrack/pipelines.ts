@@ -49,7 +49,7 @@ export function suppressTelemetryPipelines({ tracer, telemeter, noopTelemeter, m
       if (!real || !noop || real.prototype === noop.prototype) continue;
       // No-op implementations may use private fields; their receiver must be
       // the no-op instance rather than the real telemetry object's `this`.
-      replace(telemeter, name, (...args) => Reflect.apply(noop.descriptor.value, noopTelemeter, args));
+      replace(telemeter, name, noop.descriptor.value.bind(noopTelemeter));
     } catch {
       // This pipeline remains protected by NoTrack's network blocking.
     }

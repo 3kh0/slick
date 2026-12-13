@@ -22,6 +22,15 @@ function hasDuration(style: CSSStyleDeclaration): boolean {
   return style.getPropertyValue('transition').includes('var(');
 }
 
+function hasFiniteAnimation(style: CSSStyleDeclaration): boolean {
+  const iter = style.getPropertyValue('animation-iteration-count');
+  if (iter && iter.includes('infinite')) return false;
+  const shorthand = style.getPropertyValue('animation');
+  if (shorthand && shorthand.includes('infinite')) return false;
+  const duration = style.getPropertyValue('animation-duration');
+  if (duration) return duration.includes('var(') || duration.split(',').some((part) => Number.parseFloat(part) > 0);
+  return shorthand.includes('var(');
+}
 function* collect(rules: CSSRuleList): Generator<CSSStyleRule> {
   for (const rule of rules) {
     if (rule instanceof CSSStyleRule) {
@@ -29,7 +38,7 @@ function* collect(rules: CSSRuleList): Generator<CSSStyleRule> {
     }
     // @media, @supports, @layer and nested rules all carry cssRules.
     const nested = (rule as CSSGroupingRule).cssRules;
-    if (nested) yield* collect(nested);
+    if (nested?.length) yield* collect(nested);
   }
 }
 
@@ -37,13 +46,33 @@ export type TransitionOverride = { stop(): void };
 
 export type RuleRewriter = { visit(rule: CSSStyleRule): string; flush(): void; discard?(): void };
 
-// Each batch gets its own key, so later batches add a sheet instead of
-// re-parsing earlier ones.
+type SavedTiming = {
+  tShort?: string;
+  tShortP?: string;
+  tDur?: string;
+  tDurP?: string;
+  tDel?: string;
+  tDelP?: string;
+  aShort?: string;
+  aShortP?: string;
+  aDur?: string;
+  aDurP?: string;
+  aDel?: string;
+  aDelP?: string;
+  hasT: boolean;
+  hasA: boolean;
+};
+
+// Collapse transitions and finite animations in place on writable CSSStyleRules
+// during the same batched CSSOM flush as selector rewrites, avoiding emitting a
+// 20+ KB extra <style> sheet full of duplicated complex selectors. Falls back
+// to `emit` only if a rule rejects in-place mutation.
 export function overrideTransitions(
   emit: (css: string, key: string) => void,
   rewriter?: RuleRewriter,
 ): TransitionOverride {
   const known = new Set<string>();
+  const mutated = new Map<CSSStyleRule, SavedTiming>();
   /** Rule count per sheet at its last scan; a change means Slack inserted rules. */
   const scanned = new WeakMap<CSSStyleSheet, number>();
   let batch = 0;
@@ -54,7 +83,8 @@ export function overrideTransitions(
   let stopped = false;
 
   const scan = function* (): Generator<void> {
-    const found = new Set<string>();
+    const fallback = new Set<string>();
+    const pendingMutate: { rule: CSSStyleRule; hasT: boolean; hasA: boolean }[] = [];
     const visited = new Map<CSSStyleSheet, number>();
     for (const sheet of document.styleSheets) {
       const owner = sheet.ownerNode as HTMLElement | null;
@@ -67,19 +97,58 @@ export function overrideTransitions(
       }
       if (scanned.get(sheet) === rules.length) continue;
       const count = rules.length;
+      let step = 0;
       for (const rule of collect(rules)) {
         const selector = rewriter?.visit(rule);
-        if (hasDuration(rule.style)) found.add(selector ?? rule.selectorText);
-        yield;
+        if (!mutated.has(rule) && rule.style) {
+          const hasT = hasDuration(rule.style);
+          const hasA = hasFiniteAnimation(rule.style);
+          if (hasT || hasA) {
+            if (typeof rule.style.setProperty === 'function') pendingMutate.push({ rule, hasT, hasA });
+            else if (hasT) fallback.add(selector ?? rule.selectorText);
+          }
+        }
+        if ((++step & 255) === 0) yield;
       }
       visited.set(sheet, count);
     }
     rewriter?.flush();
+    for (let i = 0; i < pendingMutate.length; i++) {
+      const { rule, hasT, hasA } = pendingMutate[i];
+      if (mutated.has(rule)) continue;
+      const style = rule.style;
+      const saved: SavedTiming = { hasT, hasA };
+      try {
+        if (hasT) {
+          saved.tShort = style.getPropertyValue('transition');
+          saved.tShortP = style.getPropertyPriority('transition');
+          saved.tDur = style.getPropertyValue('transition-duration');
+          saved.tDurP = style.getPropertyPriority('transition-duration');
+          saved.tDel = style.getPropertyValue('transition-delay');
+          saved.tDelP = style.getPropertyPriority('transition-delay');
+          style.setProperty('transition-duration', '.01ms', 'important');
+          style.setProperty('transition-delay', '0s', 'important');
+        }
+        if (hasA) {
+          saved.aShort = style.getPropertyValue('animation');
+          saved.aShortP = style.getPropertyPriority('animation');
+          saved.aDur = style.getPropertyValue('animation-duration');
+          saved.aDurP = style.getPropertyPriority('animation-duration');
+          saved.aDel = style.getPropertyValue('animation-delay');
+          saved.aDelP = style.getPropertyPriority('animation-delay');
+          style.setProperty('animation-duration', '.01ms', 'important');
+          style.setProperty('animation-delay', '0s', 'important');
+        }
+        mutated.set(rule, saved);
+      } catch {
+        if (hasT) fallback.add(rule.selectorText);
+      }
+    }
     // An interrupted scan emits nothing. Only cache completed scans so sheets
     // visited before an interruption still get their transition overrides.
     for (const [sheet, count] of visited) scanned.set(sheet, count);
 
-    const fresh = [...found].filter((selector) => !known.has(selector));
+    const fresh = [...fallback].filter((selector) => !known.has(selector));
     if (!fresh.length) return;
     for (const selector of fresh) known.add(selector);
 
@@ -114,8 +183,8 @@ export function overrideTransitions(
       return;
     }
     work = undefined;
-    // Fast while Slack loads its stylesheets, then rarely; idle time only.
-    const delay = ++scans < 10 ? 1_000 : RESCAN_MS;
+    // Fast while Slack loads its initial stylesheets, then rarely; idle time only.
+    const delay = ++scans < 3 ? 2_000 : RESCAN_MS;
     timer = setTimeout(scheduleIdle, delay);
   };
   // Rewriting selectors rebuilds Slack's rule index; keep that out of first paint.
@@ -162,6 +231,35 @@ export function overrideTransitions(
       cancelPending();
       work = undefined;
       rewriter?.discard?.();
+      for (const [rule, saved] of mutated) {
+        try {
+          if (saved.hasT) {
+            if (saved.tShort && saved.tShort.includes('var(')) {
+              rule.style.removeProperty('transition-duration');
+              rule.style.removeProperty('transition-delay');
+              rule.style.setProperty('transition', saved.tShort, saved.tShortP);
+            } else {
+              if (saved.tDur) rule.style.setProperty('transition-duration', saved.tDur, saved.tDurP);
+              else rule.style.removeProperty('transition-duration');
+              if (saved.tDel) rule.style.setProperty('transition-delay', saved.tDel, saved.tDelP);
+              else rule.style.removeProperty('transition-delay');
+            }
+          }
+          if (saved.hasA) {
+            if (saved.aShort && saved.aShort.includes('var(')) {
+              rule.style.removeProperty('animation-duration');
+              rule.style.removeProperty('animation-delay');
+              rule.style.setProperty('animation', saved.aShort, saved.aShortP);
+            } else {
+              if (saved.aDur) rule.style.setProperty('animation-duration', saved.aDur, saved.aDurP);
+              else rule.style.removeProperty('animation-duration');
+              if (saved.aDel) rule.style.setProperty('animation-delay', saved.aDel, saved.aDelP);
+              else rule.style.removeProperty('animation-delay');
+            }
+          }
+        } catch {}
+      }
+      mutated.clear();
     },
   };
 }

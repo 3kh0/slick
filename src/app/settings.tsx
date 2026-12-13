@@ -550,20 +550,41 @@ type TabsProps = {
 
 type PluginInfo = ReturnType<PluginManager['info']>[number];
 
+let preferencesCssInstalled = false;
+function ensurePreferencesCss() {
+  if (preferencesCssInstalled) return;
+  preferencesCssInstalled = true;
+  setStyle(PREFERENCES_CSS, 'core:preferences');
+}
+
+function isPreferencesTabList(tabs: TabsProps['tabs']): { isPreferences: boolean; knownCount: number } {
+  let knownCount = 0;
+  for (let i = 0; i < tabs.length; i++) {
+    const id = tabs[i].id;
+    if (id !== undefined && PREFERENCES_TAB_IDS.has(id)) knownCount++;
+  }
+  return { isPreferences: knownCount >= MIN_PREFERENCES_TABS, knownCount };
+}
+
 export async function addSettingsTab(manager: PluginManager, config: ConfigStore, bridge: SlickBridge) {
   await reactReady;
-  elements = await elementsReady;
-  setStyle(PREFERENCES_CSS, 'core:preferences');
+  // Defer elementsReady & modalReady discovery and PREFERENCES_CSS injection
+  // until Preferences or the fallback modal is actually opened.
+  void elementsReady.then((loaded) => {
+    elements = loaded;
+  });
 
   if (bridge.onOpenSettings) {
-    const { openModal } = await modalReady;
     let settingsModal: ModalHandle | null = null;
     bridge.onOpenSettings(() => {
+      ensurePreferencesCss();
       requestedTab.set('slick_plugins');
-      dispatchThunk('openPrefsModal', { activeSection: 'advanced' }).catch((error) => {
+      dispatchThunk('openPrefsModal', { activeSection: 'advanced' }).catch(async (error) => {
         console.error('[slick] could not open Preferences:', error);
         requestedTab.set(null);
         if (settingsModal) return;
+        const [{ openModal }, loadedElements] = await Promise.all([modalReady, elementsReady]);
+        elements = loadedElements;
         settingsModal = openModal({
           title: 'Slick Plugins',
           body: (
@@ -586,66 +607,95 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
 
   // Adapted from Taut's MIT-licensed settings tab. Keeping Slack on its real
   // Advanced route avoids teaching its Preferences router an unknown route.
-  patchComponent<TabsProps>('Tabs', (Original) => (props) => {
-    const [selected, setSelected] = React.useState<string | null>(requestedTab.get);
-    const pluginTabs = settingsTabs.use();
-    const requested = requestedTab.use();
+  patchComponent<TabsProps>('Tabs', (Original) => {
+    const PreferencesTabs: React.FC<TabsProps> = (props) => {
+      ensurePreferencesCss();
+      const [elementsLoaded, setElementsLoaded] = React.useState(Boolean(elements));
+      const [selected, setSelected] = React.useState<string | null>(requestedTab.get);
+      const pluginTabs = settingsTabs.use();
+      const requested = requestedTab.use();
 
-    const known = props.tabs.filter((tab) => tab.id !== undefined && PREFERENCES_TAB_IDS.has(tab.id));
-    const isPreferences = known.length >= MIN_PREFERENCES_TABS;
-    React.useEffect(() => {
-      if (!isPreferences || !requested) return;
-      setSelected(requested);
-      requestedTab.set(null);
-    }, [isPreferences, requested]);
+      React.useEffect(() => {
+        if (elements) {
+          if (!elementsLoaded) setElementsLoaded(true);
+          return;
+        }
+        let active = true;
+        void elementsReady.then((loaded) => {
+          elements = loaded;
+          if (active) setElementsLoaded(true);
+        });
+        return () => {
+          active = false;
+        };
+      }, [elementsLoaded]);
 
-    if (!isPreferences) {
-      // A few matches but not enough: the set above is stale. Warn once rather
-      // than silently losing the Slick tab.
-      if (known.length && !warnedUnrecognisedTabs) {
-        warnedUnrecognisedTabs = true;
-        console.error(
-          '[slick] Slack Preferences tab ids have changed; the Slick tab has nowhere to go. Saw:',
-          props.tabs.map((tab) => tab.id),
-        );
+      React.useEffect(() => {
+        if (!requested) return;
+        setSelected(requested);
+        requestedTab.set(null);
+      }, [requested]);
+
+      if (!elementsLoaded || !elements) return <Original {...props} />;
+
+      const known = props.tabs.filter((tab) => tab.id !== undefined && PREFERENCES_TAB_IDS.has(tab.id));
+      const tabs = [...props.tabs];
+      const advanced = tabs.find((tab) => tab.id === 'advanced');
+      const hostTab = advanced ?? known[known.length - 1];
+      const hostIcon = hostTab.svgIcon ?? { name: 'settings' };
+      const injected = new Set<string>();
+      const inject = (
+        id: string,
+        label: string,
+        content: React.ReactElement,
+        icon: SettingsTab['icon'] = undefined,
+      ) => {
+        injected.add(id);
+        if (tabs.some((tab) => tab.id === id)) return;
+        const iconProps =
+          typeof icon === 'string' ? { svgIcon: { name: icon } } : icon ? { customIcon: icon } : { svgIcon: hostIcon };
+        tabs.push({ id, label: <>{label}</>, content, ...iconProps, 'aria-label': label });
+      };
+      inject('slick', 'Slick', <OverviewPanel manager={manager} config={config} bridge={bridge} />, <SlickMark />);
+      inject('slick_plugins', 'Plugins', <PluginsPanel manager={manager} config={config} bridge={bridge} />, 'apps');
+      inject('slick_themes', 'Themes', <ThemesPanel config={config} bridge={bridge} />, 'paintbrush');
+      if (manager.supportsUserPlugins)
+        inject('slick_install', 'Install plugins', <InstallPlugin manager={manager} />, 'download');
+      for (const tab of pluginTabs) inject(tab.id, tab.label, <tab.render />, tab.icon);
+
+      const onTabChange = (id: string, event: React.UIEvent) => {
+        setSelected(injected.has(id) ? id : null);
+        props.onTabChange?.(injected.has(id) ? (hostTab.id ?? 'advanced') : id, event);
+      };
+
+      return (
+        <Original
+          {...props}
+          tabs={tabs}
+          currentTabId={selected && injected.has(selected) ? selected : props.currentTabId}
+          onTabChange={onTabChange}
+          // Otherwise tabs that don't fit collapse into a "More" menu; PREFERENCES_CSS scrolls the list instead.
+          collapsible={false}
+        />
+      );
+    };
+
+    return (props: TabsProps) => {
+      const { isPreferences, knownCount } = isPreferencesTabList(props.tabs);
+      if (!isPreferences) {
+        // A few matches but not enough: the set above is stale. Warn once rather
+        // than silently losing the Slick tab.
+        if (knownCount && !warnedUnrecognisedTabs) {
+          warnedUnrecognisedTabs = true;
+          console.error(
+            '[slick] Slack Preferences tab ids have changed; the Slick tab has nowhere to go. Saw:',
+            props.tabs.map((tab) => tab.id),
+          );
+        }
+        return <Original {...props} />;
       }
-      return <Original {...props} />;
-    }
-
-    const tabs = [...props.tabs];
-    const advanced = tabs.find((tab) => tab.id === 'advanced');
-    const hostTab = advanced ?? known[known.length - 1];
-    const hostIcon = hostTab.svgIcon ?? { name: 'settings' };
-    const injected = new Set<string>();
-    const inject = (id: string, label: string, content: React.ReactElement, icon: SettingsTab['icon'] = undefined) => {
-      injected.add(id);
-      if (tabs.some((tab) => tab.id === id)) return;
-      const iconProps =
-        typeof icon === 'string' ? { svgIcon: { name: icon } } : icon ? { customIcon: icon } : { svgIcon: hostIcon };
-      tabs.push({ id, label: <>{label}</>, content, ...iconProps, 'aria-label': label });
+      return <PreferencesTabs {...props} />;
     };
-    inject('slick', 'Slick', <OverviewPanel manager={manager} config={config} bridge={bridge} />, <SlickMark />);
-    inject('slick_plugins', 'Plugins', <PluginsPanel manager={manager} config={config} bridge={bridge} />, 'apps');
-    inject('slick_themes', 'Themes', <ThemesPanel config={config} bridge={bridge} />, 'paintbrush');
-    if (manager.supportsUserPlugins)
-      inject('slick_install', 'Install plugins', <InstallPlugin manager={manager} />, 'download');
-    for (const tab of pluginTabs) inject(tab.id, tab.label, <tab.render />, tab.icon);
-
-    const onTabChange = (id: string, event: React.UIEvent) => {
-      setSelected(injected.has(id) ? id : null);
-      props.onTabChange?.(injected.has(id) ? (hostTab.id ?? 'advanced') : id, event);
-    };
-
-    return (
-      <Original
-        {...props}
-        tabs={tabs}
-        currentTabId={selected && injected.has(selected) ? selected : props.currentTabId}
-        onTabChange={onTabChange}
-        // Otherwise tabs that don't fit collapse into a "More" menu; PREFERENCES_CSS scrolls the list instead.
-        collapsible={false}
-      />
-    );
   });
 }
 

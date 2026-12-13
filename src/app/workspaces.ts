@@ -45,7 +45,8 @@ export function watchWorkspace(onChange: () => void): () => void {
       });
     }
   }
-  const timer = setInterval(check, 250);
+  // History hooks and popstate cover normal navigation; keep only a slow safety-net poll.
+  const timer = setInterval(check, 2500);
   window.addEventListener('popstate', check);
   return () => {
     clearInterval(timer);

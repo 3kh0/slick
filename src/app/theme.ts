@@ -33,11 +33,17 @@ export function installTheme(config: ConfigStore): () => void {
 
   const apply = () => {
     const selected = config.theme;
-    const builtins = builtinThemes();
-    theme =
-      selected && selected !== 'custom'
-        ? (config.importedThemes[selected] ?? (Object.hasOwn(builtins, selected) ? builtins[selected] : undefined))
-        : undefined;
+    if (selected && selected !== 'custom') {
+      const imported = config.importedThemes[selected];
+      if (imported) {
+        theme = imported;
+      } else {
+        const builtins = builtinThemes();
+        theme = Object.hasOwn(builtins, selected) ? builtins[selected] : undefined;
+      }
+    } else {
+      theme = undefined;
+    }
     css = theme ? themeToCss(theme) : '';
     watch();
     render();

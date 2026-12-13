@@ -28,7 +28,8 @@ type WrappedGetState = (() => any) & { __slickWrapped?: true; __slickRawGetState
 function wrapGetState(store: SlackStore): void {
   if ((store.getState as WrappedGetState).__slickWrapped) return;
 
-  const rawGetState = store.getState.bind(store);
+  const origGetState = store.getState;
+  const rawGetState = () => origGetState.call(store);
   const memo: StateMemo = { raw: undefined, out: undefined, valid: false };
   // Prune on store creation too: dead records should not accumulate when no
   // plugins change settings. Both cleanup paths run without a polling timer.
@@ -36,7 +37,7 @@ function wrapGetState(store: SlackStore): void {
   stateMemos.add(new WeakRef(memo));
 
   const wrapped: WrappedGetState = () => {
-    const raw = rawGetState();
+    const raw = origGetState.call(store);
     if (statePatches.size === 0) return raw;
     if (memo.valid && raw === memo.raw) return memo.out;
 
@@ -516,12 +517,26 @@ function rememberCreator(name: string, creator: ThunkCreator): void {
   }
 }
 
-function registerCreator(creator: ThunkCreator): void {
-  // The defining module assigns meta after createThunk returns.
-  queueMicrotask(() => {
+const pendingCreators: ThunkCreator[] = [];
+let creatorFlushScheduled = false;
+
+function flushPendingCreators(): void {
+  creatorFlushScheduled = false;
+  for (let i = 0; i < pendingCreators.length; i++) {
+    const creator = pendingCreators[i];
     const name = (creator as any).meta?.name;
     if (typeof name === 'string') rememberCreator(name, creator);
-  });
+  }
+  pendingCreators.length = 0;
+}
+
+function registerCreator(creator: ThunkCreator): void {
+  // The defining module assigns meta after createThunk returns.
+  pendingCreators.push(creator);
+  if (!creatorFlushScheduled) {
+    creatorFlushScheduled = true;
+    queueMicrotask(flushPendingCreators);
+  }
 }
 
 const readExport = (exports: any, key: string): any => {
@@ -535,16 +550,17 @@ const readExport = (exports: any, key: string): any => {
 // createThunk's module also exports its kind enum: the most stable signature available.
 const isThunkKinds = (value: any): boolean => value?.Thunk === 'Thunk' && value?.Fetcher === 'Fetcher';
 
-patchModuleExports((exports) => {
+const stopCreateThunkPatch = patchModuleExports((exports) => {
   if (!exports || typeof exports !== 'object') return;
-  const keys = Object.keys(exports);
-  if (!keys.some((key) => isThunkKinds(readExport(exports, key)))) return;
-
-  const key = keys.find((candidate) => {
+  let hasKinds = false;
+  let key: string | undefined;
+  for (const candidate in exports) {
+    if (!Object.hasOwn(exports, candidate)) continue;
     const value = readExport(exports, candidate);
-    return typeof value === 'function' && value.length === 2;
-  });
-  if (!key) return;
+    if (!hasKinds && isThunkKinds(value)) hasKinds = true;
+    else if (!key && typeof value === 'function' && value.length === 2) key = candidate;
+  }
+  if (!hasKinds || !key) return;
 
   const createThunk = exports[key] as (...args: any[]) => ThunkCreator;
   const descriptors = Object.getOwnPropertyDescriptors(exports);
@@ -558,6 +574,7 @@ patchModuleExports((exports) => {
     configurable: true,
     writable: true,
   };
+  stopCreateThunkPatch();
   return Object.create(Object.getPrototypeOf(exports), descriptors);
 });
 

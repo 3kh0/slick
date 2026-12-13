@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, protocol, shell } from 'electron';
-import { broadcast, setupBridge, setupUpdaterBridge } from './bridge.js';
+import { broadcast, setupBridge, setupUpdaterBridge, updateCachedBootSettings } from './bridge.js';
 import { mainPlugins, pluginMeta } from './mainPlugins.generated.js';
 import {
   bootMainPlugins,
@@ -22,7 +22,7 @@ import { watchHotUpdates } from './hot.js';
 import { applyAppIcon, applyWindowIcon, defaultAppIcon } from './appIcon.js';
 import { devLabel, labelWindow } from './devLabel.ts';
 import { refreshInstalledIcons } from './iconRefresh.js';
-import { readStoredSettings, watchSettings } from './settingsFile.js';
+import { readBootSettings, readStoredSettings, watchSettings } from './settingsFile.js';
 import { applyPatches, setMenuHandlers } from './patch.js';
 import {
   findSlackAsar,
@@ -242,7 +242,9 @@ function startSlack(asar: string) {
   // Before app-ready: privileged schemes and switches must register that early.
   registerMainPlugins(mainPlugins, pluginMeta);
   // Null means the file didn't parse: keep defaults rather than obey a damaged file.
-  const stored = readStoredSettings();
+  const rawBoot = readBootSettings();
+  if (rawBoot !== undefined) updateCachedBootSettings(rawBoot);
+  const stored = readStoredSettings(rawBoot ?? '{}');
   if (stored) updateSettings(stored);
   bootMainPlugins();
 
@@ -299,6 +301,7 @@ function startSlack(asar: string) {
     if (!app.isPackaged) applyAppIcon(defaultAppIcon());
     await readyMainPlugins();
     watchSettings((text, settings) => {
+      updateCachedBootSettings(text);
       updateSettings(settings);
       broadcast('slick:settings-changed', text);
     });

@@ -107,6 +107,12 @@ function injectSlickMenu(items: AnyItem[]) {
   return out;
 }
 
+let spellcheckDefault: boolean | undefined;
+
+export function setSpellcheckDefault(enabled: boolean): void {
+  spellcheckDefault = enabled;
+}
+
 export function applyPatches(
   slackAsarPath: string,
   slickResources: string,
@@ -152,7 +158,13 @@ export function applyPatches(
       if (opts.transparent) return new Target(opts);
       const window = new Target({
         ...opts,
-        webPreferences: { ...opts.webPreferences, devTools: true, scrollBounce: true },
+        webPreferences: {
+          ...opts.webPreferences,
+          devTools: true,
+          scrollBounce: true,
+          v8CacheOptions: 'bypassHeatCheck',
+          ...(spellcheckDefault === false ? { spellcheck: false } : {}),
+        },
       });
       try {
         onWindow?.(window);
@@ -199,6 +211,8 @@ export function applyPatches(
               ...result.overrideBrowserWindowOptions?.webPreferences,
               devTools: true,
               scrollBounce: true,
+              v8CacheOptions: 'bypassHeatCheck',
+              ...(spellcheckDefault === false ? { spellcheck: false } : {}),
             },
           },
         };

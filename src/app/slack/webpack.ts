@@ -34,16 +34,40 @@ function registerExportOwner(moduleId: string, exports: any) {
 type SimpleMatcher = (exp: any) => boolean;
 type ExportMatcher<T> = (exp: any) => exp is T;
 
+/** Collect own export values once per module so multiple matchers don't re-invoke ESM getters. */
+function readOwnValues(exports: any): any[] | null {
+  if (!exports || typeof exports !== 'object') return null;
+  let values: any[] | null = null;
+  for (const key in exports) {
+    if (!Object.hasOwn(exports, key)) continue;
+    try {
+      (values ??= []).push(exports[key]);
+    } catch {}
+  }
+  return values;
+}
+
 /** Slack exports most things as namespace members, so check each own property too. */
-function matchExportOrProps(exports: any, matcher: SimpleMatcher): any {
+function matchExportOrProps(exports: any, matcher: SimpleMatcher, ownValues?: any[] | null): any {
   try {
     if (matcher(exports)) return exports;
   } catch {}
+  if (ownValues !== undefined) {
+    if (ownValues) {
+      for (let i = 0; i < ownValues.length; i++) {
+        try {
+          if (matcher(ownValues[i])) return ownValues[i];
+        } catch {}
+      }
+    }
+    return undefined;
+  }
   if (exports && typeof exports === 'object') {
     for (const key in exports) {
       if (!Object.hasOwn(exports, key)) continue;
       try {
-        if (matcher(exports[key])) return exports[key];
+        const value = exports[key];
+        if (matcher(value)) return value;
       } catch {}
     }
   }
@@ -84,14 +108,16 @@ function waitForFutureExport(matcher: SimpleMatcher): Promise<any> {
   });
 }
 
-function checkPendingMatchers(exports: any) {
+function checkPendingMatchers(exports: any, ownValues: any[] | null) {
+  if (pendingMatchers.size === 0) return;
   for (const [, pending] of pendingMatchers) {
-    const found = matchExportOrProps(exports, pending.matcher);
+    const found = matchExportOrProps(exports, pending.matcher, ownValues);
     if (found !== undefined) pending.resolve(found);
   }
 }
 
 const moduleLoadCallbacks: ((exports: any) => void)[] = [];
+const exportWatchers: { matcher: SimpleMatcher; fire: (found: any) => void }[] = [];
 
 export function onModuleLoaded(cb: (exports: any) => void): void {
   moduleLoadCallbacks.push(cb);
@@ -111,10 +137,7 @@ export function forEachExport(matcher: SimpleMatcher, cb: (exp: any) => void): v
     const found = matchExportOrProps(exports, matcher);
     if (found !== undefined) fire(found);
   }
-  onModuleLoaded((exports) => {
-    const found = matchExportOrProps(exports, matcher);
-    if (found !== undefined) fire(found);
-  });
+  exportWatchers.push({ matcher, fire });
 }
 
 type ModuleExportsPatcher = (exports: any, moduleId: string) => any | undefined;
@@ -126,30 +149,54 @@ export function patchModuleExports(patcher: ModuleExportsPatcher): () => void {
   return () => moduleExportsPatchers.delete(patcher);
 }
 
-export function patchExportFunction(
-  name: string | readonly string[],
-  wrap: (original: (...args: any[]) => any) => (...args: any[]) => any,
-): () => void {
-  const names = typeof name === 'string' ? [name] : name;
-  return patchModuleExports((exports) => {
-    if (!exports || typeof exports !== 'object') return;
-    let descriptors: PropertyDescriptorMap | undefined;
-    for (const key of Object.keys(exports)) {
-      let value: any;
-      try {
-        value = exports[key];
-      } catch {
-        continue;
-      }
-      if (typeof value !== 'function' || !names.includes(value.name)) continue;
+type ExportFnWrapper = (original: (...args: any[]) => any) => (...args: any[]) => any;
+const namedFunctionPatches = new Map<string, Set<ExportFnWrapper>>();
+const namedModulePatchers = new Map<string, Set<ModuleExportsPatcher>>();
 
-      // Webpack defines namespace exports as non-configurable getters, so the
-      // property cannot be reassigned; the exports object has to be rebuilt.
-      descriptors ??= Object.getOwnPropertyDescriptors(exports);
-      descriptors[key] = { value: wrap(value), enumerable: true, configurable: true, writable: true };
+/**
+ * Run a module-level export patcher only when a module exports a function
+ * matching one of `names` (by function `.name` or property key), piggybacking
+ * on `registerModule`'s single own-property walk instead of scanning all 14k+
+ * modules separately.
+ */
+export function patchModuleByExportName(names: string | readonly string[], patcher: ModuleExportsPatcher): () => void {
+  const list = typeof names === 'string' ? [names] : names;
+  for (const n of list) {
+    let set = namedModulePatchers.get(n);
+    if (!set) {
+      set = new Set();
+      namedModulePatchers.set(n, set);
     }
-    if (descriptors) return Object.create(Object.getPrototypeOf(exports), descriptors);
-  });
+    set.add(patcher);
+  }
+  return () => {
+    for (const n of list) {
+      const set = namedModulePatchers.get(n);
+      if (!set) continue;
+      set.delete(patcher);
+      if (set.size === 0) namedModulePatchers.delete(n);
+    }
+  };
+}
+
+export function patchExportFunction(name: string | readonly string[], wrap: ExportFnWrapper): () => void {
+  const names = typeof name === 'string' ? [name] : name;
+  for (const n of names) {
+    let set = namedFunctionPatches.get(n);
+    if (!set) {
+      set = new Set();
+      namedFunctionPatches.set(n, set);
+    }
+    set.add(wrap);
+  }
+  return () => {
+    for (const n of names) {
+      const set = namedFunctionPatches.get(n);
+      if (!set) continue;
+      set.delete(wrap);
+      if (set.size === 0) namedFunctionPatches.delete(n);
+    }
+  };
 }
 
 // Consumers capture these at module init, so only a boot-time wrapper can reach them.
@@ -194,23 +241,103 @@ export function hookExport(name: HookableExport, wrap: ExportWrapper): () => voi
 /** Discover initialized modules without evaluating any factory again. */
 function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
   let moduleExports = module.exports;
-  for (const patcher of moduleExportsPatchers) {
-    try {
-      const replaced = patcher(moduleExports, String(moduleId));
-      if (replaced !== undefined && replaced !== moduleExports) {
-        module.exports = replaced;
-        moduleExports = replaced;
+  let ownValues: any[] | null | undefined;
+
+  // Single own-property walk shared by patchExportFunction, patchModuleByExportName,
+  // pendingMatchers, and exportWatchers so rspack ESM namespace getters are read once.
+  let triggeredModulePatchers: Set<ModuleExportsPatcher> | undefined;
+  if (
+    (namedFunctionPatches.size > 0 || namedModulePatchers.size > 0) &&
+    moduleExports &&
+    typeof moduleExports === 'object'
+  ) {
+    const collectValues = pendingMatchers.size > 0 || exportWatchers.length > 0;
+    const hasFnPatches = namedFunctionPatches.size > 0;
+    const hasModPatches = namedModulePatchers.size > 0;
+    let descriptors: PropertyDescriptorMap | undefined;
+    let values: any[] | null = null;
+    for (const key in moduleExports) {
+      if (!Object.hasOwn(moduleExports, key)) continue;
+      let value: any;
+      try {
+        value = moduleExports[key];
+      } catch {
+        continue;
       }
-    } catch (error) {
-      console.error('[slick] module exports patcher threw:', error);
+      if (typeof value === 'function') {
+        const fnName = value.name;
+        if (hasFnPatches && fnName) {
+          const wrappers = namedFunctionPatches.get(fnName);
+          if (wrappers?.size) {
+            let wrapped = value;
+            for (const wrap of wrappers) wrapped = wrap(wrapped);
+            descriptors ??= Object.getOwnPropertyDescriptors(moduleExports);
+            descriptors[key] = { value: wrapped, enumerable: true, configurable: true, writable: true };
+            value = wrapped;
+          }
+        }
+        if (hasModPatches) {
+          const patchers = (fnName ? namedModulePatchers.get(fnName) : undefined) ?? namedModulePatchers.get(key);
+          if (patchers?.size) {
+            triggeredModulePatchers ??= new Set();
+            for (const p of patchers) triggeredModulePatchers.add(p);
+          }
+        }
+      }
+      if (collectValues) (values ??= []).push(value);
+    }
+    if (descriptors) {
+      moduleExports = Object.create(Object.getPrototypeOf(moduleExports), descriptors);
+      module.exports = moduleExports;
+    }
+    if (collectValues) ownValues = values;
+  }
+
+  if (triggeredModulePatchers || moduleExportsPatchers.size > 0) {
+    const idStr = String(moduleId);
+    if (triggeredModulePatchers) {
+      for (const patcher of triggeredModulePatchers) {
+        try {
+          const replaced = patcher(moduleExports, idStr);
+          if (replaced !== undefined && replaced !== moduleExports) {
+            module.exports = replaced;
+            moduleExports = replaced;
+            ownValues = undefined;
+          }
+        } catch (error) {
+          console.error('[slick] module exports patcher threw:', error);
+        }
+      }
+    }
+    for (const patcher of moduleExportsPatchers) {
+      try {
+        const replaced = patcher(moduleExports, idStr);
+        if (replaced !== undefined && replaced !== moduleExports) {
+          module.exports = replaced;
+          moduleExports = replaced;
+          ownValues = undefined;
+        }
+      } catch (error) {
+        console.error('[slick] module exports patcher threw:', error);
+      }
     }
   }
 
   moduleRegistry.set(moduleId, moduleExports);
-  checkPendingMatchers(moduleExports);
-  for (const cb of moduleLoadCallbacks) {
+
+  if (pendingMatchers.size > 0 || exportWatchers.length > 0) {
+    if (ownValues === undefined) ownValues = readOwnValues(moduleExports);
+    if (pendingMatchers.size > 0) checkPendingMatchers(moduleExports, ownValues);
+    for (let i = 0; i < exportWatchers.length; i++) {
+      const watcher = exportWatchers[i];
+      const found = matchExportOrProps(moduleExports, watcher.matcher, ownValues);
+      if (found !== undefined) watcher.fire(found);
+    }
+  }
+
+  for (let i = 0; i < moduleLoadCallbacks.length; i++) {
     try {
-      cb(moduleExports);
+      moduleLoadCallbacks[i](moduleExports);
     } catch (error) {
       console.error('[slick] module load callback threw:', error);
     }

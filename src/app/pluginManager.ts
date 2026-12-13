@@ -438,7 +438,7 @@ export class PluginManager {
   }
 
   async loadUserPlugins(): Promise<void> {
-    if (!this.supportsUserPlugins) return;
+    if (!this.supportsUserPlugins || this.bridge.hasUserPlugins === false) return;
     const [sources, autoUpdate, stored] = await Promise.all([
       this.userPluginSources.readAll(),
       this.userPluginPrefs.read('autoUpdate'),

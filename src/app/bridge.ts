@@ -17,6 +17,10 @@ export interface SlickBridge {
 
   /** Fresh settings captured by the loader before Slack starts; absent when unavailable. */
   readonly initialSettings?: string;
+  /** Fresh user CSS captured by the loader before Slack starts; absent when unavailable. */
+  readonly initialUserCss?: string;
+  /** False when no stored user plugins or user-plugin prefs exist on disk. */
+  readonly hasUserPlugins?: boolean;
   readSettings(): Promise<string>;
   writeSettings(text: string): Promise<boolean>;
   /** Optional atomic update. False means the expected text is stale; reread and retry. */

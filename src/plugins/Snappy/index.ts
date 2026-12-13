@@ -3,6 +3,7 @@
 
 import { SlickPlugin } from '$slick';
 import { getBridge } from '../../app/bridge.ts';
+import { patchThunk } from '../../app/slack/redux.ts';
 import * as meta from './meta.ts';
 import { selectorRewriter } from './selectors.ts';
 import { overrideTransitions } from './transitions.ts';
@@ -26,6 +27,42 @@ const TOP_NAV_CSS = `
   }
 `;
 
+// Pure telemetry consistency audits that sweep channels and call
+// countUnreadMessages in the background solely to report metric spans.
+const TELEMETRY_CONSISTENCY_THUNKS = [
+  'sampleChannelListIntegrity',
+  'sampleChannelListIntegrityIfStillSampleworthy',
+  'sampleMessageTranscriptReadingIntegrity',
+  'maybeSampleMessageConsistency',
+  'maybeSampleMessageTranscriptIntegrity',
+] as const;
+
+type ScrollerProto = {
+  setupScrollerResizeListener?: (opts?: { measure?: boolean }) => unknown;
+};
+
+function resolveComponentProto(component: unknown): ScrollerProto | null {
+  const fn = component as { prototype?: ScrollerProto; type?: { prototype?: ScrollerProto } } | null;
+  if (typeof fn?.prototype?.setupScrollerResizeListener === 'function') return fn.prototype;
+  if (typeof fn?.type?.prototype?.setupScrollerResizeListener === 'function') return fn.type.prototype;
+  return null;
+}
+
+// Isolate Blink style and layout invalidation on Slack's virtualized rows and
+// major workspace/portal boundaries without clipping overflow or trapping fixed
+// overlays.
+const CONTAINMENT_CSS = `
+  .c-virtual_list__item {
+    contain: layout style;
+  }
+  .p-channel_sidebar,
+  .p-message_pane,
+  [data-portal-root],
+  .ReactModalPortal {
+    contain: style;
+  }
+`;
+
 export default class Snappy extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = [] as const;
   static readonly id = meta.id;
@@ -43,6 +80,46 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
   private spellcheck: ReturnType<typeof composerSpellcheck> | null = null;
 
   start() {
+    this.api.setStyle(CONTAINMENT_CSS, 'containment');
+
+    // TextyInput.setupScrollerResizeListener synchronously reads clientHeight
+    // and scrollHeight right before attaching a ResizeObserver that measures
+    // the same node asynchronously on the next frame.
+    let patchedScrollerProto: ScrollerProto | null = null;
+    let origSetupScroller: ScrollerProto['setupScrollerResizeListener'];
+    const patchTextyProto = (component: unknown) => {
+      if (patchedScrollerProto) return;
+      const proto = resolveComponentProto(component);
+      if (!proto) return;
+      origSetupScroller = proto.setupScrollerResizeListener;
+      patchedScrollerProto = proto;
+      const wrapped = function slickSetupScrollerResizeListener(this: unknown, opts?: { measure?: boolean }) {
+        return origSetupScroller?.call(this, { ...opts, measure: false });
+      };
+      (wrapped as { __slickFast?: boolean }).__slickFast = true;
+      proto.setupScrollerResizeListener = wrapped;
+    };
+    patchTextyProto(this.api.getRenderedComponent('TextyInput'));
+    this.api.patchComponent('TextyInput', (Original) => {
+      patchTextyProto(Original);
+      return Original;
+    });
+    const thunkDisposers = TELEMETRY_CONSISTENCY_THUNKS.map((name) =>
+      patchThunk(name, () => () => () => Promise.resolve(undefined)),
+    );
+    this.api.signal.addEventListener(
+      'abort',
+      () => {
+        if (patchedScrollerProto && origSetupScroller) {
+          patchedScrollerProto.setupScrollerResizeListener = origSetupScroller;
+          patchedScrollerProto = null;
+          origSetupScroller = undefined;
+        }
+        for (const dispose of thunkDisposers) dispose();
+      },
+      { once: true },
+    );
+
     if (this.config.optimizeDuplicateStyles) {
       const duplicates = suppressDuplicateStyles();
       this.api.signal.addEventListener('abort', () => duplicates.stop(), { once: true });

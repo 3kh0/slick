@@ -1,7 +1,7 @@
 // Core renderer<->main channel. Per-plugin RPC is separate and
 // capability-gated; see pluginHost.ts.
 
-import { promises as fs } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { dialog, ipcMain, webContents } from 'electron';
 import { configDir, profileDir, settingsDir } from './paths.js';
@@ -13,6 +13,55 @@ import { createCssEditor } from './windows/cssEditor.js';
 
 const SETTINGS_FILE = 'settings.json';
 const USER_CSS_FILE = 'custom.css';
+
+let cachedSettingsText: string | undefined;
+let cachedUserCss: string | undefined;
+let cachedHasUserPlugins: boolean | undefined;
+
+export function updateCachedBootSettings(text: string): void {
+  cachedSettingsText = text;
+}
+
+function readCachedBootSettings(): string | undefined {
+  if (cachedSettingsText !== undefined) return cachedSettingsText;
+  const text = readBootSettings();
+  if (text !== undefined) cachedSettingsText = text;
+  return text;
+}
+
+function readCachedUserCss(): string {
+  if (cachedUserCss !== undefined) return cachedUserCss;
+  try {
+    cachedUserCss = readFileSync(path.join(settingsDir(), USER_CSS_FILE), 'utf8');
+  } catch {
+    cachedUserCss = '';
+  }
+  return cachedUserCss;
+}
+
+function hasStoredUserPlugins(): boolean {
+  if (cachedHasUserPlugins !== undefined) return cachedHasUserPlugins;
+  const base = path.join(settingsDir(), 'storage');
+  for (const ns of ['user-plugins', 'user-plugin-prefs', 'user-plugin-sources']) {
+    const dir = path.join(base, ns);
+    if (!existsSync(dir)) continue;
+    try {
+      if (readdirSync(dir).some((name) => name.endsWith('.json'))) {
+        cachedHasUserPlugins = true;
+        return true;
+      }
+    } catch {}
+  }
+  cachedHasUserPlugins = false;
+  return false;
+}
+
+const blobRpc = setupBlobRpc();
+const USER_PLUGIN_NAMESPACES = new Set(['user-plugins', 'user-plugin-prefs', 'user-plugin-sources']);
+
+function invalidateUserPluginCache(namespace: unknown): void {
+  if (USER_PLUGIN_NAMESPACES.has(String(namespace))) cachedHasUserPlugins = undefined;
+}
 
 export function safeMode(): boolean {
   return process.argv.includes('--safe-mode') || process.env.SLICK_SAFE_MODE === '1';
@@ -65,7 +114,10 @@ function cssEditor() {
     read: () => readFile(USER_CSS_FILE, ''),
     write: async (css: string) => {
       const ok = await writeFile(USER_CSS_FILE, css);
-      if (ok) broadcast('slick:user-css-changed', css);
+      if (ok) {
+        cachedUserCss = css;
+        broadcast('slick:user-css-changed', css);
+      }
       return ok;
     },
   });
@@ -87,6 +139,7 @@ const methods: Record<string, (args: any[]) => unknown> = {
   writeSettings: async ([text]) => {
     const value = String(text ?? '');
     const ok = await writeFile(SETTINGS_FILE, value);
+    if (ok) cachedSettingsText = value;
     // The renderer starts plugins once this resolves, before the settings watcher fires.
     const settings = ok ? readStoredSettings(value) : null;
     if (settings) updateSettings(settings);
@@ -96,7 +149,10 @@ const methods: Record<string, (args: any[]) => unknown> = {
   writeUserCss: async ([css]) => {
     const text = String(css ?? '');
     const ok = await writeFile(USER_CSS_FILE, text);
-    if (ok && editor) editor.update(text);
+    if (ok) {
+      cachedUserCss = text;
+      if (editor) editor.update(text);
+    }
     return ok;
   },
 
@@ -126,7 +182,19 @@ const methods: Record<string, (args: any[]) => unknown> = {
     return { status: response.status, body: await response.text() };
   },
 
-  ...setupBlobRpc(),
+  ...blobRpc,
+  blobWrite: (args) => {
+    invalidateUserPluginCache(args[0]);
+    return blobRpc.blobWrite(args);
+  },
+  blobDelete: (args) => {
+    invalidateUserPluginCache(args[0]);
+    return blobRpc.blobDelete(args);
+  },
+  blobClear: (args) => {
+    invalidateUserPluginCache(args[0]);
+    return blobRpc.blobClear(args);
+  },
 };
 
 export function setupUpdaterBridge(updater: Updater) {
@@ -137,11 +205,14 @@ export function setupUpdaterBridge(updater: Updater) {
 
 export function setupBridge() {
   ipcMain.on('slick:get-boot-sync', (e) => {
+    const client = isSlackClient(e.senderFrame);
     e.returnValue = {
       paths: { config: configDir(), profile: profileDir(), settings: settingsDir() },
       // --safe-mode boots Slick's runtime with no plugins, for a bad plugin release.
       safeMode: safeMode(),
-      initialSettings: isSlackClient(e.senderFrame) ? readBootSettings() : undefined,
+      initialSettings: client ? readCachedBootSettings() : undefined,
+      initialUserCss: client ? readCachedUserCss() : undefined,
+      hasUserPlugins: client ? hasStoredUserPlugins() : undefined,
       appUrl: appUrl(),
     };
   });

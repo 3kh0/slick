@@ -39,22 +39,29 @@ type RoutedBatch = {
   messages?: { rtmEventType?: string; msgs?: RtmEvent[] };
 };
 
-patchExportFunction('routeMessages', (original) => (batch: RoutedBatch, ...rest: unknown[]) => {
-  // The default plugins do not listen to RTM. Leave native routing alone
-  // without walking every event and allocating its notification keys.
-  if (listeners.size) {
-    const { rtmEventType, msgs } = batch?.messages ?? {};
-    for (const msg of msgs ?? []) emit(msg, rtmEventType ?? msg?.type);
-  }
-  return original(batch, ...rest);
-});
+patchExportFunction(
+  'routeMessages',
+  (original) =>
+    function slickRouteMessages(this: unknown, batch: RoutedBatch) {
+      // The default plugins do not listen to RTM. Leave native routing alone
+      // without walking every event and allocating its notification keys.
+      if (listeners.size) {
+        const { rtmEventType, msgs } = batch?.messages ?? {};
+        for (const msg of msgs ?? []) emit(msg, rtmEventType ?? msg?.type);
+      }
+      return original.apply(this, arguments as any);
+    },
+);
 
 // Degraded mode skips the router, so events would go missing on a bad connection.
-patchThunk('handleMessageImmediatelyWithoutPreprocessing', (original) => (...args: unknown[]) => {
-  const event = args[0] as RtmEvent | undefined;
-  if (listeners.size) emit(event, event?.type);
-  return original(...args);
-});
+patchThunk(
+  'handleMessageImmediatelyWithoutPreprocessing',
+  (original) =>
+    function slickHandleMessage(this: unknown, event: RtmEvent | undefined) {
+      if (listeners.size) emit(event, event?.type);
+      return original.apply(this, arguments as any);
+    },
+);
 
 /** Listen for a websocket event by type or subtype, or `*` for all of them. */
 export function onRtmEvent(type: string, listener: RtmListener): () => void {

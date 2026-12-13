@@ -17,8 +17,9 @@ export async function bootstrap(bridge: SlickBridge): Promise<void> {
   await config.init();
 
   installTheme(config);
-  setStyle(config.getUserCss(), 'user');
-  config.onUserCssChange((css) => setStyle(css, 'user'));
+  const initialUserCss = config.getUserCss();
+  if (initialUserCss) setStyle(initialUserCss, 'user');
+  config.onUserCssChange((css) => setStyle(css || null, 'user'));
 
   const manager = new PluginManager(bridge, config);
   (globalThis as any).__slickPluginManager = manager;
