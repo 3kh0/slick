@@ -23,7 +23,7 @@ import {
   waitForComponent,
   waitForRenderedComponent,
 } from './slack/react.tsx';
-import { reduxReady } from './slack/redux.ts';
+import { patchThunk, reduxReady } from './slack/redux.ts';
 import { rtmReady } from './slack/rtm.ts';
 import {
   findModuleId,
@@ -45,6 +45,8 @@ import { currentWorkspaceId, watchWorkspace } from './workspaces.ts';
 
 const loadAPIs = createAPILoader({
   redux: () => reduxReady,
+  notifications: (): Promise<ReturnType<typeof import('./api/notifications.ts').setupNotifications>> =>
+    import('./api/notifications.ts').then((m) => m.setupNotifications(patchThunk)),
   rtm: () => rtmReady,
   messages: (): Promise<import('./slack/messages.ts').MessagesAPI> =>
     import('./slack/messages.ts').then((m) => m.messagesReady),
@@ -133,6 +135,9 @@ async function createBaseAPI(bridge: SlickBridge, required: readonly PluginAPINa
     get elements() {
       return integrations.elements;
     },
+    get notifications() {
+      return integrations.notifications;
+    },
     get menu() {
       return integrations.menu;
     },
@@ -180,6 +185,7 @@ function createScopedAPI(
   const storage = new ScopedStorage(blob);
   const workspaceId = currentWorkspaceId();
   let menu: BaseAPI['menu'] | undefined;
+  let notifications: BaseAPI['notifications'] | undefined;
   let redux: BaseAPI['redux'] | undefined;
   let rtm: BaseAPI['rtm'] | undefined;
   let messages: BaseAPI['messages'] | undefined;
@@ -218,6 +224,14 @@ function createScopedAPI(
     },
     get elements() {
       return base.elements;
+    },
+    get notifications() {
+      return (notifications ??= {
+        filter: tracked(base.notifications.filter),
+        transform: tracked(base.notifications.transform),
+        present: tracked(base.notifications.present),
+        sound: tracked(base.notifications.sound),
+      });
     },
     get menu() {
       return (menu ??= { ...base.menu, addMessageActions: tracked(base.menu.addMessageActions) });
