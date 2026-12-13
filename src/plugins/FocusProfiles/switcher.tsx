@@ -37,7 +37,27 @@ function TargetIcon() {
   );
 }
 
-export function Switcher({ ctx }: { ctx: SwitcherContext }) {
+// A patched HelpButton keeps rendering until Slack re-renders it, so the switcher
+// follows whichever plugin instance is running instead of the one that patched it.
+let host: { ctx: SwitcherContext; key: number } | null = null;
+let hosts = 0;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+export function setSwitcherHost(ctx: SwitcherContext | null): void {
+  host = ctx ? { ctx, key: ++hosts } : null;
+  for (const listener of listeners) listener();
+}
+
+export function Switcher() {
+  const current = React.useSyncExternalStore(subscribe, () => host);
+  return current ? <SwitcherView key={current.key} ctx={current.ctx} /> : null;
+}
+
+function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const state = ctx.store.use();
   const open = ctx.open.use();
   const button = React.useRef<HTMLButtonElement>(null);

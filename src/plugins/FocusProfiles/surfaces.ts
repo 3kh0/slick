@@ -1,5 +1,5 @@
 // Adapted from BetterBlock's filters: these hide by conversation, not by sender.
-import { isConversationId, isUserId } from './rules.ts';
+import { isConversationId, isUserId, type Sections } from './rules.ts';
 
 type Data = Record<string, any>;
 export type Hides = { conversation(id: string): boolean; person(id: string): boolean };
@@ -75,4 +75,40 @@ export function mpimLabel(name: unknown): string {
       .split('--')
       .join(', ') || 'Group DM'
   );
+}
+
+export type SectionList = { sections: Sections; list: { id: string; name: string; emoji: string; detail: string }[] };
+
+const SECTION_NAMES: Record<string, string> = {
+  stars: 'Starred',
+  channels: 'Channels',
+  direct_messages: 'Direct messages',
+};
+
+/** Sidebar sections from Slack's `channelSections` slice, in sidebar order. */
+export function readSections(slice: Data | undefined): SectionList | null {
+  const byId = slice?.channelSectionById;
+  const members = slice?.channelIdsByChannelSectionId;
+  if (!byId || !members) return null;
+  const ordered: unknown[] = Array.isArray(slice.orderedChannelSectionList) ? slice.orderedChannelSectionList : [];
+  const ids = [
+    ...new Set([...ordered.map((each) => (typeof each === 'string' ? each : (each as Data)?.id)), ...sliceKeys(byId)]),
+  ];
+  const sections: Sections & { members: Map<string, string[]> } = { members: new Map() };
+  const list: SectionList['list'] = [];
+  for (const id of ids) {
+    const section = byId[id];
+    if (typeof id !== 'string' || !section) continue;
+    const name = section.name || SECTION_NAMES[section.type] || '';
+    if (section.type === 'channels' || section.type === 'direct_messages') {
+      sections[section.type === 'channels' ? 'channels' : 'dms'] = id;
+      list.push({ id, name, emoji: section.emoji || '', detail: 'Everything not in another section' });
+      continue;
+    }
+    const channels = (Array.isArray(members[id]) ? members[id] : []).filter(isConversationId);
+    if (!channels.length || !name) continue;
+    for (const channel of channels) sections.members.set(channel, [...(sections.members.get(channel) ?? []), id]);
+    list.push({ id, name, emoji: section.emoji || '', detail: `${channels.length} conversations` });
+  }
+  return { sections, list };
 }

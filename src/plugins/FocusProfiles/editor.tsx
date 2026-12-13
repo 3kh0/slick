@@ -15,7 +15,7 @@ import {
   type Window,
 } from './rules.ts';
 
-export type SectionInfo = { id: string; name: string; emoji: string; count: number };
+export type SectionInfo = { id: string; name: string; emoji: string; detail: string };
 export type Candidate = { kind: RuleKind; id: string; label: string; detail?: string };
 
 export type EditorContext = {
@@ -347,7 +347,7 @@ function RuleSearch({
         kind: 'section' as const,
         id: section.id,
         label: section.name,
-        detail: `${section.count} conversations`,
+        detail: section.detail,
       })),
       ...ctx.candidates(),
     ];

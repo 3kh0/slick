@@ -3,10 +3,9 @@ import { test } from 'node:test';
 import {
   applySchedule,
   classify,
-  clearCounts,
   coerceState,
-  countContribution,
   newProfile,
+  NO_SECTIONS,
   notificationChannel,
   personLevel,
   resolveLevel,
@@ -14,7 +13,7 @@ import {
   type Profile,
 } from './rules.ts';
 
-const none = new Map<string, string[]>();
+const none = NO_SECTIONS;
 const profile = (patch: Partial<Profile> = {}): Profile => ({ ...newProfile(), id: 'work', ...patch });
 
 test('allow mode hides everything that is not listed', () => {
@@ -50,10 +49,12 @@ test('group DMs follow their own rule, then the all-group-DMs switch', () => {
 });
 
 test('a section rule covers its channels unless a channel has its own rule', () => {
-  const sections = new Map([
-    ['C1', ['S1']],
-    ['C2', ['S1']],
-  ]);
+  const sections = {
+    members: new Map([
+      ['C1', ['S1']],
+      ['C2', ['S1']],
+    ]),
+  };
   const work = profile({
     rules: [
       { kind: 'section', id: 'S1', label: 'Team', level: 'quiet' },
@@ -134,17 +135,23 @@ test('applySchedule switches at window edges and leaves manual picks alone', () 
   assert.equal(picked.active, 'other');
 });
 
-test('clearCounts zeroes counts without touching other fields', () => {
-  const entry = { id: 'C1', unread_count: 3, mention_count: 1, has_unreads: true, last_read: '1.0' };
-  assert.deepEqual(clearCounts(entry), {
-    id: 'C1',
-    unread_count: 0,
-    mention_count: 0,
-    has_unreads: false,
-    last_read: '1.0',
+test('conversations in no section fall into the default sections', () => {
+  const sections = { members: new Map([['C1', ['S1']]]), channels: 'SC', dms: 'SD' };
+  const work = profile({
+    rules: [
+      { kind: 'section', id: 'SC', label: 'Channels', level: 'quiet' },
+      { kind: 'section', id: 'SD', label: 'Direct messages', level: 'notify' },
+    ],
   });
-  const read = { id: 'C2', unread_count: 0, has_unreads: false };
-  assert.equal(clearCounts(read), read);
-  assert.deepEqual(countContribution(entry), { mentions: 1, unread: true });
-  assert.deepEqual(countContribution(read), { mentions: 0, unread: false });
+  assert.equal(resolveLevel(work, classify('C1', {}), sections), 'hide');
+  assert.equal(resolveLevel(work, classify('C2', {}), sections), 'quiet');
+  assert.equal(resolveLevel(work, classify('D1', { is_im: true, user: 'U1' }), sections), 'notify');
+  assert.equal(resolveLevel(work, classify('G1', { is_mpim: true }), sections), 'notify');
+});
+
+test('notificationChannel reads the shapes Slack passes', () => {
+  assert.equal(notificationChannel({ message: { channel: 'C1' }, modelObject: { id: 'C1' } }), 'C1');
+  assert.equal(notificationChannel({ modelObject: { id: 'D2' } }), 'D2');
+  assert.equal(notificationChannel({ deeplink_url: 'slack://channel?team=T1&id=C3&message=1.2' }), 'C3');
+  assert.equal(notificationChannel({ title: 'x' }), undefined);
 });

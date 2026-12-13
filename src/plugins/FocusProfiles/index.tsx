@@ -6,13 +6,12 @@ import * as meta from './meta.ts';
 import {
   applySchedule,
   classify,
-  clearCounts,
   coerceState,
-  countContribution,
   hasRule,
   isConversationId,
   isUserId,
   newProfile,
+  NO_SECTIONS,
   notificationChannel,
   personLevel,
   resolveLevel,
@@ -21,14 +20,23 @@ import {
   type Level,
   type Profile,
   type RuleKind,
+  type Sections,
 } from './rules.ts';
 import { css } from './style.ts';
-import { activityChannel, keep, mpimLabel, projectSuggestions, sliceKeys, type Hides } from './surfaces.ts';
+import {
+  activityChannel,
+  keep,
+  mpimLabel,
+  projectSuggestions,
+  readSections,
+  sliceKeys,
+  type Hides,
+} from './surfaces.ts';
+import { adjustTotal, clearCounts, hiddenCounts, type Hidden } from './unreads.ts';
 import type { Store } from '../../app/store.ts';
-import { Switcher, type SwitcherContext } from './switcher.tsx';
+import { setSwitcherHost, Switcher, type SwitcherContext } from './switcher.tsx';
 
 type Data = Record<string, any>;
-type StoredSection = { id: string; name: string; emoji: string; ids: string[] };
 type HeldStatus = {
   profile: string;
   set: { text: string; emoji: string };
@@ -41,7 +49,6 @@ type HeldStatus = {
 const STATE_KEY = 'state';
 const TICK_MS = 30_000;
 const SYNC_MS = 15_000;
-const SECTIONS_MS = 10 * 60_000;
 // Our own status change reaches Slack's store over RTM; don't mistake the lag for a manual edit.
 const SETTLE_MS = 60_000;
 const SNOOZE_MINUTES = 24 * 60;
@@ -65,7 +72,9 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private writes = 0;
   private saving: Promise<unknown> = Promise.resolve();
   private sectionsLoaded = false;
-  private sectionMembers = new Map<string, string[]>();
+  private sectionIndex: Sections = NO_SECTIONS;
+  private sectionsRaw: unknown;
+  private sectionsSignature = '';
   private levels = new Map<string, Level>();
   private revealed = new Set<string>();
   private prompted: string | null = null;
@@ -73,9 +82,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private statusQueue: Promise<void> = Promise.resolve();
   private statusBackoff = 0;
   private timers: ReturnType<typeof setInterval>[] = [];
-  private totals = new WeakMap<object, { version: number; mentions: number; unreads: number }>();
+  private totals?: { version: number; sources: unknown[]; hidden: Hidden };
   private version = 0;
-  private readonly MenuTarget = React.createContext<string | null>(null);
   private readonly ProfileTarget = React.createContext<string | null>(null);
 
   async start() {
@@ -89,23 +97,27 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.patchUnreads();
     this.patchMenus();
     this.patchTopBar();
+    setSwitcherHost(this.switcherContext);
     this.api.settings.panel(() => <Editor ctx={this.editorContext} />);
     window.addEventListener('keydown', this.onKeyDown, { capture: true, signal: this.api.signal });
     window.addEventListener('focus', () => void this.pull(), { signal: this.api.signal });
 
     await this.pull();
     if (!this.api.isActive()) return;
-    void this.loadSections();
+    this.syncSections();
     this.tick();
     this.timers.push(
       setInterval(() => this.tick(), TICK_MS),
       setInterval(() => void this.pull(), SYNC_MS),
-      setInterval(() => void this.loadSections(), SECTIONS_MS),
-      setInterval(() => this.guardCurrentChannel(), 500),
+      setInterval(() => {
+        this.syncSections();
+        this.guardCurrentChannel();
+      }, 500),
     );
   }
 
   async stop() {
+    if (this.switcher) setSwitcherHost(null);
     for (const timer of this.timers) clearInterval(timer);
     this.timers = [];
     // Hand back the status and snooze we set; the profile itself stays chosen for next time.
@@ -190,7 +202,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     let level = this.levels.get(id);
     if (!level) {
       const channel = this.api.redux.getRawState()?.channels?.[id];
-      level = resolveLevel(profile, classify(id, channel), this.sectionMembers);
+      level = resolveLevel(profile, classify(id, channel), this.sectionIndex);
       // An unloaded channel can't say whether it is a DM yet; look again next time.
       if (channel) this.levels.set(id, level);
     }
@@ -318,34 +330,28 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private patchUnreads() {
-    this.api.redux.patchSlice('unreadCounts', (key, entry) => {
-      if (!this.active) return entry;
-      if (isConversationId(key)) return this.hides(key) ? clearCounts(entry) : entry;
-      if (typeof entry !== 'number') return entry;
-      if (!/^total/i.test(key)) return entry;
-      const hidden = this.hiddenTotals();
-      if (/highlight|mention/i.test(key)) return Math.max(0, entry - hidden.mentions);
-      if (/unread/i.test(key)) return Math.max(0, entry - hidden.unreads);
-      return entry;
-    });
+    const perConversation = (key: string, entry: unknown) =>
+      this.active && this.hides(key) ? clearCounts(entry) : entry;
+    this.api.redux.patchSlice('unreadChannelCounts', perConversation);
+    this.api.redux.patchSlice('filteredUnreadChannelCounts', perConversation);
+    this.api.redux.patchSlice('unreadCounts', (key, value) =>
+      this.active ? adjustTotal(key, value, this.hiddenTotals(), this.hides) : value,
+    );
   }
 
-  private hiddenTotals(): { mentions: number; unreads: number } {
-    const raw = this.api.redux.getRawState()?.unreadCounts;
-    if (!raw || typeof raw !== 'object') return { mentions: 0, unreads: 0 };
-    const cached = this.totals.get(raw);
-    if (cached?.version === this.version) return cached;
-    let mentions = 0;
-    let unreads = 0;
-    for (const key of sliceKeys(raw)) {
-      if (!isConversationId(key) || !this.hides(key)) continue;
-      const contribution = countContribution(raw[key]);
-      mentions += contribution.mentions;
-      if (contribution.unread) unreads++;
-    }
-    const result = { version: this.version, mentions, unreads };
-    this.totals.set(raw, result);
-    return result;
+  private hiddenTotals(): Hidden {
+    const state = this.api.redux.getRawState();
+    const sources = [state?.unreadChannelCounts, state?.filteredUnreadChannelCounts, state?.unreadCounts];
+    const cached = this.totals;
+    if (cached?.version === this.version && cached.sources.every((source, i) => source === sources[i]))
+      return cached.hidden;
+    const isDm = (id: string) => {
+      const channel = state?.channels?.[id];
+      return channel ? !!(channel.is_im || channel.is_mpim) : id.startsWith('D');
+    };
+    const hidden = hiddenCounts(state, this.hides, isDm);
+    this.totals = { version: this.version, sources, hidden };
+    return hidden;
   }
 
   // ---- hidden channel guard ---------------------------------------------
@@ -449,48 +455,33 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   private withProfileMenu(target: string | null, template: MenuTemplateItem[]): MenuTemplateItem[] {
     // Our own submenu renders through the same patched components.
-    if (!target || template.some((item) => item.key.startsWith(MENU_KEY))) return template;
+    if (!target || template.some((item) => item?.key?.startsWith(MENU_KEY))) return template;
     const item = this.profileMenu(target);
     if (!item) return template;
-    const danger = template.findIndex((entry) => entry.danger);
+    const danger = template.findIndex((entry) => entry?.danger);
+    const at = danger < 0 ? template.length : template[danger - 1]?.type === 'separator' ? danger - 1 : danger;
     const next = [...template];
-    next.splice(danger < 0 ? next.length : danger, 0, item);
+    next.splice(at, 0, item);
     return next;
   }
 
   private patchMenus() {
-    for (const name of ['ChannelContextMenu', 'ConnectedChannel']) {
-      this.api.patchComponent<{ id?: string }>(name, (Original) => (props) => (
-        <this.MenuTarget.Provider value={props.id ?? null}>
-          <Original {...props} />
-        </this.MenuTarget.Provider>
-      ));
-    }
-    this.api.patchComponent<{
-      getTemplate?: () => MenuTemplateItem[];
-      renderMenu?: (...args: any[]) => React.ReactNode;
-    }>('ContextMenuTriggerWithKeyboardFocus', (Original) => (props) => {
-      const channel = React.useContext(this.MenuTarget);
-      if (!channel || !isConversationId(channel)) return <Original {...props} />;
-      const { getTemplate, renderMenu } = props;
-      return (
-        <Original
-          {...props}
-          getTemplate={getTemplate ? () => this.withProfileMenu(channel, getTemplate()) : undefined}
-          renderMenu={
-            renderMenu
-              ? (...args) => {
-                  const menu = renderMenu(...args);
-                  return React.isValidElement<{ template?: MenuTemplateItem[] }>(menu) &&
-                    Array.isArray(menu.props.template)
-                    ? React.cloneElement(menu, { template: this.withProfileMenu(channel, menu.props.template) })
-                    : menu;
-                }
-              : undefined
-          }
-        />
-      );
-    });
+    this.api.patchComponent<{ channelId?: string; getTemplate?: () => MenuTemplateItem[] | undefined }>(
+      'ChannelRowMenu',
+      (Original) => (props) => {
+        const { channelId, getTemplate } = props;
+        if (!isConversationId(channelId) || !getTemplate) return <Original {...props} />;
+        return (
+          <Original
+            {...props}
+            getTemplate={() => {
+              const template = getTemplate();
+              return Array.isArray(template) ? this.withProfileMenu(channelId, template) : template;
+            }}
+          />
+        );
+      },
+    );
     this.api.patchComponent<{ memberId?: string }>('RimetoMemberProfileOverflowMenu', (Original) => (props) => (
       <this.ProfileTarget.Provider value={props.memberId ?? null}>
         <Original {...props} />
@@ -524,7 +515,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private patchTopBar() {
     this.api.patchComponent<Record<string, unknown>>('HelpButton', (Original) => (props) => (
       <>
-        <Switcher ctx={this.switcherContext} />
+        <Switcher />
         <Original {...props} />
       </>
     ));
@@ -600,48 +591,24 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return this.emojiIndex;
   };
 
-  private sectionsKey() {
-    const id = this.api.members.getCurrentMemberId();
-    return id ? `sections:${id}` : null;
-  }
-
-  private useSections(sections: StoredSection[]) {
-    const members = new Map<string, string[]>();
-    for (const section of sections) {
-      for (const channel of section.ids) members.set(channel, [...(members.get(channel) ?? []), section.id]);
-    }
-    this.sectionMembers = members;
+  private syncSections() {
+    const raw = this.api.redux.getRawState()?.channelSections;
+    if (!raw || raw === this.sectionsRaw) return;
+    this.sectionsRaw = raw;
+    const read = readSections(raw);
+    if (!read) return;
+    const signature = JSON.stringify([
+      read.list,
+      read.sections.channels,
+      read.sections.dms,
+      [...read.sections.members],
+    ]);
     this.sectionsLoaded = true;
-    this.sections.set(sections.map(({ id, name, emoji, ids }) => ({ id, name, emoji, count: ids.length })));
+    if (signature === this.sectionsSignature) return;
+    this.sectionsSignature = signature;
+    this.sectionIndex = read.sections;
+    this.sections.set(read.list);
     this.invalidate();
-  }
-
-  private async loadSections() {
-    const key = this.sectionsKey();
-    try {
-      // Last known sections first, so section rules apply at startup.
-      if (!this.sectionsLoaded && key) {
-        const cached = await this.api.storage.get<StoredSection[] | null>(key, null);
-        if (Array.isArray(cached) && this.api.isActive() && !this.sectionsLoaded) this.useSections(cached);
-      }
-      const response = await this.api.userAPI<{ channel_sections?: Data[] }>(
-        'users.channelSections.list',
-        {},
-        { signal: this.api.signal },
-      );
-      if (!this.api.isActive()) return;
-      const sections: StoredSection[] = [];
-      for (const section of response.channel_sections ?? []) {
-        const id = section?.channel_section_id;
-        const ids = (section?.channel_ids_page?.channel_ids ?? []).filter(isConversationId);
-        if (typeof id !== 'string' || !ids.length) continue;
-        sections.push({ id, name: section.name || sectionName(section.type), emoji: section.emoji || '', ids });
-      }
-      this.useSections(sections);
-      if (key) await this.api.storage.set(key, sections);
-    } catch (error) {
-      if (this.api.isActive()) this.log('could not load sidebar sections', error);
-    }
   }
 
   private get editorContext(): EditorContext {
@@ -776,11 +743,4 @@ function currentChannelId(): string | undefined {
 
 function escapeMrkdwn(text: string): string {
   return text.replace(/[*_~`<>&]/g, '');
-}
-
-function sectionName(type: unknown): string {
-  if (type === 'stars') return 'Starred';
-  if (type === 'channels') return 'Channels';
-  if (type === 'direct_messages') return 'Direct messages';
-  return 'Section';
 }

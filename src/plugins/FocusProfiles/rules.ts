@@ -140,8 +140,14 @@ export function classify(id: string, channel: Data | undefined): Conversation {
   return { id, kind: 'channel' };
 }
 
-/** Section ids that contain each conversation, for the profile's section rules. */
-export type Sections = ReadonlyMap<string, readonly string[]>;
+/**
+ * Section ids that contain each conversation, for the profile's section rules.
+ * Slack lists no members for its default Channels and Direct messages sections:
+ * they hold whatever no other section claims.
+ */
+export type Sections = { members: ReadonlyMap<string, readonly string[]>; channels?: string; dms?: string };
+
+export const NO_SECTIONS: Sections = { members: new Map() };
 
 /**
  * The most specific rule wins: the conversation (or the person, for a DM), then
@@ -159,7 +165,8 @@ export function resolveLevel(profile: Profile, conversation: Conversation, secti
         )
       : rules.find((rule) => (rule.kind === 'channel' || rule.kind === 'mpim') && rule.id === conversation.id);
   if (direct) return direct.level;
-  const inSections = sections.get(conversation.id);
+  const fallback = conversation.kind === 'channel' ? sections.channels : sections.dms;
+  const inSections = sections.members.get(conversation.id) ?? (fallback ? [fallback] : undefined);
   if (inSections?.length) {
     const section = rules.find((rule) => rule.kind === 'section' && inSections.includes(rule.id));
     if (section) return section.level;
@@ -205,6 +212,8 @@ export function notificationChannel(options: unknown): string | undefined {
     options.huddle?.channel_id,
     options.notification?.channel,
     options.notification?.channelId,
+    options.modelObject?.id,
+    typeof options.deeplink_url === 'string' ? /[?&]id=([^&]+)/.exec(options.deeplink_url)?.[1] : undefined,
   ];
   return candidates.find(isConversationId);
 }
@@ -228,34 +237,4 @@ export function applySchedule(state: FocusState, now: Date): FocusState {
   if (scheduled === state.scheduled) return state;
   if (scheduled) return { ...state, active: scheduled, scheduled };
   return { ...state, active: state.active === state.scheduled ? null : state.active, scheduled: null };
-}
-
-const COUNT = /count|unread|mention|highlight/i;
-const MENTIONS = /mention|highlight/i;
-const UNREAD = /unread/i;
-
-/** A copy of an unread-count entry with every count cleared. */
-export function clearCounts<T>(entry: T): T {
-  if (!record(entry)) return entry;
-  let out: Data | undefined;
-  for (const [key, value] of Object.entries(entry)) {
-    if (!COUNT.test(key)) continue;
-    const cleared = typeof value === 'number' ? 0 : typeof value === 'boolean' ? false : value;
-    if (cleared === value) continue;
-    out ??= { ...entry };
-    out[key] = cleared;
-  }
-  return (out ?? entry) as T;
-}
-
-/** What one entry contributes to the totals Slack shows on the favicon and dock. */
-export function countContribution(entry: unknown): { mentions: number; unread: boolean } {
-  if (!record(entry)) return { mentions: 0, unread: false };
-  let mentions = 0;
-  let unread = false;
-  for (const [key, value] of Object.entries(entry)) {
-    if (typeof value === 'number' && MENTIONS.test(key)) mentions = Math.max(mentions, value);
-    if (UNREAD.test(key) && (value === true || (typeof value === 'number' && value > 0))) unread = true;
-  }
-  return { mentions, unread: unread || mentions > 0 };
 }

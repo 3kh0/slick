@@ -103,9 +103,9 @@ export const css = `
   display: flex; flex-direction: column; gap: 6px; background: ${bg}; border-radius: 8px;
   box-shadow: 0 0 0 1px ${fg(0.13)}, 0 4px 12px rgba(0, 0, 0, 0.12);
 }
-.slick-focus-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 220px; overflow-y: auto; }
+.slick-focus-emoji-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; max-height: 220px; overflow-y: auto; scrollbar-gutter: stable; }
 .slick-focus-emoji-option {
-  display: flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; min-width: 0; height: 32px; padding: 0; border: 0; border-radius: 6px;
   background: none; cursor: pointer;
 }
 .slick-focus-emoji-option:hover, .slick-focus-emoji-option:focus-visible { background: ${fg(0.08)}; outline: none; }
