@@ -13,6 +13,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
 - AccountSwitcher keeps you signed in while you add another account in your browser.
 
+### Fixed
+
+- MessageLogger keeps deleted messages inline without adding them to Slack's channel unread history.
+
 ## Build 170
 
 ### Highlights

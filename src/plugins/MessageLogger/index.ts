@@ -19,6 +19,7 @@ import {
 } from './retention.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
 import { blocksText, hasEvasionPadding, messageText } from './content.ts';
+import { timelineTimestamps, type ListProps } from './timeline.ts';
 import { withLoggedReplies } from './threads.ts';
 
 type LogEntry = {
@@ -161,7 +162,8 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.api.rtm.on('message_deleted', (event) => this.record(event));
     this.api.rtm.on('message_changed', (event) => this.record(event));
 
-    this.api.messages.injectMessages(() => this.injectable());
+    this.api.messages.injectMessages(() => this.injectable(), { channelHistory: false, enumerateMessages: false });
+    this.patchTimeline();
     this.api.setStyle(this.css(), 'deleted');
     this.patchRows();
     this.patchMenu();
@@ -616,6 +618,26 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
       },
       React.createElement('img', { src: image.data, alt: image.name, title: image.name }),
     );
+  }
+
+  private patchTimeline() {
+    this.api.patchComponent<ListProps & { ref?: React.Ref<unknown> }>('BaseMessageList', (Original) => (props) => {
+      const React = this.api.react;
+      const version = this.api.redux.usePatchVersion();
+      const channel = props.channelId;
+      const history = channel && this.api.redux.getRawState()?.channelHistory?.[channel];
+      const { timestamps, oldest, latest, reachedStart, reachedEnd, messageContainerType } = props;
+      const rendered = React.useMemo(
+        () =>
+          timelineTimestamps(
+            { channelId: channel, messageContainerType, timestamps, oldest, latest, reachedStart, reachedEnd },
+            history,
+            this.injectable(),
+          ),
+        [channel, messageContainerType, timestamps, oldest, latest, reachedStart, reachedEnd, history, version],
+      );
+      return React.createElement(Original, rendered === timestamps ? props : { ...props, timestamps: rendered });
+    });
   }
 
   private patchRows() {
