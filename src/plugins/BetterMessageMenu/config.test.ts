@@ -52,3 +52,9 @@ test('mergeCatalog keeps user order + overrides and appends newly-added items', 
   // a catalog item not in the stored config is appended
   assert.ok(merged.order.some((i) => i.id === 'organize_actions_menu'));
 });
+
+test('rounded buttons are on unless turned off', () => {
+  assert.equal(mergeCatalog(undefined).rounded, true);
+  assert.equal(mergeCatalog({ order: [] }).rounded, true);
+  assert.equal(mergeCatalog({ order: [], rounded: false }).rounded, false);
+});

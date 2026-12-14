@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- BetterMessageMenu has a Rounded buttons option that rounds the message menu and its buttons and drops the theme's border.
+- BetterMessageMenu rounds the message menu and its buttons and drops the theme's border. Turn off Rounded buttons in its settings to go back.
 - Slick's settings can copy a diagnostics summary for bug reports, or a fuller report to share privately.
 - FocusProfiles can switch profiles automatically when a macOS Focus starts or ends.
 - FocusProfiles limits Slack to the channels and people you choose, and hides or quiets the rest.

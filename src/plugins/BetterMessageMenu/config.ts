@@ -80,7 +80,7 @@ export function defaultConfig(): MenuConfig {
     order: CATALOG.map(({ id, hidden, big, section }) => ({ id, hidden, big, section })),
     followCursor: true,
     vimKeys: false,
-    rounded: false,
+    rounded: true,
   };
 }
 export function mergeCatalog(stored: MenuConfig | undefined): MenuConfig {
@@ -108,7 +108,7 @@ export function mergeCatalog(stored: MenuConfig | undefined): MenuConfig {
     order,
     followCursor: stored.followCursor !== false,
     vimKeys: stored.vimKeys === true,
-    rounded: stored.rounded === true,
+    rounded: stored.rounded !== false,
   };
 }
 
