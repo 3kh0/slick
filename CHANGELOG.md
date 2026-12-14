@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Highlights
+
+- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
+
 ### New
 
 - BetterMessageMenu rounds the message menu and its buttons and drops the theme's border. Turn off Rounded buttons in its settings to go back.
@@ -14,7 +18,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - FocusProfiles limits Slack to the channels and people you choose, and hides or quiets the rest.
 - NotificationRules lets you hide, redact or silence message alerts by sender, channel, workspace, mention or text.
 - BetterHuddles shows the huddle thread beside the call in a resizable pane, with a badge for new replies while it's closed.
-- AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
 - AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
 - AccountSwitcher keeps you signed in while you add another account in your browser.
 
