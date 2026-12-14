@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adjustTotal, clearCounts, hiddenCounts, NOTHING_HIDDEN } from './unreads.ts';
+import {
+  adjustActivityBadges,
+  adjustTotal,
+  clearCounts,
+  hiddenActivity,
+  hiddenCounts,
+  NOTHING_HIDDEN,
+} from './unreads.ts';
 
 const hides = (id: string) => id.endsWith('X');
 const isDm = (id: string) => id.startsWith('D');
@@ -33,6 +40,7 @@ test('hiddenCounts sums only hidden conversations, counting every DM message', (
     dmMentions: 3,
     threadMentions: 1,
     threadUnreads: 2,
+    visibleThreads: 4,
   });
 });
 
@@ -60,4 +68,29 @@ test('adjustTotal takes hidden counts out of every total', () => {
   const untouched = { C2: 4 };
   assert.equal(adjustTotal('threadsUnreadCountByChannel', untouched, hidden, hides), untouched);
   assert.equal(adjustTotal('countsLastFetched', 123, hidden, hides), 123);
+});
+
+test('threadsHasUnreads turns off only when every unread thread is hidden', () => {
+  const onlyHidden = { ...NOTHING_HIDDEN, threadUnreads: 2 };
+  assert.equal(adjustTotal('threadsHasUnreads', true, onlyHidden, hides), false);
+  assert.equal(adjustTotal('threadsHasUnreads', true, { ...onlyHidden, visibleThreads: 1 }, hides), true);
+  assert.equal(adjustTotal('threadsHasUnreads', true, NOTHING_HIDDEN, hides), true);
+});
+
+test('Activity badges drop unread items from hidden conversations, by type', () => {
+  const state = {
+    activity: {
+      itemsByKey: {
+        a: { type: 'at_user', channelId: 'C1X', isUnread: true },
+        b: { type: 'at_user', channelId: 'C2', isUnread: true },
+        c: { type: 'dm', channelId: 'D1X', isUnread: true },
+        d: { type: 'thread_v2', channelId: 'C1X', isUnread: false },
+      },
+    },
+  };
+  const hidden = hiddenActivity(state, (id) => typeof id === 'string' && hides(id));
+  assert.deepEqual(hidden, { at_user: 1, dm: 1 });
+  const counts = { at_user: 2, dm: 0, thread_v2: 4 };
+  assert.deepEqual(adjustActivityBadges(counts, hidden), { at_user: 1, dm: 0, thread_v2: 4 });
+  assert.equal(adjustActivityBadges(counts, {}), counts);
 });

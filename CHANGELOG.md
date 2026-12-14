@@ -9,6 +9,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - FocusProfiles no longer lets a profile's emoji spill outside its round button.
+- FocusProfiles shows its switcher and replaces Slack's focus button as soon as you turn it on, without a restart.
+- FocusProfiles keeps its profiles in the macOS Focus filter picker even when the Focus folder wasn't ready at launch.
+- FocusProfiles no longer counts hidden conversations in the dock and Activity badges.
+- FocusProfiles hides threads from hidden channels in the thread pane, Threads and Unreads.
+- FocusProfiles no longer lists hidden channels when you right-click a sidebar section.
 
 ## Build 171
 

@@ -40,12 +40,30 @@ export function createFocusSync(
   ctx: Pick<MainCtx, 'emit' | 'log'> & { storage: Pick<MainCtx['storage'], 'read' | 'write'> },
 ) {
   let queue = Promise.resolve();
+  let published = false;
+  const reported = new Map<string, string>();
+  const report = (what: string, error: unknown) => {
+    if (reported.get(what) !== String(error)) ctx.log(what, error);
+    reported.set(what, String(error));
+  };
+
+  // A failure here must not stop syncing: the directory may only appear once macOS creates the container.
+  async function publish(stored: string | null) {
+    try {
+      await publishProfiles(directory, stored);
+      published = true;
+      reported.delete('could not share profiles with macOS Focus');
+    } catch (error) {
+      published = false;
+      report('could not share profiles with macOS Focus', error);
+    }
+  }
 
   async function sync(expected?: unknown, edit?: unknown) {
     const raw = await ctx.storage.read('state');
     const stored = coerceState(JSON.parse(raw ?? 'null'));
     const selection = await readSelection(directory).catch((error) => {
-      ctx.log('could not read macOS Focus', error);
+      report('could not read macOS Focus', error);
       return undefined;
     });
     const current = applySchedule(stored, new Date(), selection);
@@ -54,16 +72,15 @@ export function createFocusSync(
     const conflict = expected !== undefined && expected !== JSON.stringify(current);
     const next = !conflict && typeof edit === 'string' ? coerceState(JSON.parse(edit)) : current;
     const json = JSON.stringify(next);
+    let renamed = false;
     if (next !== stored && json !== raw) {
       if (!(await ctx.storage.write('state', json))) throw new Error('Could not save focus profiles');
-      if (
+      renamed =
         next.profiles.length !== stored.profiles.length ||
-        next.profiles.some(({ id, name }, i) => id !== stored.profiles[i]?.id || name !== stored.profiles[i]?.name)
-      ) {
-        await publishProfiles(directory, json);
-      }
+        next.profiles.some(({ id, name }, i) => id !== stored.profiles[i]?.id || name !== stored.profiles[i]?.name);
       ctx.emit('profiles-changed');
     }
+    if (renamed || !published) await publish(json);
     return { json, conflict };
   }
 
@@ -75,5 +92,5 @@ export function createFocusSync(
     );
     return result;
   }
-  return { run, drain: () => queue };
+  return { run, drain: () => queue, published: () => published };
 }

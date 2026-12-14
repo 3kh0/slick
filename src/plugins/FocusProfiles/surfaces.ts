@@ -56,6 +56,39 @@ export function activityChannel(props: Data): string | undefined {
   );
 }
 
+// Channels a section's filter tucks away, which its heading menus list by name.
+const SECTION_HIDDEN_LISTS = [
+  'readHiddenChannels',
+  'readHiddenChannelsOrdered',
+  'mutedHiddenChannelsOrdered',
+  'unreadWithNoMentionsHiddenChannelsOrdered',
+  'dormantHiddenChannelsOrdered',
+];
+
+/** `sidebarSections` without hidden conversations in any section's tucked-away lists. */
+export function withoutHiddenChannels<T>(sections: T, hides: (id: unknown) => boolean): T {
+  if (!sections || typeof sections !== 'object') return sections;
+  let out: Data | undefined;
+  for (const [id, entry] of Object.entries(sections as Data)) {
+    if (!entry || typeof entry !== 'object') continue;
+    let next: Data | undefined;
+    for (const key of SECTION_HIDDEN_LISTS) {
+      const list = entry[key];
+      if (!Array.isArray(list)) continue;
+      const kept = keep(list, (channel) => !hides(channel));
+      if (kept !== list) (next ??= { ...entry })[key] = kept;
+    }
+    if (next) (out ??= { ...(sections as Data) })[id] = next;
+  }
+  return (out ?? sections) as T;
+}
+
+/** The conversation a view shows; a thread pane's view id is just "thread". */
+export function viewConversation(view: Data | null | undefined): string | undefined {
+  const channel = String(view?.params?.threadId ?? '').split('-')[0];
+  return isConversationId(channel) ? channel : view?.id;
+}
+
 /** Every key of a Redux slice, including the ones Slack keeps on its prototype. */
 export function sliceKeys(slice: object | undefined | null): string[] {
   if (!slice) return [];

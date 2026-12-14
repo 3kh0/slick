@@ -10,6 +10,8 @@ export type Hidden = {
   dmMentions: number;
   threadMentions: number;
   threadUnreads: number;
+  /** Thread unreads and mentions left in conversations the profile shows. */
+  visibleThreads: number;
 };
 
 export const NOTHING_HIDDEN: Hidden = {
@@ -19,6 +21,7 @@ export const NOTHING_HIDDEN: Hidden = {
   dmMentions: 0,
   threadMentions: 0,
   threadUnreads: 0,
+  visibleThreads: 0,
 };
 
 const record = (value: unknown): value is Data => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -70,7 +73,10 @@ export function hiddenCounts(
     [totals?.threadsMentionCountByChannel, 'threadMentions'],
     [totals?.threadsUnreadCountByChannel, 'threadUnreads'],
   ] as const) {
-    for (const id of sliceKeys(map)) if (hides(id)) hidden[field] += count(map[id]);
+    for (const id of sliceKeys(map)) {
+      if (hides(id)) hidden[field] += count(map[id]);
+      else hidden.visibleThreads += count(map[id]);
+    }
   }
   return hidden;
 }
@@ -101,6 +107,8 @@ export function adjustTotal(key: string, value: unknown, hidden: Hidden, hides: 
       return minus(value, threadMentions);
     case 'threadsUnreadCount':
       return minus(value, threadUnreads);
+    case 'threadsHasUnreads':
+      return value === true && threadMentions + threadUnreads > 0 && !hidden.visibleThreads ? false : value;
     // Slack derives these three from channelBadges.
     case 'totalUnreadHighlights':
       return minus(value, channels + dms + threadMentions + threadUnreads);
@@ -124,4 +132,33 @@ export function adjustTotal(key: string, value: unknown, hidden: Hidden, hides: 
     default:
       return value;
   }
+}
+
+/**
+ * Unread Activity items in hidden conversations, by type. Slack's badge counts
+ * come from the server per type; it decrements them the same way when items
+ * are read, so this only sees the items Activity has loaded.
+ */
+export function hiddenActivity(state: Data | undefined, hides: (id: unknown) => boolean): Record<string, number> {
+  const items = state?.activity?.itemsByKey;
+  const hidden: Record<string, number> = {};
+  for (const key of sliceKeys(items)) {
+    const item = items[key];
+    if (!item?.isUnread || typeof item.type !== 'string' || !hides(item.channelId)) continue;
+    hidden[item.type] = (hidden[item.type] ?? 0) + 1;
+  }
+  return hidden;
+}
+
+/** `activityIA4.unreadActivityV2BadgeCounts` without hidden conversations. */
+export function adjustActivityBadges(counts: unknown, hidden: Record<string, number>): unknown {
+  if (!record(counts)) return counts;
+  let out: Data | undefined;
+  for (const [type, amount] of Object.entries(hidden)) {
+    const value = counts[type];
+    if (typeof value !== 'number' || value <= 0) continue;
+    out ??= { ...counts };
+    out[type] = Math.max(0, value - amount);
+  }
+  return out ?? counts;
 }

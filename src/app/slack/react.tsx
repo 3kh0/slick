@@ -204,34 +204,124 @@ function getRootFiber(): any | null {
 
 /**
  * Poisoning memoized props makes a mounted subtree re-run when React next
- * visits it (it does not schedule an update). Batched to one walk per
- * microtask; iterative because recursing down `sibling` can overflow the stack
- * on a long channel.
+ * visits it. Mounted components whose patches changed also get an update
+ * scheduled, so a patch applies without waiting for Slack to re-render them.
+ * Batched to one walk per microtask; iterative because recursing down
+ * `sibling` can overflow the stack on a long channel.
  */
 let dirtyQueued = false;
+// Patches added or removed since the last walk; their mounted instances still render the old type.
+const changedMatchers = new Set<ComponentMatcher>();
 
 function dirtyMemoizationCache() {
   if (dirtyQueued) return;
   dirtyQueued = true;
   queueMicrotask(() => {
     dirtyQueued = false;
-    const root = getRootFiber();
+    const changed = [...changedMatchers];
+    changedMatchers.clear();
+    const container = getRootFiber();
+    // The container keeps the HostRoot it was created with; React may since be rendering its alternate.
+    const root = container?.stateNode?.current ?? container;
     if (!root) return;
 
+    const stale: any[] = [];
     const stack: any[] = [root];
     while (stack.length) {
       const node = stack.pop();
       if (node.memoizedProps && typeof node.memoizedProps === 'object') {
         node.memoizedProps = { ...node.memoizedProps, __slickPoison: 1 };
       }
+      if (changed.length && isStale(node, changed)) stale.push(node);
       if (node.sibling) stack.push(node.sibling);
       if (node.child) stack.push(node.child);
     }
+    rerenderParents(stale);
   });
+}
+
+/** The outermost fiber Slack created for a component whose patches changed. */
+function isStale(fiber: any, changed: ComponentMatcher[]): boolean {
+  const type = fiber.elementType;
+  if (!type || (typeof type !== 'function' && typeof type !== 'object')) return false;
+  const source = replacementSources.get(type) ?? type;
+  if (!changed.some((matches) => safeMatch(matches, source))) return false;
+  // A replacement renders the original inside itself; only the replacement's parent can swap it.
+  for (let parent = fiber.return, depth = 0; parent && depth < 20; parent = parent.return, depth++) {
+    if (replacementSources.get(parent.elementType) === source) return false;
+  }
+  return true;
+}
+
+function safeMatch(matches: ComponentMatcher, type: any): boolean {
+  try {
+    return matches(type);
+  } catch {
+    return false;
+  }
+}
+
+const MEMO_CACHE_SENTINEL = Symbol.for('react.memo_cache_sentinel');
+
+function memoSlots(fiber: any): any[][] {
+  const slots: any[][] = [];
+  for (const node of [fiber, fiber?.alternate]) {
+    const data = node?.updateQueue?.memoCache?.data;
+    if (Array.isArray(data)) for (const entry of data) if (Array.isArray(entry)) slots.push(entry);
+  }
+  return slots;
+}
+
+function cachesElementOf(fiber: any, type: unknown): boolean {
+  const isElement = (value: any) => value?.$$typeof && value.type === type;
+  return memoSlots(fiber).some((slots) =>
+    slots.some((value) => isElement(value) || [value?.props?.children].flat().some(isElement)),
+  );
+}
+
+/**
+ * The component that created a stale element. React Compiler output caches
+ * elements in `useMemoCache`, so re-rendering it returns the old type until
+ * that cache is cleared.
+ */
+function staleOwner(fiber: any): any {
+  for (let parent = fiber.return, depth = 0; parent && depth < 50; parent = parent.return, depth++) {
+    if (cachesElementOf(parent, fiber.elementType)) {
+      for (const slots of memoSlots(parent)) slots.fill(MEMO_CACHE_SENTINEL);
+      return parent;
+    }
+  }
+  return fiber;
+}
+
+/**
+ * React can't re-render a function component from outside, so update the
+ * nearest class component above each stale element's owner. Poisoned props
+ * carry that render down to the owner, which then resolves the new type.
+ */
+function rerenderParents(stale: any[]): void {
+  const instances = new Set<any>();
+  for (const fiber of stale) {
+    for (let parent = staleOwner(fiber).return; parent; parent = parent.return) {
+      if (parent.tag === 1 && typeof parent.stateNode?.forceUpdate === 'function') {
+        instances.add(parent.stateNode);
+        break;
+      }
+    }
+  }
+  for (const instance of instances) {
+    try {
+      instance.forceUpdate();
+    } catch (error) {
+      console.error('[slick] could not re-render a patched component:', error);
+    }
+  }
 }
 
 type ComponentMatcher = (component: ComponentType) => boolean;
 const replacements = new Map<ComponentMatcher, ComponentReplacer>();
+// Each replacement Slick rendered, mapped back to the component it stands in for.
+const replacementSources = new WeakMap<object, ComponentType>();
 
 // Unchanged identities resolve to themselves, so both hits and misses need
 // only one weak lookup on subsequent renders.
@@ -387,6 +477,8 @@ function resolveUncached(type: any): any {
   }
   if (replaced === original) return type;
   hoistStatics(replaced, type);
+  if (replaced && (typeof replaced === 'function' || typeof replaced === 'object'))
+    replacementSources.set(replaced as object, type);
   return replaced;
 }
 
@@ -407,11 +499,13 @@ export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement
   };
 
   replacements.set(matches, replacement as ComponentReplacer);
+  changedMatchers.add(matches);
   invalidateCaches();
   dirtyMemoizationCache();
 
   return () => {
     replacements.delete(matches);
+    changedMatchers.add(matches);
     invalidateCaches();
     dirtyMemoizationCache();
   };
