@@ -17,6 +17,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - Enterprise Grid workspaces no longer appear twice when choosing where a plugin runs.
+- MessageLogger keeps deleted messages inline without adding them to Slack's channel unread history.
 
 ## Build 170
 
