@@ -24,8 +24,13 @@ import {
   isActiveCall,
   isHuddleShortcut,
   layoutAfterLeaving,
+  layoutForPlacement,
+  placementForLayout,
+  PLACEMENT_AFTER_CLOSE,
   railTabState,
+  type CallSurface,
   type InlineLayout,
+  type LayoutSetting,
   type RailTabState,
 } from './ui/callNavigation.ts';
 import { RailTabTitle } from './ui/RailTab.tsx';
@@ -34,7 +39,9 @@ import { SidebarDock } from './ui/SidebarDock.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
 import { huddleUiContext, type HuddleUiServices, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
+import { createPipWindow } from './ui/pipWindow.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
+import { PIP_FRAME_PREFIX } from './ui/windowRect.ts';
 import { createValueStore } from './valueStore.ts';
 
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
@@ -85,9 +92,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
+  private readonly layoutSetting = createValueStore<LayoutSetting>('separate');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
-  // Whether the call is in its own window right now (not the setting).
-  private readonly callDetached = createValueStore(false);
+  // Which window the call is in right now (not the setting).
+  private readonly callSurface = createValueStore<CallSurface>('slack');
+  private readonly pipWindow = createPipWindow({
+    storage: localStorage,
+    float:
+      this.api.loader === 'electron'
+        ? (frameName, bounds, minimum, resizable) =>
+            this.api.main.call<boolean>('fitPip', frameName, bounds, minimum, resizable)
+        : undefined,
+  });
   private readonly railTab = createValueStore<RailTabState>('hidden');
   // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
   private slackUi: HuddleUiServices | null = null;
@@ -108,7 +124,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
-    this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
+    this.layoutSetting.set(this.config.layout);
     const teams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
     const call = createHuddleCall({
       teams,
@@ -167,7 +183,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
                 audioOutputId: preview.audioOutputId,
               });
             closePreparedWindows(args[0]);
-            this.presentation?.show(this.config.layout === 'separate');
+            this.showForLayout();
             void call.join(request.channelId, {
               muted: preview?.muted ?? request.muted,
               cameraOn: preview?.cameraOn,
@@ -215,9 +231,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       this.call
         ?.setNoiseSuppression(this.noiseSuppression.get())
         .catch((error) => console.warn('[slick] [Better Huddles] switching noise suppression failed:', error));
-    if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
-    if (changed.includes('layout') && this.call && this.call.state.get().status !== 'idle')
-      this.presentation?.show(this.config.layout === 'separate');
+    this.layoutSetting.set(this.config.layout);
   }
 
   async stop() {
@@ -249,7 +263,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private placement() {
     return {
       status: this.call?.state.get().status ?? 'idle',
-      detached: this.callDetached.get(),
+      surface: this.callSurface.get(),
       inlineLayout: this.inlineLayout.get(),
     } as const;
   }
@@ -259,17 +273,36 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       const next = railTabState(this.placement());
       if (next !== this.railTab.get()) this.railTab.set(next);
     };
-    for (const store of [call.state, this.callDetached, this.inlineLayout])
+    for (const store of [call.state, this.callSurface, this.inlineLayout])
       this.unsubscribers.push(store.subscribe(update));
     update();
   }
 
-  /** The full call: Slack's content area while docked, or its own window brought forward. */
+  /** A starting huddle goes where "Open huddles as" says. */
+  private showForLayout() {
+    const { surface, inlineLayout } = placementForLayout(this.config.layout);
+    this.inlineLayout.set(inlineLayout);
+    this.presentation?.show(surface);
+  }
+
+  /** The full call over Slack's content area, or its own window (popped out or picture in picture) brought forward. */
   private openCall = () => {
     if (!this.call || !isActiveCall(this.call.state.get().status)) return;
-    if (this.callDetached.get()) return this.presentation?.show(true);
+    const surface = this.callSurface.get();
+    if (surface !== 'slack') return this.presentation?.show(surface);
     this.inlineLayout.set('page');
-    this.presentation?.show(false);
+    this.presentation?.show('slack');
+  };
+
+  /** From the call's own buttons: the next huddle opens where this one goes. */
+  private moveCall = (surface: CallSurface) => {
+    const from = this.callSurface.get();
+    const inlineLayout: InlineLayout = surface === 'slack' ? 'page' : this.inlineLayout.get();
+    this.inlineLayout.set(inlineLayout);
+    this.presentation?.show(surface);
+    // Asked for the call in Slack: bring Slack forward too (closing a window on its own never does).
+    if (surface === 'slack' && from !== 'slack') window.focus();
+    void this.api.settings.set('layout', layoutForPlacement({ surface, inlineLayout }));
   };
 
   /** Another rail tab or conversation was picked: the full call steps aside for the sidebar card. */
@@ -369,24 +402,30 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = this.call;
     this.presentation = createCallPresentation({
       document,
-      open: () =>
-        window.open(
-          'about:blank',
-          `slick-huddle-${routeTeamId(location.pathname)}`,
-          'popup=yes,width=960,height=720,resizable=yes,slick-titlebar=inline',
-        ),
-      mount: (doc, detached) => {
+      open: (surface) =>
+        surface === 'pip'
+          ? this.pipWindow.open(window, `${PIP_FRAME_PREFIX}${routeTeamId(location.pathname)}`)
+          : window.open(
+              'about:blank',
+              `slick-huddle-${routeTeamId(location.pathname)}`,
+              'popup=yes,width=960,height=720,resizable=yes,slick-titlebar=inline',
+            ),
+      mount: (doc, surface) => {
+        const detached = surface !== 'slack';
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const host = doc.createElement('div');
         host.className = 'sbh-host';
         // Slack's react-modal hides this from screen readers while a menu or dialog is open in the window.
         if (detached) host.dataset.reactroot = '';
-        host.dataset.macDesktop = String(this.api.loader === 'electron' && navigator.platform.startsWith('Mac'));
+        const macDesktop = this.api.loader === 'electron' && navigator.platform.startsWith('Mac');
+        host.dataset.macDesktop = String(surface === 'popout' && macDesktop);
+        // The desktop half makes this window transparent on macOS, so the card's corners can be round.
+        if (surface === 'pip' && macDesktop) doc.documentElement.classList.add('sbh-pip-document');
         doc.body.append(host);
         const root = reactDom.createRoot(host);
         const Provider = huddleUiContext().Provider;
         root.render(
-          <Provider value={this.services(call, doc, detached)}>
+          <Provider value={this.services(call, doc, surface)}>
             <CallApp />
           </Provider>,
         );
@@ -400,13 +439,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           this.host = null;
         };
       },
-      onClose: () => void call.leave(),
-      onBlocked: () =>
-        console.warn('[slick] [Better Huddles] Allow pop-ups to open the huddle separately; showing it inside Slack.'),
-      onDetachedChange: (detached) => this.callDetached.set(detached),
+      // Closing the window never leaves the huddle, and never pulls Slack forward.
+      onClose: () => this.inlineLayout.set(PLACEMENT_AFTER_CLOSE.inlineLayout),
+      onBlocked: () => {
+        this.inlineLayout.set('page');
+        console.warn(
+          '[slick] [Better Huddles] Allow pop-ups to open the huddle in its own window; showing it inside Slack.',
+        );
+      },
+      onSurfaceChange: (surface) => this.callSurface.set(surface),
     });
-    this.slackUi = this.services(call, document, false);
-    this.presentation.show(false);
+    this.slackUi = this.services(call, document, 'slack');
+    this.presentation.show('slack');
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get().status;
     this.unsubscribeCall = call.state.subscribe(() => {
@@ -415,8 +459,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
       const page = this.sidebar.get();
       if (page && (status !== 'connected' || (page === 'chat' && !this.thread.get()))) this.sidebar.set(null);
-      if (status === 'idle') this.presentation?.show(false);
-      else if (previous === 'idle') this.presentation?.show(this.config.layout === 'separate');
+      if (status === 'idle') this.presentation?.show('slack');
+      else if (previous === 'idle') this.showForLayout();
+      // The failure notice and its log don't fit the card.
+      else if (status === 'failed' && this.callSurface.get() === 'pip') {
+        this.inlineLayout.set('page');
+        this.presentation?.show('slack');
+      }
       previous = status;
     });
   }
@@ -439,7 +488,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     return this.slackThread;
   }
 
-  private services(call: HuddleCall, doc: Document, detached: boolean): HuddleUiServices {
+  private services(call: HuddleCall, doc: Document, surface: CallSurface): HuddleUiServices {
     const { members, channels } = this.api;
     // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
     const roomTeams = () =>
@@ -455,17 +504,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
         this.inlineLayout.set(layout);
-        this.presentation?.show(false);
+        this.presentation?.show('slack');
         void this.api.settings.set('layout', layout);
       },
-      useCallDetached: () => React.useSyncExternalStore(this.callDetached.subscribe, this.callDetached.get),
+      useCallSurface: () => React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get),
       openCall: this.openCall,
       document: doc,
-      detached,
-      moveCall: (separate) => {
-        if (!separate) this.inlineLayout.set('page');
-        this.presentation?.show(separate);
-        void this.api.settings.set('layout', separate ? 'separate' : 'page');
+      surface,
+      moveCall: this.moveCall,
+      fitPip: (view, expanded) => this.pipWindow.fit(view, expanded),
+      rememberPip: (view, expanded) => this.pipWindow.remember(view, expanded),
+      useLayoutSetting: () => React.useSyncExternalStore(this.layoutSetting.subscribe, this.layoutSetting.get),
+      setLayoutSetting: (layout) => {
+        void this.api.settings.set('layout', layout);
       },
       call,
       searchInviteMembers: async (query, channelId) => {

@@ -1,14 +1,19 @@
-// Where the call shows inside Slack: the rail tab, the full call over Slack's
-// content area, picture in picture, or the card at the bottom of the sidebar.
+// Where the call shows: in Slack (the full call with the rail tab selected, or
+// tucked into the sidebar card), popped out into its own window, or picture in
+// picture in a small floating window.
 
 import type { CallStatus } from '../huddleCall.ts';
 
-export type InlineLayout = 'page' | 'window' | 'minimized';
+/** Which window renders the call. */
+export type CallSurface = 'slack' | 'popout' | 'pip';
+/** How the call shows while it's in Slack's own window. */
+export type InlineLayout = 'page' | 'minimized';
+/** The "Open huddles as" setting. */
+export type LayoutSetting = 'page' | 'minimized' | 'separate' | 'pip';
 
 export interface CallPlacement {
   status: CallStatus;
-  /** The call is in its own window. */
-  detached: boolean;
+  surface: CallSurface;
   inlineLayout: InlineLayout;
 }
 
@@ -16,14 +21,31 @@ export type RailTabState = 'hidden' | 'shown' | 'selected';
 
 export const isActiveCall = (status: CallStatus) => status === 'joining' || status === 'connected';
 
-export function railTabState({ status, detached, inlineLayout }: CallPlacement): RailTabState {
-  if (!isActiveCall(status)) return 'hidden';
-  return !detached && inlineLayout === 'page' ? 'selected' : 'shown';
+/** Where a huddle that's starting goes. */
+export function placementForLayout(layout: LayoutSetting): Omit<CallPlacement, 'status'> {
+  if (layout === 'separate') return { surface: 'popout', inlineLayout: 'page' };
+  if (layout === 'pip') return { surface: 'pip', inlineLayout: 'page' };
+  return { surface: 'slack', inlineLayout: layout === 'minimized' ? 'minimized' : 'page' };
 }
 
-/** The sidebar card shows while the call is hidden or popped out, never beside the full call or picture in picture. */
-export function showsSidebarCard({ status, detached, inlineLayout }: CallPlacement): boolean {
-  return isActiveCall(status) && (detached || inlineLayout === 'minimized');
+/** The setting that opens the next huddle where this one is now. */
+export function layoutForPlacement({ surface, inlineLayout }: Omit<CallPlacement, 'status'>): LayoutSetting {
+  if (surface === 'popout') return 'separate';
+  if (surface === 'pip') return 'pip';
+  return inlineLayout;
+}
+
+/** Closing the call's own window keeps the call, tucked into the sidebar card. */
+export const PLACEMENT_AFTER_CLOSE: Omit<CallPlacement, 'status'> = { surface: 'slack', inlineLayout: 'minimized' };
+
+export function railTabState({ status, surface, inlineLayout }: CallPlacement): RailTabState {
+  if (!isActiveCall(status)) return 'hidden';
+  return surface === 'slack' && inlineLayout === 'page' ? 'selected' : 'shown';
+}
+
+/** The sidebar card stands in for the call whenever the full call isn't over Slack's content area. */
+export function showsSidebarCard(placement: CallPlacement): boolean {
+  return isActiveCall(placement.status) && railTabState(placement) !== 'selected';
 }
 
 /** Going to another rail tab (or conversation) tucks the full call away into the sidebar card. */

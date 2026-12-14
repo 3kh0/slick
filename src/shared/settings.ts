@@ -18,7 +18,8 @@ export type PluginCategory = keyof typeof PLUGIN_CATEGORIES;
 
 export type SettingType = 'boolean' | 'number' | 'text' | 'select' | 'color' | 'file' | 'names' | 'schedule';
 
-export type SelectOption = { value: string; label: string };
+/** `aliases` are retired values that saved settings still hold; they read as `value`. */
+export type SelectOption = { value: string; label: string; aliases?: readonly string[] };
 
 export type ScheduleRule = { days: number[]; start: string; end: string; status: string };
 
@@ -129,7 +130,10 @@ export function coerceSetting(setting: Setting, value: unknown): SettingValue {
     }
 
     case 'select':
-      return setting.options.some((option) => option.value === value) ? (value as string) : setting.default;
+      return (
+        setting.options.find((option) => option.value === value || option.aliases?.includes(value as string))?.value ??
+        setting.default
+      );
 
     case 'color':
       return typeof value === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(value) ? value : setting.default;

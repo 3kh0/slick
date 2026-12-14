@@ -1,65 +1,74 @@
+import type { CallSurface } from './callNavigation.ts';
 import { CALL_WINDOW_CSS } from './styles.ts';
 
 type Surface = Pick<Window, 'document' | 'close' | 'focus' | 'addEventListener' | 'removeEventListener'>;
 
+export type WindowSurface = Exclude<CallSurface, 'slack'>;
+
+/** Shows the call on one surface at a time: Slack's own document, the popped-out window, or picture in picture. */
 export function createCallPresentation({
   document,
   open,
   mount,
   onClose,
   onBlocked,
-  onDetachedChange = () => {},
+  onSurfaceChange = () => {},
 }: {
   document: Document;
-  open: () => Surface | null;
-  mount: (document: Document, detached: boolean) => () => void;
+  open: (surface: WindowSurface) => Surface | null;
+  mount: (document: Document, surface: CallSurface) => () => void;
+  /** The call's own window was closed; the call moves into Slack right after. */
   onClose: () => void;
   onBlocked: () => void;
-  /** The call moved into or out of its own window. */
-  onDetachedChange?: (detached: boolean) => void;
+  onSurfaceChange?: (surface: CallSurface) => void;
 }) {
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
-  let detached = false;
+  let surface: CallSurface = 'slack';
 
-  function closed() {
-    popup?.removeEventListener('pagehide', closed);
-    popup = null;
-    unmount?.();
-    unmount = null;
-    detached = false;
-    onDetachedChange(false);
-    onClose();
-  }
-
-  function dispose() {
+  function release() {
     unmount?.();
     unmount = null;
     const previous = popup;
     popup = null;
     previous?.removeEventListener('pagehide', closed);
-    previous?.close();
-    detached = false;
-    onDetachedChange(false);
+    return previous;
   }
 
-  function show(separate: boolean) {
-    if (unmount && separate === detached) {
+  function attach(next: CallSurface, window: Surface | null) {
+    popup = window;
+    surface = window ? next : 'slack';
+    popup?.addEventListener('pagehide', closed);
+    unmount = mount(popup?.document ?? document, surface);
+    onSurfaceChange(surface);
+  }
+
+  function closed() {
+    release();
+    onClose();
+    attach('slack', null);
+  }
+
+  function dispose() {
+    release()?.close();
+    surface = 'slack';
+    onSurfaceChange('slack');
+  }
+
+  /** Never focuses Slack's own window: only a popped-out or picture-in-picture window comes forward. */
+  function show(next: CallSurface) {
+    if (unmount && next === surface) {
       popup?.focus();
       return;
     }
-    const next = separate ? open() : null;
-    dispose();
-    popup = next;
-    detached = Boolean(popup);
-    if (separate && !popup) onBlocked();
-    popup?.addEventListener('pagehide', closed);
-    unmount = mount(popup?.document ?? document, detached);
-    onDetachedChange(detached);
+    const window = next === 'slack' ? null : open(next);
+    if (next !== 'slack' && !window) onBlocked();
+    release()?.close();
+    attach(next, window);
     popup?.focus();
   }
 
-  return { show, dispose };
+  return { show, dispose, surface: () => surface };
 }
 
 export function prepareCallDocument(source: Document, target: Document): () => void {

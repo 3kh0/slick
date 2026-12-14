@@ -8,23 +8,31 @@ import type { CallPreferences } from '../preferences.ts';
 import type { InviteMember } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackThreadProps } from '../slackThread.tsx';
-import type { InlineLayout } from './callNavigation.ts';
+import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
 
 export type SidebarPage = 'chat' | 'people';
 
 export interface HuddleUiServices {
   useInlineLayout: () => InlineLayout;
-  /** Switches the docked layout and remembers it for the next huddle. */
+  /** Shows the call in Slack's window, full or tucked into the sidebar card. */
   setInlineLayout: (layout: InlineLayout) => void;
   document: Document;
-  /** This UI is in the call's own window. */
-  detached: boolean;
-  /** The call is in its own window (a hook; true for the main window's sidebar card too). */
-  useCallDetached: () => boolean;
-  /** Shows the full call: inside Slack's content area, or by focusing its own window. */
+  /** Where this UI renders. */
+  surface: CallSurface;
+  /** Where the call is right now (a hook; the sidebar card uses it while the call is in another window). */
+  useCallSurface: () => CallSurface;
+  /** Shows the full call: inside Slack's content area, or by bringing its own window forward. */
   openCall: () => void;
-  moveCall: (detached: boolean) => void;
+  /** Moves the call to another surface and opens the next huddle there too. */
+  moveCall: (surface: CallSurface) => void;
+  /** Picture in picture: sizes its window for the card, or for the card with video above it. */
+  fitPip: (view: Window, expanded: boolean) => void;
+  /** Picture in picture: remembers where its window is, and its expanded size. */
+  rememberPip: (view: Window, expanded: boolean) => void;
+  /** The "Open huddles as" setting (a hook). */
+  useLayoutSetting: () => LayoutSetting;
+  setLayoutSetting: (layout: LayoutSetting) => void;
   call: HuddleCall;
   /** Which sidebar page is open beside the stage (a hook). */
   useSidebar: () => SidebarPage | null;

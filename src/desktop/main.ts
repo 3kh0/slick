@@ -16,6 +16,7 @@ import {
   updateSettings,
   windowCreated,
   interceptAccountSignIn,
+  popupOptionsFromPlugins,
   accountNavigation,
 } from './pluginHost.js';
 import { watchHotUpdates } from './hot.js';
@@ -258,7 +259,7 @@ function startSlack(asar: string) {
     if (label) labelWindow(window, label, process.platform);
     windowCreated(window);
   };
-  applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn);
+  applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn, popupOptionsFromPlugins);
   setupBridge();
   setupPluginRpc();
 

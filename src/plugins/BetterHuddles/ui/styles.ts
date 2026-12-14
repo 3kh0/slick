@@ -655,34 +655,15 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-control-badge--count { background: var(--sbh-control-text); color: var(--sbh-stage-bg); }
 .sbh-control-badge:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; }
-.sbh-resize { position: absolute; z-index: 2; touch-action: none; }
-.sbh-resize--n, .sbh-resize--s { left: 14px; right: 14px; height: 6px; cursor: ns-resize; }
-.sbh-resize--n { top: 0; }
-.sbh-resize--s { bottom: 0; }
-.sbh-resize--e, .sbh-resize--w { top: 14px; bottom: 14px; width: 6px; cursor: ew-resize; }
-.sbh-resize--e { right: 0; }
-.sbh-resize--w { left: 0; }
-.sbh-resize--ne, .sbh-resize--nw, .sbh-resize--se, .sbh-resize--sw { width: 16px; height: 16px; }
-.sbh-resize--ne { top: 0; right: 0; cursor: nesw-resize; }
-.sbh-resize--sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.sbh-resize--nw { top: 0; left: 0; cursor: nwse-resize; }
-.sbh-resize--se {
-  right: 0;
-  bottom: 0;
-  cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.35) 55%, rgba(255, 255, 255, 0.35) 62%, transparent 62%, transparent 75%, rgba(255, 255, 255, 0.35) 75%, rgba(255, 255, 255, 0.35) 82%, transparent 82%);
-}
-.sbh-window:not(.sbh-window--filled) .sbh-header { cursor: grab; }
-.sbh-pip {
-  display: flex;
-  flex-direction: column;
-  height: auto;
-  border-radius: 16px;
-}
+/* Picture in picture fills its own small window: video above, the card along the bottom. */
+.sbh-pip { display: flex; flex-direction: column; }
+.sbh-pip-document, .sbh-pip-document body { background: transparent !important; }
+.sbh-pip-document .sbh-pip { border-radius: 16px; }
 .sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
 .sbh-pip-media .sbh-speaker { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
+.sbh-pip-media .sbh-stage { position: absolute; inset: 0; }
 .sbh-pip .sbh-card { border-radius: 0; background: transparent; box-shadow: none; }
-.sbh-pip:not(.sbh-pip--expanded) .sbh-card { cursor: grab; }
+.sbh-pip .sbh-card, .sbh-pip .sbh-speaker { cursor: grab; }
 .sbh-dock {
   position: absolute;
   z-index: 999;

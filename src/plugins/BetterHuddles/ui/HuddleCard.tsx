@@ -166,14 +166,24 @@ export function SpeakerView({ source, avatarSize = 96 }: { source: string; avata
 interface HuddleCardProps {
   expanded: boolean;
   onToggle: () => void;
-  /** Picture in picture drags the card; returns true when the press became a drag, not a click. */
-  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
+  /** Picture in picture drags its window by the card; true when the press became a drag, not a click. */
   wasDragged?: () => boolean;
 }
 
-export function HuddleCard({ expanded, onToggle, onPointerDown, wasDragged }: HuddleCardProps) {
-  const { call, conversationLabel, openCall, useCallDetached } = useHuddleUi();
-  const detached = useCallDetached();
+/** The open button: the full call in Slack, the call's own window, or (in picture in picture) back to Slack. */
+function useOpenAction() {
+  const { surface, useCallSurface, moveCall, openCall } = useHuddleUi();
+  const callSurface = useCallSurface();
+  if (surface === 'pip')
+    return { label: 'Return to Slack', title: 'Return to Slack', onClick: () => moveCall('slack') };
+  if (callSurface === 'slack') return { label: 'Open huddle', title: 'Open huddle (Control-H)', onClick: openCall };
+  const label = callSurface === 'pip' ? 'Show picture in picture' : 'Show huddle window';
+  return { label, title: `${label} (Control-H)`, onClick: openCall };
+}
+
+export function HuddleCard({ expanded, onToggle, wasDragged }: HuddleCardProps) {
+  const { call, conversationLabel } = useHuddleUi();
+  const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
   const now = useNow(1000, connected);
@@ -187,7 +197,6 @@ export function HuddleCard({ expanded, onToggle, onPointerDown, wasDragged }: Hu
   return (
     <div
       className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
-      onPointerDown={onPointerDown}
       onClick={(event) => {
         if (!(event.target as Element).closest('.sbh-card-action')) toggle();
       }}
@@ -228,9 +237,9 @@ export function HuddleCard({ expanded, onToggle, onPointerDown, wasDragged }: Hu
       <button
         type="button"
         className="sbh-card-action"
-        aria-label={detached ? 'Show huddle window' : 'Open huddle'}
-        title={detached ? 'Show huddle window' : 'Open huddle (Control-H)'}
-        onClick={openCall}
+        aria-label={open.label}
+        title={open.title}
+        onClick={open.onClick}
       >
         <Icon name="maximize-2" size={18} />
       </button>

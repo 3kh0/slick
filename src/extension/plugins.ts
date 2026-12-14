@@ -35,6 +35,7 @@ export const SLACK_ACCESS_PLUGINS = ['InstalledApps'] as const satisfies readonl
 export const RENDERER_ONLY_ON_WEB = [
   'AccountSwitcher',
   'AdminBackend',
+  'BetterHuddles', // Browsers can't keep the picture-in-picture window above other apps.
   'ChatTabs', // Native close-tab keyboard shortcuts are desktop-only.
   'CustomAppIcon',
   'CustomFonts',

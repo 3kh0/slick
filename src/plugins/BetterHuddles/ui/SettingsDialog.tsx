@@ -1,6 +1,7 @@
-import { buttonKeys, toolbarButtons } from '../meta.ts';
+import { buttonKeys, settings, toolbarButtons } from '../meta.ts';
 import { cachedVoiceFocusSupport, parseNoiseSuppression } from '../media/voiceFocus.ts';
 import { AudioSettings } from './AudioSettings.tsx';
+import type { LayoutSetting } from './callNavigation.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { Icon } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
@@ -72,6 +73,32 @@ function NoiseSuppressionField() {
   );
 }
 
+function OpenAsField() {
+  const { useLayoutSetting, setLayoutSetting } = useHuddleUi();
+  const layout = useLayoutSetting();
+  const id = React.useId();
+  return (
+    <label className="sbh-settings-field">
+      <span>{settings.layout.label}</span>
+      <select
+        className="sbh-select"
+        value={layout}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => setLayoutSetting(event.currentTarget.value as LayoutSetting)}
+      >
+        {settings.layout.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <span id={`${id}-hint`} className="sbh-hint">
+        For the next huddle. The buttons at the top right move this one.
+      </span>
+    </label>
+  );
+}
+
 // Stays mounted while closed, so unapplied shader edits survive closing it.
 export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
@@ -118,6 +145,7 @@ export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) 
         </section>
         <section className="sbh-settings-section" aria-labelledby={`${id}-layout`}>
           <h3 id={`${id}-layout`}>Layout</h3>
+          <OpenAsField />
           <label className="sbh-settings-field">
             <span>Participants beside screen shares</span>
             <select

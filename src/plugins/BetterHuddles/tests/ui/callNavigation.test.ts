@@ -1,56 +1,109 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { coerceSetting } from '../../../../shared/settings.ts';
+import { settings } from '../../meta.ts';
 import {
   isHuddleShortcut,
   layoutAfterLeaving,
+  layoutForPlacement,
+  placementForLayout,
+  PLACEMENT_AFTER_CLOSE,
   railTabState,
   showsSidebarCard,
   type CallPlacement,
+  type LayoutSetting,
 } from '../../ui/callNavigation.ts';
 
-const docked = (inlineLayout: CallPlacement['inlineLayout'], status: CallPlacement['status'] = 'connected') => ({
+const inSlack = (inlineLayout: CallPlacement['inlineLayout'], status: CallPlacement['status'] = 'connected') => ({
   status,
-  detached: false,
+  surface: 'slack' as const,
   inlineLayout,
 });
-const popped: CallPlacement = { status: 'connected', detached: true, inlineLayout: 'page' };
+const popped: CallPlacement = { status: 'connected', surface: 'popout', inlineLayout: 'page' };
+const pip: CallPlacement = { status: 'connected', surface: 'pip', inlineLayout: 'page' };
+
+describe('the layout setting', () => {
+  it('offers the three placements, with In Slack either full or minimized', () => {
+    assert.deepEqual(
+      settings.layout.options.map((option) => option.value),
+      ['page', 'minimized', 'separate', 'pip'],
+    );
+    assert.equal(settings.layout.default, 'separate');
+  });
+
+  it('reads the retired in-Slack picture in picture as the picture-in-picture window', () => {
+    assert.equal(coerceSetting(settings.layout, 'window'), 'pip');
+    assert.equal(coerceSetting(settings.layout, 'pip'), 'pip');
+    assert.equal(coerceSetting(settings.layout, 'nonsense'), 'separate');
+  });
+});
+
+describe('placementForLayout', () => {
+  it('starts a huddle where the setting says', () => {
+    assert.deepEqual(placementForLayout('page'), { surface: 'slack', inlineLayout: 'page' });
+    assert.deepEqual(placementForLayout('minimized'), { surface: 'slack', inlineLayout: 'minimized' });
+    assert.deepEqual(placementForLayout('separate'), { surface: 'popout', inlineLayout: 'page' });
+    assert.deepEqual(placementForLayout('pip'), { surface: 'pip', inlineLayout: 'page' });
+  });
+
+  it('round-trips through layoutForPlacement', () => {
+    for (const layout of ['page', 'minimized', 'separate', 'pip'] as LayoutSetting[])
+      assert.equal(layoutForPlacement(placementForLayout(layout)), layout);
+  });
+
+  it('remembers a moved call by its window, not by how it showed in Slack before', () => {
+    assert.equal(layoutForPlacement({ surface: 'pip', inlineLayout: 'minimized' }), 'pip');
+    assert.equal(layoutForPlacement({ surface: 'popout', inlineLayout: 'minimized' }), 'separate');
+  });
+});
+
+describe('closing the call window', () => {
+  it('brings the call into Slack as the sidebar card, with the rail tab shown but not selected', () => {
+    const after: CallPlacement = { status: 'connected', ...PLACEMENT_AFTER_CLOSE };
+    assert.deepEqual(PLACEMENT_AFTER_CLOSE, { surface: 'slack', inlineLayout: 'minimized' });
+    assert.equal(showsSidebarCard(after), true);
+    assert.equal(railTabState(after), 'shown');
+  });
+});
 
 describe('railTabState', () => {
   it('is hidden outside a huddle', () => {
-    assert.equal(railTabState(docked('page', 'idle')), 'hidden');
-    assert.equal(railTabState(docked('page', 'failed')), 'hidden');
+    assert.equal(railTabState(inSlack('page', 'idle')), 'hidden');
+    assert.equal(railTabState(inSlack('page', 'failed')), 'hidden');
   });
 
   it('is selected only while the full call fills Slack', () => {
-    assert.equal(railTabState(docked('page', 'joining')), 'selected');
-    assert.equal(railTabState(docked('window')), 'shown');
-    assert.equal(railTabState(docked('minimized')), 'shown');
+    assert.equal(railTabState(inSlack('page', 'joining')), 'selected');
+    assert.equal(railTabState(inSlack('minimized')), 'shown');
     assert.equal(railTabState(popped), 'shown');
+    assert.equal(railTabState(pip), 'shown');
   });
 });
 
 describe('showsSidebarCard', () => {
-  it('shows while the call is hidden or popped out', () => {
-    assert.equal(showsSidebarCard(docked('minimized')), true);
+  it('shows while the call is minimized, popped out or picture in picture', () => {
+    assert.equal(showsSidebarCard(inSlack('minimized')), true);
     assert.equal(showsSidebarCard(popped), true);
+    assert.equal(showsSidebarCard(pip), true);
   });
 
-  it('hides beside the full call, picture in picture, and outside a huddle', () => {
-    assert.equal(showsSidebarCard(docked('page')), false);
-    assert.equal(showsSidebarCard(docked('window')), false);
-    assert.equal(showsSidebarCard(docked('minimized', 'idle')), false);
+  it('hides beside the full call and outside a huddle', () => {
+    assert.equal(showsSidebarCard(inSlack('page')), false);
+    assert.equal(showsSidebarCard(inSlack('minimized', 'idle')), false);
+    assert.equal(showsSidebarCard({ ...pip, status: 'failed' }), false);
   });
 });
 
 describe('layoutAfterLeaving', () => {
   it('tucks the full call into the sidebar card', () => {
-    assert.equal(layoutAfterLeaving(docked('page')), 'minimized');
+    assert.equal(layoutAfterLeaving(inSlack('page')), 'minimized');
   });
 
-  it('leaves picture in picture, popped-out calls and idle layouts alone', () => {
-    assert.equal(layoutAfterLeaving(docked('window')), 'window');
+  it('leaves calls in their own window and idle layouts alone', () => {
     assert.equal(layoutAfterLeaving(popped), 'page');
-    assert.equal(layoutAfterLeaving(docked('page', 'idle')), 'page');
+    assert.equal(layoutAfterLeaving(pip), 'page');
+    assert.equal(layoutAfterLeaving(inSlack('minimized')), 'minimized');
+    assert.equal(layoutAfterLeaving(inSlack('page', 'idle')), 'page');
   });
 });
 

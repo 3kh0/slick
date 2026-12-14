@@ -1,19 +1,19 @@
 // The huddle card at the bottom of Slack's channel sidebar, where Slack puts
-// its own huddle controls, while the call is hidden or in its own window.
+// its own huddle controls, while the call is tucked away or in another window.
 
 import { showsSidebarCard } from './callNavigation.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { HuddleCard, SpeakerView } from './HuddleCard.tsx';
 
 export function SidebarDock() {
-  const { useInlineLayout, useCallDetached } = useHuddleUi();
+  const { useInlineLayout, useCallSurface } = useHuddleUi();
   const state = useCallState();
   const inlineLayout = useInlineLayout();
-  const detached = useCallDetached();
+  const surface = useCallSurface();
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
-  const visible = showsSidebarCard({ status: state.status, detached, inlineLayout });
+  const visible = showsSidebarCard({ status: state.status, surface, inlineLayout });
   if (!visible && expanded) setExpanded(false);
 
   React.useLayoutEffect(() => {

@@ -35,13 +35,13 @@ export const settings = {
   layout: {
     type: 'select',
     label: 'Open huddles as',
-    description: 'Separate windows are the default. Picture in picture and the sidebar card inside Slack are optional.',
+    description: "Where a huddle shows when you start or join it. Its header buttons move it while you're in it.",
     default: 'separate',
     options: [
-      { value: 'separate', label: 'A separate window' },
-      { value: 'page', label: 'Inside Slack' },
-      { value: 'window', label: 'Picture in picture inside Slack' },
-      { value: 'minimized', label: 'Minimized to the sidebar' },
+      { value: 'page', label: 'In the Slack window' },
+      { value: 'minimized', label: 'Minimized in the Slack window' },
+      { value: 'separate', label: 'In a new window' },
+      { value: 'pip', label: 'Picture in picture', aliases: ['window'] },
     ],
   },
   noiseSuppression: {
