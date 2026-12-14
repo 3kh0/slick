@@ -78,8 +78,8 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
       },
       { once: true },
     );
-    if (this.config.skipAnimations) {
-      const animations = shortenAnimations(document);
+    if (this.config.skipAnimations || this.config.disableAnimations) {
+      const animations = shortenAnimations(document, { all: this.config.disableAnimations === true });
       this.api.signal.addEventListener('abort', () => animations.stop(), { once: true });
     }
     if (this.config.optimizeModals) this.keepModalSiblings();

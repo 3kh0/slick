@@ -11,7 +11,7 @@ const META = new Set(['offset', 'computedOffset', 'easing', 'composite']);
 type Effect = {
   getComputedTiming(): { iterations?: number | null; duration?: number | string | CSSNumericValue };
   getKeyframes(): Record<string, unknown>[];
-  updateTiming(timing: { duration: number }): void;
+  updateTiming(timing: { duration: number; delay?: number }): void;
   target?: Element | null;
   pseudoElement?: string | null;
 };
@@ -32,7 +32,20 @@ export function isEntranceOrExit(effect: Effect): boolean {
   return changed;
 }
 
-export function shortenAnimations(root: Document): { stop(): void } {
+function shorten(animation: Animation, effect: Effect, all: boolean): void {
+  if (!all) {
+    if (isEntranceOrExit(effect)) effect.updateTiming({ duration: SHORT_MS });
+    return;
+  }
+  const { iterations, duration } = effect.getComputedTiming();
+  // Scroll-driven animations have no duration to cut.
+  if (typeof duration !== 'number') return;
+  if (iterations === Infinity) animation.cancel();
+  else if (duration > SHORT_MS) effect.updateTiming({ duration: SHORT_MS, delay: 0 });
+}
+
+// With `all`, looping animations are cancelled (they never finish), leaving the element's own style.
+export function shortenAnimations(root: Document, { all = false } = {}): { stop(): void } {
   const seen = new WeakSet<Animation>();
   const onStart = (event: AnimationEvent) => {
     const target = event.target;
@@ -43,9 +56,27 @@ export function shortenAnimations(root: Document): { stop(): void } {
       const effect = animation.effect as unknown as Effect | null;
       if (!effect || effect.target !== target || (effect.pseudoElement ?? null) !== pseudo) continue;
       seen.add(animation);
-      if (isEntranceOrExit(effect)) effect.updateTiming({ duration: SHORT_MS });
+      shorten(animation, effect, all);
+    }
+  };
+  // Transitions declared in stylesheets are already cut; this catches inline and script-set ones.
+  const onTransition = (event: TransitionEvent) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const pseudo = event.pseudoElement || null;
+    for (const animation of target.getAnimations(pseudo ? { subtree: true } : undefined)) {
+      if ((animation as CSSTransition).transitionProperty !== event.propertyName) continue;
+      const effect = animation.effect as unknown as Effect | null;
+      if (!effect || effect.target !== target || (effect.pseudoElement ?? null) !== pseudo) continue;
+      animation.finish();
     }
   };
   root.addEventListener('animationstart', onStart, true);
-  return { stop: () => root.removeEventListener('animationstart', onStart, true) };
+  if (all) root.addEventListener('transitionrun', onTransition, true);
+  return {
+    stop: () => {
+      root.removeEventListener('animationstart', onStart, true);
+      root.removeEventListener('transitionrun', onTransition, true);
+    },
+  };
 }

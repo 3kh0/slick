@@ -45,6 +45,12 @@ export const settings = {
       "Finish Slack's short slide and fade animations at once. Loading, highlight and timed animations still play",
     default: true,
   },
+  disableAnimations: {
+    type: 'boolean',
+    label: 'Turn off all animations',
+    description: 'Stop every Slack animation and transition, including loading spinners and highlights',
+    default: false,
+  },
   optimizeSearch: {
     type: 'boolean',
     label: 'Faster Quick Switcher search',

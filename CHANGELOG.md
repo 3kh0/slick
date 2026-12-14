@@ -44,6 +44,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AccountSwitcher keeps you signed in while you add another account in your browser.
 - NoTrack can stop Slack writing routine messages to its log files.
 - Snappy makes Quick Switcher search, popups and scrolling faster, and finishes short entrance animations at once.
+- Snappy can turn off all of Slack's animations, including loading spinners.
 
 ### Fixed
 
