@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- FocusProfiles no longer lets a profile's emoji spill outside its round button.
+
 ## Build 171
 
 ### Highlights
