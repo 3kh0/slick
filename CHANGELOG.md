@@ -6,7 +6,9 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
-## Highlights
+## Build 171
+
+### Highlights
 
 - AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
 
