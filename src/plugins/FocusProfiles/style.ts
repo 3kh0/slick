@@ -4,7 +4,7 @@ const accent = 'rgb(var(--sk_highlight, 18, 100, 163))';
 
 export const css = `
 .slick-focus-button { display: flex; align-items: center; justify-content: center; }
-.slick-focus-trigger { display: flex; }
+.slick-focus-trigger { display: flex; overflow: hidden; }
 .slick-focus-trigger .slick-focus-emoji .c-emoji, .slick-focus-trigger .slick-focus-emoji img { width: 20px !important; height: 20px !important; }
 .slick-focus-button--on { background: rgba(255, 255, 255, 0.18); border-radius: 6px; }
 .slick-focus-emoji { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; line-height: 1; flex: none; }
