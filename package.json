@@ -14,6 +14,7 @@
     "check": "npm run fmt:check && npm run lint && npm run lint:sh && npm run typecheck && npm test",
     "build": "node scripts/build.ts",
     "build:plugin": "node scripts/build-plugin.ts",
+    "cdp": "node scripts/cdp.ts",
     "desktop:dev": "node scripts/desktop.ts",
     "test:extension": "node --experimental-strip-types --test \"src/extension/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "extension:lint": "web-ext lint --source-dir dist/extension/firefox --self-hosted --warnings-as-errors",

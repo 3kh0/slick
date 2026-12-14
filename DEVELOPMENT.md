@@ -51,6 +51,28 @@ A failed build prints the esbuild error and leaves the app alone; fix it and sav
 
 Open DevTools with **Slick > Toggle Developer Tools** or `Cmd+Option+I` / `Ctrl+Alt+I`. Renderer messages are prefixed with `[slick]`; main-process logs appear in the launching terminal. `--debug` keeps inline source maps and skips minification.
 
+### Running it in the background
+
+`desktop:dev` keeps running to watch your files. To get your terminal back, or when an agent drives the app, start it detached:
+
+```sh
+bun run desktop:dev -- --detach
+```
+
+It returns once Slick has loaded and prints `READY port=…`. Each checkout gets its own debugging port, and its state, console log and Electron output go to `work/dev/`. `bun run cdp` drives that app:
+
+```sh
+bun run cdp status                   # running? ready? plugin errors
+bun run cdp eval 'getStore().getState().channels'   # run code in Slack's page
+bun run cdp wait --change            # after a save: hot reload, reload or the build error
+bun run cdp logs --errors            # console problems from the page
+bun run cdp plugin enable LocalTime  # toggle a plugin live
+bun run cdp shot '.p-client' -o shot.png
+bun run cdp stop
+```
+
+`bun run cdp help` lists everything, including `reload`, `click`, `type` and `press`.
+
 If you suspect a plugin broke startup, run in safe mode:
 
 ```sh

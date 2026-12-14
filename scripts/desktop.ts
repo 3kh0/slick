@@ -1,17 +1,35 @@
 // Dev runner: build the loader, launch it with the project's Electron, then
 // rebuild on save. A file only one renderer plugin uses hot-swaps that plugin;
 // other page code reloads Slack; main/preload code restarts Electron.
-// `node scripts/desktop.ts [--copy-installed] [--safe-mode]`
+// `node scripts/desktop.ts [--detach] [--copy-installed] [--safe-mode]`
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { existsSync, watch } from 'node:fs';
+import { createWriteStream, existsSync, openSync, readFileSync, watch } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Metafile } from 'esbuild';
 import { buildDesktop, stageApp } from './build/desktop.ts';
 import { buildHotPlugin, HOT_DIR } from './build/hot.ts';
+import { sleep } from './lib/cdp.ts';
+import { startMonitor } from './lib/devMonitor.ts';
 import { copyInstalledProfile } from './lib/devProfile.ts';
+import {
+  alive,
+  choosePort,
+  claimState,
+  clearState,
+  CONSOLE_LOG,
+  type DevState,
+  EVENTS_LOG,
+  logEvent,
+  MAIN_LOG,
+  readState,
+  rotateLog,
+  RUNNER_LOG,
+  writeState,
+} from './lib/devState.ts';
 import { DIST_DESKTOP, ROOT, SRC, THEMES } from './lib/paths.ts';
 import { repoPath } from './lib/plugin.ts';
 import { clearStaleProfileLock } from '../src/desktop/profileLock.ts';
@@ -24,12 +42,84 @@ if (!existsSync(electron)) {
 }
 
 const COPY_FLAG = '--copy-installed';
-const electronArgs = process.argv.slice(2).filter((arg) => arg !== COPY_FLAG);
+const DETACH_FLAG = '--detach';
+const PORT_FLAG = /^--remote-debugging-port=(\d+)$/;
+const args = process.argv.slice(2);
+
+const running = readState();
+if (running) {
+  console.log(`[dev] already running (pid ${running.runnerPid}, port ${running.port}); stop it with: bun run cdp stop`);
+  process.exit(args.includes(DETACH_FLAG) ? 0 : 1);
+}
+
+if (args.includes(DETACH_FLAG)) await detach();
+
+// Runs this script again in the background and returns once Slick has loaded.
+async function detach(): Promise<never> {
+  rotateLog(RUNNER_LOG);
+  const out = openSync(RUNNER_LOG, 'a');
+  const script = fileURLToPath(import.meta.url);
+  const runner = spawn(process.execPath, [...process.execArgv, script, ...args.filter((a) => a !== DETACH_FLAG)], {
+    cwd: ROOT,
+    env: { ...process.env, SLICK_DEV_DETACHED: '1' },
+    detached: true,
+    stdio: ['ignore', out, out],
+    windowsHide: true,
+  });
+  runner.unref();
+  console.log(`[dev] started in the background (pid ${runner.pid}); output: ${path.relative(ROOT, RUNNER_LOG)}`);
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    await sleep(500);
+    if (!alive(runner.pid)) {
+      const tail = readFileSync(RUNNER_LOG, 'utf8').split('\n').slice(-30).join('\n');
+      console.error(`[dev] the runner exited during startup:\n${tail}`);
+      process.exit(1);
+    }
+    const state = readState();
+    if (state && state.runnerPid === runner.pid && state.ready) {
+      console.log(`[dev] READY port=${state.port}`);
+      process.exit(0);
+    }
+  }
+  console.error('[dev] still starting after 180 s (a new profile needs a sign-in); check: bun run cdp status');
+  process.exit(2);
+}
+
+const requestedPort = args.map((a) => PORT_FLAG.exec(a)?.[1]).find(Boolean);
+const port = requestedPort ? Number(requestedPort) : await choosePort();
+const electronArgs = [
+  ...args.filter((arg) => arg !== COPY_FLAG),
+  ...(requestedPort ? [] : [`--remote-debugging-port=${port}`]),
+];
 
 // Separate profile so dev can't mangle the real install's session. Point
 // SLICK_HANDOFF_PROFILE at "~/Library/Application Support/Slick" to reuse it.
 const profile = process.env.SLICK_HANDOFF_PROFILE || path.join(ROOT, 'work', 'dev-profile');
-if (process.argv.includes(COPY_FLAG)) {
+
+const label = devLabel();
+const state: DevState = {
+  runnerPid: process.pid,
+  port,
+  profile,
+  label,
+  startedAt: new Date().toISOString(),
+  ready: false,
+};
+if (!claimState(state)) {
+  console.error('[dev] another dev app started for this checkout; see: bun run cdp status');
+  process.exit(1);
+}
+
+let child: ChildProcess | undefined;
+const shutdown = () => {
+  if (readState()?.runnerPid === process.pid) clearState();
+  child?.kill();
+};
+process.on('exit', shutdown);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
+
+if (args.includes(COPY_FLAG)) {
   try {
     copyInstalledProfile(profile);
   } catch (error) {
@@ -41,10 +131,28 @@ if (process.argv.includes(COPY_FLAG)) {
 }
 console.log(`[dev] profile: ${profile}`);
 
+for (const file of [CONSOLE_LOG, EVENTS_LOG, MAIN_LOG]) rotateLog(file);
+const mainLog = createWriteStream(MAIN_LOG, { flags: 'a' });
+
+// Labels the window and icon with the branch, so parallel worktrees' dev builds stay apart.
+function devLabel(): string {
+  if (process.env.SLICK_DEV_LABEL !== undefined) return process.env.SLICK_DEV_LABEL;
+  const git = (...gitArgs: string[]) => {
+    try {
+      return execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const ref = git('branch', '--show-current') || git('rev-parse', '--short', 'HEAD');
+  return ref.slice(ref.lastIndexOf('/') + 1);
+}
+
 let appInputs: Metafile['inputs'] = {};
 let mainInputs = new Set<string>();
 
 async function buildAll() {
+  logEvent('build');
   const { app, main } = await buildDesktop({ debug: true, hot: true });
   appInputs = app.inputs;
   mainInputs = new Set(main.flatMap((m) => Object.keys(m.inputs)));
@@ -54,34 +162,25 @@ const rebuildApp = async () => void (appInputs = (await stageApp({ debug: true, 
 
 await buildAll();
 
-// Labels the window and icon with the branch, so parallel worktrees' dev builds stay apart.
-function devLabel(): string {
-  if (process.env.SLICK_DEV_LABEL !== undefined) return process.env.SLICK_DEV_LABEL;
-  const git = (...args: string[]) => {
-    try {
-      return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    } catch {
-      return '';
-    }
-  };
-  const ref = git('branch', '--show-current') || git('rev-parse', '--short', 'HEAD');
-  return ref.slice(ref.lastIndexOf('/') + 1);
-}
-
-let child: ChildProcess;
 let restarting = false;
 function launch() {
   clearStaleProfileLock(profile);
   child = spawn(electron, [DIST_DESKTOP, ...electronArgs], {
-    stdio: 'inherit',
+    stdio: ['inherit', 'pipe', 'pipe'],
     env: {
       ...process.env,
       ELECTRON_ENABLE_LOGGING: '1',
-      SLICK_DEV_LABEL: devLabel(),
+      SLICK_DEV_LABEL: label,
       SLICK_HANDOFF_PROFILE: profile,
       SLICK_HOT: '1',
     },
   });
+  const echo = !process.env.SLICK_DEV_DETACHED;
+  child.stdout!.on('data', (chunk) => (echo && process.stdout.write(chunk), mainLog.write(chunk)));
+  child.stderr!.on('data', (chunk) => (echo && process.stderr.write(chunk), mainLog.write(chunk)));
+  Object.assign(state, { electronPid: child.pid, ready: false });
+  writeState(state);
+  logEvent('launch', { pid: child.pid, port });
   child.on('exit', (code) => {
     if (!restarting) process.exit(code ?? 0);
     restarting = false;
@@ -90,21 +189,38 @@ function launch() {
 }
 
 function restart() {
-  if (restarting) return;
+  if (restarting || !child) return;
   restarting = true;
   console.log('[dev] restarting Electron');
+  logEvent('restart');
   const c = child;
   c.kill();
   setTimeout(() => c.kill('SIGKILL'), 5_000);
 }
 
 launch();
+console.log(`[dev] debugging port: ${port}`);
+
+startMonitor(port, {
+  onReady() {
+    state.ready = true;
+    writeState(state);
+    logEvent('ready');
+    console.log(`[dev] READY port=${port}`);
+  },
+  onNotReady() {
+    state.ready = false;
+    writeState(state);
+    logEvent('not-ready');
+  },
+});
 
 let seq = Date.now();
 async function notify(update: { reload: true } | { plugins: string[] }) {
   const file = path.join(HOT_DIR, 'update.json');
   await writeFile(`${file}.tmp`, JSON.stringify({ seq: ++seq, ...update }));
   await rename(`${file}.tmp`, file);
+  logEvent('reload' in update ? 'reload-sent' : 'hot-sent', update);
 }
 
 const GENERATED = 'src/desktop/mainPlugins.generated.ts';
@@ -134,13 +250,18 @@ function changed(root: string, name: string | null) {
   pending.add(repoPath(path.join(root, name)));
   clearTimeout(timer);
   timer = setTimeout(() => {
-    queue = queue.then(apply).catch((error) => console.error(`[dev] ${error?.message ?? error}`));
+    queue = queue.then(apply).catch((error) => {
+      console.error(`[dev] ${error?.message ?? error}`);
+      logEvent('build-failed', { message: String(error?.message ?? error).slice(0, 2_000) });
+    });
   }, 100);
 }
 
 async function apply() {
-  const actions = [...pending].map(classify).filter((a) => a !== null);
+  const files = [...pending];
+  const actions = files.map(classify).filter((a) => a !== null);
   pending.clear();
+  logEvent(actions.length ? 'change' : 'change-ignored', { files: files.slice(0, 20) });
   if (actions.includes('restart')) return buildAll().then(restart);
   if (actions.includes('reload')) return rebuildApp().then(() => notify({ reload: true }));
 
