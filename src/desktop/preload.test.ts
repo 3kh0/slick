@@ -49,8 +49,9 @@ function fixture(o: Opts = {}) {
   const ready = new Promise<void>((res, rej) => ((done = res), (fail = rej)));
   const evalQueue: Promise<void>[] = [];
 
+  const invoked: unknown[][] = [];
   const ipc = {
-    invoke: () => Promise.resolve('{}'),
+    invoke: (...args: unknown[]) => (invoked.push(args), Promise.resolve('{}')),
     sendSync(ch: string) {
       lifecycle.push(`sendSync:${ch}`);
       if (ch === 'slick:account-handoff') return o.handoff ?? null;
@@ -148,6 +149,8 @@ function fixture(o: Opts = {}) {
   });
 
   return {
+    ipc,
+    invoked,
     executed,
     lifecycle,
     writes,
@@ -190,6 +193,24 @@ test('exposes one-shot bridge synchronously before running early code and inject
   await b.evaluateUserPlugin!('(globalThis.__slickPlugins ??= []).push(() => class {})');
   assert.equal(f.executed.length, 2);
   assert.match(f.executed[1], /__slickPlugins/);
+});
+
+test('notify payloads pass through the page rewriter, which can drop them, until it unsubscribes', async () => {
+  const f = fixture();
+  await f.ready;
+  const b = f.exposed()!.claim()!;
+  const send = (channel: string, payload: unknown) => f.ipc.invoke(channel, payload);
+  const off = b.onNotify!((options) => (options.drop ? null : { ...options, title: 'Slack' }));
+  await send('SLACK_NOTIFY', { title: 'New message from Kay' });
+  assert.equal(await send('SLACK_NOTIFY', { drop: true }), undefined);
+  await send('SLACK_OTHER', { title: 'Kept' });
+  off();
+  await send('SLACK_NOTIFY', { title: 'Kept' });
+  assert.deepEqual(f.invoked, [
+    ['SLACK_NOTIFY', { title: 'Slack' }],
+    ['SLACK_OTHER', { title: 'Kept' }],
+    ['SLACK_NOTIFY', { title: 'Kept' }],
+  ]);
 });
 
 test('recovery flag clears itself and leaves Slack completely unmodified', async () => {

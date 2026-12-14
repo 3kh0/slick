@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents:
-      "export * as webpack from './src/app/slack/webpack.ts'; export * as redux from './src/app/slack/redux.ts';",
+      "export * as webpack from './src/app/slack/webpack.ts'; export * as redux from './src/app/slack/redux.ts'; export * as messages from './src/app/slack/messages.ts';",
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -29,7 +29,7 @@ function fixture() {
     document: { querySelector: () => null },
   });
   runInContext(bundle.outputFiles[0]!.text, context);
-  const { redux, webpack } = context.Patching;
+  const { redux, webpack, messages } = context.Patching;
   webpack.installWebpackHooks();
   function createStore(initialState: any) {
     let state = initialState;
@@ -52,7 +52,7 @@ function fixture() {
   ]);
   const module: any = { exports: {} };
   context.rspackChunkGantryV2[0][1].stores(module, module.exports, () => ({}));
-  return { redux, webpack, context, createStore: module.exports.createStore as typeof createStore };
+  return { redux, webpack, messages, context, createStore: module.exports.createStore as typeof createStore };
 }
 
 test('state patches memoize per store, invalidate all stores on refresh and never mutate raw state', () => {
@@ -202,4 +202,36 @@ test('discovering late metadata resolves a caller already waiting for its thunk'
   const found = redux.getThunkCreator('lateMetadata');
   assert.equal(await waiting, found);
   assert.equal(found(), 'ready');
+});
+
+test('render-only injection provides direct message lookup without changing primary history or enumeration', () => {
+  const { messages, createStore } = fixture();
+  const read = '1700000000.000001';
+  const live = '1700000000.000003';
+  const archived = { channel: 'C1', ts: '1700000000.000004', text: 'archived' };
+  const reply = { channel: 'C1', ts: '1700000000.000002', thread_ts: read, text: 'archived reply' };
+  const cursor = { C1: read };
+  const rawHistory = { slices: [{ timestamps: [read, live], start: read, end: live }], reachedEnd: true };
+  const digest = { unreadCnt: 1 };
+  const raw = {
+    messages: { C1: Object.create({ [read]: { ts: read }, [live]: { ts: live, text: 'real unread' } }) },
+    channelHistory: {
+      C1: rawHistory,
+      [`C1-${read}`]: { slices: [{ timestamps: [read], start: read, end: read }], reachedEnd: true },
+    },
+    channelCursors: cursor,
+    filteredUnreadChannelCounts: { C1: digest },
+  };
+  const store = createStore(raw);
+  const undo = messages.injectMessages(() => [archived, reply], { channelHistory: false, enumerateMessages: false });
+  const patched = store.getState();
+  assert.equal(patched.channelHistory.C1, rawHistory);
+  assert.equal(patched.channelCursors, cursor);
+  assert.equal(patched.filteredUnreadChannelCounts.C1, digest);
+  assert.equal(patched.messages.C1[archived.ts], archived);
+  assert.deepEqual(Object.keys(Object.getPrototypeOf(patched.messages.C1)), [read, live]);
+  assert.deepEqual(Array.from(patched.channelHistory[`C1-${read}`].slices[0].timestamps), [read, reply.ts]);
+  assert.deepEqual(rawHistory.slices[0]?.timestamps, [read, live]);
+  undo();
+  assert.equal(store.getState(), raw);
 });

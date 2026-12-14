@@ -35,7 +35,7 @@ const LIVE = [
 ] as const;
 
 export default class Censorship extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['react', 'redux'] as const;
+  static readonly requiredAPIs = ['notifications', 'react', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -55,11 +55,8 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
     this.patchMessageRows();
     this.patchSearch();
     this.patchActivityFeed();
-    this.api.redux.patchThunk(
-      'showNotification',
-      (original) =>
-        (args: { message?: SlackMessage }, ...rest: unknown[]) =>
-          original(args?.message ? { ...args, message: this.apply(args.message) } : args, ...rest),
+    this.api.notifications.transform(({ name, message }) =>
+      name === 'showNotification' ? this.apply(message) : undefined,
     );
     const wordlist = Object.keys(this.filter?.wordlists[0]?.list ?? {});
     this.log(

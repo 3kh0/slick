@@ -30,6 +30,24 @@ test('workspace discovery retains saved IDs without using another window’s act
   assert.equal(currentWorkspaceId(), null);
 });
 
+test('an Enterprise Grid team is listed once, under its org', (t) => {
+  setGlobal(t, 'location', { pathname: '/client/E1/C1' });
+  setGlobal(t, 'localStorage', {
+    getItem: () =>
+      JSON.stringify({
+        teams: { E1: { name: 'Org' }, T1: { name: 'Org', enterprise_id: 'E1' }, T2: { name: 'Solo' } },
+      }),
+  });
+  assert.deepEqual(knownWorkspaces(), [
+    { id: 'E1', name: 'Org' },
+    { id: 'T2', name: 'Solo' },
+  ]);
+  assert.deepEqual(
+    knownWorkspaces(['T1']).map(({ id }) => id),
+    ['E1', 'T1', 'T2'],
+  );
+});
+
 test('history changes notify synchronously only when the workspace changes and disposal restores history', (t) => {
   const location = { pathname: '/client/T1/C1' };
   setGlobal(t, 'location', location);

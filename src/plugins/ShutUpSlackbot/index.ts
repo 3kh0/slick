@@ -1,6 +1,4 @@
-// Mark Slackbot's slash-command registration DMs as read. Desktop main.ts
-// filters native notifications; browsers veto Slack's notification thunk before
-// it plays audio or creates an OS notification. RTM works off-screen too.
+// Desktop also filters native notifications that bypass the renderer.
 
 import { SlickPlugin, type RtmEvent } from '$slick';
 import { isSlackbotNotice } from './detect.ts';
@@ -9,7 +7,7 @@ import * as meta from './meta.ts';
 const MAX_REMEMBERED = 300;
 
 export default class ShutUpSlackbot extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['redux', 'rtm'] as const;
+  static readonly requiredAPIs = ['notifications', 'rtm'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -20,14 +18,7 @@ export default class ShutUpSlackbot extends SlickPlugin<typeof meta.settings> {
   private marked = new Set<string>();
 
   start() {
-    if (this.api.loader !== 'electron') {
-      this.api.redux.patchThunk('showNotification', (original) => (...args: unknown[]) => {
-        const options = args[0] as { message?: unknown } | undefined;
-        if (!isSlackbotNotice(options?.message)) return original(...args);
-        // Slack expects a dispatchable async thunk even when nothing is shown.
-        return () => Promise.resolve();
-      });
-    }
+    this.api.notifications.filter(({ name, message }) => name !== 'showNotification' || !isSlackbotNotice(message));
     this.api.rtm.on('message', (event) => this.consider(event));
   }
 

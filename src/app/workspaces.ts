@@ -11,6 +11,9 @@ export function knownWorkspaces(selected: readonly string[] = []): { id: string;
   if (teams && typeof teams === 'object') {
     for (const [id, team] of Object.entries(teams)) {
       if (!WORKSPACE_ID.test(id)) continue;
+      // Grid teams route through their org's E… id, so listing both shows the same workspace twice.
+      const parent = team?.enterprise_id;
+      if (typeof parent === 'string' && parent !== id && parent in teams && !selected.includes(id)) continue;
       names.set(id, typeof team?.name === 'string' && team.name ? team.name : id);
     }
   }
