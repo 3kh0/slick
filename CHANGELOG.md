@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- BetterHuddles has a new call layout: a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
+
 ### Fixed
 
 - FocusProfiles no longer lets a profile's emoji spill outside its round button.

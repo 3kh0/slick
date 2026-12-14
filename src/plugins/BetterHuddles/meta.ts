@@ -10,7 +10,7 @@ export const defaultEnabled = false;
 const pin = (label: string, visible = false) => ({
   type: 'boolean' as const,
   label,
-  description: 'Show on the compact toolbar instead of under More options.',
+  description: 'Show on the toolbar instead of under More options.',
   default: visible,
 });
 
@@ -20,11 +20,9 @@ export const toolbarButtons = {
   pinShare: pin('Screen sharing', true),
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
-  pinFullscreen: pin('Full screen'),
-  pinSettings: pin('Huddle settings'),
-  pinThread: pin('Thread'),
   pinTopic: pin('Topic'),
   pinInvite: pin('Invite people'),
+  pinSettings: pin('Huddle settings'),
 };
 export type ToolbarButton = keyof typeof toolbarButtons;
 export const buttonKeys = Object.keys(toolbarButtons) as ToolbarButton[];

@@ -20,7 +20,7 @@ import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, rou
 import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
-import { huddleUiContext, type HuddleUiServices } from './ui/context.ts';
+import { huddleUiContext, type HuddleUiServices, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { createValueStore } from './valueStore.ts';
@@ -74,6 +74,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
+  private readonly sidebar = createValueStore<SidebarPage | null>(null);
   private focusThreadComposer = false;
   private slackThread: React.ComponentType<SlackThreadProps> | null = null;
 
@@ -198,6 +199,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.presentation?.dispose();
     this.presentation = null;
     this.thread.set(null);
+    this.sidebar.set(null);
     const call = this.call;
     this.call = null;
     try {
@@ -271,6 +273,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       const { status, roomId } = call.state.get();
       const thread = this.thread.get();
       if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
+      const page = this.sidebar.get();
+      if (page && (status !== 'connected' || (page === 'chat' && !this.thread.get()))) this.sidebar.set(null);
       if (status === 'idle') this.presentation?.show(false);
       else if (previous === 'idle') this.presentation?.show(this.config.layout === 'separate');
       previous = status;
@@ -365,11 +369,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           userId,
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
-      toggleThread: async () => {
+      useSidebar: () => React.useSyncExternalStore(this.sidebar.subscribe, this.sidebar.get),
+      showSidebar: async (page) => {
+        if (page !== 'chat') {
+          this.thread.update((thread) => thread && { ...thread, open: false });
+          this.sidebar.set(page);
+          return;
+        }
         const known = this.thread.get();
         if (known) {
           this.focusThreadComposer = !known.open;
-          return this.thread.set({ ...known, open: !known.open });
+          this.thread.set({ ...known, open: true });
+          this.sidebar.set('chat');
+          return;
         }
         const found = await findHuddleThread({
           getCall: call.state.get,
@@ -380,8 +392,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         if (!this.findSlackThread()) return showThreadInSlack(found);
         this.focusThreadComposer = true;
         this.thread.set({ ...found, open: true, seenReplies: null });
+        this.sidebar.set('chat');
       },
-      closeThread: () => this.thread.update((thread) => thread && { ...thread, open: false }),
       markThreadSeen: (replies) =>
         this.thread.update((thread) =>
           thread && thread.seenReplies !== replies ? { ...thread, seenReplies: replies } : thread,

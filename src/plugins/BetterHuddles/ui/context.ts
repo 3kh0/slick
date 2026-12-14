@@ -9,6 +9,8 @@ import type { InviteMember } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackThreadProps } from '../slackThread.tsx';
 
+export type SidebarPage = 'chat' | 'people';
+
 export interface HuddleUiServices {
   useInlineLayout: () => 'page' | 'window' | 'minimized';
   setInlineLayout: (layout: 'page' | 'window' | 'minimized') => void;
@@ -16,9 +18,10 @@ export interface HuddleUiServices {
   detached: boolean;
   moveCall: (detached: boolean) => void;
   call: HuddleCall;
-  /** Shows or hides the huddle thread: beside the call, or in Slack when it can't be embedded. */
-  toggleThread: () => Promise<void>;
-  closeThread: () => void;
+  /** Which sidebar page is open beside the stage (a hook). */
+  useSidebar: () => SidebarPage | null;
+  /** Opens a sidebar page, or closes the sidebar. Chat opens in Slack when the thread can't be embedded. */
+  showSidebar: (page: SidebarPage | null) => Promise<void>;
   markThreadSeen: (replies: number) => void;
   /** True once after the pane is opened from the toolbar, so its composer takes focus. */
   takeThreadFocus: () => boolean;

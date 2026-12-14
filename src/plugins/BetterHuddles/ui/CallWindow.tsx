@@ -3,11 +3,15 @@ import { CallLogPanel } from './CallLogPanel.tsx';
 import { Captions } from './Captions.tsx';
 import { formatHuddleDuration, peopleCountLabel } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
-import { CompactControls, Controls } from './Controls.tsx';
-import { Icon } from './icons.tsx';
-import { SettingsPanel } from './SettingsPanel.tsx';
+import { CompactControls, Controls, SidebarTabs } from './Controls.tsx';
+import type { CallDialogs, DialogHandle } from './dialogs.ts';
+import { HuddleTopic } from './HuddleTopic.tsx';
+import { Icon, type IconName } from './icons.tsx';
+import { InvitePeople } from './InvitePeople.tsx';
+import { SettingsDialog, type SettingsHandle } from './SettingsDialog.tsx';
+import { Sidebar } from './Sidebar.tsx';
 import { Stage } from './Stage.tsx';
-import { ThreadPane, useThreadLayout } from './ThreadPane.tsx';
+import { useSidebarLayout } from './ThreadPane.tsx';
 import { useFullscreen } from './useFullscreen.ts';
 
 import {
@@ -19,6 +23,8 @@ import {
   type Viewport,
   type WindowRect,
 } from './windowRect.ts';
+
+type InlineLayout = 'page' | 'window' | 'minimized';
 
 const RECT_STORAGE_KEY = 'slick-better-huddles:window';
 const DURATION_TICK_MS = 15_000;
@@ -157,20 +163,57 @@ function useCallMeta(): string {
   return `${peopleCountLabel(state.participants.length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
 }
 
-function PresentationButton() {
-  const { detached, moveCall } = useHuddleUi();
-  const label = detached ? 'Move into Slack' : 'Open in separate window';
+interface HeaderButtonProps {
+  label: string;
+  icon: IconName;
+  onClick: () => void;
+  pressed?: boolean;
+}
+
+function HeaderButton({ label, icon, onClick, pressed }: HeaderButtonProps) {
   return (
     <button
       type="button"
-      className="sbh-window-switch"
-      onClick={() => moveCall(!detached)}
+      className="sbh-header-button"
+      onClick={onClick}
       aria-label={label}
       title={label}
+      aria-pressed={pressed}
     >
-      <Icon name={detached ? 'minimize-2' : 'maximize-2'} size={16} />
-      <span>{detached ? 'Move into Slack' : 'Pop out'}</span>
+      <Icon name={icon} size={18} />
     </button>
+  );
+}
+
+/** Top right: picture in picture (the floating panel inside Slack), pop out / move into Slack, and full screen. */
+function WindowButtons({
+  layout,
+  fullscreen,
+  onToggleFullscreen,
+}: {
+  layout: InlineLayout;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+}) {
+  const { detached, moveCall, setInlineLayout } = useHuddleUi();
+  if (fullscreen) return <HeaderButton label="Exit full screen" icon="minimize" onClick={onToggleFullscreen} />;
+  const floating = !detached && layout === 'window';
+  return (
+    <>
+      {floating && <HeaderButton label="Minimize" icon="minus" onClick={() => setInlineLayout('minimized')} />}
+      <HeaderButton
+        label={floating ? 'Exit picture in picture' : 'Picture in picture'}
+        icon="picture-in-picture-2"
+        pressed={floating}
+        onClick={() => setInlineLayout(floating ? 'page' : 'window')}
+      />
+      {detached ? (
+        <HeaderButton label="Move into Slack" icon="minimize-2" onClick={() => moveCall(false)} />
+      ) : (
+        <HeaderButton label="Open in separate window" icon="square-arrow-out-up-right" onClick={() => moveCall(true)} />
+      )}
+      {!floating && <HeaderButton label="Full screen" icon="maximize" onClick={onToggleFullscreen} />}
+    </>
   );
 }
 
@@ -185,13 +228,10 @@ function WindowHeader({ children, onPointerDown }: WindowHeaderProps) {
   return (
     <header className="sbh-header" onPointerDown={onPointerDown}>
       <span className="sbh-where">
-        <Icon name="headphones" size={18} />
         <span className="sbh-where-name">{conversationLabel(state.channelId)}</span>
-      </span>
-      <span className="sbh-header-end">
         <span className="sbh-meta">{useCallMeta()}</span>
-        {children}
       </span>
+      <span className="sbh-header-end">{children}</span>
     </header>
   );
 }
@@ -211,22 +251,20 @@ function ResizeHandles({
   ));
 }
 
-function InlineLayoutSelect() {
-  const { useInlineLayout, setInlineLayout } = useHuddleUi();
-  const layout = useInlineLayout();
-  return (
-    <select
-      className="sbh-layout-select"
-      aria-label="Layout inside Slack"
-      value={layout}
-      onPointerDown={(event) => event.stopPropagation()}
-      onChange={(event) => setInlineLayout(event.currentTarget.value as 'page' | 'window' | 'minimized')}
-    >
-      <option value="page">Fill Slack</option>
-      <option value="window">Floating panel</option>
-      <option value="minimized">Minimized bar</option>
-    </select>
+/** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */
+function useCallDialogs() {
+  const invite = React.useRef<DialogHandle>(null);
+  const topic = React.useRef<DialogHandle>(null);
+  const settings = React.useRef<SettingsHandle>(null);
+  const dialogs = React.useMemo<CallDialogs>(
+    () => ({
+      invite: () => invite.current?.open(),
+      topic: () => topic.current?.open(),
+      settings: (section) => settings.current?.open(section),
+    }),
+    [],
   );
+  return { dialogs, invite, topic, settings };
 }
 
 function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: boolean) {
@@ -266,10 +304,10 @@ export function CallWindow() {
     useInlineLayout,
     setInlineLayout,
     useToolbar,
-    useThread,
-    closeThread,
+    useSidebar,
+    showSidebar,
   } = useHuddleUi();
-  const threadOpen = !!useThread()?.open;
+  const sidebarPage = useSidebar();
   const inlineLayout = useInlineLayout();
   const layout = detached ? 'page' : inlineLayout;
   const expandedLayout = React.useRef<'page' | 'window'>('window');
@@ -281,33 +319,31 @@ export function CallWindow() {
     windowRef,
     layout === 'minimized' && state.status !== 'failed',
   );
-  const [settingsOpen, setSettingsOpen] = React.useState(false);
-  // Once opened, the panel stays mounted (just hidden) so unapplied shader edits survive closing it.
-  const [settingsMounted, setSettingsMounted] = React.useState(false);
   const { autoHideControls } = useToolbar();
-  useIdleControls(
-    windowRef,
-    autoHideControls && !settingsOpen && layout !== 'minimized' && state.status === 'connected',
-  );
+  useIdleControls(windowRef, autoHideControls && layout !== 'minimized' && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
+  const { dialogs, invite, topic, settings } = useCallDialogs();
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   React.useEffect(() => {
     if (layout === 'minimized') call.setVideoDisplayHeight(0);
   }, [call, layout, state.status]);
   const minimized = layout === 'minimized' && state.status !== 'failed';
   React.useEffect(() => {
-    if (minimized && threadOpen) closeThread();
-  }, [minimized, threadOpen, closeThread]);
+    if (minimized && sidebarPage) void showSidebar(null);
+  }, [minimized, sidebarPage, showSidebar]);
   const floating = layout !== 'page' && !fullscreen;
   const viewWidth = useViewWidth(uiDocument.defaultView!);
-  const threadLayout = useThreadLayout(windowRef, floating ? rect.width : viewWidth);
-  const showThread = threadOpen && state.status === 'connected';
-  const toggleSettings = () => {
-    setSettingsMounted(true);
-    setSettingsOpen(!settingsOpen);
-  };
+  const sidebarLayout = useSidebarLayout(windowRef, floating ? rect.width : viewWidth);
+  const showSidebarPane = !!sidebarPage && state.status === 'connected';
+  const callDialogs = state.status !== 'failed' && (
+    <>
+      <InvitePeople handle={invite} />
+      <HuddleTopic handle={topic} />
+      <SettingsDialog handle={settings} onControlError={report} />
+    </>
+  );
 
-  if (layout === 'minimized' && state.status !== 'failed')
+  if (minimized)
     return (
       <section
         ref={windowRef}
@@ -316,49 +352,42 @@ export function CallWindow() {
         aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       >
         <WindowHeader onPointerDown={onMoveStart}>
-          <button
-            type="button"
-            className="sbh-window-switch"
+          <HeaderButton
+            label="Restore huddle"
+            icon="maximize-2"
             onClick={() => setInlineLayout(expandedLayout.current)}
-            aria-label="Restore huddle"
-          >
-            Restore
-          </button>
-          <PresentationButton />
+          />
         </WindowHeader>
-        <CompactControls onControlError={report} onShowThread={() => setInlineLayout(expandedLayout.current)} />
+        <CompactControls
+          onControlError={report}
+          dialogs={dialogs}
+          onRestore={() => setInlineLayout(expandedLayout.current)}
+        />
+        {callDialogs}
       </section>
     );
   return (
     <section
       ref={windowRef}
-      className={`sbh-window${floating ? '' : ' sbh-window--filled'}${showThread && !threadLayout.overlay ? ' sbh-window--thread' : ''}`}
+      className={`sbh-window${floating ? '' : ' sbh-window--filled'}${showSidebarPane && !sidebarLayout.overlay ? ' sbh-window--sidebar' : ''}`}
       style={
         {
           ...(floating ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : {}),
-          '--sbh-thread-width': `${threadLayout.width}px`,
+          '--sbh-sidebar-width': `${sidebarLayout.width}px`,
         } as React.CSSProperties
       }
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <WindowHeader onPointerDown={floating ? onMoveStart : undefined}>
-        {!fullscreen && (
-          <>
-            {!detached && <InlineLayoutSelect />}
-            <PresentationButton />
-          </>
-        )}
+        <WindowButtons layout={layout} fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />
       </WindowHeader>
       <div className="sbh-body">
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage onControlError={report} onToggleSettings={toggleSettings} />
+          <Stage onControlError={report} onToggleSettings={() => dialogs.settings('video')} />
         )}
         {state.status === 'connected' && state.captionsOn && <Captions />}
-        {settingsMounted && state.status !== 'failed' && (
-          <SettingsPanel hidden={!settingsOpen} onClose={() => setSettingsOpen(false)} onControlError={report} />
-        )}
       </div>
       {state.status !== 'failed' && (
         <footer className="sbh-footer">
@@ -367,16 +396,16 @@ export function CallWindow() {
               {notice}
             </p>
           )}
-          <Controls
-            onControlError={report}
-            fullscreen={fullscreen}
-            onToggleFullscreen={toggleFullscreen}
-            onToggleSettings={toggleSettings}
-          />
+          <span className="sbh-footer-start" />
+          <Controls onControlError={report} dialogs={dialogs} />
+          <span className="sbh-footer-end">
+            <SidebarTabs onControlError={report} />
+          </span>
         </footer>
       )}
-      {showThread && <ThreadPane layout={threadLayout} />}
+      {showSidebarPane && <Sidebar layout={sidebarLayout} dialogs={dialogs} />}
       {floating && <ResizeHandles onResizeStart={onResizeStart} />}
+      {callDialogs}
     </section>
   );
 }

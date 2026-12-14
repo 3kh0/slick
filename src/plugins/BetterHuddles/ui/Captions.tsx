@@ -2,7 +2,7 @@ import { captionLines, type CaptionLine } from '../captions.ts';
 import { memberDisplayName } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 
-const VISIBLE_LINES = 3;
+const VISIBLE_LINES = 4;
 const LINE_LIFETIME_MS = 8000;
 
 function CaptionLineView({ line }: { line: CaptionLine }) {
@@ -15,7 +15,7 @@ function CaptionLineView({ line }: { line: CaptionLine }) {
   );
 }
 
-/** The last few things people said, above the controls while your captions are on. */
+/** The last few things people said, bottom left of the stage while your captions are on. */
 export function Captions() {
   const state = useCallState();
   const [now, setNow] = React.useState(() => Date.now());
@@ -34,11 +34,9 @@ export function Captions() {
   if (!lines.length) return null;
   return (
     <div className="sbh-cc" role="region" aria-label="Captions">
-      <div>
-        {lines.map((line) => (
-          <CaptionLineView key={line.key} line={line} />
-        ))}
-      </div>
+      {lines.map((line) => (
+        <CaptionLineView key={line.key} line={line} />
+      ))}
     </div>
   );
 }
