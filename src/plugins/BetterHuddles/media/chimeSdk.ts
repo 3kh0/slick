@@ -10,6 +10,9 @@
 
 import { cjsDefault } from './cjsDefault.ts';
 
+import BackgroundBlurVideoFrameProcessorModule from 'amazon-chime-sdk-js/build/backgroundblurprocessor/BackgroundBlurVideoFrameProcessor.js';
+import BackgroundReplacementVideoFrameProcessorModule from 'amazon-chime-sdk-js/build/backgroundreplacementprocessor/BackgroundReplacementVideoFrameProcessor.js';
+import CanvasVideoFrameBufferModule from 'amazon-chime-sdk-js/build/videoframeprocessor/CanvasVideoFrameBuffer.js';
 import DefaultBrowserBehaviorModule from 'amazon-chime-sdk-js/build/browserbehavior/DefaultBrowserBehavior.js';
 import DefaultDeviceControllerModule from 'amazon-chime-sdk-js/build/devicecontroller/DefaultDeviceController.js';
 import DefaultEventControllerModule from 'amazon-chime-sdk-js/build/eventcontroller/DefaultEventController.js';
@@ -17,6 +20,7 @@ import NoOpEventReporterModule from 'amazon-chime-sdk-js/build/eventreporter/NoO
 import DefaultMeetingSessionModule from 'amazon-chime-sdk-js/build/meetingsession/DefaultMeetingSession.js';
 import MeetingSessionConfigurationModule from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionConfiguration.js';
 import MeetingSessionStatusCodeModule from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionStatusCode.js';
+import NoOpLoggerModule from 'amazon-chime-sdk-js/build/logger/NoOpLogger.js';
 import VideoCodecCapabilityModule from 'amazon-chime-sdk-js/build/sdp/VideoCodecCapability.js';
 import VideoPreferenceModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreference.js';
 import VideoPriorityBasedPolicyModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicy.js';
@@ -24,6 +28,10 @@ import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/vide
 import VersioningModule from 'amazon-chime-sdk-js/build/versioning/Versioning.js';
 import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
+export const BackgroundBlurVideoFrameProcessor = cjsDefault(BackgroundBlurVideoFrameProcessorModule);
+export const BackgroundReplacementVideoFrameProcessor = cjsDefault(BackgroundReplacementVideoFrameProcessorModule);
+export const CanvasVideoFrameBuffer = cjsDefault(CanvasVideoFrameBufferModule);
+export type CanvasVideoFrameBuffer = CanvasVideoFrameBufferModule;
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);
 export type DefaultBrowserBehavior = DefaultBrowserBehaviorModule;
 export const DefaultDeviceController = cjsDefault(DefaultDeviceControllerModule);
@@ -31,6 +39,7 @@ export type DefaultDeviceController = DefaultDeviceControllerModule;
 export const DefaultEventController = cjsDefault(DefaultEventControllerModule);
 export type DefaultEventController = DefaultEventControllerModule;
 export const NoOpEventReporter = cjsDefault(NoOpEventReporterModule);
+export const NoOpLogger = cjsDefault(NoOpLoggerModule);
 export type NoOpEventReporter = NoOpEventReporterModule;
 export const DefaultMeetingSession = cjsDefault(DefaultMeetingSessionModule);
 export type DefaultMeetingSession = DefaultMeetingSessionModule;
@@ -56,4 +65,5 @@ export type { default as AudioVideoFacade } from 'amazon-chime-sdk-js/build/audi
 export type { default as AudioVideoObserver } from 'amazon-chime-sdk-js/build/audiovideoobserver/AudioVideoObserver.js';
 export type { default as ContentShareObserver } from 'amazon-chime-sdk-js/build/contentshareobserver/ContentShareObserver.js';
 export type { default as MeetingSessionStatus } from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionStatus.js';
+export type { default as VideoFrameProcessor } from 'amazon-chime-sdk-js/build/videoframeprocessor/VideoFrameProcessor.js';
 export type { default as VideoTileState } from 'amazon-chime-sdk-js/build/videotile/VideoTileState.js';

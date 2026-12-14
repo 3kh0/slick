@@ -6,6 +6,14 @@
 
 import type { ChimeCredentials, MediaSession, MediaSessionFactory, VideoTile } from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
+import {
+  addEffect,
+  deleteEffect,
+  updateEffect,
+  videoPlan,
+  type BackgroundImage,
+  type VideoPlan,
+} from './media/videoEffects.ts';
 import { NO_AUDIO_PROCESSING, type AudioProcessing, type NoiseSuppression } from './media/voiceFocus.ts';
 import { applyTranscriptResult, type HeldCaptionWord } from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
@@ -30,9 +38,8 @@ export interface CallState {
   localUserId: string;
   /** Date.now() when audio connected. */
   connectedAt: number;
+  /** Your video is on (the camera, or an effect that draws its own picture). */
   cameraOn: boolean;
-  /** Your video is the shader from `preferences.shaderSource` (sent even with the camera off). */
-  shaderOn: boolean;
   screenSharing: boolean;
   /** Cameras and screen shares to show (yours included), screen shares first. */
   tiles: VideoTile[];
@@ -63,7 +70,6 @@ export const IDLE_CALL: CallState = {
   localUserId: '',
   connectedAt: 0,
   cameraOn: false,
-  shaderOn: false,
   screenSharing: false,
   tiles: [],
   captionsOn: false,
@@ -105,8 +111,10 @@ export interface HuddleCallDeps {
   post?: typeof postSlackMethod;
   /** Where join steps and Chime's messages go; shown (and copyable) in the call window. */
   log?: CallLog;
-  /** Shader code to start from; it outlives any one call. */
+  /** Devices, effects and backgrounds to start from; they outlive any one call. */
   preferences: CallPreferences;
+  /** Your background images (backgroundImages.ts). */
+  backgroundImages?: () => readonly BackgroundImage[];
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
 }
@@ -135,6 +143,7 @@ export function createHuddleCall({
   post = postSlackMethod,
   log = createCallLog(),
   preferences: initialPreferences,
+  backgroundImages = () => [],
   savePreferences = () => {},
 }: HuddleCallDeps) {
   const state = createValueStore<CallState>(IDLE_CALL);
@@ -183,7 +192,6 @@ export function createHuddleCall({
     localUserId: string,
     thisAttempt: number,
     muted: boolean,
-    cameraInputId: string | undefined,
     roomId: string,
   ) {
     const isCurrent = () => thisAttempt === attempt;
@@ -192,7 +200,7 @@ export function createHuddleCall({
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
       noiseSuppression,
-      cameraInputId,
+      videoPlan: currentPlan(),
       credentials,
       roomId,
       localUserId,
@@ -229,11 +237,7 @@ export function createHuddleCall({
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
   async function join(
     channelId: string,
-    {
-      muted = false,
-      cameraOn = false,
-      cameraInputId,
-    }: { muted?: boolean; cameraOn?: boolean; cameraInputId?: string } = {},
+    { muted = false, cameraOn = false }: { muted?: boolean; cameraOn?: boolean } = {},
   ): Promise<void> {
     const current = state.get();
     const busy = current.status === 'joining' || current.status === 'connected';
@@ -268,7 +272,7 @@ export function createHuddleCall({
         return;
       }
       const startedWith = noiseSuppression;
-      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, cameraInputId, roomId);
+      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, roomId);
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
         await session.stop();
@@ -291,7 +295,7 @@ export function createHuddleCall({
           await session.setCamera(true);
           if (thisAttempt === attempt) state.update((latest) => ({ ...latest, cameraOn: true }));
         } catch (error) {
-          log.add('warn', `starting the preview camera failed: ${describeError(error)}`);
+          log.add('warn', `starting the camera failed: ${describeError(error)}`);
         }
       }
     } catch (error) {
@@ -404,25 +408,56 @@ export function createHuddleCall({
     if (state.get().status === 'connected') await media?.setNoiseSuppression(mode);
   }
 
-  /** Shader on↔off. Throws ShaderCompileError (or a camera error, for shaders that read it). */
-  async function toggleShader(): Promise<void> {
-    const current = state.get();
-    if (current.status !== 'connected' || !media) return;
-    const enabled = !current.shaderOn;
-    const thisAttempt = attempt;
-    await media.setShader(enabled ? preferences.get().shaderSource : null);
-    if (thisAttempt === attempt) state.update((latest) => ({ ...latest, shaderOn: enabled }));
+  /** What your video is made of, from the saved choices. */
+  function currentPlan(choices: CallPreferences = preferences.get()): VideoPlan {
+    return videoPlan(choices, backgroundImages());
   }
 
-  /** Saves new shader code, and sends it straight away if the shader is on. */
-  async function setShaderSource(source: string): Promise<void> {
-    if (state.get().shaderOn && media) await media.setShader(source);
-    updatePreferences({ shaderSource: source });
+  /**
+   * Changes the camera, background or effect, live if your video is on. Throws
+   * (ShaderCompileError, a camera error…) without saving the change if the video couldn't follow.
+   */
+  async function setVideoChoice(
+    change: Partial<Pick<CallPreferences, 'videoInputId' | 'background' | 'effectId' | 'effects'>>,
+  ) {
+    const next = { ...preferences.get(), ...change };
+    const session = media;
+    if (state.get().status === 'connected' && session) await session.setVideoPlan(currentPlan(next));
+    updatePreferences(change);
+  }
+
+  /** Saves a new effect (a copy of a built-in, or of one of yours) and uses it. */
+  async function saveNewEffect(name: string, source: string): Promise<string> {
+    const { effects, effect } = addEffect(preferences.get().effects, name, source);
+    await setVideoChoice({ effects, effectId: effect.id });
+    return effect.id;
+  }
+
+  /** Saves changes to one of your effects, and uses it. */
+  const saveEffect = (id: string, name: string, source: string) =>
+    setVideoChoice({ effects: updateEffect(preferences.get().effects, id, name, source), effectId: id });
+
+  /** Deletes one of your effects; if it's the one in use, your video goes back to no effect. */
+  async function removeEffect(id: string): Promise<void> {
+    const current = preferences.get();
+    await setVideoChoice({
+      effects: deleteEffect(current.effects, id),
+      effectId: current.effectId === id ? null : current.effectId,
+    });
+  }
+
+  /** After your background images change: a removed one in use is dropped. */
+  function backgroundImagesChanged(): void {
+    const session = media;
+    if (state.get().status === 'connected' && session)
+      session
+        .setVideoPlan(currentPlan())
+        .catch((error) => log.add('warn', `updating your background failed: ${describeError(error)}`));
   }
 
   return {
     state,
-    /** Shader code, kept across calls. */
+    /** Devices and video choices, kept across calls. */
     preferences,
     /** This attempt's log, for the call window's "Copy logs". */
     log,
@@ -438,8 +473,10 @@ export function createHuddleCall({
     },
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
-    setAudioPreferences: (change: Pick<CallPreferences, 'audioInputId' | 'audioOutputId' | 'noiseSuppressionOn'>) =>
-      updatePreferences(change),
+    /** Remembers devices for the next call without switching this one. */
+    setDevicePreferences: (
+      change: Partial<Pick<CallPreferences, 'audioInputId' | 'audioOutputId' | 'videoInputId' | 'noiseSuppressionOn'>>,
+    ) => updatePreferences(change),
     setNoiseSuppression,
     /** Your microphone's level (0..1) while in a call, muted or not; returns a function that stops it. */
     watchInputLevel: (onLevel: (level: number) => void) =>
@@ -447,8 +484,14 @@ export function createHuddleCall({
     toggleCaptions,
     toggleCamera: () => toggleVideoSource('cameraOn'),
     toggleScreenShare: () => toggleVideoSource('screenSharing'),
-    toggleShader,
-    setShaderSource,
+    videoPlan: () => currentPlan(),
+    selectVideoInput: (deviceId: string) => setVideoChoice({ videoInputId: deviceId }),
+    setBackground: (background: string) => setVideoChoice({ background }),
+    setEffect: (effectId: string | null) => setVideoChoice({ effectId }),
+    saveNewEffect,
+    saveEffect,
+    removeEffect,
+    backgroundImagesChanged,
     /** Attaches a <video> to a tile from `state.tiles`; call `unbindTile` when the element goes away. */
     bindTile: (tileId: number, element: HTMLVideoElement) => media?.bindTile(tileId, element),
     unbindTile: (tileId: number) => media?.unbindTile(tileId),

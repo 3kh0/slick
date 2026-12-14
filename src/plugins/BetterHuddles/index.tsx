@@ -1,6 +1,8 @@
 import { SlickPlugin } from '$slick';
 import { createHuddleCall, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
+import { createBackgroundLibrary } from './media/backgroundImages.ts';
+import { videoPlan } from './media/videoEffects.ts';
 import { createMediaSession } from './media/mediaSession.ts';
 import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
@@ -113,6 +115,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         : undefined,
   });
   private readonly railTab = createValueStore<RailTabState>('hidden');
+  // Your background images, from plugin storage; they never leave this machine.
+  private readonly backgrounds = createBackgroundLibrary(this.api.storage);
   // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
   private slackUi: HuddleUiServices | null = null;
   private unsubscribers: (() => void)[] = [];
@@ -138,9 +142,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       teams,
       createMedia: createMediaSession,
       preferences: loadPreferences(localStorage),
+      backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
     });
     this.call = call;
+    this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
+    this.backgrounds
+      .load()
+      .catch((error) => console.warn('[slick] [Better Huddles] your background images could not be read:', error));
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
@@ -402,6 +411,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         defaultLayout={this.config.layout as LayoutSetting}
         audioInputId={preferences.audioInputId}
         audioOutputId={preferences.audioOutputId}
+        videoInputId={preferences.videoInputId}
+        videoPlan={(videoInputId) =>
+          videoPlan({ ...call.preferences.get(), videoInputId }, this.backgrounds.images.get())
+        }
         useParticipants={() => {
           const key = redux.useReduxState((state) => huddleParticipantKey(state, channelId, selfId)) ?? '';
           return React.useMemo(() => (key ? key.split(',') : []), [key]);
@@ -423,7 +436,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!call || this.prejoin !== session) return;
     // Unmounting stops the preview's microphone and camera before the call opens them.
     session.close();
-    call.setAudioPreferences({ audioInputId: choice.audioInputId, audioOutputId: choice.audioOutputId });
+    call.setDevicePreferences({
+      audioInputId: choice.audioInputId,
+      audioOutputId: choice.audioOutputId,
+      videoInputId: choice.videoInputId,
+    });
     this.huddleLayout = choice.layout;
     this.showForLayout();
     void call.join(session.channelId, { muted: choice.muted, cameraOn: choice.cameraOn });
@@ -683,8 +700,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         void this.api.settings.set('hideNonVideo', hide);
       },
       useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
+      useBackgroundImages: () =>
+        React.useSyncExternalStore(this.backgrounds.images.subscribe, this.backgrounds.images.get),
+      addBackgroundImage: async (file) => (await this.backgrounds.add(file)).id,
+      removeBackgroundImage: (id) => this.backgrounds.remove(id),
       setNoiseSuppression: (mode) => {
-        if (mode !== 'off') call.setAudioPreferences({ noiseSuppressionOn: mode });
+        if (mode !== 'off') call.setDevicePreferences({ noiseSuppressionOn: mode });
         void this.api.settings.set('noiseSuppression', mode);
       },
     };

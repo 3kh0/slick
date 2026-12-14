@@ -10,6 +10,7 @@ import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackThreadProps } from '../slackThread.tsx';
 import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
+import type { BackgroundImage } from '../media/videoEffects.ts';
 
 export type SidebarPage = 'chat' | 'people';
 
@@ -68,6 +69,11 @@ export interface HuddleUiServices {
   /** The noise suppression setting, live (a hook). */
   useNoiseSuppression: () => NoiseSuppression;
   setNoiseSuppression: (mode: NoiseSuppression) => void;
+  /** Your background images (a hook). */
+  useBackgroundImages: () => readonly BackgroundImage[];
+  /** Downscales and keeps an image; rejects with a message for you. Resolves to its id. */
+  addBackgroundImage: (file: Blob) => Promise<string>;
+  removeBackgroundImage: (id: string) => Promise<void>;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.
@@ -92,4 +98,11 @@ export function useCallState(): CallState {
 export function usePreferences(): CallPreferences {
   const { call } = useHuddleUi();
   return React.useSyncExternalStore(call.preferences.subscribe, call.preferences.get);
+}
+
+/** Your own camera shows mirrored, unless an effect draws it. */
+export function useMirrorOwnVideo(): boolean {
+  const { call } = useHuddleUi();
+  usePreferences();
+  return call.videoPlan().effect === null;
 }

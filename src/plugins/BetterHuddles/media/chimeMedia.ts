@@ -151,10 +151,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.setVideoCodecSendPreferences?.(codecs);
     audioVideo.setContentShareVideoCodecPreferences?.(codecs);
   }
-  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, {
-    ...uplink.capture,
-    ...(options.cameraInputId ? { deviceId: { exact: options.cameraInputId } } : {}),
-  });
+  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, uplink.capture, logger);
 
   const hands = createHandRaiseControls(audioVideo, {
     roomId: options.roomId,
@@ -229,7 +226,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setCamera: video.setCamera,
-    setShader: video.setShader,
+    setVideoPlan: video.setVideoPlan,
     setScreenShare: video.setScreenShare,
     bindTile: video.bindTile,
     unbindTile: video.unbindTile,

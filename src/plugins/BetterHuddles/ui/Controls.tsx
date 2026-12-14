@@ -2,13 +2,29 @@
 
 import { buttonKeys, type ToolbarButton } from '../meta.ts';
 import { playTestTone } from '../media/audioDevices.ts';
+import {
+  effectChoices,
+  findEffect,
+  MAX_BACKGROUND_IMAGES,
+  selectedVideoInput,
+  videoInputChoices,
+} from '../media/videoEffects.ts';
 import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
-import { useAudioDevices, type AudioChoice } from './AudioSettings.tsx';
+import { useAudioDevices, useMediaDevices, type AudioChoice } from './AudioSettings.tsx';
 import { useCallState, useHuddleUi, usePreferences, type SidebarPage } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
+import { Dropdown } from './Dropdown.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { Menu, MenuItem, MenuSeparator, usePopover } from './Menu.tsx';
+import { Menu, MenuItem, usePopover } from './Menu.tsx';
 import { useThreadUnread } from './ThreadPane.tsx';
+import {
+  backgroundBlocker,
+  backgroundFailure,
+  BackgroundTiles,
+  EffectPicker,
+  PreviewVideo,
+  usePreviewStream,
+} from './VideoSettings.tsx';
 
 type Tone = 'default' | 'active' | 'off' | 'danger';
 type ControlError = (prefix: string, error: unknown) => void;
@@ -243,7 +259,7 @@ interface DevicePickerProps {
   adornment?: React.ReactNode;
 }
 
-/** One row showing the current device; it opens in place into the list of devices. */
+/** One row showing the current device; it opens a dropdown of the devices. */
 export function DevicePicker({
   label,
   icon,
@@ -254,46 +270,17 @@ export function DevicePicker({
   tabbable,
   adornment,
 }: DevicePickerProps) {
-  const [open, setOpen] = React.useState(false);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  const current = choices.find((choice) => choice.deviceId === selected)?.label ?? 'System default';
   return (
-    <div className="sbh-picker">
-      <button
-        ref={trigger}
-        type="button"
-        role="menuitem"
-        className="sbh-picker-button"
-        tabIndex={tabbable ? 0 : -1}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label={`${label}: ${current}`}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name={icon} size={16} />
-        <span className="sbh-menu-label">{current}</span>
-        {adornment}
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
-      </button>
-      {open && !disabled && (
-        <div className="sbh-picker-list" role="group" aria-label={label}>
-          {choices.map((choice) => (
-            <MenuItem
-              key={choice.deviceId}
-              role="menuitemradio"
-              label={choice.label}
-              checked={choice.deviceId === selected}
-              onSelect={() => {
-                setOpen(false);
-                trigger.current?.focus();
-                if (choice.deviceId !== selected) onChoose(choice.deviceId);
-              }}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    <Dropdown
+      label={label}
+      icon={icon}
+      options={choices.map((choice) => ({ value: choice.deviceId, label: choice.label }))}
+      selected={selected}
+      disabled={disabled}
+      onChoose={onChoose}
+      tabbable={tabbable}
+      adornment={adornment}
+    />
   );
 }
 
@@ -386,6 +373,114 @@ function MicControl({
   );
 }
 
+/** The camera menu's body; mounted only while the menu is open, so its preview runs only then. */
+function CameraMenu({
+  close,
+  onControlError,
+  dialogs,
+}: {
+  close: () => void;
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}) {
+  const { call, useBackgroundImages, addBackgroundImage, removeBackgroundImage } = useHuddleUi();
+  const state = useCallState();
+  const preferences = usePreferences();
+  const images = useBackgroundImages();
+  const [busy, setBusy] = React.useState(false);
+  const effects = effectChoices(preferences.effects);
+  const effect = findEffect(preferences.effects, preferences.effectId);
+  const plan = call.videoPlan();
+  const localTile = state.tiles.find((tile) => tile.isLocal && !tile.isContent);
+  const live = (state.cameraOn && localTile && call.tileStream(localTile.tileId)) || null;
+  const preview = usePreviewStream(plan, live);
+  const devices = useMediaDevices(onControlError, preview.stream);
+  const cameras = videoInputChoices(devices);
+  const camera = selectedVideoInput(cameras, preferences.videoInputId);
+  const blocker = backgroundBlocker(effect);
+  const note = blocker || backgroundFailure(preview.error);
+
+  const change = async (prefix: string, apply: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await apply();
+    } catch (error) {
+      onControlError(prefix, error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="sbh-camera-preview">
+        <PreviewVideo stream={preview.stream} mirrored={!plan.effect} className="sbh-camera-preview-video" />
+        {preview.error && !preview.stream && <p className="sbh-camera-preview-error">{preview.error.message}</p>}
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Camera</span>
+        </div>
+        <DevicePicker
+          label="Camera"
+          icon="video"
+          choices={cameras}
+          selected={camera}
+          disabled={busy}
+          onChoose={(deviceId) => void change("Couldn't switch cameras", () => call.selectVideoInput(deviceId))}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Background</span>
+          {note && <span className="sbh-menu-section-note">{note}</span>}
+        </div>
+        <BackgroundTiles
+          images={images}
+          selected={blocker ? 'none' : preferences.background}
+          disabled={busy || !!blocker}
+          canAdd={images.length < MAX_BACKGROUND_IMAGES}
+          onChoose={(background) =>
+            void change("Couldn't change your background", () => call.setBackground(background))
+          }
+          onAdd={(file) =>
+            void change("Couldn't add that background", async () => {
+              const id = await addBackgroundImage(file);
+              await call.setBackground(id);
+            })
+          }
+          onRemove={(id) => void change("Couldn't remove that background", () => removeBackgroundImage(id))}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Effect</span>
+        </div>
+        <EffectPicker
+          choices={effects}
+          selected={effect?.id ?? null}
+          disabled={busy}
+          onChoose={(effectId) => void change("Couldn't switch your video effect", () => call.setEffect(effectId))}
+          onEdit={() => {
+            close();
+            dialogs.settings('video');
+          }}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <MenuItem
+          label="Huddle settings"
+          icon="settings"
+          onSelect={() => {
+            close();
+            dialogs.settings();
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
 function CameraControl({
   spec,
   onControlError,
@@ -395,43 +490,12 @@ function CameraControl({
   onControlError: ControlError;
   dialogs: CallDialogs;
 }) {
-  const { call } = useHuddleUi();
-  const state = useCallState();
   return (
     <SplitControl
       menuLabel="Video options"
+      menuClassName="sbh-menu--audio sbh-menu--camera"
       tone={spec.tone ?? 'default'}
-      menu={(close) => (
-        <>
-          <MenuItem
-            role="menuitemcheckbox"
-            label="Video effect"
-            checked={state.shaderOn}
-            disabled={state.status !== 'connected'}
-            onSelect={() => {
-              close();
-              call.toggleShader().catch((error) => onControlError("Couldn't switch your video effect", error));
-            }}
-          />
-          <MenuItem
-            label="Edit video effect…"
-            icon="sparkles"
-            onSelect={() => {
-              close();
-              dialogs.settings('video');
-            }}
-          />
-          <MenuSeparator />
-          <MenuItem
-            label="Huddle settings"
-            icon="settings"
-            onSelect={() => {
-              close();
-              dialogs.settings();
-            }}
-          />
-        </>
-      )}
+      menu={(close) => <CameraMenu close={close} onControlError={onControlError} dialogs={dialogs} />}
     >
       <ControlButton {...spec} />
     </SplitControl>

@@ -22,6 +22,12 @@ describe('popoverPosition', () => {
     assert.deepEqual(position, { kind: 'anchored', left: 872, top: 89, arrowLeft: 276 });
   });
 
+  it("points the arrow at the button's icon when given one", () => {
+    const icon = { left: 1124, top: 51, width: 28, height: 28 };
+    const position = popoverPosition(button, size, viewport, icon);
+    assert.equal(position.kind === 'anchored' && position.arrowLeft, 1138 - 872);
+  });
+
   it('stays inside the window when the button is near an edge', () => {
     const position = popoverPosition({ left: 1260, top: 10, width: 40, height: 28 }, size, viewport);
     assert.equal(position.kind, 'anchored');

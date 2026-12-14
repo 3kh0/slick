@@ -25,11 +25,13 @@ const ARROW_INSET = 18;
 /**
  * Under the anchor, its right edge lined up with the anchor's and kept inside
  * the window; centered when there's no anchor on screen or no room below it.
+ * The arrow points at `pointAt` (the headphones of Slack's button group), else the anchor.
  */
 export function popoverPosition(
   anchor: Rect | null,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
+  pointAt: Rect | null = null,
 ): PopoverPosition {
   if (!anchor || anchor.width <= 0 || anchor.height <= 0) return { kind: 'centered' };
   const anchorRight = anchor.left + anchor.width;
@@ -39,7 +41,8 @@ export function popoverPosition(
   const top = anchor.top + anchor.height + GAP;
   if (top + size.height + EDGE > viewport.height) return { kind: 'centered' };
   const left = Math.min(Math.max(EDGE, anchorRight - size.width), viewport.width - EDGE - size.width);
-  const center = anchor.left + anchor.width / 2 - left;
+  const target = pointAt && pointAt.width > 0 ? pointAt : anchor;
+  const center = target.left + target.width / 2 - left;
   const arrowLeft = Math.min(Math.max(ARROW_INSET, center), size.width - ARROW_INSET);
   return { kind: 'anchored', left, top, arrowLeft };
 }

@@ -87,32 +87,15 @@ function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProp
   );
 }
 
-/** On your own tile: send your shader instead of your camera (works with the camera off too). */
-function ShaderToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
-  const label = active ? 'Stop your video effect' : 'Send your video effect';
-  return (
-    <button
-      type="button"
-      className={active ? 'sbh-corner-button sbh-corner-button--active' : 'sbh-corner-button'}
-      onClick={onToggle}
-      aria-pressed={active}
-      title={label}
-      aria-label={label}
-    >
-      <Icon name="sparkles" size={14} />
-    </button>
-  );
-}
-
-/** On your own tile, shown while you hover it: opens the video-effect editor. */
+/** On your own tile, shown while you hover it: opens the video effects editor. */
 function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       className="sbh-corner-button sbh-corner-button--on-hover"
       onClick={onClick}
-      title="Edit your video effect"
-      aria-label="Edit your video effect"
+      title="Edit video effects"
+      aria-label="Edit video effects"
     >
       <Icon name="settings" size={14} />
     </button>
@@ -128,9 +111,9 @@ export interface StageTileProps {
   handRaised: boolean;
   /** This tile is you (your camera, effect or photo). */
   isYou: boolean;
-  shaderOn: boolean;
+  /** Your own camera shows mirrored, like a mirror; not with an effect. */
+  mirrorOwn: boolean;
   onRatio: (aspectRatio: number) => void;
-  onToggleShader: () => void;
   onOpenSettings: () => void;
   compactShare: boolean;
   onToggleCompact: () => void;
@@ -146,9 +129,8 @@ export function StageTile({
   muted,
   handRaised,
   isYou,
-  shaderOn,
+  mirrorOwn,
   onRatio,
-  onToggleShader,
   onOpenSettings,
   compactShare,
   onToggleCompact,
@@ -168,7 +150,7 @@ export function StageTile({
   let media: React.ReactNode;
   if (entry.kind === 'video') {
     media = (
-      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && !shaderOn} fit="contain" onRatio={onRatio} />
+      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} fit="contain" onRatio={onRatio} />
     );
   } else if (photoUrl && failedPhoto !== photoUrl) {
     media = (
@@ -231,7 +213,6 @@ export function StageTile({
       {isYou && !isScreenShare && (
         <div className="sbh-corner">
           <SettingsButton onClick={onOpenSettings} />
-          <ShaderToggle active={shaderOn} onToggle={onToggleShader} />
         </div>
       )}
       <figcaption className="sbh-caption">

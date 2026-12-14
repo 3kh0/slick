@@ -319,7 +319,7 @@ function PipWindow() {
       {expanded && (
         <div className="sbh-pip-media">
           {pipShowsGrid(size) ? (
-            <Stage onControlError={report} onToggleSettings={() => dialogs.settings('video')} />
+            <Stage onToggleSettings={() => dialogs.settings('video')} />
           ) : (
             <SpeakerView source="pip" />
           )}
@@ -365,7 +365,7 @@ function FullWindow() {
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage onControlError={report} onToggleSettings={() => dialogs.settings('video')} />
+          <Stage onToggleSettings={() => dialogs.settings('video')} />
         )}
         {state.status === 'connected' && state.captionsOn && <Captions />}
       </div>

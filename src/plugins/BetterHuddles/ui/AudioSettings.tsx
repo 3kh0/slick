@@ -27,15 +27,18 @@ export function selectedChoice(choices: AudioChoice[], saved: string | undefined
 /** Browsers without setSinkId always play through the system speaker. */
 export const canChooseDevice = (kind: AudioKind) => kind === 'audioinput' || 'setSinkId' in HTMLMediaElement.prototype;
 
-/** The devices the browser lists, kept current as they come and go. */
-export function useMediaDevices(onControlError: (prefix: string, error: unknown) => void) {
+/**
+ * The devices the browser lists, kept current as they come and go. Names only
+ * appear once a camera or microphone is allowed, so a new `refreshKey` reads them again.
+ */
+export function useMediaDevices(onControlError: (prefix: string, error: unknown) => void, refreshKey: unknown = null) {
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   React.useEffect(() => {
     let active = true;
     const refresh = () => {
       navigator.mediaDevices.enumerateDevices().then(
         (next) => active && setDevices(next),
-        (error) => active && onControlError("Couldn't list audio devices", error),
+        (error) => active && onControlError("Couldn't list your devices", error),
       );
     };
     refresh();
@@ -44,7 +47,7 @@ export function useMediaDevices(onControlError: (prefix: string, error: unknown)
       active = false;
       navigator.mediaDevices.removeEventListener('devicechange', refresh);
     };
-  }, [onControlError]);
+  }, [onControlError, refreshKey]);
   return devices;
 }
 

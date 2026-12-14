@@ -7,7 +7,7 @@ import {
   stripTileSize,
   type StageEntry,
 } from '../media/stageLayout.ts';
-import { useCallState, useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { StageTile } from './StageTile.tsx';
 
 const TILE_GAP = 12;
@@ -33,12 +33,11 @@ interface TileRenderer {
 }
 
 interface StageProps {
-  onControlError: (prefix: string, error: unknown) => void;
   /** Opens or closes the video-effect editor (the gear on your own tile). */
   onToggleSettings: () => void;
 }
 
-export function Stage({ onControlError, onToggleSettings }: StageProps) {
+export function Stage({ onToggleSettings }: StageProps) {
   const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo } = useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
@@ -46,6 +45,7 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
   const state = useCallState();
+  const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
   // Real stream shapes, learned from each <video> as it loads.
@@ -105,8 +105,6 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
     if (!userId) return false;
     return userId === state.localUserId ? state.muted : state.mutedUsers.has(userId);
   };
-  const toggleShader = () =>
-    call.toggleShader().catch((error: unknown) => onControlError("Couldn't switch your video effect", error));
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
       key={entry.key}
@@ -117,7 +115,7 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
       muted={isMuted(entry.userId)}
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
       isYou={entry.userId === state.localUserId}
-      shaderOn={state.shaderOn}
+      mirrorOwn={mirrorOwn}
       expanded={entry.key === expanded?.key}
       compactShare={compactKeys.includes(entry.key)}
       onToggleCompact={() => {
@@ -131,7 +129,6 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
         if (entry.kind !== 'video' || videoRatios[entry.tile.tileId] === ratio) return;
         setVideoRatios((current) => ({ ...current, [entry.tile.tileId]: ratio }));
       }}
-      onToggleShader={toggleShader}
       onOpenSettings={onToggleSettings}
     />
   );

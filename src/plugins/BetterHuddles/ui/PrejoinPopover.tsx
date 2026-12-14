@@ -3,6 +3,9 @@
 
 import type { SlackMember } from '$slick';
 import { createLevelMeter } from '../media/audioDevices.ts';
+import { BackgroundUnavailable } from '../media/backgrounds.ts';
+import { ShaderCompileError } from '../media/shaderSource.ts';
+import { selectedVideoInput, videoInputChoices, type VideoPlan } from '../media/videoEffects.ts';
 import { micConstraints } from '../media/voiceFocus.ts';
 import { nextFocusIndex, PLACEMENT_CHOICES, popoverPosition, whoIsHere, type PopoverPosition } from '../prejoin.ts';
 import { audioChoices, canChooseDevice, selectedChoice, useMediaDevices } from './AudioSettings.tsx';
@@ -11,12 +14,14 @@ import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl } from './
 import { DevicePicker, LevelBars } from './Controls.tsx';
 import { Icon } from './icons.tsx';
 import { Menu, MenuItem, usePopover } from './Menu.tsx';
+import { PreviewVideo, usePreviewStream } from './VideoSettings.tsx';
 
 export interface PrejoinChoice {
   muted: boolean;
   cameraOn: boolean;
   audioInputId: string;
   audioOutputId: string;
+  videoInputId: string;
   layout: LayoutSetting;
 }
 
@@ -29,6 +34,9 @@ export interface PrejoinProps {
   defaultLayout: LayoutSetting;
   audioInputId?: string;
   audioOutputId?: string;
+  videoInputId?: string;
+  /** Your video (background and effect from the camera menu) with a given camera. */
+  videoPlan: (videoInputId: string) => VideoPlan;
   /** Who's in the huddle already (a hook); empty when there's none to join. */
   useParticipants: () => string[];
   useMember: (userId: string) => SlackMember | undefined;
@@ -40,6 +48,8 @@ export interface PrejoinProps {
 }
 
 const CONTROLS = 'button:not(:disabled)';
+// The headphones half of Slack's Huddle button group; the other half is its options chevron.
+const START_BUTTON = '[class*="huddle_channel_header_button__start_button"]';
 
 function Avatar({ userId, useMember, size }: { userId: string; useMember: PrejoinProps['useMember']; size: number }) {
   const member = useMember(userId);
@@ -107,25 +117,13 @@ function useMicLevel(on: boolean, deviceId: string, onError: (message: string) =
   return on ? meter.watch : null;
 }
 
-function CameraPreview({ onError }: { onError: (message: string) => void }) {
-  const video = React.useRef<HTMLVideoElement>(null);
+/** Your video as the huddle would get it, while the camera is on. */
+function CameraPreview({ plan, onError }: { plan: VideoPlan; onError: (error: Error) => void }) {
+  const { stream, error } = usePreviewStream(plan, null);
   React.useEffect(() => {
-    let stream: MediaStream | null = null;
-    let active = true;
-    navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(
-      (opened) => {
-        if (!active) return opened.getTracks().forEach((track) => track.stop());
-        stream = opened;
-        if (video.current) video.current.srcObject = opened;
-      },
-      (error) => active && onError(`Couldn't turn on the camera: ${(error as Error).message}`),
-    );
-    return () => {
-      active = false;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [onError]);
-  return <video ref={video} className="sbh-prejoin-video" autoPlay muted playsInline />;
+    if (error) onError(error);
+  }, [error, onError]);
+  return <PreviewVideo stream={stream} mirrored={!plan.effect} className="sbh-prejoin-video" />;
 }
 
 export function PrejoinPopover({
@@ -135,6 +133,8 @@ export function PrejoinPopover({
   defaultLayout,
   audioInputId: savedInput,
   audioOutputId: savedOutput,
+  videoInputId: savedCamera,
+  videoPlan,
   useParticipants,
   useMember,
   anchor,
@@ -147,21 +147,26 @@ export function PrejoinPopover({
   const [micOn, setMicOn] = React.useState(!initiallyMuted);
   const [cameraOn, setCameraOn] = React.useState(false);
   const [notice, setNotice] = React.useState('');
-  const reportDevices = React.useCallback(() => setNotice("Couldn't list your audio devices."), []);
-  const devices = useMediaDevices(reportDevices);
+  const reportDevices = React.useCallback(() => setNotice("Couldn't list your devices."), []);
+  const devices = useMediaDevices(reportDevices, cameraOn);
   const inputs = audioChoices(devices, 'audioinput');
   const outputs = audioChoices(devices, 'audiooutput');
   const [input, setInput] = React.useState(savedInput);
   const [output, setOutput] = React.useState(savedOutput);
   const inputId = selectedChoice(inputs, input);
   const outputId = selectedChoice(outputs, output);
+  const cameras = videoInputChoices(devices);
+  const [camera, setCamera] = React.useState(savedCamera);
+  const cameraId = selectedVideoInput(cameras, camera);
+  const plan = React.useMemo(() => videoPlan(cameraId), [videoPlan, cameraId]);
   const micError = React.useCallback((message: string) => {
     setMicOn(false);
     setNotice(message);
   }, []);
-  const cameraError = React.useCallback((message: string) => {
-    setCameraOn(false);
-    setNotice(message);
+  const cameraError = React.useCallback((error: Error) => {
+    // A background or effect that can't run leaves the camera on, just without it.
+    if (!(error instanceof BackgroundUnavailable || error instanceof ShaderCompileError)) setCameraOn(false);
+    setNotice(error.message);
   }, []);
   const watchLevel = useMicLevel(micOn, inputId, micError);
 
@@ -179,11 +184,13 @@ export function PrejoinPopover({
     let height = 0;
     const place = () => {
       const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+      const icon = rect && anchor?.querySelector(START_BUTTON)?.getBoundingClientRect();
       height = height ? Math.min(height, element.offsetHeight) : element.offsetHeight;
       const next = popoverPosition(
         rect && { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         { width: element.offsetWidth, height },
         { width: view.innerWidth, height: view.innerHeight },
+        icon ? { left: icon.left, top: icon.top, width: icon.width, height: icon.height } : null,
       );
       setPosition((previous) => (previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
     };
@@ -217,7 +224,14 @@ export function PrejoinPopover({
   }, [anchor, onCancel]);
 
   const start = (layout: LayoutSetting) =>
-    onStart({ muted: !micOn, cameraOn, audioInputId: inputId, audioOutputId: outputId, layout });
+    onStart({
+      muted: !micOn,
+      cameraOn,
+      audioInputId: inputId,
+      audioOutputId: outputId,
+      videoInputId: cameraId,
+      layout,
+    });
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     // Slack's own shortcuts (Escape marks the channel read, arrows move between messages) stay out of it.
@@ -262,7 +276,7 @@ export function PrejoinPopover({
         {centered && <div className="sbh-prejoin-title">Huddle in {conversation}</div>}
         <div className="sbh-prejoin-preview">
           {cameraOn ? (
-            <CameraPreview onError={cameraError} />
+            <CameraPreview plan={plan} onError={cameraError} />
           ) : (
             <Avatar userId={selfId} useMember={useMember} size={64} />
           )}
@@ -294,6 +308,20 @@ export function PrejoinPopover({
         </div>
         {joining && <WhoIsHere ids={participants} useMember={useMember} />}
         <div className="sbh-prejoin-devices">
+          {cameraOn && (
+            <DevicePicker
+              label="Camera"
+              icon="video"
+              choices={cameras}
+              selected={cameraId}
+              disabled={false}
+              tabbable
+              onChoose={(deviceId) => {
+                setNotice('');
+                setCamera(deviceId);
+              }}
+            />
+          )}
           <DevicePicker
             label="Microphone"
             icon="mic"

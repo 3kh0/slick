@@ -1,10 +1,12 @@
-// The "Video effect" part of the settings panel: turn your shader on or off,
-// start from a template, edit the GLSL, and apply it (live, if it's on).
+// The "Video effects" part of the settings panel: pick one of your effects or a
+// built-in to start from, edit its GLSL, and save it, as a new effect or over
+// one of yours. Saving also switches your video to it.
 
 import { ShaderCompileError } from '../media/shaderSource.ts';
 import { SHADER_TEMPLATES } from '../media/shaderTemplates.ts';
 import { checkShaderSource } from '../media/shaderVideo.ts';
-import { useCallState, useHuddleUi, usePreferences } from './context.ts';
+import { isBuiltInEffect, MAX_EFFECT_NAME, type SavedEffect } from '../media/videoEffects.ts';
+import { useHuddleUi, usePreferences } from './context.ts';
 
 const INDENT = '  ';
 
@@ -59,83 +61,154 @@ function CodeEditor({
   );
 }
 
-function TemplatePicker({ onPick }: { onPick: (source: string) => void }) {
-  return (
-    <select
-      className="sbh-select"
-      value=""
-      aria-label="Load a template"
-      onChange={(event) => {
-        const template = SHADER_TEMPLATES.find((candidate) => candidate.id === event.currentTarget.value);
-        if (template) onPick(template.source);
-      }}
-    >
-      <option value="">Load a template…</option>
-      {SHADER_TEMPLATES.map((template) => (
-        <option key={template.id} value={template.id}>
-          {template.camera ? `${template.name} (uses your camera)` : template.name}
-        </option>
-      ))}
-    </select>
-  );
+const BUILT_IN_PREFIX = 'builtin:';
+
+interface Editable {
+  id: string;
+  name: string;
+  source: string;
 }
+
+/** Your effects and every built-in (the blank one too), as starting points. */
+function editables(saved: readonly SavedEffect[]): Editable[] {
+  return [
+    ...saved,
+    ...SHADER_TEMPLATES.map((template) => ({
+      id: `${BUILT_IN_PREFIX}${template.id}`,
+      name: template.name,
+      source: template.source,
+    })),
+  ];
+}
+
+const copyName = (effect: Editable) => (isBuiltInEffect(effect.id) ? `${effect.name} copy` : effect.name);
 
 export function ShaderEditor({ onControlError }: { onControlError: (prefix: string, error: unknown) => void }) {
   const { call, document: uiDocument } = useHuddleUi();
-  const state = useCallState();
-  const saved = usePreferences().shaderSource;
-  const [draft, setDraft] = React.useState(saved);
+  const preferences = usePreferences();
+  const all = editables(preferences.effects);
+  const initial = all.find((effect) => effect.id === preferences.effectId) ?? all[0];
+  const [editingId, setEditingId] = React.useState(initial.id);
+  const editing = all.find((effect) => effect.id === editingId) ?? all[0];
+  const builtIn = isBuiltInEffect(editing.id);
+  const [name, setName] = React.useState(copyName(initial));
+  const [draft, setDraft] = React.useState(initial.source);
   const [errors, setErrors] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState('');
-  const dirty = draft !== saved;
+  const [saving, setSaving] = React.useState(false);
+  const dirty = draft !== editing.source || (!builtIn && name.trim() !== editing.name);
+  const id = React.useId();
 
-  const apply = () => {
+  const open = (next: Editable) => {
+    setEditingId(next.id);
+    setName(copyName(next));
+    setDraft(next.source);
+    setErrors([]);
+    setStatus('');
+  };
+  const confirmDiscard = () =>
+    !dirty || !!uiDocument.defaultView?.confirm('Discard your unsaved changes to this effect?');
+
+  const save = async (asNew: boolean) => {
     const problems = checkShaderSource(draft);
     setErrors(problems);
     setStatus('');
     if (problems.length) return;
-    call
-      .setShaderSource(draft)
-      .then(() => setStatus(call.state.get().shaderOn ? 'Sent to the huddle.' : 'Saved.'))
-      .catch((error: unknown) => {
-        if (error instanceof ShaderCompileError) setErrors(error.lines);
-        else onControlError("Couldn't apply the video effect", error);
-      });
+    setSaving(true);
+    try {
+      if (asNew || builtIn) {
+        const newId = await call.saveNewEffect(name, draft);
+        const saved = call.preferences.get().effects.find((effect) => effect.id === newId);
+        setEditingId(newId);
+        if (saved) setName(saved.name);
+      } else {
+        await call.saveEffect(editing.id, name, draft);
+        const saved = call.preferences.get().effects.find((effect) => effect.id === editing.id);
+        if (saved) setName(saved.name);
+      }
+      setStatus(call.state.get().cameraOn ? 'Saved. Your video uses it now.' : 'Saved, and picked for your video.');
+    } catch (error) {
+      if (error instanceof ShaderCompileError) setErrors(error.lines);
+      else onControlError("Couldn't save the effect", error);
+    } finally {
+      setSaving(false);
+    }
   };
-  const loadTemplate = (source: string) => {
-    if (dirty && !uiDocument.defaultView?.confirm('Replace your unapplied changes with this template?')) return;
-    setDraft(source);
-    setErrors([]);
-    setStatus('');
+
+  const remove = async () => {
+    if (!uiDocument.defaultView?.confirm(`Delete “${editing.name}”?`)) return;
+    try {
+      await call.removeEffect(editing.id);
+      open(editables(call.preferences.get().effects)[0]);
+    } catch (error) {
+      onControlError("Couldn't delete the effect", error);
+    }
   };
-  const toggle = () =>
-    call.toggleShader().catch((error: unknown) => onControlError("Couldn't switch your video effect", error));
 
   return (
     <section className="sbh-settings-section">
-      <div className="sbh-settings-row">
-        <span className="sbh-hint">{state.shaderOn ? 'Sending to the huddle' : 'Not sending'}</span>
-        <button
-          type="button"
-          className={state.shaderOn ? 'sbh-text-button sbh-text-button--active' : 'sbh-text-button'}
-          aria-pressed={state.shaderOn}
-          disabled={state.status !== 'connected'}
-          onClick={toggle}
-        >
-          {state.shaderOn ? 'Stop sending' : 'Send effect'}
-        </button>
-      </div>
       <p className="sbh-hint">
-        A GLSL shader sent as your video, camera on or off. Write a Shadertoy-style <code>mainImage</code>.
+        GLSL shaders sent as your video. Write a Shadertoy-style <code>mainImage</code>; one that calls{' '}
+        <code>camera(uv)</code> gets your camera, background applied. Pick which one your video uses from the camera
+        menu.
       </p>
-      <TemplatePicker onPick={loadTemplate} />
+      <div className="sbh-effect-fields">
+        <label className="sbh-settings-field">
+          <span>Effect</span>
+          <select
+            className="sbh-select"
+            value={editing.id}
+            onChange={(event) => {
+              const next = all.find((effect) => effect.id === event.currentTarget.value);
+              if (next && confirmDiscard()) open(next);
+            }}
+          >
+            {preferences.effects.length > 0 && (
+              <optgroup label="Your effects">
+                {preferences.effects.map((effect) => (
+                  <option key={effect.id} value={effect.id}>
+                    {effect.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Built-in">
+              {all
+                .filter((effect) => isBuiltInEffect(effect.id))
+                .map((effect) => (
+                  <option key={effect.id} value={effect.id}>
+                    {effect.name}
+                  </option>
+                ))}
+            </optgroup>
+          </select>
+        </label>
+        <label className="sbh-settings-field">
+          <span>Name</span>
+          <input
+            className="sbh-select"
+            value={name}
+            maxLength={MAX_EFFECT_NAME}
+            aria-describedby={builtIn ? `${id}-copy` : undefined}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+              setStatus('');
+            }}
+          />
+        </label>
+      </div>
+      {builtIn && (
+        <p id={`${id}-copy`} className="sbh-hint">
+          Built-in effects can't be changed; saving makes a copy of your own.
+        </p>
+      )}
       <CodeEditor
         value={draft}
         onChange={(value) => {
           setDraft(value);
           setStatus('');
         }}
-        onApply={apply}
+        onApply={() => void save(false)}
       />
       {errors.length > 0 && (
         <pre className="sbh-code-errors" role="alert">
@@ -144,17 +217,29 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
       )}
       <div className="sbh-settings-row">
         <span className="sbh-hint" role="status">
-          {status || (dirty ? 'Unapplied changes' : '')}
+          {status || (dirty ? 'Unsaved changes' : '')}
         </span>
-        <button
-          type="button"
-          className="sbh-text-button"
-          title="⌘/Ctrl+Enter"
-          disabled={!dirty && errors.length === 0}
-          onClick={apply}
-        >
-          Apply
-        </button>
+        <span className="sbh-effect-actions">
+          {!builtIn && (
+            <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void remove()}>
+              Delete
+            </button>
+          )}
+          {!builtIn && (
+            <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void save(true)}>
+              Save as new
+            </button>
+          )}
+          <button
+            type="button"
+            className="sbh-text-button"
+            title="⌘/Ctrl+Enter"
+            disabled={saving || (!builtIn && !dirty && errors.length === 0)}
+            onClick={() => void save(false)}
+          >
+            {builtIn ? 'Save as new' : 'Save'}
+          </button>
+        </span>
       </div>
     </section>
   );

@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { createHuddleCall } from '../huddleCall.ts';
 import type { MediaCallbacks, MediaSession, MediaSessionOptions } from '../media/mediaSession.ts';
 import { ShaderCompileError } from '../media/shaderSource.ts';
+import type { VideoPlan } from '../media/videoEffects.ts';
 import { DEFAULT_PREFERENCES, type CallPreferences } from '../preferences.ts';
 import { SlackApiError, type TeamCredential } from '../slackApi.ts';
 
@@ -18,7 +19,7 @@ interface FakeMedia extends MediaSession {
   outputs: string[];
   muted: boolean[];
   camera: boolean[];
-  shaders: (string | null)[];
+  plans: VideoPlan[];
   modes: string[];
   stopped: number;
 }
@@ -31,7 +32,9 @@ function setup({
   leaveError,
   shaderError,
   startTranscriptionError,
+  images = [],
 }: {
+  images?: { id: string; url: string }[];
   joinResult?: unknown;
   joinError?: Error;
   mediaError?: Error;
@@ -50,7 +53,11 @@ function setup({
   const holdPost: { method: string; release?: () => void } = { method: '' };
 
   const call = createHuddleCall({
-    preferences: { ...DEFAULT_PREFERENCES, shaderSource: 'void mainImage(out vec4 c, in vec2 p) {}' },
+    preferences: {
+      ...DEFAULT_PREFERENCES,
+      effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
+    },
+    backgroundImages: () => images,
     savePreferences: (preferences) => void saved.push(preferences),
     teams: () => [TEAM],
     timeZone: () => 'Europe/London',
@@ -81,7 +88,7 @@ function setup({
         outputs: [],
         muted: [],
         camera: [],
-        shaders: [],
+        plans: [],
         modes: [],
         stopped: 0,
         setHandRaised: (raised) => options.callbacks.onRaisedHandsChanged(new Set(raised ? [options.localUserId] : [])),
@@ -94,9 +101,9 @@ function setup({
           if (cameraError) throw cameraError;
           media.camera.push(enabled);
         },
-        setShader: async (source) => {
+        setVideoPlan: async (plan) => {
           if (shaderError) throw shaderError;
-          media.shaders.push(source);
+          media.plans.push(plan);
         },
         setScreenShare: async () => {},
         bindTile: () => {},
@@ -417,46 +424,52 @@ describe('huddle call log', () => {
   });
 });
 
-describe('huddleCall video effect', () => {
-  it('sends your saved shader, even with the camera off, and stops it again', async () => {
-    const { call, medias } = setup();
+describe('huddleCall video choices', () => {
+  it('starts the call with your camera, background and effect', async () => {
+    const { call, mediaOptions } = setup({ images: [{ id: 'bg-1', url: 'data:image/jpeg;base64,AA' }] });
+    await call.setBackground('bg-1');
+    await call.selectVideoInput('cam-2');
     await call.join('C1');
-    await call.toggleShader();
-    assert.equal(call.state.get().shaderOn, true);
-    assert.equal(call.state.get().cameraOn, false);
-    await call.toggleShader();
-    assert.deepEqual(medias[0].shaders, ['void mainImage(out vec4 c, in vec2 p) {}', null]);
-    assert.equal(call.state.get().shaderOn, false);
+    assert.deepEqual(mediaOptions().videoPlan, {
+      deviceId: 'cam-2',
+      background: { kind: 'image', id: 'bg-1', url: 'data:image/jpeg;base64,AA' },
+      effect: null,
+      camera: true,
+    });
   });
 
-  it("keeps the effect off when the shader doesn't compile", async () => {
-    const { call } = setup({ shaderError: new ShaderCompileError(["Error (line 1): 'x' : undeclared identifier"]) });
-    await call.join('C1');
-    await assert.rejects(call.toggleShader(), /didn't compile: Error \(line 1\)/);
-    assert.equal(call.state.get().shaderOn, false);
-  });
-
-  it('new shader code is saved, and sent straight away only while the effect is on', async () => {
+  it('switches the effect live while in a call, and remembers it', async () => {
     const { call, medias, saved } = setup();
     await call.join('C1');
-    await call.setShaderSource('first');
-    assert.deepEqual(medias[0].shaders, []);
-    await call.toggleShader();
-    await call.setShaderSource('second');
-    assert.deepEqual(medias[0].shaders, ['first', 'second']);
-    assert.deepEqual(
-      saved.map((preferences) => preferences.shaderSource),
-      ['first', 'second'],
-    );
+    await call.setEffect('fx-mine');
+    assert.equal(medias[0].plans.at(-1)?.effect?.id, 'fx-mine');
+    assert.equal(saved.at(-1)?.effectId, 'fx-mine');
   });
 
-  it('the effect is off again in the next call', async () => {
-    const { call } = setup();
+  it("keeps the previous effect when the new one doesn't compile", async () => {
+    const { call } = setup({ shaderError: new ShaderCompileError(["Error (line 1): 'x' : undeclared identifier"]) });
     await call.join('C1');
-    await call.toggleShader();
-    await call.leave();
-    await call.join('C2');
-    assert.equal(call.state.get().shaderOn, false);
+    await assert.rejects(call.setEffect('fx-mine'), /didn't compile: Error \(line 1\)/);
+    assert.equal(call.preferences.get().effectId, null);
+  });
+
+  it('saves new effects and changes to yours, using each one', async () => {
+    const { call, medias } = setup();
+    await call.join('C1');
+    const id = await call.saveNewEffect('Mine', 'void mainImage(out vec4 c, in vec2 p) { c = vec4(1.0); }');
+    assert.equal(call.preferences.get().effects.find((effect) => effect.id === id)?.name, 'Mine 2');
+    assert.equal(call.preferences.get().effectId, id);
+    await call.saveEffect('fx-mine', 'Renamed', 'void mainImage(out vec4 c, in vec2 p) {}');
+    assert.equal(call.preferences.get().effects[0].name, 'Renamed');
+    assert.equal(medias[0].plans.at(-1)?.effect?.id, 'fx-mine');
+  });
+
+  it('deleting the effect in use goes back to none', async () => {
+    const { call } = setup();
+    await call.setEffect('fx-mine');
+    await call.removeEffect('fx-mine');
+    assert.equal(call.preferences.get().effectId, null);
+    assert.deepEqual(call.preferences.get().effects, []);
   });
 });
 

@@ -51,6 +51,7 @@ export const RENDERER_ONLY_ON_WEB = [
 // Plugins whose logs or picked files (app/api/storedFiles.ts) outgrow the
 // default blob quota; see extension/blobs.ts.
 export const LARGE_STORAGE_PLUGINS = [
+  'BetterHuddles', // Background images.
   'CustomFonts',
   'CustomSounds',
   'LastSeen',

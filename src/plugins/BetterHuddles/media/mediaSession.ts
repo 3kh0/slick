@@ -1,4 +1,5 @@
 import type { TranscriptResult } from '../captions.ts';
+import type { VideoPlan } from './videoEffects.ts';
 import type { AudioProcessing, NoiseSuppression } from './voiceFocus.ts';
 
 /**
@@ -52,13 +53,13 @@ export interface MediaSession {
   setNoiseSuppression: (mode: NoiseSuppression) => Promise<void>;
   /** Your microphone's level (0..1), muted or not, until the returned function is called. */
   watchInputLevel: (onLevel: (level: number) => void) => () => void;
-  /** Turns your camera on/off; rejects with a user-readable error (e.g. permission denied). */
+  /** Turns your video on/off; rejects with a user-readable error (e.g. permission denied). */
   setCamera: (enabled: boolean) => Promise<void>;
   /**
-   * Sends a shader (shaderVideo.ts) instead of your camera, camera on or not; null stops it.
-   * Rejects with ShaderCompileError if it doesn't compile, leaving the previous video running.
+   * Changes what your video is made of (camera, background, effect), live if it's on.
+   * Rejects (ShaderCompileError, a camera error…) leaving the previous video running.
    */
-  setShader: (source: string | null) => Promise<void>;
+  setVideoPlan: (plan: VideoPlan) => Promise<void>;
   /** Starts (after the browser's screen picker) or stops sharing your screen. */
   setScreenShare: (enabled: boolean) => Promise<void>;
   bindTile: (tileId: number, element: HTMLVideoElement) => void;
@@ -74,7 +75,8 @@ export interface MediaSessionOptions {
   audioInputId?: string;
   audioOutputId?: string;
   noiseSuppression?: NoiseSuppression;
-  cameraInputId?: string;
+  /** What your video is made of once the camera is turned on. */
+  videoPlan: VideoPlan;
   credentials: ChimeCredentials;
   roomId: string;
   /** Your Slack user id, for your own speaking indicator. */

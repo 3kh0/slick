@@ -99,7 +99,7 @@ function OpenAsField() {
   );
 }
 
-// Stays mounted while closed, so unapplied shader edits survive closing it.
+// Stays mounted while closed, so unsaved shader edits survive closing it.
 export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
@@ -191,7 +191,7 @@ export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) 
           )}
         </section>
         <section ref={video} className="sbh-settings-section" aria-labelledby={`${id}-video`}>
-          <h3 id={`${id}-video`}>Video effect</h3>
+          <h3 id={`${id}-video`}>Video effects</h3>
           <ShaderEditor onControlError={onControlError} />
         </section>
       </div>

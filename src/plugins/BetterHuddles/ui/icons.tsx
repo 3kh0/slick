@@ -179,6 +179,7 @@ const ICONS = {
     ['path', { d: 'M15 3h6v6' }],
   ],
   minus: [['path', { d: 'M5 12h14' }]],
+  plus: [['path', { d: 'M5 12h14M12 5v14' }]],
   volume: [
     [
       'path',

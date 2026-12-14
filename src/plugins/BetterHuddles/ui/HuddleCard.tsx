@@ -11,7 +11,7 @@ import {
   memberPhotoUrl,
   talkingTitle,
 } from './callText.ts';
-import { useCallState, useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { featuredVideoTile, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
 import { Icon } from './icons.tsx';
 
@@ -146,10 +146,11 @@ export function SpeakerView({ source, avatarSize = 96 }: { source: string; avata
   useReportedHeight(ref, source);
   const subject = tile?.userId ?? featured;
   const own = tile?.isLocal && !tile.isContent;
+  const mirrorOwn = useMirrorOwnVideo();
   return (
     <div className="sbh-speaker" ref={ref}>
       {tile ? (
-        <StreamVideo tile={tile} mirrored={Boolean(own && !state.shaderOn)} />
+        <StreamVideo tile={tile} mirrored={Boolean(own && mirrorOwn)} />
       ) : (
         <Avatar userId={featured} size={avatarSize} speaking={Boolean(featured && speakers.includes(featured))} />
       )}
