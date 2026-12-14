@@ -186,6 +186,14 @@ export function MenuEditor({ plugin }: { plugin: EditorHost }) {
         />
         Vim navigation: J/K to move, H/L to close/open submenus
       </label>
+      <label className="slick-bmm-cursor">
+        <input
+          type="checkbox"
+          checked={!!saved.rounded}
+          onChange={(event) => plugin.update({ ...plugin.store.get(), rounded: event.currentTarget.checked })}
+        />
+        Rounded buttons
+      </label>
       <input
         className="slick-bmm-name"
         type="search"

@@ -44,12 +44,26 @@ export default class BetterMessageMenu extends SlickPlugin<typeof meta.settings>
   update(next: MenuConfig): void {
     const merged = mergeCatalog(next);
     this.store.set(merged);
+    this.applyRounded();
     this.api.redux.refresh();
     this.writes = this.writes
       .then(async () => {
         if (!(await this.api.storage.set(STORAGE_KEY, merged))) this.log('could not save menu config');
       })
       .catch((error) => this.log(`could not save menu config: ${String(error)}`));
+  }
+
+  private applyRounded() {
+    this.api.setStyle(
+      this.store.get().rounded
+        ? `.c-popover__content:has(.p-message_actions_menu) { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+           .c-menu.p-message_actions_menu { border: 0 !important; border-radius: 12px; }
+           .p-message_actions_menu .c-menu__items { padding: 6px; border: 0 !important; }
+           .p-message_actions_menu .c-menu_item__button { border-radius: 8px; }
+           .p-message_actions_menu .c-menu_item__button:not(.${BIG_ACTION_CLASS}) { padding-inline: 18px; }`
+        : null,
+      'rounded',
+    );
   }
 
   // Slack's ContextMenu Popover ("right-bottom", tryOppositePosition, 10px
@@ -65,6 +79,7 @@ export default class BetterMessageMenu extends SlickPlugin<typeof meta.settings>
     const stored = await this.api.storage.get<MenuConfig | undefined>(STORAGE_KEY, undefined);
     if (!this.api.isActive()) return;
     this.store = new this.api.Store<MenuConfig>(mergeCatalog(stored ?? defaultConfig()));
+    this.applyRounded();
 
     this.api.setStyle(`
       .p-message_actions_menu .c-menu_item__li:has(.${BIG_ACTION_CLASS}) {

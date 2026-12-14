@@ -6,7 +6,7 @@ export type ItemConfig = {
   big?: boolean;
   section?: 'main' | 'organize';
 };
-export type MenuConfig = { order: ItemConfig[]; followCursor?: boolean; vimKeys?: boolean };
+export type MenuConfig = { order: ItemConfig[]; followCursor?: boolean; vimKeys?: boolean; rounded?: boolean };
 export type CatalogEntry = { id: string; name: string; big?: boolean; hidden?: boolean; section?: 'organize' };
 
 export const CATALOG: CatalogEntry[] = [
@@ -80,6 +80,7 @@ export function defaultConfig(): MenuConfig {
     order: CATALOG.map(({ id, hidden, big, section }) => ({ id, hidden, big, section })),
     followCursor: true,
     vimKeys: false,
+    rounded: true,
   };
 }
 export function mergeCatalog(stored: MenuConfig | undefined): MenuConfig {
@@ -103,7 +104,12 @@ export function mergeCatalog(stored: MenuConfig | undefined): MenuConfig {
     });
   }
   for (const entry of base.order) if (!seen.has(entry.id)) order.push(entry);
-  return { order, followCursor: stored.followCursor !== false, vimKeys: stored.vimKeys === true };
+  return {
+    order,
+    followCursor: stored.followCursor !== false,
+    vimKeys: stored.vimKeys === true,
+    rounded: stored.rounded !== false,
+  };
 }
 
 type Action = { id?: string; 'data-qa'?: string; name?: unknown; submenuActions?: Action[] };
