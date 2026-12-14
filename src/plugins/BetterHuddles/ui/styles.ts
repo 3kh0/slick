@@ -616,7 +616,9 @@ export const CALL_WINDOW_CSS = `
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: max(200px, calc(var(--ia4-layout-sidebar-width, 276px) - 16px));
+  /* Slack registers this with inherits: false, so pull it from the layout explicitly. */
+  --ia4-layout-sidebar-width: inherit;
+  width: max(240px, calc(var(--ia4-layout-sidebar-width, 276px) - 16px));
   padding: 6px;
   box-sizing: border-box;
   border-radius: 16px;

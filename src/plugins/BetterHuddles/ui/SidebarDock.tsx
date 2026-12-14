@@ -14,6 +14,7 @@ export function SidebarDock() {
   const [height, setHeight] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
   const visible = showsSidebarCard({ status: state.status, detached, inlineLayout });
+  if (!visible && expanded) setExpanded(false);
 
   React.useLayoutEffect(() => {
     const element = ref.current;
