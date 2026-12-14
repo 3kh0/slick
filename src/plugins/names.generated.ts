@@ -40,6 +40,7 @@ export const PLUGINS = [
   'MessageLogger',
   'NeutralPronouns',
   'Nicknames',
+  'NotificationRules',
   'NoTrack',
   'NotShitMarkdown',
   'NoUpsell',

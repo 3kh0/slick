@@ -1,5 +1,5 @@
 import { SlickPlugin } from '$slick';
-import { BREAK_KEY, breakEnd, countdown, notificationGuard, NOTIFICATION_THUNKS, storedEnd } from './break.ts';
+import { BREAK_KEY, breakEnd, countdown, storedEnd } from './break.ts';
 import * as meta from './meta.ts';
 import { css } from './style.ts';
 
@@ -12,7 +12,7 @@ export default class SelfCare extends SlickPlugin<typeof meta.settings> {
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly requiredAPIs = ['redux', 'elements', 'modal', 'addSendCheck'] as const;
+  static readonly requiredAPIs = ['notifications', 'elements', 'modal', 'addSendCheck'] as const;
   static readonly liveSettings = Object.keys(meta.settings);
 
   private until = 0;
@@ -29,9 +29,7 @@ export default class SelfCare extends SlickPlugin<typeof meta.settings> {
     if (!this.api.isActive()) return;
     this.addDocument(document);
     this.api.onDocument((doc) => this.addDocument(doc));
-    for (const name of NOTIFICATION_THUNKS) {
-      this.api.redux.patchThunk(name, (original) => notificationGuard(original, () => this.until > Date.now()));
-    }
+    this.api.notifications.filter(() => this.until <= Date.now());
     this.api.addSendCheck(() => this.until <= Date.now());
     this.api.settings.addTab({ label: 'Self Care', icon: 'heart', render: () => this.panel() });
     this.api.patchComponent<Record<string, unknown>>('HelpButton', (Original) => (props) => (

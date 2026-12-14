@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- NotificationRules lets you hide, redact or silence message alerts by sender, channel, workspace, mention or text.
 - BetterHuddles shows the huddle thread beside the call in a resizable pane, with a badge for new replies while it's closed.
 - AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
 - AccountSwitcher has a Manage accounts window, where each account can get its own keyboard shortcut.
@@ -15,6 +16,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- Enterprise Grid workspaces no longer appear twice when choosing where a plugin runs.
 - MessageLogger keeps deleted messages inline without adding them to Slack's channel unread history.
 
 ## Build 170

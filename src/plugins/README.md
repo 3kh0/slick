@@ -107,6 +107,7 @@ Slick discovers these integrations before calling `start()`. Accessing one you d
 | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `redux`               | `api.redux`: store access, React selectors, state/slice/thunk patches, `thunkNames()`, thunk dispatch.       |
 | `rtm`                 | `api.rtm.on(type, listener)`: incoming events by type, subtype, or `'*'`.                                    |
+| `notifications`       | `api.notifications` filters and transforms alerts, customizes delivery and replaces sounds.                  |
 | `messages`            | `api.messages`: message lookup, modification, and local message injection.                                   |
 | `members`             | `api.members`: cached/async member lookup, `useMember`, current user ID, member transforms.                  |
 | `channels`            | `api.channels`: cached channel lookup, current channel ID, channel object helpers.                           |
@@ -240,6 +241,18 @@ For outgoing messages and edits, declare `'onMessageSendDelta'`. The callback mu
 To change the Block Kit Slack actually sends, declare `'onMessageSendBlocks'`. It covers sends, thread replies, resends, edits, scheduled messages, file shares and forwards, including sends and edits from the markdown composer. The callback must synchronously return an array of blocks; return the input when unchanged and new objects when not, never the input edited in place. It has to be idempotent: one message can pass through it more than once, and resends and rescheduled drafts hand it its own output.
 
 To stop a message going out, declare `'addSendCheck'` and return `false` from `this.api.addSendCheck((blocks, { channelId, threadTs }) => ...)`; the message stays in the composer. Checks see what the user wrote, before any transform. A check may return a promise, for example to ask with `modal.confirm`: the message waits in the composer and goes out once every check passes, unless the user has edited it by then. A check that throws or rejects is ignored rather than blocking the send.
+
+### Notifications
+
+Declare `'notifications'`. Hooks run synchronously in the following order, with registration order within each phase. Each registration returns a disposer and stops automatically with the plugin.
+
+1. `api.notifications.filter(ctx => !blocked.has(ctx.senderId))` can veto an alert before Slack plays sound or hands it to the OS. Filters also see huddles, reminders and sound-only events. Check `ctx.name` and `ctx.isCall` to narrow the scope.
+2. `api.notifications.transform(({ message }) => ({ ...message, text: 'Hidden' }))` runs for message payloads. Return a new message or `undefined` to keep the current one. Never mutate Slack's objects.
+3. `api.notifications.present(ctx => ({ title, body, anonymous, silent }))` changes the banner Slack builds for that alert. `anonymous` drops the sender's name and photo, the conversation name and image previews; `silent` skips Slack's sound. Later presenters override `title` and `body`; `anonymous` and `silent` add up. Return `undefined` to leave the banner alone. Check `api.notifications.canRewrite` first: when it's false, only `silent` takes effect.
+
+`ctx.originalMessage` stays unchanged while `ctx.message` reflects prior transforms. IDs (`senderId`, `channelId`, `teamId`) can be absent. A throwing hook suppresses that alert to avoid leaking content.
+
+Separately, `api.notifications.sound(source => replacementUrl)` replaces recognized Slack notification audio at playback. Return `undefined` to leave it alone. Native notifications still go through the desktop host's `ctx.notifications.filter`.
 
 ### Storage and requests
 

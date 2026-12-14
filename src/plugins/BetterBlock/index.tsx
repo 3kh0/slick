@@ -15,7 +15,6 @@ import {
   isThreadActivity,
   keep,
   projectSuggestions,
-  record,
   storedOrProp,
   threadReplies,
   type Data,
@@ -33,7 +32,7 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly requiredAPIs = ['redux', 'members', 'modal', 'rtm'] as const;
+  static readonly requiredAPIs = ['notifications', 'redux', 'members', 'modal', 'rtm'] as const;
   static readonly liveSettings = ['blockedUsers', 'includeHiddenUsers'];
 
   private blocked = new Set<string>();
@@ -477,21 +476,12 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
   }
 
   private patchNotifications() {
-    const shouldHide = (args: unknown[]) => {
-      const options = args[0];
-      return record(options) && !options.options?.is_call_notification && hidesMessage(options.message, this.blocked);
-    };
-    for (const name of ['showNotification', 'showSavedItemNotification']) {
-      this.api.redux.patchThunk(
-        name,
-        (original) =>
-          function (this: unknown, ...args: unknown[]) {
-            // Veto before Slack plays a sound, bounces the dock, or passes content
-            // to the native app. Preserve the dispatchable thunk contract.
-            return shouldHide(args) ? () => Promise.resolve() : original.apply(this, args);
-          },
-      );
-    }
+    this.api.notifications.filter(
+      ({ name, isCall, message }) =>
+        isCall ||
+        (name !== 'showNotification' && name !== 'showSavedItemNotification') ||
+        !hidesMessage(message, this.blocked),
+    );
   }
 
   private menuItem(id: string): MenuTemplateItem | null {
