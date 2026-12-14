@@ -10,6 +10,7 @@ const RAIL_TAB_IDS = new Set(['activity', 'activity-inbox', 'dms', 'later', 'uni
 export interface RailTab {
   id?: string;
   className?: string;
+  title?: React.ReactNode;
   onClick?: (id: string, event: React.UIEvent) => void;
 }
 
@@ -17,6 +18,14 @@ export const isRailTabs = (tabs: RailTab[] | undefined) =>
   Array.isArray(tabs) &&
   tabs.some((tab) => tab.id === 'home') &&
   tabs.some((tab) => tab.id !== undefined && RAIL_TAB_IDS.has(tab.id));
+
+/** Slack draws a tab's filled icon from an `isActive` prop inside its title, separately from the active class. */
+function deactivateTitle(title: React.ReactNode): React.ReactNode {
+  if (!React.isValidElement<{ isActive?: boolean; children?: React.ReactNode }>(title)) return title;
+  if (title.props.isActive) return React.cloneElement(title, { isActive: false });
+  if (title.props.children === undefined) return title;
+  return React.cloneElement(title, { children: React.Children.map(title.props.children, deactivateTitle) });
+}
 
 /**
  * The rail with the Huddle tab first. While the call is on screen it's the
@@ -38,6 +47,7 @@ export function withHuddleTab<T extends RailTab>(
       ?.split(' ')
       .filter((name) => name !== ACTIVE_CLASS)
       .join(' '),
+    ...(tab.title === undefined ? {} : { title: deactivateTitle(tab.title) }),
     onClick: (id: string, event: React.UIEvent): void => {
       onLeave();
       tab.onClick?.(id, event);
