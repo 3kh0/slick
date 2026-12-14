@@ -212,7 +212,7 @@ export function levelFromSamples(samples: Float32Array): number {
 const METER_INTERVAL_MS = 60;
 
 /** Reads a stream's level only while someone is watching, with its own AudioContext. */
-function createLevelMeter() {
+export function createLevelMeter() {
   let stream: MediaStream | null = null;
   const watchers = new Set<(level: number) => void>();
   let running: {

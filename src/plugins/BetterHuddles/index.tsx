@@ -5,7 +5,7 @@ import { createMediaSession } from './media/mediaSession.ts';
 import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { readPreviewSelection, type PreviewSelection } from './preview.ts';
+import { huddleParticipantKey, pickAnchor, routeChannelId } from './prejoin.ts';
 import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddleThread.ts';
 import {
   createSlackThread,
@@ -18,7 +18,7 @@ import {
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
-import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
+import { TAKEN_OVER_THUNKS, thunkRequest, type TakeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
@@ -40,9 +40,13 @@ import { conversationLabel, memberDisplayName } from './ui/callText.ts';
 import { huddleUiContext, type HuddleUiServices, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createPipWindow } from './ui/pipWindow.ts';
+import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { PIP_FRAME_PREFIX } from './ui/windowRect.ts';
 import { createValueStore } from './valueStore.ts';
+
+// Slack's Huddle button in a conversation's header (with its "More call options" half).
+const HEADER_BUTTON = '.p-huddle_channel_header_button__container';
 
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
 type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
@@ -80,8 +84,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private host: HTMLElement | null = null;
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
-  private preview: PreviewSelection | null = null;
-  private previewWindow: Window | null = null;
+  private reactDom: ReactDomClient | null = null;
+  private prejoin: { channelId: string; close: () => void } | null = null;
+  // The last press, so the popover can open under the Huddle button that was clicked.
+  private lastPointer: { target: EventTarget | null; focus: Element | null; time: number } | null = null;
+  // Picked from the popover's menu for the huddle that's starting.
+  private huddleLayout: LayoutSetting | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly toolbar = createValueStore({
@@ -137,58 +145,21 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
     this.patchSlackChrome();
-    const documents = new Set<Document>([document]);
-    this.api.onDocument((doc) => {
-      documents.add(doc);
-      doc.defaultView?.addEventListener('pagehide', () => documents.delete(doc), { once: true });
-    });
-    this.api.patchComponent<{ channelId: string; onHuddleJoin: () => void }>(
-      'HuddleInviteWindowWithPreviewContent',
-      (Original) => (props) => (
-        <Original
-          {...props}
-          onHuddleJoin={() => {
-            const doc = [...documents].find(
-              (candidate) =>
-                !candidate.defaultView?.closed && candidate.defaultView?.name.includes(`huddle_${props.channelId}`),
-            );
-            const getDevices = this.api.getExport<() => unknown>(
-              (value: any) => typeof value === 'function' && value.name === 'getPrioritizedDeviceLists',
-            );
-            this.preview = readPreviewSelection(props.channelId, doc, getDevices?.());
-            this.previewWindow = doc?.defaultView ?? null;
-            props.onHuddleJoin();
-          }}
-        />
-      ),
+    window.addEventListener(
+      'pointerdown',
+      (event) => (this.lastPointer = { target: event.target, focus: document.activeElement, time: performance.now() }),
+      { capture: true, signal: this.api.signal },
     );
-
     for (const name of TAKEN_OVER_THUNKS) {
       this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
         const thunk = original(...args);
-        const request = takeOverRequest(args[0]);
+        const request = thunkRequest(name, args);
         // Until the window can render (or for huddles we can't join), Slack keeps its own huddle.
-        if (!request || !this.presentation || typeof thunk !== 'function') return thunk;
+        if (!request || !this.presentation || !this.reactDom || typeof thunk !== 'function') return thunk;
         // A proxy keeps whatever metadata Slack hangs on the thunk while replacing what it does.
         return new Proxy(thunk, {
           apply: () => {
-            const fromPreview = (args[0] as { fromJoinPreview?: boolean })?.fromJoinPreview === true;
-            const preview = fromPreview && this.preview?.channelId === request.channelId ? this.preview : null;
-            this.preview = null;
-            if (preview) this.previewWindow?.close();
-            this.previewWindow = null;
-            if (preview)
-              call.setAudioPreferences({
-                audioInputId: preview.audioInputId,
-                audioOutputId: preview.audioOutputId,
-              });
-            closePreparedWindows(args[0]);
-            this.showForLayout();
-            void call.join(request.channelId, {
-              muted: preview?.muted ?? request.muted,
-              cameraOn: preview?.cameraOn,
-              cameraInputId: preview?.cameraInputId,
-            });
+            this.offerHuddle(request);
             return Promise.resolve();
           },
         });
@@ -239,8 +210,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.unsubscribers = [];
     this.slackUi = null;
     this.railTab.set('hidden');
-    this.preview = null;
-    this.previewWindow = null;
+    this.prejoin?.close();
+    this.huddleLayout = null;
     this.unsubscribeCall?.();
     this.unsubscribeCall = null;
     this.presentation?.dispose();
@@ -278,9 +249,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     update();
   }
 
-  /** A starting huddle goes where "Open huddles as" says. */
+  /** A starting huddle goes where the popover's menu or "Open huddles as" says. */
   private showForLayout() {
-    const { surface, inlineLayout } = placementForLayout(this.config.layout);
+    const { surface, inlineLayout } = placementForLayout(this.huddleLayout ?? this.config.layout);
     this.inlineLayout.set(inlineLayout);
     this.presentation?.show(surface);
   }
@@ -384,6 +355,80 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     );
   }
 
+  /** The pre-join popover, under the Huddle button that was clicked, or centered. */
+  private offerHuddle({ channelId, muted }: TakeOverRequest) {
+    const { call, reactDom } = this;
+    if (!call || !reactDom) return;
+    const current = call.state.get();
+    if (isActiveCall(current.status) && current.channelId === channelId) return this.openCall();
+    const open = this.prejoin;
+    open?.close();
+    // A second press of the same Huddle button closes it.
+    if (open?.channelId === channelId) return;
+
+    const recent = this.lastPointer && performance.now() - this.lastPointer.time < 2000 ? this.lastPointer : null;
+    const clicked = recent?.target instanceof Element ? recent.target.closest(HEADER_BUTTON) : null;
+    const headerButton =
+      [...document.querySelectorAll(HEADER_BUTTON)].find((button) => button.getBoundingClientRect().width > 0) ?? null;
+    const anchor = pickAnchor({ clicked, headerButton, viewChannelId: routeChannelId(location.pathname), channelId });
+    // A click on the Huddle button moved focus onto it; Escape goes back to where it was before.
+    const restoreFocus = clicked && recent ? recent.focus : document.activeElement;
+
+    const { members, channels, redux } = this.api;
+    const selfId = members.getCurrentMemberId() ?? '';
+    const host = document.createElement('div');
+    host.className = 'sbh-prejoin-host';
+    document.body.append(host);
+    const root = reactDom.createRoot(host);
+    const session = {
+      channelId,
+      close: () => {
+        if (this.prejoin !== session) return;
+        this.prejoin = null;
+        root.unmount();
+        host.remove();
+      },
+    };
+    this.prejoin = session;
+    const preferences = call.preferences.get();
+    root.render(
+      <PrejoinPopover
+        conversation={conversationLabel(channels.getCachedChannel(channelId), (userId) => {
+          const member = members.getCachedMember(userId);
+          return member ? memberDisplayName(member) : undefined;
+        })}
+        selfId={selfId}
+        muted={muted}
+        defaultLayout={this.config.layout as LayoutSetting}
+        audioInputId={preferences.audioInputId}
+        audioOutputId={preferences.audioOutputId}
+        useParticipants={() => {
+          const key = redux.useReduxState((state) => huddleParticipantKey(state, channelId, selfId)) ?? '';
+          return React.useMemo(() => (key ? key.split(',') : []), [key]);
+        }}
+        useMember={members.useMember}
+        anchor={anchor}
+        onStart={(choice) => this.startFromPrejoin(session, choice)}
+        onCancel={(refocus) => {
+          session.close();
+          if (refocus && restoreFocus instanceof HTMLElement && restoreFocus.isConnected) restoreFocus.focus();
+        }}
+      />,
+    );
+  }
+
+  /** Runs inside the Start click, so a new window or picture in picture can open. */
+  private startFromPrejoin(session: { channelId: string; close: () => void }, choice: PrejoinChoice) {
+    const call = this.call;
+    if (!call || this.prejoin !== session) return;
+    // Unmounting stops the preview's microphone and camera before the call opens them.
+    session.close();
+    call.setAudioPreferences({ audioInputId: choice.audioInputId, audioOutputId: choice.audioOutputId });
+    this.huddleLayout = choice.layout;
+    this.showForLayout();
+    void call.join(session.channelId, { muted: choice.muted, cameraOn: choice.cameraOn });
+  }
+
   private async resumeAfterReload(call: HuddleCall, teams: () => ReturnType<typeof candidateTeams>) {
     const outcome = await resumeHuddleAfterReload({
       storage: sessionStorage,
@@ -396,6 +441,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private async mountWindow() {
     const reactDom = await this.api.waitForExport<ReactDomClient>(isReactDomClient);
+    this.reactDom = reactDom;
     if (!document.body)
       await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
     if (!this.api.isActive() || !this.call) return;
@@ -460,7 +506,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       const page = this.sidebar.get();
       if (page && (status !== 'connected' || (page === 'chat' && !this.thread.get()))) this.sidebar.set(null);
       if (status === 'idle') this.presentation?.show('slack');
-      else if (previous === 'idle') this.showForLayout();
+      else if (previous === 'idle') {
+        this.showForLayout();
+        this.huddleLayout = null;
+      }
       // The failure notice and its log don't fit the card.
       else if (status === 'failed' && this.callSurface.get() === 'pip') {
         this.inlineLayout.set('page');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from '../takeOver.ts';
+import { JOIN_THUNK, PREVIEW_THUNK, TAKEN_OVER_THUNKS, takeOverRequest, thunkRequest } from '../takeOver.ts';
 
 describe('takeOverRequest', () => {
   it('takes over huddles in channels, private channels, DMs and group DMs', () => {
@@ -24,44 +24,24 @@ describe('takeOverRequest', () => {
 });
 
 describe('TAKEN_OVER_THUNKS', () => {
-  it('preserves Slack preview and confirmation, taking over only the confirmed join', () => {
-    assert.deepEqual(TAKEN_OVER_THUNKS, ['startHuddle']);
+  it("replaces Slack's preview window and its direct join, keeping its checks before them", () => {
+    assert.deepEqual(TAKEN_OVER_THUNKS, ['openHuddleInviteWindowWithPreviewThunk', 'startHuddle']);
   });
 });
 
-describe('closePreparedWindows', () => {
-  const fakeWindow = () => {
-    const opened = { closed: false, close: () => (opened.closed = true) };
-    return opened;
-  };
+describe('thunkRequest', () => {
+  it("reads the preview side effect's action payload", () => {
+    const action = { type: 'openHuddleInviteWithPreviewUsingSideEffect', payload: { channelId: 'C1234' } };
+    assert.deepEqual(thunkRequest(PREVIEW_THUNK, [action]), { channelId: 'C1234', muted: false });
+    assert.equal(thunkRequest(PREVIEW_THUNK, [{ channelId: 'C1234' }]), null);
+    assert.equal(thunkRequest(PREVIEW_THUNK, []), null);
+  });
 
-  it('closes the windows Slack opened ahead of the dispatch', () => {
-    const huddleWindow = fakeWindow();
-    const previewWindow = fakeWindow();
-    closePreparedWindows({
-      channelId: 'C1234',
-      windowRef: { deref: () => huddleWindow },
-      previewWindowRef: { deref: () => previewWindow },
+  it("reads startHuddle's own arguments", () => {
+    assert.deepEqual(thunkRequest(JOIN_THUNK, [{ channelId: 'D0ABCDEF1', muted: true }]), {
+      channelId: 'D0ABCDEF1',
+      muted: true,
     });
-    assert.equal(huddleWindow.closed, true);
-    assert.equal(previewWindow.closed, true);
-  });
-
-  it('ignores missing, collected or malformed refs', () => {
-    assert.doesNotThrow(() => closePreparedWindows(undefined));
-    assert.doesNotThrow(() => closePreparedWindows({ channelId: 'C1234' }));
-    assert.doesNotThrow(() => closePreparedWindows({ windowRef: { deref: () => undefined } }));
-    assert.doesNotThrow(() => closePreparedWindows({ windowRef: 'nope', previewWindowRef: {} }));
-  });
-
-  it('keeps going when a window refuses to close', () => {
-    const previewWindow = fakeWindow();
-    const throwing = {
-      close: () => {
-        throw new Error('blocked');
-      },
-    };
-    closePreparedWindows({ windowRef: { deref: () => throwing }, previewWindowRef: { deref: () => previewWindow } });
-    assert.equal(previewWindow.closed, true);
+    assert.equal(thunkRequest(JOIN_THUNK, [{ channelId: 'C1234', isStandaloneHuddle: true }]), null);
   });
 });

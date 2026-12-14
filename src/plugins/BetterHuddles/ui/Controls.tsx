@@ -176,19 +176,17 @@ function SplitControl({ menuLabel, tone, disabled, menuClassName, menu, children
 
 const METER_BARS = 5;
 
-/** Your microphone's live level, muted or not, so you can check it hears you. */
-function InputLevel() {
-  const { call } = useHuddleUi();
-  const connected = useCallState().status === 'connected';
+/** A microphone level as bars; `watch` starts reading it (0..1) and returns a function that stops. */
+export function LevelBars({ watch }: { watch: ((onLevel: (level: number) => void) => () => void) | null }) {
   const [bars, setBars] = React.useState(0);
   React.useEffect(() => {
-    if (!connected) return;
-    const stop = call.watchInputLevel((level) => setBars(Math.round(level * METER_BARS)));
+    if (!watch) return;
+    const stop = watch((level) => setBars(Math.round(level * METER_BARS)));
     return () => {
       stop();
       setBars(0);
     };
-  }, [call, connected]);
+  }, [watch]);
   return (
     <span className="sbh-level" aria-hidden="true">
       {Array.from({ length: METER_BARS }, (_, index) => (
@@ -196,6 +194,13 @@ function InputLevel() {
       ))}
     </span>
   );
+}
+
+/** Your microphone's live level, muted or not, so you can check it hears you. */
+function InputLevel() {
+  const { call } = useHuddleUi();
+  const connected = useCallState().status === 'connected';
+  return <LevelBars watch={connected ? call.watchInputLevel : null} />;
 }
 
 function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
@@ -232,10 +237,23 @@ interface DevicePickerProps {
   selected: string;
   disabled: boolean;
   onChoose: (deviceId: string) => void;
+  /** Reachable with Tab, outside a menu. */
+  tabbable?: boolean;
+  /** Shown before the chevron, such as a level meter. */
+  adornment?: React.ReactNode;
 }
 
 /** One row showing the current device; it opens in place into the list of devices. */
-function DevicePicker({ label, icon, choices, selected, disabled, onChoose }: DevicePickerProps) {
+export function DevicePicker({
+  label,
+  icon,
+  choices,
+  selected,
+  disabled,
+  onChoose,
+  tabbable,
+  adornment,
+}: DevicePickerProps) {
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const current = choices.find((choice) => choice.deviceId === selected)?.label ?? 'System default';
@@ -246,7 +264,7 @@ function DevicePicker({ label, icon, choices, selected, disabled, onChoose }: De
         type="button"
         role="menuitem"
         className="sbh-picker-button"
-        tabIndex={-1}
+        tabIndex={tabbable ? 0 : -1}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={`${label}: ${current}`}
@@ -255,6 +273,7 @@ function DevicePicker({ label, icon, choices, selected, disabled, onChoose }: De
       >
         <Icon name={icon} size={16} />
         <span className="sbh-menu-label">{current}</span>
+        {adornment}
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
       </button>
       {open && !disabled && (

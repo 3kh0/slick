@@ -11,6 +11,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles has a new call layout: a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
 - BetterHuddles adds a Huddle tab to Slack's rail (Control-H), a mini huddle card at the bottom of the sidebar, and a picture-in-picture window that floats above other apps.
 - BetterHuddles uses Slack's noise suppression (Voice Focus), and its microphone menu has a level meter, a speaker test and a noise suppression switch.
+- BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 
 ### Fixed
 

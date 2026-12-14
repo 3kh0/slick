@@ -1,20 +1,35 @@
 import { useCallState, useHuddleUi, usePreferences } from './context.ts';
 
-type AudioKind = 'audioinput' | 'audiooutput';
+export type AudioKind = 'audioinput' | 'audiooutput';
 
 export interface AudioChoice {
   deviceId: string;
   label: string;
 }
 
-/** Microphones and speakers, kept current as devices come and go, and a way to switch between them. */
-export function useAudioDevices(onControlError: (prefix: string, error: unknown) => void) {
-  const { call } = useHuddleUi();
-  const state = useCallState();
-  const preferences = usePreferences();
-  const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
-  const [busy, setBusy] = React.useState(false);
+/** "System default" first, then each device of a kind; unnamed ones get a number. */
+export function audioChoices(devices: Pick<MediaDeviceInfo, 'kind' | 'deviceId' | 'label'>[], kind: AudioKind) {
+  const name = kind === 'audioinput' ? 'Microphone' : 'Speaker';
+  const choices: AudioChoice[] = [
+    { deviceId: 'default', label: 'System default' },
+    ...devices
+      .filter((device) => device.kind === kind && device.deviceId !== 'default')
+      .map((device, index) => ({ deviceId: device.deviceId, label: device.label || `${name} ${index + 1}` })),
+  ];
+  return choices;
+}
 
+/** The saved device while it's still connected, otherwise the system default. */
+export function selectedChoice(choices: AudioChoice[], saved: string | undefined): string {
+  return saved && choices.some((choice) => choice.deviceId === saved) ? saved : 'default';
+}
+
+/** Browsers without setSinkId always play through the system speaker. */
+export const canChooseDevice = (kind: AudioKind) => kind === 'audioinput' || 'setSinkId' in HTMLMediaElement.prototype;
+
+/** The devices the browser lists, kept current as they come and go. */
+export function useMediaDevices(onControlError: (prefix: string, error: unknown) => void) {
+  const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([]);
   React.useEffect(() => {
     let active = true;
     const refresh = () => {
@@ -30,6 +45,16 @@ export function useAudioDevices(onControlError: (prefix: string, error: unknown)
       navigator.mediaDevices.removeEventListener('devicechange', refresh);
     };
   }, [onControlError]);
+  return devices;
+}
+
+/** Microphones and speakers, kept current as devices come and go, and a way to switch between them. */
+export function useAudioDevices(onControlError: (prefix: string, error: unknown) => void) {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const preferences = usePreferences();
+  const devices = useMediaDevices(onControlError);
+  const [busy, setBusy] = React.useState(false);
 
   const choose = async (kind: AudioKind, deviceId: string) => {
     setBusy(true);
@@ -43,16 +68,10 @@ export function useAudioDevices(onControlError: (prefix: string, error: unknown)
   };
 
   const options = (kind: AudioKind) => {
-    const name = kind === 'audioinput' ? 'Microphone' : 'Speaker';
-    const choices: AudioChoice[] = [
-      { deviceId: 'default', label: 'System default' },
-      ...devices
-        .filter((device) => device.kind === kind && device.deviceId !== 'default')
-        .map((device, index) => ({ deviceId: device.deviceId, label: device.label || `${name} ${index + 1}` })),
-    ];
-    const saved = (kind === 'audioinput' ? preferences.audioInputId : preferences.audioOutputId) ?? 'default';
-    const selected = choices.some((choice) => choice.deviceId === saved) ? saved : 'default';
-    const supported = kind === 'audioinput' || 'setSinkId' in HTMLMediaElement.prototype;
+    const choices = audioChoices(devices, kind);
+    const saved = kind === 'audioinput' ? preferences.audioInputId : preferences.audioOutputId;
+    const selected = selectedChoice(choices, saved);
+    const supported = canChooseDevice(kind);
     return { choices, selected, supported, disabled: busy || state.status !== 'connected' || !supported };
   };
 
