@@ -56,7 +56,9 @@ export default class BetterMessageMenu extends SlickPlugin<typeof meta.settings>
   private applyRounded() {
     this.api.setStyle(
       this.store.get().rounded
-        ? `.p-message_actions_menu .c-menu__items { padding: 6px; }
+        ? `.c-popover__content:has(.p-message_actions_menu) { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+           .c-menu.p-message_actions_menu { border: 0 !important; border-radius: 12px; }
+           .p-message_actions_menu .c-menu__items { padding: 6px; border: 0 !important; }
            .p-message_actions_menu .c-menu_item__button { border-radius: 8px; }
            .p-message_actions_menu .c-menu_item__button:not(.${BIG_ACTION_CLASS}) { padding-inline: 18px; }`
         : null,
