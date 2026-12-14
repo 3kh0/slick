@@ -52,6 +52,7 @@ import {
   clearCounts,
   hiddenActivity,
   hiddenCounts,
+  threadsHaveUnreads,
   type Hidden,
 } from './unreads.ts';
 import type { Store } from '../../app/store.ts';
@@ -324,7 +325,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       this.api.redux.usePatchVersion();
       this.store.use();
       if (!this.active) return <Original {...props} />;
-      const hide = (list: unknown) => (Array.isArray(list) ? keep(list, (id) => !this.hides(id)) : list);
+      const hide = (list: unknown) => this.shown(list, (id) => id);
       return (
         <Original
           {...props}
@@ -346,6 +347,18 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const dms = Array.isArray(props.dms) ? keep(props.dms, (dm) => !this.hides(dm?.channel?.id)) : props.dms;
       return <Original {...props} channelIds={channelIds} dms={dms} />;
     });
+  }
+
+  private shownCache = new WeakMap<object, { version: number; out: unknown[] }>();
+
+  /** `list` without hidden conversations, as the same array until it or the profile changes. */
+  private shown(list: unknown, idOf: (item: any) => unknown): unknown {
+    if (!Array.isArray(list)) return list;
+    const cached = this.shownCache.get(list);
+    if (cached?.version === this.version) return cached.out;
+    const out = keep(list, (item) => !this.hides(idOf(item)));
+    this.shownCache.set(list, { version: this.version, out });
+    return out;
   }
 
   private sectionListsCache?: { raw: unknown; version: number; out: unknown };
@@ -379,8 +392,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       this.api.redux.usePatchVersion();
       this.store.use();
       if (!this.active) return <Original {...props} />;
-      const shown = (frames: unknown) =>
-        Array.isArray(frames) ? keep(frames, (frame) => !this.hides(frame?.channelId)) : frames;
+      const shown = (frames: unknown) => this.shown(frames, (frame) => frame?.channelId);
       return <Original {...props} frames={shown(props.frames)} hydratedFrames={shown(props.hydratedFrames)} />;
     });
     this.api.patchComponent<Data>('MessageListItem', (Original) => (props) => {
@@ -452,12 +464,41 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
         ? keep(value, (thread) => !this.hides(String(thread?.threadKey ?? '').split('-')[0]))
         : value,
     );
-    // The dock and Activity badges count these, not unreadCounts.
-    this.api.redux.patchSlice('activityIA4', (key, value) =>
-      this.active && key === 'unreadActivityV2BadgeCounts'
-        ? adjustActivityBadges(value, hiddenActivity(this.api.redux.getRawState(), this.hides))
-        : value,
-    );
+    // These read other slices, so a per-entry slice patch would keep stale results.
+    this.api.redux.patchState((state) => {
+      if (!this.active) return state;
+      const activity = this.withField(
+        state.activityIA4,
+        'unreadActivityV2BadgeCounts',
+        [state.activity?.itemsByKey],
+        (counts) => adjustActivityBadges(counts, hiddenActivity(state, this.hides)),
+      );
+      const totals = this.withField(state.unreadCounts, 'threadsHasUnreads', [this.hiddenTotals()], (value) =>
+        threadsHaveUnreads(value, this.hiddenTotals()),
+      );
+      if (activity === state.activityIA4 && totals === state.unreadCounts) return state;
+      return { ...state, activityIA4: activity, unreadCounts: totals };
+    });
+  }
+
+  private fieldCache = new WeakMap<object, Map<string, { inputs: unknown[]; version: number; out: object }>>();
+
+  /** `source` with one field replaced, kept identical while the source, its inputs and the profile stay the same. */
+  private withField(source: unknown, field: string, inputs: unknown[], adjust: (value: unknown) => unknown): any {
+    if (!source || typeof source !== 'object') return source;
+    let fields = this.fieldCache.get(source);
+    if (!fields) this.fieldCache.set(source, (fields = new Map()));
+    const cached = fields.get(field);
+    if (cached?.version === this.version && cached.inputs.every((input, i) => input === inputs[i])) return cached.out;
+    const value = (source as Data)[field];
+    const adjusted = adjust(value);
+    // Slack keeps some slice data on the prototype.
+    const out =
+      adjusted === value
+        ? source
+        : Object.assign(Object.create(Object.getPrototypeOf(source)), source, { [field]: adjusted });
+    fields.set(field, { inputs, version: this.version, out });
+    return out;
   }
 
   private hiddenTotals(): Hidden {

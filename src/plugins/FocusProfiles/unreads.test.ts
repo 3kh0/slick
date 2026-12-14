@@ -6,6 +6,7 @@ import {
   clearCounts,
   hiddenActivity,
   hiddenCounts,
+  threadsHaveUnreads,
   NOTHING_HIDDEN,
 } from './unreads.ts';
 
@@ -72,9 +73,9 @@ test('adjustTotal takes hidden counts out of every total', () => {
 
 test('threadsHasUnreads turns off only when every unread thread is hidden', () => {
   const onlyHidden = { ...NOTHING_HIDDEN, threadUnreads: 2 };
-  assert.equal(adjustTotal('threadsHasUnreads', true, onlyHidden, hides), false);
-  assert.equal(adjustTotal('threadsHasUnreads', true, { ...onlyHidden, visibleThreads: 1 }, hides), true);
-  assert.equal(adjustTotal('threadsHasUnreads', true, NOTHING_HIDDEN, hides), true);
+  assert.equal(threadsHaveUnreads(true, onlyHidden), false);
+  assert.equal(threadsHaveUnreads(true, { ...onlyHidden, visibleThreads: 1 }), true);
+  assert.equal(threadsHaveUnreads(true, NOTHING_HIDDEN), true);
 });
 
 test('Activity badges drop unread items from hidden conversations, by type', () => {

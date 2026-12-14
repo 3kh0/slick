@@ -107,8 +107,6 @@ export function adjustTotal(key: string, value: unknown, hidden: Hidden, hides: 
       return minus(value, threadMentions);
     case 'threadsUnreadCount':
       return minus(value, threadUnreads);
-    case 'threadsHasUnreads':
-      return value === true && threadMentions + threadUnreads > 0 && !hidden.visibleThreads ? false : value;
     // Slack derives these three from channelBadges.
     case 'totalUnreadHighlights':
       return minus(value, channels + dms + threadMentions + threadUnreads);
@@ -134,11 +132,12 @@ export function adjustTotal(key: string, value: unknown, hidden: Hidden, hides: 
   }
 }
 
-/**
- * Unread Activity items in hidden conversations, by type. Slack's badge counts
- * come from the server per type; it decrements them the same way when items
- * are read, so this only sees the items Activity has loaded.
- */
+/** `unreadCounts.threadsHasUnreads`, off once every unread thread is hidden. */
+export function threadsHaveUnreads(value: unknown, hidden: Hidden): unknown {
+  return value === true && hidden.threadMentions + hidden.threadUnreads > 0 && !hidden.visibleThreads ? false : value;
+}
+
+// Counts only the items Activity has loaded, the same way Slack decrements the server's per-type counts.
 export function hiddenActivity(state: Data | undefined, hides: (id: unknown) => boolean): Record<string, number> {
   const items = state?.activity?.itemsByKey;
   const hidden: Record<string, number> = {};

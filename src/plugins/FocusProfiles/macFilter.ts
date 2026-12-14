@@ -62,10 +62,16 @@ export function createFocusSync(
   async function sync(expected?: unknown, edit?: unknown) {
     const raw = await ctx.storage.read('state');
     const stored = coerceState(JSON.parse(raw ?? 'null'));
-    const selection = await readSelection(directory).catch((error) => {
-      report('could not read macOS Focus', error);
-      return undefined;
-    });
+    const selection = await readSelection(directory).then(
+      (read) => {
+        reported.delete('could not read macOS Focus');
+        return read;
+      },
+      (error) => {
+        report('could not read macOS Focus', error);
+        return undefined;
+      },
+    );
     const current = applySchedule(stored, new Date(), selection);
     if (edit !== undefined && (typeof edit !== 'string' || typeof expected !== 'string'))
       throw new Error('Invalid profile edit');
