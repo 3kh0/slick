@@ -25,6 +25,7 @@ export const PLUGINS = [
   'CustomSounds',
   'DeArrow',
   'Experiments',
+  'FocusProfiles',
   'HaikuWarning',
   'HcaStatus',
   'HideResolved',

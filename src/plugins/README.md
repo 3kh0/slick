@@ -250,7 +250,7 @@ Declare `'notifications'`. Hooks run synchronously in the following order, with 
 2. `api.notifications.transform(({ message }) => ({ ...message, text: 'Hidden' }))` runs for message payloads. Return a new message or `undefined` to keep the current one. Never mutate Slack's objects.
 3. `api.notifications.present(ctx => ({ title, body, anonymous, silent }))` changes the banner Slack builds for that alert. `anonymous` drops the sender's name and photo, the conversation name and image previews; `silent` skips Slack's sound. Later presenters override `title` and `body`; `anonymous` and `silent` add up. Return `undefined` to leave the banner alone. Check `api.notifications.canRewrite` first: when it's false, only `silent` takes effect.
 
-`ctx.originalMessage` stays unchanged while `ctx.message` reflects prior transforms. IDs (`senderId`, `channelId`, `teamId`) can be absent. A throwing hook suppresses that alert to avoid leaking content.
+`ctx.originalMessage` stays unchanged while `ctx.message` reflects prior transforms. IDs (`senderId`, `channelId`, `teamId`) can be absent; `ctx.payload` is Slack's raw argument for anything else. A throwing hook suppresses that alert to avoid leaking content.
 
 Separately, `api.notifications.sound(source => replacementUrl)` replaces recognized Slack notification audio at playback. Return `undefined` to leave it alone. Native notifications still go through the desktop host's `ctx.notifications.filter`.
 
@@ -337,6 +337,6 @@ Keep pure transforms in helper files with `node:test` tests; [ClearURLs](ClearUR
 
 ### Custom plugin settings and message actions
 
-Use `api.settings.panel(() => <YourEditor />)` to show a custom editor on the plugin’s own settings page. The panel is removed when the plugin stops.
+Use `api.settings.panel(() => <YourEditor />)` to show a custom editor on the plugin’s own settings page. The panel is removed when the plugin stops. For a bigger editor, `api.settings.addTab({ label, icon, render })` adds a tab to Slack's Preferences sidebar while the plugin runs, and `api.settings.openTab()` opens Preferences on it.
 
 Declare the `menu` API to register `api.menu.addMessageActions(({ channelId, ts }) => actions)`. Return actions with `id`, `name`, optional `icon`, and an `onSelect` callback. Return an empty list for messages without actions. Slick renders these as native menu items and closes the menu after selection; BetterMessageMenu can reorder, hide, or group them. Providers are disposed on stop. `api.menu.getMessageActions(context)` reads the active contributions for a custom menu renderer.

@@ -35,7 +35,7 @@ import {
   waitForExport,
 } from './slack/webpack.ts';
 import { userAPI } from './api/userAPI.ts';
-import { addSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
+import { addSettingsTab, openSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
 
 import { createAPILoader } from './apiLoader.ts';
 import { createScope, type PluginScope } from './pluginScope.ts';
@@ -310,6 +310,8 @@ function createScopedAPI(
     settings: {
       set: (key: string, value: unknown) => config.setPluginSetting(id, key, value),
       addTab: tracked((tab: Omit<SettingsTab, 'id'>) => addSettingsTab({ ...tab, id: `slick-plugin-${id}` })),
+      /** Open Preferences on the tab from `addTab`. Resolves false if Preferences couldn't open. */
+      openTab: () => openSettingsTab(`slick-plugin-${id}`),
       /** Render custom UI on this plugin's own settings page. */
       panel: tracked((render: () => React.ReactNode) => setPluginPanel(id, render)),
     },

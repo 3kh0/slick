@@ -8,6 +8,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- FocusProfiles can switch profiles automatically when a macOS Focus starts or ends.
+- FocusProfiles limits Slack to the channels and people you choose, and hides or quiets the rest.
 - NotificationRules lets you hide, redact or silence message alerts by sender, channel, workspace, mention or text.
 - BetterHuddles shows the huddle thread beside the call in a resizable pane, with a badge for new replies while it's closed.
 - AccountSwitcher can send, react, edit and run slash commands as another saved account without switching. Turn on Send as other accounts in its settings.
@@ -16,6 +18,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- Saving plugin data from multiple Slack windows at once no longer corrupts it.
 - Enterprise Grid workspaces no longer appear twice when choosing where a plugin runs.
 - MessageLogger keeps deleted messages inline without adding them to Slack's channel unread history.
 

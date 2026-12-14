@@ -5,6 +5,7 @@ import path from 'node:path';
 import { settingsDir } from './paths.ts';
 import { mapConcurrent } from '../shared/concurrent.ts';
 
+const pending = new Map<string, Promise<boolean>>();
 const MAX_VALUE_BYTES = 8 * 1024 * 1024;
 
 // Keys use `:`, which Windows forbids in file names. `%` never survives
@@ -64,12 +65,27 @@ export async function write(namespace: string, key: string, value: string): Prom
   if (typeof value !== 'string' || Buffer.byteLength(value) > MAX_VALUE_BYTES) return false;
   try {
     const file = keyPath(namespace, key);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    // Write-then-rename so a crash can't truncate existing data.
-    const temp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(temp, value, 'utf8');
-    await fs.rename(temp, file);
-    return true;
+    // All windows share a process and a temporary path. Commit in call order per file.
+    const commit = async () => {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      const temp = `${file}.${process.pid}.tmp`;
+      try {
+        await fs.writeFile(temp, value, 'utf8');
+        await fs.rename(temp, file);
+        return true;
+      } catch (error) {
+        await fs.rm(temp, { force: true }).catch(() => {});
+        throw error;
+      }
+    };
+    const previous = pending.get(file);
+    const next = previous ? previous.then(commit, commit) : commit();
+    pending.set(file, next);
+    try {
+      return await next;
+    } finally {
+      if (pending.get(file) === next) pending.delete(file);
+    }
   } catch (error) {
     console.error(`[slick] storage write failed (${namespace}/${key}):`, error);
     return false;

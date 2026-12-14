@@ -39,6 +39,7 @@ export const RENDERER_ONLY_ON_WEB = [
   'CustomAppIcon',
   'CustomFonts',
   'CustomSounds',
+  'FocusProfiles', // macOS Focus filters only run in packaged desktop builds.
   'NoTrack',
   'SelfCare',
   'ShutUpSlackbot',

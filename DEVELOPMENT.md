@@ -202,6 +202,14 @@ Output goes to `dist/release`. The default architecture is your Node process's a
 
 The repo installers (`./install.sh`, `./install-linux.sh`, or `powershell -ExecutionPolicy Bypass -File install.ps1`) can build and install from a checkout, but they also replace the installed app and register its `slack://` handler. They're for installing your build, not the everyday edit/test loop.
 
+### Testing the macOS Focus filter
+
+Use full Xcode and a packaged build for this test. The macOS packaging hook compiles the Swift extension in `packaging/mac/FocusFilter` and embeds its App Intents metadata inside the extension. A local build with only Command Line Tools skips the filter. CI requires the metadata tool.
+
+Open the packaged app from Applications, enable FocusProfiles and create a profile. In System Settings → Focus, pick a Focus and choose Add Filter → Slick. Check that the profile appears and that renaming it in Slick updates the picker when reopened. For a switching test, use a profile with status and DND off. Check that a manual selection survives the end of the Focus, then remove the test filter.
+
+Developer ID builds use a Team ID-prefixed App Group. Ad-hoc builds give the extension access only to the local exchange directory at `~/Library/Application Support/Slick/FocusFilter/` outside its sandbox. Both variants share just profile IDs, names and the latest filter selection.
+
 ## Releasing
 
 Push a new `v<N>` tag from the commit to release. The Release workflow files its changelog entries, syncs and builds the Nix pins, and runs the checks before making a release commit and atomically advancing both `main` and the tag to it. It then starts packaging from that prepared tag, so every distribution and source archive contains the same changelog and pins. No maintenance PRs need merging afterward. If `main` advances during preparation, neither ref changes; request the release again from the latest `main`.
