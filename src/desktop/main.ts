@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, protocol, shell } from 'electron';
-import { broadcast, setupBridge, setupUpdaterBridge } from './bridge.js';
+import { broadcast, setupBridge, setupDiagnosticsBridge, setupUpdaterBridge } from './bridge.js';
 import { mainPlugins, pluginMeta } from './mainPlugins.generated.js';
 import {
   bootMainPlugins,
@@ -141,6 +141,11 @@ if (!slackAsar && process.platform === 'linux' && process.arch === 'arm64' && !p
     app.exit(1);
   });
 } else {
+  setupDiagnosticsBridge(() => ({
+    version: slackVersion(slackAsar),
+    electron: slackElectronVersion(slackAsar),
+    installKind: slackInstallKind(slackAsar),
+  }));
   startSlack(slackAsar);
 }
 

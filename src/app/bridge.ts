@@ -8,6 +8,18 @@ export type PluginChannel = {
   on(event: string, cb: (payload: unknown) => void): () => void;
 };
 
+export type DesktopDiagnostics = {
+  platform: string;
+  osVersion: string;
+  osRelease: string;
+  arch: string;
+  slackVersion: string;
+  slackElectron: string;
+  installKind: string;
+  electron: string;
+  accountLog: string[];
+};
+
 export interface SlickBridge {
   loader: 'electron' | 'extension' | 'userscript';
   loaderVersion: string;
@@ -35,6 +47,7 @@ export interface SlickBridge {
   activateUpdate?(): Promise<void>;
   checkForUpdates?(): Promise<UpdateCheck>;
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
+  getDiagnostics?(): Promise<DesktopDiagnostics>;
 
   onHotUpdate?(cb: (url: string) => void): () => void;
   evaluateUserPlugin?(code: string): Promise<void>;

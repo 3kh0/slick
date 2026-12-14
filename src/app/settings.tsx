@@ -1,6 +1,7 @@
 import type { PluginCategory, ScheduleRule, Setting, SettingValue } from '../shared/settings.ts';
 import { coerceSetting, PLUGIN_CATEGORIES, settingShown } from '../shared/settings.ts';
 import { fileLabel } from './api/storedFiles.ts';
+import { copyText, diagnosticsReport } from './diagnostics.ts';
 import { modalReady, type ModalHandle } from './api/modal.tsx';
 import { elementsReady } from './api/elements.ts';
 import { setStyle } from './api/css.ts';
@@ -414,6 +415,21 @@ const PREFERENCES_CSS = `
 .slick-settings__inline > .c-input_text {
   flex: 1 1 auto;
   min-width: 0;
+}
+.slick-settings__diagnostics {
+  max-height: 280px;
+  overflow: auto;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: Monaco, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--dt_color-content-pry);
+  background: var(--dt_color-surf-pry, rgba(127, 127, 127, 0.12));
 }
 .slick-settings__value {
   font-variant-numeric: tabular-nums;
@@ -884,6 +900,7 @@ function OverviewPanel({
         <Field label={loaders[bridge.loader] ?? bridge.loader} description="How Slick is loaded into Slack">
           <span className="slick-settings__value">{bridge.loaderVersion}</span>
         </Field>
+        <Diagnostics manager={manager} config={config} bridge={bridge} />
       </Card>
       <WhatsNewCards manager={manager} config={config} bridge={bridge} />
       <Card title="Credits">
@@ -929,6 +946,81 @@ function OverviewPanel({
         </Field>
       </Card>
     </div>
+  );
+}
+
+function Diagnostics({
+  manager,
+  config,
+  bridge,
+}: {
+  manager: PluginManager;
+  config: ConfigStore;
+  bridge: SlickBridge;
+}) {
+  const [copied, setCopied] = React.useState<'summary' | 'full' | 'failed' | null>(null);
+  const [full, setFull] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = (state: typeof copied) => {
+    clearTimeout(timer.current);
+    setCopied(state);
+    timer.current = setTimeout(() => setCopied(null), 2000);
+  };
+  const copy = async (kind: 'summary' | 'full', text: string) => flash((await copyText(text)) ? kind : 'failed');
+  const run = async (task: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await task();
+    } catch (error) {
+      console.error('[slick] diagnostics failed:', error);
+      flash('failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copySummary = () =>
+    run(async () => copy('summary', await diagnosticsReport('summary', bridge, manager, config)));
+  const previewFull = () => run(async () => setFull(await diagnosticsReport('full', bridge, manager, config)));
+  return (
+    <>
+      <Field
+        label="Diagnostics"
+        description={
+          copied === 'failed'
+            ? 'Could not copy the diagnostics.'
+            : 'Copy details for a bug report. The summary is safe to post publicly.'
+        }
+      >
+        <div className="slick-settings__inline">
+          <elements.Button type="outline" disabled={busy} onClick={() => void copySummary()}>
+            {copied === 'summary' ? 'Copied' : 'Copy summary'}
+          </elements.Button>
+          <elements.Button type="outline" disabled={busy || full !== null} onClick={() => void previewFull()}>
+            Copy full diagnostics…
+          </elements.Button>
+        </div>
+      </Field>
+      {full !== null && (
+        <Field
+          stacked
+          label="Full diagnostics"
+          description="Includes error messages. Tokens, emails, file paths and Slack IDs are redacted, but it may still mention your workspace, so share it privately."
+        >
+          <pre className="slick-settings__diagnostics">{full}</pre>
+          <div className="slick-settings__inline">
+            <elements.Button onClick={() => void copy('full', full)}>
+              {copied === 'full' ? 'Copied' : 'Copy'}
+            </elements.Button>
+            <elements.Button type="outline" onClick={() => setFull(null)}>
+              Close
+            </elements.Button>
+          </div>
+        </Field>
+      )}
+    </>
   );
 }
 

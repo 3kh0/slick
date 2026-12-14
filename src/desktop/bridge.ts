@@ -2,6 +2,7 @@
 // capability-gated; see pluginHost.ts.
 
 import { promises as fs } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { dialog, ipcMain, webContents } from 'electron';
 import { configDir, profileDir, settingsDir } from './paths.js';
@@ -133,6 +134,33 @@ export function setupUpdaterBridge(updater: Updater) {
   methods.getUpdateStatus = () => updater.getStatus();
   methods.activateUpdate = () => updater.activate();
   methods.checkForUpdates = () => updater.manualCheckForUpdates({ quiet: true });
+}
+
+const ACCOUNT_LOG_LINES = 20;
+
+async function accountLogTail(): Promise<string[]> {
+  const text = await readFile('account-switcher.log', '');
+  return text.split('\n').filter(Boolean).slice(-ACCOUNT_LOG_LINES);
+}
+
+type SlackInfo = { version: string; electron: string; installKind: string };
+
+export function setupDiagnosticsBridge(slackInfo: () => SlackInfo) {
+  let slack: SlackInfo | undefined;
+  methods.getDiagnostics = async () => {
+    slack ??= slackInfo();
+    return {
+      platform: process.platform,
+      osVersion: process.getSystemVersion(),
+      osRelease: os.release(),
+      arch: process.arch,
+      slackVersion: slack.version,
+      slackElectron: slack.electron,
+      installKind: slack.installKind,
+      electron: process.versions.electron,
+      accountLog: await accountLogTail(),
+    };
+  };
 }
 
 export function setupBridge() {
