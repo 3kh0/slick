@@ -96,7 +96,7 @@ test('shortens only the started animation on the event target and stops listenin
   }
 });
 
-test('with all, ends every timed animation, cancels loops and finishes inline transitions', () => {
+test('with all, ends every timed animation and cancels loops', () => {
   class FakeElement {
     animations: object[] = [];
     getAnimations() {
@@ -115,27 +115,22 @@ test('with all, ends every timed animation, cancels loops and finishes inline tr
     const toast = effect([{ opacity: '0' }, { opacity: '1' }], { duration: 3000 });
     const spinner = effect([{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }], { iterations: Infinity });
     const scroll = effect([{ opacity: '0' }, { opacity: '1' }], { duration: 'auto' });
-    const fade = effect([{ opacity: '0' }, { opacity: '1' }]);
-    for (const e of [toast, spinner, scroll, fade]) e.target = target as unknown as Element;
+    for (const e of [toast, spinner, scroll]) e.target = target as unknown as Element;
     let cancelled = 0;
-    let finished = 0;
     target.animations = [
       { animationName: 'toast', effect: toast, cancel: () => cancelled++ },
       { animationName: 'spin', effect: spinner, cancel: () => cancelled++ },
       { animationName: 'scroll', effect: scroll, cancel: () => cancelled++ },
-      { transitionProperty: 'opacity', effect: fade, finish: () => finished++ },
     ];
     const handle = shortenAnimations(root as unknown as Document, { all: true });
     for (const animationName of ['toast', 'spin', 'scroll']) {
       listeners.get('animationstart')!({ target, animationName, pseudoElement: '' });
     }
-    listeners.get('transitionrun')!({ target, propertyName: 'opacity', pseudoElement: '' });
-    listeners.get('transitionrun')!({ target, propertyName: 'width', pseudoElement: '' });
     assert.deepEqual(toast.updates, [{ duration: 0.01, delay: 0 }]);
     assert.equal(spinner.updates.length, 0);
     assert.equal(cancelled, 1);
     assert.equal(scroll.updates.length, 0);
-    assert.equal(finished, 1);
+    assert.equal(listeners.has('transitionrun'), false);
     handle.stop();
     assert.equal(listeners.size, 0);
   } finally {

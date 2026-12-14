@@ -59,24 +59,6 @@ export function shortenAnimations(root: Document, { all = false } = {}): { stop(
       shorten(animation, effect, all);
     }
   };
-  // Transitions declared in stylesheets are already cut; this catches inline and script-set ones.
-  const onTransition = (event: TransitionEvent) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const pseudo = event.pseudoElement || null;
-    for (const animation of target.getAnimations(pseudo ? { subtree: true } : undefined)) {
-      if ((animation as CSSTransition).transitionProperty !== event.propertyName) continue;
-      const effect = animation.effect as unknown as Effect | null;
-      if (!effect || effect.target !== target || (effect.pseudoElement ?? null) !== pseudo) continue;
-      animation.finish();
-    }
-  };
   root.addEventListener('animationstart', onStart, true);
-  if (all) root.addEventListener('transitionrun', onTransition, true);
-  return {
-    stop: () => {
-      root.removeEventListener('animationstart', onStart, true);
-      root.removeEventListener('transitionrun', onTransition, true);
-    },
-  };
+  return { stop: () => root.removeEventListener('animationstart', onStart, true) };
 }

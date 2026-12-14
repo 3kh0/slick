@@ -48,7 +48,7 @@ export const settings = {
   disableAnimations: {
     type: 'boolean',
     label: 'Turn off all animations',
-    description: 'Stop every Slack animation and transition, including loading spinners and highlights',
+    description: 'Stop every Slack animation, including loading spinners and highlights',
     default: false,
   },
   optimizeSearch: {
