@@ -211,6 +211,23 @@ jobs:
           codesign -dvv "$app" 2>&1 | grep 'Authority=Developer ID Application'
           spctl --assess --type execute -vv "$app"
           xcrun stapler validate "$app"
+          python3 - "$app" <<'PY'
+          import pathlib, plistlib, subprocess, sys
+
+          app = pathlib.Path(sys.argv[1])
+          extension = app / "Contents/Extensions/FocusFilter.appex"
+          group = (extension / "Contents/Resources/group.txt").read_text()
+          for bundle in (app, extension):
+              signature = subprocess.run(["codesign", "-dvv", "--entitlements", "-", "--xml", bundle],
+                                         capture_output=True, check=True)
+              details = signature.stderr.decode().splitlines()
+              entitlements = plistlib.loads(signature.stdout)
+              team = next(line.split("=", 1)[1] for line in details if line.startswith("TeamIdentifier="))
+              if group != f"{team}.dev.slick.focus" or group not in entitlements.get("com.apple.security.application-groups", []):
+                  sys.exit(f"Incorrect Focus App Group in {bundle}")
+              if bundle == extension and not entitlements.get("com.apple.security.app-sandbox"):
+                  sys.exit("Focus filter lost its sandbox entitlement during signing")
+          PY
       - name: Attest build provenance
         uses: actions/attest@v4.2.2
         with:

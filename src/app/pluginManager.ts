@@ -10,7 +10,7 @@ import { readStoredFile } from './api/storedFiles.ts';
 import { Store } from './store.ts';
 import { onDocument, setStyle } from './api/css.ts';
 import { deferResizeWork } from './api/resize.ts';
-import type { PluginChannel, SlickBridge } from './bridge.ts';
+import { getBridge, type PluginChannel, type SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
 import {
   getComponent,
@@ -23,7 +23,7 @@ import {
   waitForComponent,
   waitForRenderedComponent,
 } from './slack/react.tsx';
-import { reduxReady } from './slack/redux.ts';
+import { getRawState, patchThunk, reduxReady } from './slack/redux.ts';
 import { rtmReady } from './slack/rtm.ts';
 import {
   findModuleId,
@@ -35,7 +35,7 @@ import {
   waitForExport,
 } from './slack/webpack.ts';
 import { userAPI } from './api/userAPI.ts';
-import { addSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
+import { addSettingsTab, openSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
 
 import { createAPILoader } from './apiLoader.ts';
 import { createScope, type PluginScope } from './pluginScope.ts';
@@ -45,6 +45,10 @@ import { currentWorkspaceId, watchWorkspace } from './workspaces.ts';
 
 const loadAPIs = createAPILoader({
   redux: () => reduxReady,
+  notifications: (): Promise<ReturnType<typeof import('./api/notifications.ts').setupNotifications>> =>
+    import('./api/notifications.ts').then((m) =>
+      m.setupNotifications(patchThunk, { bridge: getBridge(), global: globalThis, hookExport, getState: getRawState }),
+    ),
   rtm: () => rtmReady,
   messages: (): Promise<import('./slack/messages.ts').MessagesAPI> =>
     import('./slack/messages.ts').then((m) => m.messagesReady),
@@ -133,6 +137,9 @@ async function createBaseAPI(bridge: SlickBridge, required: readonly PluginAPINa
     get elements() {
       return integrations.elements;
     },
+    get notifications() {
+      return integrations.notifications;
+    },
     get menu() {
       return integrations.menu;
     },
@@ -180,6 +187,7 @@ function createScopedAPI(
   const storage = new ScopedStorage(blob);
   const workspaceId = currentWorkspaceId();
   let menu: BaseAPI['menu'] | undefined;
+  let notifications: BaseAPI['notifications'] | undefined;
   let redux: BaseAPI['redux'] | undefined;
   let rtm: BaseAPI['rtm'] | undefined;
   let messages: BaseAPI['messages'] | undefined;
@@ -218,6 +226,15 @@ function createScopedAPI(
     },
     get elements() {
       return base.elements;
+    },
+    get notifications() {
+      return (notifications ??= {
+        filter: tracked(base.notifications.filter),
+        transform: tracked(base.notifications.transform),
+        present: tracked(base.notifications.present),
+        canRewrite: base.notifications.canRewrite,
+        sound: tracked(base.notifications.sound),
+      });
     },
     get menu() {
       return (menu ??= { ...base.menu, addMessageActions: tracked(base.menu.addMessageActions) });
@@ -293,6 +310,8 @@ function createScopedAPI(
     settings: {
       set: (key: string, value: unknown) => config.setPluginSetting(id, key, value),
       addTab: tracked((tab: Omit<SettingsTab, 'id'>) => addSettingsTab({ ...tab, id: `slick-plugin-${id}` })),
+      /** Open Preferences on the tab from `addTab`. Resolves false if Preferences couldn't open. */
+      openTab: () => openSettingsTab(`slick-plugin-${id}`),
       /** Render custom UI on this plugin's own settings page. */
       panel: tracked((render: () => React.ReactNode) => setPluginPanel(id, render)),
     },

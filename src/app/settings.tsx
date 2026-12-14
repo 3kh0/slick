@@ -5,13 +5,11 @@ import { copyText, diagnosticsReport } from './diagnostics.ts';
 import { modalReady, type ModalHandle } from './api/modal.tsx';
 import { elementsReady } from './api/elements.ts';
 import { setStyle } from './api/css.ts';
-import { pluginPanels, settingsTabs, type SettingsTab } from './api/settingsTabs.ts';
+import { openSettingsTab, pluginPanels, requestedTab, settingsTabs, type SettingsTab } from './api/settingsTabs.ts';
 import type { SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
 import type { PluginManager } from './pluginManager.ts';
 import { patchComponent, reactReady } from './slack/react.tsx';
-import { dispatchThunk } from './slack/redux.ts';
-import { Store } from './store.ts';
 import { builtinThemes, type ThemeJson } from './theme.ts';
 import { parseThemeJson } from '../shared/themes.ts';
 import { currentWorkspaceId, knownWorkspaces } from './workspaces.ts';
@@ -22,7 +20,6 @@ import slickMark from '../../assets/desktop.svg';
 let elements: Awaited<typeof elementsReady>;
 let warnedUnrecognisedTabs = false;
 const configWriteQueues = new WeakMap<ConfigStore, Promise<void>>();
-const requestedTab = new Store<string | null>(null);
 
 /**
  * Preferences section ids (Slack 4.52.155). The
@@ -575,11 +572,8 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
     const { openModal } = await modalReady;
     let settingsModal: ModalHandle | null = null;
     bridge.onOpenSettings(() => {
-      requestedTab.set('slick_plugins');
-      dispatchThunk('openPrefsModal', { activeSection: 'advanced' }).catch((error) => {
-        console.error('[slick] could not open Preferences:', error);
-        requestedTab.set(null);
-        if (settingsModal) return;
+      void openSettingsTab('slick_plugins').then((opened) => {
+        if (opened || settingsModal) return;
         settingsModal = openModal({
           title: 'Slick Plugins',
           body: (

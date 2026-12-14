@@ -20,28 +20,3 @@ export function countdown(until: number, now = Date.now()): string {
   const time = [hours, minutes, seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
   return days ? `${days}d ${time}` : time;
 }
-
-export const NOTIFICATION_THUNKS = [
-  'showNotification',
-  'showSavedItemNotification',
-  'showApprovalItemNotification',
-  'showHuddleNotification',
-  'showHuddleRecommendNotification',
-  'showHuddleRequestEntryResultNotification',
-  'showHuddleMissedNotification',
-  'showJustInTimeCalendarNotification',
-  'showActivitiesSummaryNotification',
-  'showSeasonalJanuaryDelightWebPushNotification',
-  'showOnboardingTasksReminderNotification',
-  'showPrejoinDmWelcomePartyWebPushNotification',
-  'showDesktopNotificationForUnjoinedChannelMention',
-  'showDesktopNotificationForSlackSystemAlert',
-  'playHuddleInviteSound',
-  'playHuddleNewRequesterSound',
-];
-
-export function notificationGuard<T extends (...args: any[]) => any>(original: T, active: () => boolean): T {
-  return function (this: unknown, ...args: unknown[]) {
-    return active() ? () => Promise.resolve() : original.apply(this, args);
-  } as T;
-}

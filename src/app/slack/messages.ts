@@ -147,7 +147,15 @@ function diagnoseHistory(entry: ChannelHistory, added: string[], next: HistorySl
   }
 }
 
-export function injectMessages(getMessages: () => Iterable<SlackMessage>): () => void {
+export function injectMessages(
+  getMessages: () => Iterable<SlackMessage>,
+  options?: {
+    /** Channel rows can be rendered separately from global history. Threads are unchanged. */
+    channelHistory?: boolean;
+    /** Make archived bodies available by timestamp without adding enumerable keys. */
+    enumerateMessages?: boolean;
+  },
+): () => void {
   let indexedAt = -1;
   let byChannel = new Map<string, Map<string, SlackMessage>>();
 
@@ -178,10 +186,10 @@ export function injectMessages(getMessages: () => Iterable<SlackMessage>): () =>
           const restored = injected.get(ts);
           return restored ? withLiveThread(restored, msg) : msg;
         },
-        () => injected.keys(),
+        options?.enumerateMessages === false ? undefined : () => injected.keys(),
       );
     },
-    () => index().keys(),
+    options?.enumerateMessages === false ? undefined : () => index().keys(),
   );
 
   const unpatchHistory = patchSlice<ChannelHistory>('channelHistory', (key, entry) => {
@@ -192,6 +200,7 @@ export function injectMessages(getMessages: () => Iterable<SlackMessage>): () =>
       return entry;
     }
     const thread = historyKeyThread(key);
+    if (thread === undefined && options?.channelHistory === false) return entry;
     const added: string[] = [];
     const excluded: string[] = [];
     for (const msg of injected.values()) (inHistory(msg, thread) ? added : excluded).push(msg.ts as string);

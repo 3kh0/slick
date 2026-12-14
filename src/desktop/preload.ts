@@ -77,6 +77,27 @@ function runClientPreload() {
 
   const call = (method: string, args: unknown[] = []) => ipcRenderer.invoke('slick:rpc', method, args);
 
+  // Slack's preload shares this world and reads ipcRenderer.invoke on every call.
+  let rewriteNotice: ((options: unknown) => unknown) | null = null;
+  let noticeHooked = false;
+  const hookNotices = () => {
+    if (noticeHooked) return;
+    noticeHooked = true;
+    const invoke = ipcRenderer.invoke;
+    ipcRenderer.invoke = function (this: unknown, channel: string, ...args: any[]) {
+      if (channel === 'SLACK_NOTIFY' && rewriteNotice && args[0] && typeof args[0] === 'object') {
+        try {
+          const next = rewriteNotice(args[0]);
+          if (next === null) return Promise.resolve(undefined);
+          if (next && typeof next === 'object') args[0] = next;
+        } catch (error) {
+          console.error('[slick] notification rewrite failed:', error);
+        }
+      }
+      return invoke.call(this, channel, ...args);
+    };
+  };
+
   // contextBridge globals are non-configurable, so the API can't be hidden from
   // Slack's scripts. Instead it's a one-shot claim: early.js runs first and takes it, then hands it to slick.js through a read-once global.
   const api = {
@@ -159,6 +180,14 @@ function runClientPreload() {
       if (typeof init?.body === 'string') serial.body = init.body;
       if (init?.headers) serial.headers = { ...(init.headers as Record<string, string>) };
       return call('fetch', [url, serial]);
+    },
+
+    onNotify(rewrite: (options: unknown) => unknown) {
+      hookNotices();
+      rewriteNotice = rewrite;
+      return () => {
+        if (rewriteNotice === rewrite) rewriteNotice = null;
+      };
     },
   };
 
