@@ -1,10 +1,34 @@
-import { watch } from 'node:fs';
+import { type FSWatcher, watch } from 'node:fs';
 import { homedir } from 'node:os';
-import type { SlickMainPlugin } from '$slick';
+import type { MainCtx, SlickMainPlugin } from '$slick';
 import { createFocusSync, filterDirectory, publishProfiles } from './macFilter.ts';
 import { id } from './meta.ts';
 
 let sync: ReturnType<typeof createFocusSync> | undefined;
+let connect: (() => void) | undefined;
+
+function watchSelection(dir: string, ctx: MainCtx, update: ReturnType<typeof createFocusSync>) {
+  let watcher: FSWatcher | undefined;
+  return {
+    start() {
+      if (watcher) return;
+      try {
+        // The extension atomically replaces active.json, so watch its parent.
+        watcher = watch(dir, (_event, name) => {
+          if (!name || name === 'active.json') void update.run().catch((error) => ctx.log('Focus sync failed', error));
+        });
+        watcher.on('error', (error) => {
+          ctx.log('Focus watcher failed', error);
+          watcher?.close();
+          watcher = undefined;
+        });
+      } catch {
+        // Not there yet; the next sync tries again.
+      }
+    },
+    close: () => watcher?.close(),
+  };
+}
 
 export default {
   id,
@@ -13,23 +37,22 @@ export default {
     if (process.platform !== 'darwin') return;
     const dir = await filterDirectory(process.execPath, homedir());
     if (!dir) return;
-    await publishProfiles(dir, await ctx.storage.read('state'));
     const update = createFocusSync(dir, ctx);
-    // The extension atomically replaces active.json, so watch its parent.
-    const watcher = watch(dir, (_event, name) => {
-      if (!name || name === 'active.json') void update.run().catch((error) => ctx.log('Focus sync failed', error));
-    });
-    watcher.on('error', (error) => ctx.log('Focus watcher failed', error));
+    const selection = watchSelection(dir, ctx, update);
+    await update.run().catch((error) => ctx.log('Focus sync failed', error));
+    selection.start();
     sync = update;
+    connect = selection.start;
     return async () => {
-      sync = undefined;
-      watcher.close();
+      sync = connect = undefined;
+      selection.close();
       await update.drain();
-      await publishProfiles(dir, null);
+      if (update.published()) await publishProfiles(dir, null).catch(() => {});
     };
   },
   rpc: {
     sync(_ctx, [expected, edit]) {
+      connect?.();
       return sync?.run(expected, edit) ?? null;
     },
   },

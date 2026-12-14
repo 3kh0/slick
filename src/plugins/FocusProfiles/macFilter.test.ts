@@ -142,3 +142,22 @@ test('concurrent windows commit one transition and preserve edits across a direc
   assert.equal(JSON.parse(saved).active, null);
   assert.equal(changes, 4);
 });
+
+test('syncing survives a container that cannot be written yet and shares profiles once it can', async (t) => {
+  const root = await scratch(t);
+  const blocker = path.join(root, 'container');
+  await writeFile(blocker, '');
+  const dir = path.join(blocker, 'filter');
+  const saved = JSON.stringify({ profiles: [{ ...newProfile('Work'), id: 'work' }], active: null, scheduled: null });
+  const logged: unknown[] = [];
+  const { run } = createFocusSync(dir, {
+    storage: { read: async () => saved, write: async () => true },
+    emit: () => {},
+    log: (...args) => logged.push(args),
+  });
+  for (let i = 0; i < 3; i++) assert.equal(JSON.parse((await run()).json).profiles[0].id, 'work');
+  assert.equal(logged.length, 2);
+  await rm(blocker);
+  await run();
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'profiles.json'), 'utf8')), [{ id: 'work', name: 'Work' }]);
+});

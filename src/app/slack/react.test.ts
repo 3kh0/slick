@@ -17,7 +17,7 @@ const bundle = await build({
   globalName: 'Patching',
 });
 
-function fixture() {
+function fixture(container: object | null = null) {
   const errors: unknown[][] = [];
   const timers: (() => void)[] = [];
   const context = createContext({
@@ -26,7 +26,7 @@ function fixture() {
     Event,
     setTimeout: (callback: () => void) => timers.push(callback),
     queueMicrotask,
-    document: { querySelector: () => null },
+    document: { querySelector: () => container },
   });
   runInContext(bundle.outputFiles[0]!.text, context);
   const { react, webpack } = context.Patching;
@@ -112,6 +112,67 @@ test('component identities run matchers once and remain discoverable across cach
   remove();
   assert.equal(core.jsx(Patched, {}).type, Patched);
   removeUnrelated();
+});
+
+test('mounted components re-render when a patch for them is added or removed', async () => {
+  function Target() {}
+  function Unrelated() {}
+  let updates = 0;
+  const boundary = { tag: 1, stateNode: { forceUpdate: () => updates++ } } as any;
+  const parent = { tag: 0, elementType: function Parent() {}, return: boundary } as any;
+  const target = { tag: 0, elementType: Target, return: parent } as any;
+  const other = { tag: 0, elementType: Unrelated, return: parent } as any;
+  boundary.child = parent;
+  parent.child = target;
+  target.sibling = other;
+  const hostRoot = { tag: 3, child: boundary } as any;
+  hostRoot.stateNode = { current: hostRoot };
+  const { react, core } = fixture({ __reactContainer$test: hostRoot });
+  const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+  const remove = react.patchComponent('Target', (Original: unknown) => (props: unknown) => core.jsx(Original, props));
+  await settle();
+  assert.equal(updates, 1);
+
+  // Once Slack renders the replacement, the original inside it is not stale.
+  target.elementType = core.jsx(Target, {}).type;
+  const inner = { tag: 0, elementType: Target, return: target } as any;
+  target.child = inner;
+  react.patchComponent('Unrelated', () => () => null);
+  await settle();
+  assert.equal(updates, 2);
+
+  remove();
+  await settle();
+  assert.equal(updates, 3);
+});
+
+test('a compiler-memoized owner drops its cached element so it renders the new patch', async () => {
+  function Target() {}
+  let updates = 0;
+  const outerBoundary = { tag: 1, stateNode: { forceUpdate: () => updates++ } } as any;
+  const owner = { tag: 0, elementType: function Owner() {}, return: outerBoundary } as any;
+  // A class between the owner and the target would re-render with the cached element.
+  const innerBoundary = {
+    tag: 1,
+    stateNode: { forceUpdate: () => assert.fail('wrong boundary') },
+    return: owner,
+  } as any;
+  const target = { tag: 0, elementType: Target, return: innerBoundary } as any;
+  const cached = { $$typeof: Symbol.for('react.transitional.element'), type: Target, props: {} };
+  const slots = [cached, 'kept'];
+  owner.updateQueue = { memoCache: { data: [slots], index: 0 } };
+  outerBoundary.child = owner;
+  owner.child = innerBoundary;
+  innerBoundary.child = target;
+  const hostRoot = { tag: 3, child: outerBoundary } as any;
+  hostRoot.stateNode = { current: hostRoot };
+  const { react } = fixture({ __reactContainer$test: hostRoot });
+
+  react.patchComponent('Target', () => () => null);
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  assert.equal(updates, 1);
+  assert.deepEqual(slots, [Symbol.for('react.memo_cache_sentinel'), Symbol.for('react.memo_cache_sentinel')]);
 });
 
 test('stacked replacements retain identity, original bypass and component statics while patches change', () => {

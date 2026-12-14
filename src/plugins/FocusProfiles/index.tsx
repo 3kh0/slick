@@ -32,6 +32,7 @@ import {
   type RuleKind,
   type Sections,
 } from './rules.ts';
+import { primaryView } from '../ChatTabs/tabs.ts';
 import { Blocked } from './blocked.tsx';
 import { css } from './style.ts';
 import {
@@ -41,15 +42,25 @@ import {
   projectSuggestions,
   readSections,
   sliceKeys,
+  viewConversation,
+  withoutHiddenChannels,
   type Hides,
 } from './surfaces.ts';
-import { adjustTotal, clearCounts, hiddenCounts, type Hidden } from './unreads.ts';
+import {
+  adjustActivityBadges,
+  adjustTotal,
+  clearCounts,
+  hiddenActivity,
+  hiddenCounts,
+  threadsHaveUnreads,
+  type Hidden,
+} from './unreads.ts';
 import type { Store } from '../../app/store.ts';
 import { FocusTrigger, setSwitcherHost, Switcher, TargetIcon, type SwitcherContext } from './switcher.tsx';
 
 type SyncResult = { json: string; conflict: boolean };
 type Data = Record<string, any>;
-type ViewInfo = { container?: string; view?: { id?: string; viewType?: string } };
+type ViewInfo = { container?: string; view?: { id?: string; viewType?: string; params?: { threadId?: unknown } } };
 type ViewContainer = React.Context<ViewInfo | null>;
 type HeldStatus = {
   profile: string;
@@ -310,6 +321,23 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
         return this.hides(props.channelId ?? props.result?.channel?.id) ? null : <Original {...props} />;
       });
     }
+    this.api.patchComponent<Data>('BaseChannelSectionHeading', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      if (!this.active) return <Original {...props} />;
+      const hide = (list: unknown) => this.shown(list, (id) => id);
+      return (
+        <Original
+          {...props}
+          sidebarSections={this.sectionLists(props.sidebarSections)}
+          channelSectionReadHiddenChannels={hide(props.channelSectionReadHiddenChannels)}
+          channelSectionMutedHiddenChannels={hide(props.channelSectionMutedHiddenChannels)}
+          channelSectionUnreadWithNoMentionsHiddenChannels={hide(
+            props.channelSectionUnreadWithNoMentionsHiddenChannels,
+          )}
+        />
+      );
+    });
     this.api.patchComponent<Data>('DmsList', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       this.store.use();
@@ -319,6 +347,29 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const dms = Array.isArray(props.dms) ? keep(props.dms, (dm) => !this.hides(dm?.channel?.id)) : props.dms;
       return <Original {...props} channelIds={channelIds} dms={dms} />;
     });
+  }
+
+  private shownCache = new WeakMap<object, { version: number; out: unknown[] }>();
+
+  /** `list` without hidden conversations, as the same array until it or the profile changes. */
+  private shown(list: unknown, idOf: (item: any) => unknown): unknown {
+    if (!Array.isArray(list)) return list;
+    const cached = this.shownCache.get(list);
+    if (cached?.version === this.version) return cached.out;
+    const out = keep(list, (item) => !this.hides(idOf(item)));
+    this.shownCache.set(list, { version: this.version, out });
+    return out;
+  }
+
+  private sectionListsCache?: { raw: unknown; version: number; out: unknown };
+
+  /** Every section heading gets the same object; filter it once per change. */
+  private sectionLists(raw: unknown) {
+    const cache = this.sectionListsCache;
+    if (cache && cache.raw === raw && cache.version === this.version) return cache.out;
+    const out = withoutHiddenChannels(raw, this.hides);
+    this.sectionListsCache = { raw, version: this.version, out };
+    return out;
   }
 
   private patchActivityAndSearch() {
@@ -337,6 +388,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
         return this.hides(activityChannel(props)) ? null : <Original {...props} />;
       });
     }
+    this.api.patchComponent<Data>('UnreadsList', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      if (!this.active) return <Original {...props} />;
+      const shown = (frames: unknown) => this.shown(frames, (frame) => frame?.channelId);
+      return <Original {...props} frames={shown(props.frames)} hydratedFrames={shown(props.hydratedFrames)} />;
+    });
     this.api.patchComponent<Data>('MessageListItem', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       this.store.use();
@@ -400,6 +458,47 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.api.redux.patchSlice('unreadCounts', (key, value) =>
       this.active ? adjustTotal(key, value, this.hiddenTotals(), this.hides) : value,
     );
+    // The Threads page lists these.
+    this.api.redux.patchSlice('allThreads', (key, value) =>
+      this.active && key === 'threads' && Array.isArray(value)
+        ? keep(value, (thread) => !this.hides(String(thread?.threadKey ?? '').split('-')[0]))
+        : value,
+    );
+    // These read other slices, so a per-entry slice patch would keep stale results.
+    this.api.redux.patchState((state) => {
+      if (!this.active) return state;
+      const activity = this.withField(
+        state.activityIA4,
+        'unreadActivityV2BadgeCounts',
+        [state.activity?.itemsByKey],
+        (counts) => adjustActivityBadges(counts, hiddenActivity(state, this.hides)),
+      );
+      const totals = this.withField(state.unreadCounts, 'threadsHasUnreads', [this.hiddenTotals()], (value) =>
+        threadsHaveUnreads(value, this.hiddenTotals()),
+      );
+      if (activity === state.activityIA4 && totals === state.unreadCounts) return state;
+      return { ...state, activityIA4: activity, unreadCounts: totals };
+    });
+  }
+
+  private fieldCache = new WeakMap<object, Map<string, { inputs: unknown[]; version: number; out: object }>>();
+
+  /** `source` with one field replaced, kept identical while the source, its inputs and the profile stay the same. */
+  private withField(source: unknown, field: string, inputs: unknown[], adjust: (value: unknown) => unknown): any {
+    if (!source || typeof source !== 'object') return source;
+    let fields = this.fieldCache.get(source);
+    if (!fields) this.fieldCache.set(source, (fields = new Map()));
+    const cached = fields.get(field);
+    if (cached?.version === this.version && cached.inputs.every((input, i) => input === inputs[i])) return cached.out;
+    const value = (source as Data)[field];
+    const adjusted = adjust(value);
+    // Slack keeps some slice data on the prototype.
+    const out =
+      adjusted === value
+        ? source
+        : Object.assign(Object.create(Object.getPrototypeOf(source)), source, { [field]: adjusted });
+    fields.set(field, { inputs, version: this.version, out });
+    return out;
   }
 
   private hiddenTotals(): Hidden {
@@ -425,8 +524,19 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       this.api.redux.usePatchVersion();
       this.store.use();
       const view = React.useContext(this.viewContainer.use() ?? NoContainer);
-      const blocked = view?.container !== 'sidebar' ? this.blocked(view?.view?.id) : null;
+      const pane = view?.container === 'secondary';
+      const primary = this.api.redux.useReduxState((state) =>
+        pane ? viewConversation(primaryView(state) as Data) : undefined,
+      );
+      const id = viewConversation(view?.view);
+      const blocked = view?.container !== 'sidebar' ? this.blocked(id) : null;
+      // The main view already covers this conversation, so a thread pane beside it would cover it twice.
+      const duplicate = !!blocked && pane && primary === id;
+      React.useEffect(() => {
+        if (duplicate) void this.api.redux.dispatchThunk('closeFlexpane').catch(() => {});
+      }, [duplicate]);
       if (!blocked) return <Original {...props} />;
+      if (duplicate) return null;
       return (
         <Original {...props}>
           <Blocked {...blocked} />
