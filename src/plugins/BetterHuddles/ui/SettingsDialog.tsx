@@ -1,6 +1,7 @@
 import { buttonKeys, toolbarButtons } from '../meta.ts';
+import { cachedVoiceFocusSupport, parseNoiseSuppression } from '../media/voiceFocus.ts';
 import { AudioSettings } from './AudioSettings.tsx';
-import { useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi } from './context.ts';
 import { Icon } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
 
@@ -31,6 +32,42 @@ function Toggle({
         {label}
         {hint && <span className="sbh-hint">{hint}</span>}
       </span>
+    </label>
+  );
+}
+
+function noiseSuppressionHint(fallback: string, supported: boolean | undefined): string {
+  if (fallback === 'unsupported' || (!fallback && supported === false))
+    return 'Not supported on this device, using browser suppression.';
+  if (fallback === 'failed') return "Voice Focus couldn't start, using browser suppression.";
+  return "The noise suppression Slack's own huddles use.";
+}
+
+function NoiseSuppressionField() {
+  const { useNoiseSuppression, setNoiseSuppression } = useHuddleUi();
+  const mode = useNoiseSuppression();
+  const state = useCallState();
+  const fallback = state.status === 'connected' ? state.audioProcessing.fallback : '';
+  const supported = React.useMemo(() => cachedVoiceFocusSupport(localStorage, navigator.userAgent), [fallback]);
+  const id = React.useId();
+  return (
+    <label className="sbh-settings-field">
+      <span>Noise suppression</span>
+      <select
+        className="sbh-select"
+        value={mode}
+        aria-describedby={mode === 'voiceFocus' ? `${id}-hint` : undefined}
+        onChange={(event) => setNoiseSuppression(parseNoiseSuppression(event.currentTarget.value))}
+      >
+        <option value="voiceFocus">Voice Focus</option>
+        <option value="browser">Browser</option>
+        <option value="off">Off</option>
+      </select>
+      {mode === 'voiceFocus' && (
+        <span id={`${id}-hint`} className="sbh-hint">
+          {noiseSuppressionHint(fallback, supported)}
+        </span>
+      )}
     </label>
   );
 }
@@ -77,6 +114,7 @@ export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) 
         <section className="sbh-settings-section" aria-labelledby={`${id}-audio`}>
           <h3 id={`${id}-audio`}>Audio</h3>
           <AudioSettings onControlError={onControlError} />
+          <NoiseSuppressionField />
         </section>
         <section className="sbh-settings-section" aria-labelledby={`${id}-layout`}>
           <h3 id={`${id}-layout`}>Layout</h3>

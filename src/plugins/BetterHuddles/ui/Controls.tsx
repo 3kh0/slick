@@ -1,11 +1,13 @@
 // The call controls under the stage and the sidebar tabs beside them.
 
 import { buttonKeys, type ToolbarButton } from '../meta.ts';
-import { useAudioDevices } from './AudioSettings.tsx';
-import { useCallState, useHuddleUi, type SidebarPage } from './context.ts';
+import { playTestTone } from '../media/audioDevices.ts';
+import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
+import { useAudioDevices, type AudioChoice } from './AudioSettings.tsx';
+import { useCallState, useHuddleUi, usePreferences, type SidebarPage } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { Menu, MenuHeading, MenuItem, MenuSeparator, usePopover } from './Menu.tsx';
+import { Menu, MenuItem, MenuSeparator, usePopover } from './Menu.tsx';
 import { useThreadUnread } from './ThreadPane.tsx';
 
 type Tone = 'default' | 'active' | 'off' | 'danger';
@@ -134,12 +136,13 @@ interface SplitControlProps {
   menuLabel: string;
   tone: Tone;
   disabled?: boolean;
+  menuClassName?: string;
   menu: (close: () => void) => React.ReactNode;
   children: React.ReactNode;
 }
 
 /** A control with a chevron beside it that opens a menu of its options. */
-function SplitControl({ menuLabel, tone, disabled, menu, children }: SplitControlProps) {
+function SplitControl({ menuLabel, tone, disabled, menuClassName, menu, children }: SplitControlProps) {
   const { open, setOpen, ref } = usePopover();
   const toggle = React.useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -163,11 +166,141 @@ function SplitControl({ menuLabel, tone, disabled, menu, children }: SplitContro
       </button>
       {children}
       {open && (
-        <Menu label={menuLabel} onClose={close} align="start">
+        <Menu label={menuLabel} onClose={close} align="start" className={menuClassName}>
           {menu(close)}
         </Menu>
       )}
     </div>
+  );
+}
+
+const METER_BARS = 5;
+
+/** Your microphone's live level, muted or not, so you can check it hears you. */
+function InputLevel() {
+  const { call } = useHuddleUi();
+  const connected = useCallState().status === 'connected';
+  const [bars, setBars] = React.useState(0);
+  React.useEffect(() => {
+    if (!connected) return;
+    const stop = call.watchInputLevel((level) => setBars(Math.round(level * METER_BARS)));
+    return () => {
+      stop();
+      setBars(0);
+    };
+  }, [call, connected]);
+  return (
+    <span className="sbh-level" aria-hidden="true">
+      {Array.from({ length: METER_BARS }, (_, index) => (
+        <i key={index} className={index < bars ? 'sbh-level-on' : undefined} />
+      ))}
+    </span>
+  );
+}
+
+function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
+  const [playing, setPlaying] = React.useState(false);
+  const test = async () => {
+    setPlaying(true);
+    try {
+      await playTestTone(sinkId);
+    } catch (error) {
+      onControlError("Couldn't play the test sound", error);
+    } finally {
+      setPlaying(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="sbh-menu-mini-button"
+      tabIndex={-1}
+      disabled={playing}
+      aria-label="Play a test sound"
+      onClick={() => void test()}
+    >
+      Test
+    </button>
+  );
+}
+
+interface DevicePickerProps {
+  label: string;
+  icon: IconName;
+  choices: AudioChoice[];
+  selected: string;
+  disabled: boolean;
+  onChoose: (deviceId: string) => void;
+}
+
+/** One row showing the current device; it opens in place into the list of devices. */
+function DevicePicker({ label, icon, choices, selected, disabled, onChoose }: DevicePickerProps) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const current = choices.find((choice) => choice.deviceId === selected)?.label ?? 'System default';
+  return (
+    <div className="sbh-picker">
+      <button
+        ref={trigger}
+        type="button"
+        role="menuitem"
+        className="sbh-picker-button"
+        tabIndex={-1}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={`${label}: ${current}`}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={icon} size={16} />
+        <span className="sbh-menu-label">{current}</span>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+      </button>
+      {open && !disabled && (
+        <div className="sbh-picker-list" role="group" aria-label={label}>
+          {choices.map((choice) => (
+            <MenuItem
+              key={choice.deviceId}
+              role="menuitemradio"
+              label={choice.label}
+              checked={choice.deviceId === selected}
+              onSelect={() => {
+                setOpen(false);
+                trigger.current?.focus();
+                if (choice.deviceId !== selected) onChoose(choice.deviceId);
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NoiseSuppressionSwitch() {
+  const { useNoiseSuppression, setNoiseSuppression } = useHuddleUi();
+  const state = useCallState();
+  const preferences = usePreferences();
+  const mode = useNoiseSuppression();
+  const on = mode !== 'off';
+  const fellBack = state.status === 'connected' && state.audioProcessing.fallback !== '';
+  const detail = !on ? 'Off' : mode === 'voiceFocus' && !fellBack ? 'Voice Focus' : 'Browser';
+  return (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      className="sbh-menu-item sbh-menu-switch"
+      tabIndex={-1}
+      onClick={() => setNoiseSuppression(toggledNoiseSuppression(mode, preferences.noiseSuppressionOn))}
+      title={fellBack ? "Voice Focus isn't available here, so the browser's noise suppression is used." : undefined}
+    >
+      <span className="sbh-menu-label">
+        Noise suppression <span className="sbh-menu-detail">{detail}</span>
+      </span>
+      <span className="sbh-switch" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -181,42 +314,51 @@ function MicControl({
   dialogs: CallDialogs;
 }) {
   const { options, choose } = useAudioDevices(onControlError);
-  const deviceItems = (kind: 'audioinput' | 'audiooutput', close: () => void) => {
+  const picker = (kind: 'audioinput' | 'audiooutput', label: string, icon: IconName) => {
     const { choices, selected, disabled } = options(kind);
-    return choices.map((choice) => (
-      <MenuItem
-        key={choice.deviceId}
-        role="menuitemradio"
-        label={choice.label}
-        checked={choice.deviceId === selected}
+    return (
+      <DevicePicker
+        label={label}
+        icon={icon}
+        choices={choices}
+        selected={selected}
         disabled={disabled}
-        onSelect={() => {
-          close();
-          void choose(kind, choice.deviceId);
-        }}
+        onChoose={(deviceId) => void choose(kind, deviceId)}
       />
-    ));
+    );
   };
   return (
     <SplitControl
       menuLabel="Audio options"
+      menuClassName="sbh-menu--audio"
       tone={spec.tone ?? 'default'}
       menu={(close) => (
         <>
-          <MenuHeading>Microphone</MenuHeading>
-          {deviceItems('audioinput', close)}
-          <MenuSeparator />
-          <MenuHeading>Speaker</MenuHeading>
-          {deviceItems('audiooutput', close)}
-          <MenuSeparator />
-          <MenuItem
-            label="Huddle settings"
-            icon="settings"
-            onSelect={() => {
-              close();
-              dialogs.settings();
-            }}
-          />
+          <div className="sbh-menu-section">
+            <div className="sbh-menu-section-label">
+              <span>Microphone</span>
+              <InputLevel />
+            </div>
+            {picker('audioinput', 'Microphone', 'mic')}
+          </div>
+          <div className="sbh-menu-section">
+            <div className="sbh-menu-section-label">
+              <span>Speaker</span>
+              <SpeakerTest sinkId={options('audiooutput').selected} onControlError={onControlError} />
+            </div>
+            {picker('audiooutput', 'Speaker', 'volume')}
+          </div>
+          <div className="sbh-menu-section">
+            <NoiseSuppressionSwitch />
+            <MenuItem
+              label="Huddle settings"
+              icon="settings"
+              onSelect={() => {
+                close();
+                dialogs.settings();
+              }}
+            />
+          </div>
         </>
       )}
     >

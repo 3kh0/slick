@@ -19,6 +19,7 @@ interface FakeMedia extends MediaSession {
   muted: boolean[];
   camera: boolean[];
   shaders: (string | null)[];
+  modes: string[];
   stopped: number;
 }
 
@@ -81,11 +82,14 @@ function setup({
         muted: [],
         camera: [],
         shaders: [],
+        modes: [],
         stopped: 0,
         setHandRaised: (raised) => options.callbacks.onRaisedHandsChanged(new Set(raised ? [options.localUserId] : [])),
         setMuted: (muted) => void media.muted.push(muted),
         setAudioInput: async (id) => void media.inputs.push(id),
         setAudioOutput: async (id) => void media.outputs.push(id),
+        setNoiseSuppression: async (mode) => void media.modes.push(mode),
+        watchInputLevel: () => () => {},
         setCamera: async (enabled) => {
           if (cameraError) throw cameraError;
           media.camera.push(enabled);
@@ -245,6 +249,30 @@ describe('huddleCall join', () => {
 });
 
 describe('huddleCall in a call', () => {
+  it('starts audio with the noise suppression setting and switches it live', async () => {
+    const { call, medias, mediaOptions, callbacks } = setup();
+    await call.setNoiseSuppression('browser');
+    await call.join('C1');
+    assert.equal(mediaOptions().noiseSuppression, 'browser');
+    await call.setNoiseSuppression('off');
+    await call.setNoiseSuppression('off');
+    assert.deepEqual(medias[0].modes, ['off']);
+    callbacks().onAudioProcessing({ active: 'browser', fallback: 'unsupported' });
+    assert.deepEqual(call.state.get().audioProcessing, { active: 'browser', fallback: 'unsupported' });
+  });
+
+  it('applies a noise suppression change made while audio was connecting', async () => {
+    const harness = setup();
+    harness.holdMedia.enabled = true;
+    const joining = harness.call.join('C1');
+    await new Promise((resolve) => setImmediate(resolve));
+    await harness.call.setNoiseSuppression('off');
+    harness.release();
+    await joining;
+    assert.equal(harness.mediaOptions().noiseSuppression, 'voiceFocus');
+    assert.deepEqual(harness.medias[0].modes, ['off']);
+  });
+
   it('switches microphone and speaker independently, preserves mute, and remembers both for the next call', async () => {
     const { call, medias, mediaOptions } = setup();
     await call.join('C1', { muted: true });

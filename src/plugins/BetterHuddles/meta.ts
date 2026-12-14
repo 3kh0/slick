@@ -44,6 +44,18 @@ export const settings = {
       { value: 'minimized', label: 'Minimized to the sidebar' },
     ],
   },
+  noiseSuppression: {
+    type: 'select',
+    label: 'Noise suppression',
+    description:
+      "Voice Focus is the noise suppression Slack's own huddles use. Where it can't run, the browser's is used instead.",
+    default: 'voiceFocus',
+    options: [
+      { value: 'voiceFocus', label: 'Voice Focus' },
+      { value: 'browser', label: 'Browser' },
+      { value: 'off', label: 'Off' },
+    ],
+  },
   participantSide: {
     type: 'select',
     label: 'Participants beside screen shares',

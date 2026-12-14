@@ -22,11 +22,12 @@ interface MenuProps {
   label: string;
   onClose: () => void;
   align?: 'start' | 'center' | 'end';
+  className?: string;
   children: React.ReactNode;
 }
 
 /** A menu that opens above its trigger, with arrow-key navigation. */
-export function Menu({ label, onClose, align = 'center', children }: MenuProps) {
+export function Menu({ label, onClose, align = 'center', className, children }: MenuProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     ref.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus();
@@ -45,7 +46,13 @@ export function Menu({ label, onClose, align = 'center', children }: MenuProps) 
     items[(index + step + items.length) % items.length]?.focus();
   };
   return (
-    <div ref={ref} className={`sbh-menu sbh-menu--${align}`} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div
+      ref={ref}
+      className={`sbh-menu sbh-menu--${align}${className ? ` ${className}` : ''}`}
+      role="menu"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+    >
       {children}
     </div>
   );

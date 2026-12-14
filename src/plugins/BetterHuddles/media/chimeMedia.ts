@@ -6,7 +6,9 @@ import {
   MeetingSessionConfiguration,
   MeetingSessionStatusCode,
   NoOpEventReporter,
+  Versioning,
   VideoPriorityBasedPolicy,
+  VoiceFocusDeviceTransformer,
   VideoCodecCapability,
   VideoPriorityBasedPolicyConfig,
   type AudioVideoFacade,
@@ -17,6 +19,7 @@ import { transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls } from './audioDevices.ts';
+import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
@@ -131,10 +134,11 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const browser = new DefaultBrowserBehavior();
   const uplink = uplinkVideoPlan(browserFamily(browser.hasChromiumWebRTC(), browser.name()));
   configuration.enableSimulcastForUnifiedPlanChromiumBasedBrowsers = uplink.simulcast;
+  // Web Audio carries the mic through Voice Focus, and keeps mute on its output across mic swaps.
   const session = new DefaultMeetingSession(
     configuration,
     logger,
-    new DefaultDeviceController(logger),
+    new DefaultDeviceController(logger, { enableWebAudio: true }),
     eventController,
   );
   const audioVideo = session.audioVideo;
@@ -158,7 +162,16 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
   });
   let stopped = false;
-  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped);
+  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
+    noiseSuppression: options.noiseSuppression,
+    voiceFocus: createVoiceFocus({
+      Transformer: VoiceFocusDeviceTransformer,
+      sdkVersion: Versioning.sdkVersion,
+      logger,
+    }),
+    onProcessing: options.callbacks.onAudioProcessing,
+    log: options.log,
+  });
   const onTranscriptEvent = (event: unknown) => {
     if (event && typeof event === 'object' && 'type' in event) {
       logger.info(`transcription ${String(event.type)}`);
@@ -178,6 +191,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
     audioVideo.stop();
     await audioVideo.stopAudioInput();
+    await audio.stop();
+    DefaultDeviceController.closeAudioContext();
     audioVideo.unbindAudioElement();
   }
 
@@ -207,7 +222,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
 
   return {
-    ...audio,
+    setAudioInput: audio.setAudioInput,
+    setAudioOutput: audio.setAudioOutput,
+    setNoiseSuppression: audio.setNoiseSuppression,
+    watchInputLevel: audio.watchInputLevel,
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setCamera: video.setCamera,

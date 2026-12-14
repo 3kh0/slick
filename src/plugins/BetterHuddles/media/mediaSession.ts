@@ -1,4 +1,5 @@
 import type { TranscriptResult } from '../captions.ts';
+import type { AudioProcessing, NoiseSuppression } from './voiceFocus.ts';
 
 /**
  * The media side of a huddle (audio, camera, screen share). Slack hands
@@ -28,6 +29,8 @@ export interface MediaCallbacks {
   onParticipantsChanged: (userIds: string[]) => void;
   /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
   onTranscript: (result: TranscriptResult) => void;
+  /** Which noise suppression your microphone is running through, after any change. */
+  onAudioProcessing: (processing: AudioProcessing) => void;
 }
 
 /** One video stream to show. `tileId` is what `bindTile` attaches a <video> to. */
@@ -45,6 +48,10 @@ export interface MediaSession {
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
+  /** Switches noise suppression live; Voice Focus falls back to the browser's when it can't run. */
+  setNoiseSuppression: (mode: NoiseSuppression) => Promise<void>;
+  /** Your microphone's level (0..1), muted or not, until the returned function is called. */
+  watchInputLevel: (onLevel: (level: number) => void) => () => void;
   /** Turns your camera on/off; rejects with a user-readable error (e.g. permission denied). */
   setCamera: (enabled: boolean) => Promise<void>;
   /**
@@ -66,6 +73,7 @@ export interface MediaSession {
 export interface MediaSessionOptions {
   audioInputId?: string;
   audioOutputId?: string;
+  noiseSuppression?: NoiseSuppression;
   cameraInputId?: string;
   credentials: ChimeCredentials;
   roomId: string;

@@ -6,6 +6,7 @@
 
 import type { ChimeCredentials, MediaSession, MediaSessionFactory, VideoTile } from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
+import { NO_AUDIO_PROCESSING, type AudioProcessing, type NoiseSuppression } from './media/voiceFocus.ts';
 import { applyTranscriptResult, type HeldCaptionWord } from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
 import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
@@ -41,6 +42,8 @@ export interface CallState {
   captions: HeldCaptionWord[];
   /** Why joining failed, or why the call ended on its own; shown in the call window. */
   message: string;
+  /** The noise suppression your microphone is running through. */
+  audioProcessing: AudioProcessing;
 }
 
 interface RoomsJoinResponse {
@@ -66,6 +69,7 @@ export const IDLE_CALL: CallState = {
   captionsOn: false,
   captions: [],
   message: '',
+  audioProcessing: NO_AUDIO_PROCESSING,
 };
 
 /**
@@ -141,6 +145,7 @@ export function createHuddleCall({
   let transcribedRoom: JoinedRoom | null = null;
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
   let attempt = 0;
+  let noiseSuppression: NoiseSuppression = 'voiceFocus';
   const displayHeights = new Map<string, number>();
 
   /**
@@ -186,6 +191,7 @@ export function createHuddleCall({
     return createMedia({
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
+      noiseSuppression,
       cameraInputId,
       credentials,
       roomId,
@@ -199,6 +205,7 @@ export function createHuddleCall({
         onTilesChanged: (tiles) => patch({ tiles }),
         onParticipantsChanged: (participants) => patch({ participants }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
+        onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
         onTranscript: (result) => {
           if (!isCurrent() || !state.get().captionsOn) return;
           state.update((current) => ({
@@ -260,6 +267,7 @@ export function createHuddleCall({
         if (room) await tellSlackWeLeft(room, 'user_initiated');
         return;
       }
+      const startedWith = noiseSuppression;
       const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, cameraInputId, roomId);
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
@@ -273,6 +281,11 @@ export function createHuddleCall({
       log.add('info', 'audio connected');
       // update, not set: tiles and participants may have arrived while connecting.
       state.update((connecting) => ({ ...connecting, status: 'connected', roomId, muted, connectedAt: Date.now() }));
+      // The setting may have changed while audio was connecting.
+      if (noiseSuppression !== startedWith)
+        session
+          .setNoiseSuppression(noiseSuppression)
+          .catch((error) => log.add('warn', `switching noise suppression failed: ${describeError(error)}`));
       if (cameraOn) {
         try {
           await session.setCamera(true);
@@ -384,6 +397,13 @@ export function createHuddleCall({
       updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
   }
 
+  /** Applies the noise suppression setting, live if you're in a call. */
+  async function setNoiseSuppression(mode: NoiseSuppression): Promise<void> {
+    if (mode === noiseSuppression) return;
+    noiseSuppression = mode;
+    if (state.get().status === 'connected') await media?.setNoiseSuppression(mode);
+  }
+
   /** Shader on↔off. Throws ShaderCompileError (or a camera error, for shaders that read it). */
   async function toggleShader(): Promise<void> {
     const current = state.get();
@@ -418,8 +438,12 @@ export function createHuddleCall({
     },
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
-    setAudioPreferences: (devices: Pick<CallPreferences, 'audioInputId' | 'audioOutputId'>) =>
-      updatePreferences(devices),
+    setAudioPreferences: (change: Pick<CallPreferences, 'audioInputId' | 'audioOutputId' | 'noiseSuppressionOn'>) =>
+      updatePreferences(change),
+    setNoiseSuppression,
+    /** Your microphone's level (0..1) while in a call, muted or not; returns a function that stops it. */
+    watchInputLevel: (onLevel: (level: number) => void) =>
+      state.get().status === 'connected' && media ? media.watchInputLevel(onLevel) : () => {},
     toggleCaptions,
     toggleCamera: () => toggleVideoSource('cameraOn'),
     toggleScreenShare: () => toggleVideoSource('screenSharing'),

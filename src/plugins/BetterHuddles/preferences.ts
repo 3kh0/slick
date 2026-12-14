@@ -1,4 +1,4 @@
-// Shader code and audio devices remembered between huddles.
+// Shader code, audio devices and the noise suppression switch, remembered between huddles.
 
 import { DEFAULT_SHADER_SOURCE } from './media/shaderTemplates.ts';
 
@@ -6,6 +6,8 @@ export interface CallPreferences {
   shaderSource: string;
   audioInputId?: string;
   audioOutputId?: string;
+  /** The noise suppression the mic menu's switch turns back on. */
+  noiseSuppressionOn?: 'voiceFocus' | 'browser';
 }
 
 const STORAGE_KEY = 'slick-better-huddles:preferences';
@@ -23,6 +25,8 @@ export function parsePreferences(saved: unknown): CallPreferences {
     if (typeof record[key] === 'string' && record[key].length > 0 && record[key].length <= 256)
       preferences[key] = record[key];
   }
+  if (record.noiseSuppressionOn === 'voiceFocus' || record.noiseSuppressionOn === 'browser')
+    preferences.noiseSuppressionOn = record.noiseSuppressionOn;
   return preferences;
 }
 

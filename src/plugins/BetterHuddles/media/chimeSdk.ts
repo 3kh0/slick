@@ -21,6 +21,8 @@ import VideoCodecCapabilityModule from 'amazon-chime-sdk-js/build/sdp/VideoCodec
 import VideoPreferenceModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreference.js';
 import VideoPriorityBasedPolicyModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicy.js';
 import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicyConfig.js';
+import VersioningModule from 'amazon-chime-sdk-js/build/versioning/Versioning.js';
+import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);
 export type DefaultBrowserBehavior = DefaultBrowserBehaviorModule;
@@ -44,6 +46,9 @@ export const VideoPriorityBasedPolicy = cjsDefault(VideoPriorityBasedPolicyModul
 export type VideoPriorityBasedPolicy = VideoPriorityBasedPolicyModule;
 export const VideoPriorityBasedPolicyConfig = cjsDefault(VideoPriorityBasedPolicyConfigModule);
 export type VideoPriorityBasedPolicyConfig = VideoPriorityBasedPolicyConfigModule;
+export const Versioning = cjsDefault(VersioningModule);
+export const VoiceFocusDeviceTransformer = cjsDefault(VoiceFocusDeviceTransformerModule);
+export type VoiceFocusDeviceTransformer = VoiceFocusDeviceTransformerModule;
 
 // A named export: esbuild and Node both read it straight off `module.exports`.
 export { VideoPreferences } from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreferences.js';

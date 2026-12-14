@@ -9,6 +9,7 @@ import type { InviteMember } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackThreadProps } from '../slackThread.tsx';
 import type { InlineLayout } from './callNavigation.ts';
+import type { NoiseSuppression } from '../media/voiceFocus.ts';
 
 export type SidebarPage = 'chat' | 'people';
 
@@ -56,6 +57,9 @@ export interface HuddleUiServices {
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;
+  /** The noise suppression setting, live (a hook). */
+  useNoiseSuppression: () => NoiseSuppression;
+  setNoiseSuppression: (mode: NoiseSuppression) => void;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.

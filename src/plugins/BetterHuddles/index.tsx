@@ -2,6 +2,7 @@ import { SlickPlugin } from '$slick';
 import { createHuddleCall, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createMediaSession } from './media/mediaSession.ts';
+import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
 import { readPreviewSelection, type PreviewSelection } from './preview.ts';
@@ -58,6 +59,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Moving the call UI must not restart its media session.
   static readonly liveSettings = [
     'layout',
+    'noiseSuppression',
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
@@ -82,6 +84,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
+  private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
   // Whether the call is in its own window right now (not the setting).
   private readonly callDetached = createValueStore(false);
@@ -114,6 +117,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
     });
     this.call = call;
+    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
     this.patchSlackChrome();
     const documents = new Set<Document>([document]);
@@ -205,6 +210,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
+    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    if (changed.includes('noiseSuppression'))
+      this.call
+        ?.setNoiseSuppression(this.noiseSuppression.get())
+        .catch((error) => console.warn('[slick] [Better Huddles] switching noise suppression failed:', error));
     if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
     if (changed.includes('layout') && this.call && this.call.state.get().status !== 'idle')
       this.presentation?.show(this.config.layout === 'separate');
@@ -571,6 +581,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
       setHideNonVideo: (hide) => {
         void this.api.settings.set('hideNonVideo', hide);
+      },
+      useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
+      setNoiseSuppression: (mode) => {
+        if (mode !== 'off') call.setAudioPreferences({ noiseSuppressionOn: mode });
+        void this.api.settings.set('noiseSuppression', mode);
       },
     };
   }
