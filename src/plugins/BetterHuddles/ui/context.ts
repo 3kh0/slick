@@ -8,14 +8,21 @@ import type { CallPreferences } from '../preferences.ts';
 import type { InviteMember } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackThreadProps } from '../slackThread.tsx';
+import type { InlineLayout } from './callNavigation.ts';
 
 export type SidebarPage = 'chat' | 'people';
 
 export interface HuddleUiServices {
-  useInlineLayout: () => 'page' | 'window' | 'minimized';
-  setInlineLayout: (layout: 'page' | 'window' | 'minimized') => void;
+  useInlineLayout: () => InlineLayout;
+  /** Switches the docked layout and remembers it for the next huddle. */
+  setInlineLayout: (layout: InlineLayout) => void;
   document: Document;
+  /** This UI is in the call's own window. */
   detached: boolean;
+  /** The call is in its own window (a hook; true for the main window's sidebar card too). */
+  useCallDetached: () => boolean;
+  /** Shows the full call: inside Slack's content area, or by focusing its own window. */
+  openCall: () => void;
   moveCall: (detached: boolean) => void;
   call: HuddleCall;
   /** Which sidebar page is open beside the stage (a hook). */

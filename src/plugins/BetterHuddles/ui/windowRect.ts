@@ -82,3 +82,60 @@ export function parseWindowRect(saved: unknown, viewport: Viewport): WindowRect 
     rect && ['left', 'top', 'width', 'height'].every((key) => Number.isFinite(rect[key as keyof WindowRect]));
   return numeric ? clampWindowRect(rect as WindowRect, viewport) : defaultWindowRect(viewport);
 }
+
+/** The huddle card on its own (picture in picture, collapsed). */
+export const PIP_CARD_SIZE = { width: 380, height: 64 };
+/** From this size up, expanded picture in picture shows everyone instead of one speaker. */
+export const PIP_GRID_SIZE = { width: 640, height: 420 };
+const PIP_EDGE_GAP = 16;
+
+export const pipShowsGrid = (rect: WindowRect) =>
+  rect.width >= PIP_GRID_SIZE.width && rect.height >= PIP_GRID_SIZE.height;
+
+/** The card's width on a page that may be narrower than it. */
+export const pipCardWidth = (viewport: Viewport) => Math.min(PIP_CARD_SIZE.width, viewport.width - PIP_EDGE_GAP);
+
+/** Expanded size, bottom-right; collapsed, the card sits along the rect's bottom-left. */
+export function defaultPipRect(viewport: Viewport): WindowRect {
+  const width = Math.min(480, viewport.width - 2 * PIP_EDGE_GAP);
+  const height = Math.min(360, viewport.height - 2 * PIP_EDGE_GAP);
+  return clampPipRect(
+    {
+      left: viewport.width - width - PIP_EDGE_GAP,
+      top: viewport.height - height - PIP_EDGE_GAP,
+      width,
+      height,
+    },
+    viewport,
+    false,
+  );
+}
+
+/**
+ * Picture in picture stays fully on the page. Collapsed, only the card (at the
+ * rect's bottom-left) has to fit, so the hidden video area may hang off the top.
+ */
+export function clampPipRect(rect: WindowRect, viewport: Viewport, collapsed: boolean): WindowRect {
+  const fit = (value: number, low: number, high: number) => Math.round(Math.max(low, Math.min(value, high)));
+  const width = fit(rect.width, Math.min(MIN_WINDOW_SIZE.width, viewport.width), viewport.width);
+  const height = fit(rect.height, Math.min(MIN_WINDOW_SIZE.height, viewport.height), viewport.height);
+  if (collapsed) {
+    const card = pipCardWidth(viewport);
+    const left = fit(rect.left, 0, viewport.width - card);
+    const bottom = fit(rect.top + height, PIP_CARD_SIZE.height, viewport.height);
+    return { left, top: bottom - height, width, height };
+  }
+  return {
+    left: fit(rect.left, 0, viewport.width - width),
+    top: fit(rect.top, 0, viewport.height - height),
+    width,
+    height,
+  };
+}
+
+export function parsePipRect(saved: unknown, viewport: Viewport): WindowRect {
+  const rect = saved as Partial<WindowRect> | null;
+  const numeric =
+    rect && ['left', 'top', 'width', 'height'].every((key) => Number.isFinite(rect[key as keyof WindowRect]));
+  return numeric ? clampPipRect(rect as WindowRect, viewport, true) : defaultPipRect(viewport);
+}

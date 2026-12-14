@@ -35,13 +35,13 @@ export const settings = {
   layout: {
     type: 'select',
     label: 'Open huddles as',
-    description: 'Separate windows are the default. Floating and minimized views inside Slack are optional.',
+    description: 'Separate windows are the default. Picture in picture and the sidebar card inside Slack are optional.',
     default: 'separate',
     options: [
       { value: 'separate', label: 'A separate window' },
       { value: 'page', label: 'Inside Slack' },
-      { value: 'window', label: 'Floating inside Slack' },
-      { value: 'minimized', label: 'Minimized inside Slack' },
+      { value: 'window', label: 'Picture in picture inside Slack' },
+      { value: 'minimized', label: 'Minimized to the sidebar' },
     ],
   },
   participantSide: {

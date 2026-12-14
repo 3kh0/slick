@@ -56,6 +56,8 @@ export interface MediaSession {
   setScreenShare: (enabled: boolean) => Promise<void>;
   bindTile: (tileId: number, element: HTMLVideoElement) => void;
   unbindTile: (tileId: number) => void;
+  /** The tile's current stream, for a second <video> (Chime binds each tile to one element). */
+  tileStream: (tileId: number) => MediaStream | null;
   /** How tall (CSS px) video tiles are on screen, so only that much resolution is downloaded; 0 = not visible. */
   setVideoDisplayHeight: (cssPixels: number) => void;
   stop: () => Promise<void>;

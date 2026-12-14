@@ -141,6 +141,7 @@ export function createHuddleCall({
   let transcribedRoom: JoinedRoom | null = null;
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
   let attempt = 0;
+  const displayHeights = new Map<string, number>();
 
   /**
    * rooms.leave with the arguments Slack's own client sends (its `leaveRoom`
@@ -427,7 +428,13 @@ export function createHuddleCall({
     /** Attaches a <video> to a tile from `state.tiles`; call `unbindTile` when the element goes away. */
     bindTile: (tileId: number, element: HTMLVideoElement) => media?.bindTile(tileId, element),
     unbindTile: (tileId: number) => media?.unbindTile(tileId),
-    setVideoDisplayHeight: (cssPixels: number) => media?.setVideoDisplayHeight(cssPixels),
+    /** A tile's stream, for showing it in a second place (the sidebar card while the stage is popped out). */
+    tileStream: (tileId: number) => media?.tileStream(tileId) ?? null,
+    /** How tall video is on screen in one place (`source`); Chime gets the tallest, 0 = not visible anywhere. */
+    setVideoDisplayHeight: (cssPixels: number, source = 'stage') => {
+      displayHeights.set(source, cssPixels);
+      media?.setVideoDisplayHeight(Math.max(0, ...displayHeights.values()));
+    },
   };
 }
 

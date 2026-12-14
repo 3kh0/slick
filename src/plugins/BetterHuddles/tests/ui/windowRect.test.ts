@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  clampPipRect,
   clampWindowRect,
+  defaultPipRect,
+  parsePipRect,
+  PIP_CARD_SIZE,
+  pipShowsGrid,
   defaultWindowRect,
   MIN_WINDOW_SIZE,
   moveWindowRect,
@@ -104,5 +109,50 @@ describe('parseWindowRect', () => {
     for (const saved of [null, 'x', { left: 1 }, { left: 'a', top: 0, width: 1, height: 1 }]) {
       assert.deepEqual(parseWindowRect(saved, viewport), defaultWindowRect(viewport));
     }
+  });
+});
+
+describe('picture in picture', () => {
+  it('opens bottom-right, fully on the page', () => {
+    const rect = defaultPipRect(viewport);
+    assert.equal(rect.left + rect.width, viewport.width - 16);
+    assert.equal(rect.top + rect.height, viewport.height - 16);
+  });
+
+  it('keeps the expanded panel on the page', () => {
+    assert.deepEqual(clampPipRect({ left: -50, top: -10, width: 600, height: 400 }, viewport, false), {
+      left: 0,
+      top: 0,
+      width: 600,
+      height: 400,
+    });
+    assert.deepEqual(clampPipRect({ left: 1300, top: 800, width: 600, height: 400 }, viewport, false), {
+      left: 840,
+      top: 500,
+      width: 600,
+      height: 400,
+    });
+  });
+
+  it('only needs the card on the page while collapsed', () => {
+    const rect = clampPipRect({ left: 100, top: -300, width: 480, height: 360 }, viewport, true);
+    assert.equal(rect.top + rect.height, PIP_CARD_SIZE.height);
+    assert.equal(rect.left, 100);
+    assert.equal(clampPipRect({ left: 1400, top: 0, width: 480, height: 360 }, viewport, true).left, 1440 - 380);
+  });
+
+  it('switches to the grid once it is big enough', () => {
+    assert.equal(pipShowsGrid({ left: 0, top: 0, width: 640, height: 420 }), true);
+    assert.equal(pipShowsGrid({ left: 0, top: 0, width: 639, height: 600 }), false);
+  });
+
+  it('reads a saved rect, or starts from the default', () => {
+    assert.deepEqual(parsePipRect('junk', viewport), defaultPipRect(viewport));
+    assert.deepEqual(parsePipRect({ left: 10, top: 20, width: 500, height: 300 }, viewport), {
+      left: 10,
+      top: 20,
+      width: 500,
+      height: 300,
+    });
   });
 });

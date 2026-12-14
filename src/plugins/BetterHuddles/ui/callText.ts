@@ -68,3 +68,21 @@ export function avatarHue(seed: string): number {
 export function avatarInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
+
+/** "4:07", "1:02:09": the card's ticking timer. */
+export function formatElapsed(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return hours ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
+}
+
+/** "Mia is talking", "Mia and Sam are talking", "Mia and 2 others are talking"; the head count while it's quiet. */
+export function talkingTitle(speakerNames: string[], participantCount: number): string {
+  const [first, second] = speakerNames;
+  if (!first) return participantCount > 1 ? `${peopleCountLabel(participantCount)} here` : 'Just you';
+  if (speakerNames.length === 1) return first === 'You' ? 'You are talking' : `${first} is talking`;
+  if (speakerNames.length === 2) return `${first} and ${second === 'You' ? 'you' : second} are talking`;
+  return `${first} and ${speakerNames.length - 1} others are talking`;
+}

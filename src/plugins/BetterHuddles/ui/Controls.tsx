@@ -1,4 +1,4 @@
-// The call controls under the stage, the sidebar tabs beside them, and the minimized bar's controls.
+// The call controls under the stage and the sidebar tabs beside them.
 
 import { buttonKeys, type ToolbarButton } from '../meta.ts';
 import { useAudioDevices } from './AudioSettings.tsx';
@@ -395,33 +395,6 @@ export function SidebarTabs({ onControlError }: { onControlError: ControlError }
         disabled={!connected}
         onClick={() => void show('people')}
       />
-    </div>
-  );
-}
-
-/** The minimized bar: the essentials, plus Chat, which restores the call to show it. */
-export function CompactControls({ onControlError, dialogs, onRestore }: ControlsProps & { onRestore: () => void }) {
-  const { showSidebar } = useHuddleUi();
-  const specs = useControlSpecs(onControlError, dialogs);
-  const state = useCallState();
-  const unread = useThreadUnread();
-  return (
-    <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
-      <ControlButton {...specs.pinMic} />
-      <ControlButton {...specs.pinHand} />
-      <ControlButton {...specs.pinInvite} />
-      <ControlButton
-        label="Show chat"
-        icon="message-square"
-        badge={unread}
-        disabled={state.status !== 'connected' || !state.roomId}
-        onClick={() => {
-          onRestore();
-          showSidebar('chat').catch((error) => onControlError("Couldn't open the huddle thread", error));
-        }}
-      />
-      <ControlButton {...specs.pinTopic} />
-      <LeaveButton />
     </div>
   );
 }

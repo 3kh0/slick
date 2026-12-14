@@ -34,7 +34,7 @@ import {
 
 export type ChimeVideoControls = Pick<
   MediaSession,
-  'setCamera' | 'setShader' | 'setScreenShare' | 'bindTile' | 'unbindTile' | 'setVideoDisplayHeight'
+  'setCamera' | 'setShader' | 'setScreenShare' | 'bindTile' | 'unbindTile' | 'tileStream' | 'setVideoDisplayHeight'
 > & {
   stop: () => Promise<void>;
 };
@@ -253,6 +253,7 @@ export function createChimeVideoControls(
     setScreenShare,
     bindTile: (tileId, element) => audioVideo.bindVideoElement(tileId, element),
     unbindTile: (tileId) => audioVideo.unbindVideoElement(tileId, false),
+    tileStream: (tileId) => audioVideo.getVideoTile(tileId)?.state().boundVideoStream ?? null,
     setVideoDisplayHeight,
     async stop() {
       if (stopped) return;

@@ -19,6 +19,17 @@ import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
+import {
+  isActiveCall,
+  isHuddleShortcut,
+  layoutAfterLeaving,
+  railTabState,
+  type InlineLayout,
+  type RailTabState,
+} from './ui/callNavigation.ts';
+import { RailTabTitle } from './ui/RailTab.tsx';
+import { HUDDLE_TAB_ID, isRailTabs, withHuddleTab, type RailTab } from './ui/railTabs.ts';
+import { SidebarDock } from './ui/SidebarDock.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
 import { huddleUiContext, type HuddleUiServices, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
@@ -71,7 +82,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
-  private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
+  private readonly inlineLayout = createValueStore<InlineLayout>('page');
+  // Whether the call is in its own window right now (not the setting).
+  private readonly callDetached = createValueStore(false);
+  private readonly railTab = createValueStore<RailTabState>('hidden');
+  // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
+  private slackUi: HuddleUiServices | null = null;
+  private unsubscribers: (() => void)[] = [];
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
   private readonly sidebar = createValueStore<SidebarPage | null>(null);
@@ -97,6 +114,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
     });
     this.call = call;
+    this.watchPlacement(call);
+    this.patchSlackChrome();
     const documents = new Set<Document>([document]);
     this.api.onDocument((doc) => {
       documents.add(doc);
@@ -192,6 +211,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.unsubscribers = [];
+    this.slackUi = null;
+    this.railTab.set('hidden');
     this.preview = null;
     this.previewWindow = null;
     this.unsubscribeCall?.();
@@ -211,6 +234,111 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.root = null;
     this.host?.remove();
     this.host = null;
+  }
+
+  private placement() {
+    return {
+      status: this.call?.state.get().status ?? 'idle',
+      detached: this.callDetached.get(),
+      inlineLayout: this.inlineLayout.get(),
+    } as const;
+  }
+
+  private watchPlacement(call: HuddleCall) {
+    const update = () => {
+      const next = railTabState(this.placement());
+      if (next !== this.railTab.get()) this.railTab.set(next);
+    };
+    for (const store of [call.state, this.callDetached, this.inlineLayout])
+      this.unsubscribers.push(store.subscribe(update));
+    update();
+  }
+
+  /** The full call: Slack's content area while docked, or its own window brought forward. */
+  private openCall = () => {
+    if (!this.call || !isActiveCall(this.call.state.get().status)) return;
+    if (this.callDetached.get()) return this.presentation?.show(true);
+    this.inlineLayout.set('page');
+    this.presentation?.show(false);
+  };
+
+  /** Another rail tab or conversation was picked: the full call steps aside for the sidebar card. */
+  private leaveCall = () => {
+    const next = layoutAfterLeaving(this.placement());
+    if (next !== this.inlineLayout.get()) this.inlineLayout.set(next);
+  };
+
+  /** The Huddle rail tab, the sidebar card, and Control-H. */
+  private patchSlackChrome() {
+    const { openCall, leaveCall, railTab } = this;
+    this.api.patchComponent<{ tabs: RailTab[]; currentTabId?: string }>('Tabs', (Original) => (props) => {
+      const state = React.useSyncExternalStore(railTab.subscribe, railTab.get);
+      const rail = isRailTabs(props.tabs);
+      const slackTab = props.currentTabId;
+      const previous = React.useRef(slackTab);
+      React.useEffect(() => {
+        if (!rail || previous.current === slackTab) return;
+        previous.current = slackTab;
+        leaveCall();
+      }, [rail, slackTab]);
+      const services = this.slackUi;
+      if (!rail || state === 'hidden' || !services) return <Original {...props} />;
+      const Provider = huddleUiContext().Provider;
+      const huddleTab: RailTab & Record<string, unknown> = {
+        id: HUDDLE_TAB_ID,
+        title: (
+          <Provider value={services}>
+            <RailTabTitle />
+          </Provider>
+        ),
+        'aria-label': 'Huddle',
+        'data-qa': 'tab_rail_slick_huddle_button',
+        className: 'p-tab_rail__button',
+        onClick: openCall,
+      };
+      return (
+        <Original
+          {...props}
+          tabs={withHuddleTab(props.tabs, huddleTab, state, leaveCall)}
+          currentTabId={state === 'selected' ? HUDDLE_TAB_ID : props.currentTabId}
+        />
+      );
+    });
+    // Slack's own huddle card renders here (inside a container that's hidden without a Slack huddle).
+    this.api.patchComponent('HuddleWorkspace', (Original) => (props) => {
+      const services = this.slackUi;
+      if (!services) return <Original {...props} />;
+      const Provider = huddleUiContext().Provider;
+      return (
+        <>
+          <Original {...props} />
+          <Provider value={services}>
+            <SidebarDock />
+          </Provider>
+        </>
+      );
+    });
+    // Rendered with the conversation on screen, so jumping elsewhere (Command-K…) also tucks the call away.
+    this.api.patchComponent<{ primaryView?: string }>('XWSHuddleSidebarFooter', (Original) => (props) => {
+      const previous = React.useRef(props.primaryView);
+      React.useEffect(() => {
+        if (previous.current === props.primaryView) return;
+        previous.current = props.primaryView;
+        leaveCall();
+      }, [props.primaryView]);
+      return <Original {...props} />;
+    });
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (!isHuddleShortcut(event) || !this.call || !isActiveCall(this.call.state.get().status)) return;
+        // Control-H deletes backwards in macOS text fields; during a huddle it opens the call instead.
+        event.preventDefault();
+        event.stopPropagation();
+        openCall();
+      },
+      { capture: true, signal: this.api.signal },
+    );
   }
 
   private async resumeAfterReload(call: HuddleCall, teams: () => ReturnType<typeof candidateTeams>) {
@@ -265,7 +393,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       onClose: () => void call.leave(),
       onBlocked: () =>
         console.warn('[slick] [Better Huddles] Allow pop-ups to open the huddle separately; showing it inside Slack.'),
+      onDetachedChange: (detached) => this.callDetached.set(detached),
     });
+    this.slackUi = this.services(call, document, false);
     this.presentation.show(false);
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get().status;
@@ -306,6 +436,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
     const showThreadInSlack = async ({ channelId, threadTs }: ThreadTarget) => {
       await this.api.redux.dispatchThunk('showThread', { channelId, threadTs });
+      this.leaveCall();
       window.focus();
     };
     const fetchRoom = async (roomId: string) =>
@@ -317,6 +448,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.presentation?.show(false);
         void this.api.settings.set('layout', layout);
       },
+      useCallDetached: () => React.useSyncExternalStore(this.callDetached.subscribe, this.callDetached.get),
+      openCall: this.openCall,
       document: doc,
       detached,
       moveCall: (separate) => {

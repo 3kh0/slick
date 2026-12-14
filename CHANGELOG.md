@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - BetterHuddles has a new call layout: a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
+- BetterHuddles adds a Huddle tab to Slack's rail (Control-H) and a mini huddle card for picture in picture and the bottom of the sidebar.
 
 ### Fixed
 

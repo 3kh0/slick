@@ -97,6 +97,7 @@ function setup({
         setScreenShare: async () => {},
         bindTile: () => {},
         unbindTile: () => {},
+        tileStream: () => null,
         setVideoDisplayHeight: () => {},
         stop: async () => void media.stopped++,
       };

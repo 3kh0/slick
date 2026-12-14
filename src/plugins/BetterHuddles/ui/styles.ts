@@ -69,7 +69,7 @@ export const CALL_WINDOW_CSS = `
   border: 1px solid var(--dt_color-otl-pry, #888); border-radius: 6px; background: transparent; color: inherit; font: inherit;
 }
 .sbh-topic-input:focus { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: 1px; }
-.sbh-window {
+.sbh-window, .sbh-dock {
   --sbh-stage-bg: var(--dt_color-base-pry, #1a1d21);
   --sbh-tile-bg: #000000;
   --sbh-pill-bg: var(--dt_color-base-sec, #f8f8f8);
@@ -88,7 +88,9 @@ export const CALL_WINDOW_CSS = `
   --sbh-log-bg: var(--dt_color-base-ter, #00000059);
   --sbh-radius: 12px;
   --sbh-tile-radius: 10px;
-
+  --sbh-live: var(--dt_color-brand-core-slack-green, #2eb67d);
+}
+.sbh-window {
   position: fixed;
   /* Slack's rail is 1000 and earlier in the page; its menus and dialogs are 1000+ and portal in later. */
   z-index: 1000;
@@ -110,6 +112,8 @@ export const CALL_WINDOW_CSS = `
   border-radius: 0;
   box-shadow: none;
 }
+/* Over Slack's content area, so the rail and top bar stay in view. */
+.sbh-window--docked { inset: auto; border-radius: var(--sbh-radius); }
 .sbh-header {
   display: flex;
   align-items: center;
@@ -122,7 +126,7 @@ export const CALL_WINDOW_CSS = `
   touch-action: none;
 }
 .sbh-window--filled .sbh-header, .sbh-window:fullscreen .sbh-header { cursor: default; }
-.sbh-host[data-mac-desktop="true"] .sbh-window--filled:not(:fullscreen) .sbh-header {
+.sbh-host[data-mac-desktop="true"] .sbh-window--filled:not(:fullscreen, .sbh-window--docked) .sbh-header {
   padding-left: 100px;
   -webkit-app-region: drag;
 }
@@ -543,7 +547,8 @@ export const CALL_WINDOW_CSS = `
   width: 36px;
   height: 36px;
   overflow: hidden;
-  border-radius: 50%;
+  /* Rounded squares, like Slack's own avatars. */
+  border-radius: 22%;
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
@@ -592,21 +597,149 @@ export const CALL_WINDOW_CSS = `
   cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.35) 55%, rgba(255, 255, 255, 0.35) 62%, transparent 62%, transparent 75%, rgba(255, 255, 255, 0.35) 75%, rgba(255, 255, 255, 0.35) 82%, transparent 82%);
 }
-.sbh-window--bar {
+.sbh-window:not(.sbh-window--filled) .sbh-header { cursor: grab; }
+.sbh-pip {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  border-radius: 16px;
+}
+.sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
+.sbh-pip-media .sbh-speaker { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
+.sbh-pip .sbh-card { border-radius: 0; background: transparent; box-shadow: none; }
+.sbh-pip:not(.sbh-pip--expanded) .sbh-card { cursor: grab; }
+.sbh-dock {
+  position: absolute;
+  z-index: 999;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max(200px, calc(var(--ia4-layout-sidebar-width, 276px) - 16px));
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--sbh-stage-bg);
+  color: var(--sbh-control-text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--sbh-panel-border);
+  font-family: Slack-Lato, Lato, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.sbh-dock .sbh-card { height: 52px; gap: 6px; padding: 0 0 0 2px; background: transparent; box-shadow: none; }
+.sbh-dock .sbh-card-main { gap: 8px; }
+.sbh-dock .sbh-card-action { width: 32px; height: 32px; border-radius: 9px; }
+/* Edge to edge across the card; the dock's padding only frames the row below. */
+.sbh-dock .sbh-speaker { aspect-ratio: 16 / 9; margin: -6px -6px 0; border-radius: 16px 16px 0 0; }
+.sbh-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 16px);
-  padding-right: 12px;
-  border-radius: 999px;
+  gap: 8px;
+  flex: none;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 12px 0 8px;
+  border-radius: 16px;
+  background: var(--sbh-stage-bg);
+  user-select: none;
+  touch-action: none;
+  cursor: pointer;
 }
-.sbh-window--bar .sbh-header { flex: 1 1 auto; padding: 8px 4px 8px 20px; }
-.sbh-window--bar .sbh-where { flex-direction: column; gap: 0; }
-.sbh-window--bar .sbh-where-name { font-size: 15px; }
-.sbh-window--bar .sbh-controls { flex-wrap: nowrap; gap: 8px; }
-.sbh-window--bar .sbh-control { width: 40px; height: 40px; }
-.sbh-window--bar .sbh-control--danger { width: 56px; }
-.sbh-window:not(.sbh-window--filled) .sbh-header { cursor: grab; }
+.sbh-card-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+.sbh-card-main:focus-visible { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); }
+.sbh-card-text { display: grid; min-width: 0; line-height: 1.3; }
+.sbh-card-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbh-card-text strong { font-size: 15px; font-weight: 900; }
+.sbh-card-text span { font-size: 13px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.sbh-card-action {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sbh-control-bg);
+  color: var(--sbh-control-text);
+  cursor: pointer;
+}
+.sbh-card-action:hover:not(:disabled) { background: var(--sbh-control-hover); }
+.sbh-card-action:disabled { cursor: default; opacity: 0.45; }
+.sbh-card-action--off, .sbh-card-action--off:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sbh-danger) 28%, var(--sbh-stage-bg));
+  color: color-mix(in srgb, var(--sbh-danger) 55%, var(--sbh-control-text));
+}
+.sbh-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  /* Rounded squares, like Slack's own avatars. */
+  border-radius: 22%;
+  color: #ffffff;
+  font-weight: 900;
+  box-shadow: 0 0 0 0 transparent;
+  transition: box-shadow 0.15s ease;
+}
+.sbh-avatar img, .sbh-avatar-initials { display: grid; place-items: center; width: 100%; height: 100%; object-fit: cover; }
+.sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
+.sbh-card .sbh-avatar { margin: 4px; }
+.sbh-card--expanded .sbh-card-main { padding-left: 8px; }
+.sbh-speaker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--sbh-tile-bg);
+}
+.sbh-speaker .sbh-video { position: absolute; inset: 0; }
+.sbh-speaker-name {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000000a0;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sbh-rail-icon { position: relative; }
+.sbh-rail-live {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--dt_color-theme-base-pry, #1a1d21);
+  border-radius: 50%;
+  background: var(--dt_color-brand-core-slack-green, #2eb67d);
+}
 .sbh-cc {
   position: absolute;
   z-index: 2;

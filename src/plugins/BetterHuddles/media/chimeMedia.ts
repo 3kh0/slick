@@ -215,6 +215,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     setScreenShare: video.setScreenShare,
     bindTile: video.bindTile,
     unbindTile: video.unbindTile,
+    tileStream: video.tileStream,
     setVideoDisplayHeight: video.setVideoDisplayHeight,
     stop,
   };

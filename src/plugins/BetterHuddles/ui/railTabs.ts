@@ -1,0 +1,47 @@
+// The Huddle tab in Slack's left rail: where it goes and how it takes over the selection.
+
+import type { RailTabState } from './callNavigation.ts';
+
+export const HUDDLE_TAB_ID = 'slick-huddle';
+const ACTIVE_CLASS = 'p-tab_rail__button--active';
+// Slack's own rail tabs (the Preferences dialog's Tabs never has these).
+const RAIL_TAB_IDS = new Set(['activity', 'activity-inbox', 'dms', 'later', 'unified-files', 'platform', 'today']);
+
+export interface RailTab {
+  id?: string;
+  className?: string;
+  onClick?: (id: string, event: React.UIEvent) => void;
+}
+
+export const isRailTabs = (tabs: RailTab[] | undefined) =>
+  Array.isArray(tabs) &&
+  tabs.some((tab) => tab.id === 'home') &&
+  tabs.some((tab) => tab.id !== undefined && RAIL_TAB_IDS.has(tab.id));
+
+/**
+ * The rail with the Huddle tab first. While the call is on screen it's the
+ * selected tab, and picking any of Slack's tabs calls `onLeave` first. The tab
+ * isn't draggable (no `buttonWrapper`), and Slack's reordering works from its
+ * own indices, so it never ends up in `tab_rail_customization_order`.
+ */
+export function withHuddleTab<T extends RailTab>(
+  tabs: T[],
+  huddleTab: T,
+  state: RailTabState,
+  onLeave: () => void,
+): T[] {
+  if (state === 'hidden') return tabs;
+  if (state === 'shown') return [huddleTab, ...tabs];
+  const slackTabs = tabs.map((tab) => ({
+    ...tab,
+    className: tab.className
+      ?.split(' ')
+      .filter((name) => name !== ACTIVE_CLASS)
+      .join(' '),
+    onClick: (id: string, event: React.UIEvent): void => {
+      onLeave();
+      tab.onClick?.(id, event);
+    },
+  }));
+  return [{ ...huddleTab, className: `${huddleTab.className ?? ''} ${ACTIVE_CLASS}`.trim() }, ...slackTabs];
+}

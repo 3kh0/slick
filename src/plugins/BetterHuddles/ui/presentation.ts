@@ -8,12 +8,15 @@ export function createCallPresentation({
   mount,
   onClose,
   onBlocked,
+  onDetachedChange = () => {},
 }: {
   document: Document;
   open: () => Surface | null;
   mount: (document: Document, detached: boolean) => () => void;
   onClose: () => void;
   onBlocked: () => void;
+  /** The call moved into or out of its own window. */
+  onDetachedChange?: (detached: boolean) => void;
 }) {
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
@@ -25,6 +28,7 @@ export function createCallPresentation({
     unmount?.();
     unmount = null;
     detached = false;
+    onDetachedChange(false);
     onClose();
   }
 
@@ -36,6 +40,7 @@ export function createCallPresentation({
     previous?.removeEventListener('pagehide', closed);
     previous?.close();
     detached = false;
+    onDetachedChange(false);
   }
 
   function show(separate: boolean) {
@@ -50,6 +55,7 @@ export function createCallPresentation({
     if (separate && !popup) onBlocked();
     popup?.addEventListener('pagehide', closed);
     unmount = mount(popup?.document ?? document, detached);
+    onDetachedChange(detached);
     popup?.focus();
   }
 
