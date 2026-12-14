@@ -1,5 +1,4 @@
 import { SlickPlugin, type MenuTemplateItem } from '$slick';
-import { NOTIFICATION_THUNKS } from '../SelfCare/break.ts';
 import {
   Editor,
   ManagePanel,
@@ -88,7 +87,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly requiredAPIs = ['redux', 'members', 'elements', 'modal'] as const;
+  static readonly requiredAPIs = ['notifications', 'redux', 'members', 'elements', 'modal'] as const;
   static readonly liveSettings = Object.keys(meta.settings);
 
   private store!: Store<FocusState>;
@@ -386,21 +385,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private patchNotifications() {
-    const quiet = (args: unknown[]) => {
-      if (!this.active) return false;
-      const channel = notificationChannel(args[0]);
-      return !!channel && this.levelOf(channel) !== 'notify';
-    };
-    for (const name of NOTIFICATION_THUNKS) {
-      this.api.redux.patchThunk(
-        name,
-        (original) =>
-          function (this: unknown, ...args: unknown[]) {
-            // Veto before Slack plays a sound, bounces the dock or hands content to the OS.
-            return quiet(args) ? () => Promise.resolve() : original.apply(this, args);
-          },
-      );
-    }
+    this.api.notifications.filter(({ payload }) => {
+      if (!this.active) return true;
+      const channel = notificationChannel(payload);
+      return !channel || this.levelOf(channel) === 'notify';
+    });
   }
 
   private patchUnreads() {

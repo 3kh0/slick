@@ -31,6 +31,8 @@ export type NotificationContext = {
   readonly channelId?: string;
   readonly teamId?: string;
   readonly isCall: boolean;
+  /** Slack's own argument to the thunk, for shapes the fields above don't cover. Never mutate it. */
+  readonly payload?: unknown;
 };
 
 /** Changes to the banner Slack builds for one alert. */
@@ -103,6 +105,7 @@ function context(name: NotificationContext['name'], payload: any, state?: () => 
     ),
     teamId: id(payload?.teamId, payload?.team_id, payload?.team?.id, payload?.team, message?.team),
     isCall: !!payload?.options?.is_call_notification,
+    payload,
   };
 }
 
