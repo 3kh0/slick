@@ -15,6 +15,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - FocusProfiles' switcher now looks like Slack's Create menu, with a short description under each profile.
 - FocusProfiles hides sidebar sections that have nothing left to show.
 - FocusProfiles shows a sharper profile icon, in a circle, on pages it hides.
+- FocusProfiles can hide any sidebar page, including ones Slack adds later, like Agent sessions.
 
 ## Build 171
 

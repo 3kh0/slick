@@ -12,7 +12,9 @@ import {
   applySchedule,
   chooseProfile,
   classify,
+  coerceSidebarPages,
   coerceState,
+  DEFAULT_PAGES,
   hasRule,
   isConversationId,
   isUserId,
@@ -22,6 +24,7 @@ import {
   notificationChannel,
   pageForRow,
   pageForView,
+  pageLabel,
   personLevel,
   resolveLevel,
   toggleRule,
@@ -30,7 +33,9 @@ import {
   type Profile,
   type Rule,
   type RuleKind,
+  type PageId,
   type Sections,
+  type SidebarPage,
 } from './rules.ts';
 import { primaryView } from '../ChatTabs/tabs.ts';
 import { Blocked } from './blocked.tsx';
@@ -38,9 +43,11 @@ import { css } from './style.ts';
 import {
   activityChannel,
   keep,
+  mergePages,
   mpimLabel,
   projectSuggestions,
   readSections,
+  sidebarPageIds,
   sliceKeys,
   viewConversation,
   withoutEmptySections,
@@ -73,6 +80,7 @@ type HeldStatus = {
 };
 
 const STATE_KEY = 'state';
+const PAGES_KEY = 'sidebarPages';
 const TICK_MS = 30_000;
 const SYNC_MS = 15_000;
 // Our own status change reaches Slack's store over RTM; don't mistake the lag for a manual edit.
@@ -104,6 +112,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   private store!: Store<FocusState>;
   private sections!: Store<SectionInfo[]>;
+  private sidebarPages!: Store<SidebarPage[]>;
   private switcherOpen!: Store<boolean>;
   private switcherAnchor!: Store<HTMLElement | null>;
   private focus!: Store<string | null>;
@@ -131,6 +140,12 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   async start() {
     this.store = new this.api.Store<FocusState>({ profiles: [], active: null, scheduled: null });
     this.sections = new this.api.Store<SectionInfo[]>([]);
+    this.sidebarPages = new this.api.Store<SidebarPage[]>(DEFAULT_PAGES);
+    void this.api.storage.get<unknown>(PAGES_KEY, null).then((stored) => {
+      const pages = coerceSidebarPages(stored);
+      // The sidebar may have been read already, and that's newer.
+      if (pages && this.api.isActive() && this.sidebarPages.get() === DEFAULT_PAGES) this.sidebarPages.set(pages);
+    });
     this.switcherOpen = new this.api.Store<boolean>(false);
     this.switcherAnchor = new this.api.Store<HTMLElement | null>(null);
     this.focus = new this.api.Store<string | null>(null);
@@ -308,6 +323,15 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       this.api.redux.usePatchVersion();
       this.store.use();
       const profile = this.active;
+      const pageIds = Array.isArray(props.rows) ? sidebarPageIds(props.rows) : [];
+      const pagesSignature = pageIds.join();
+      React.useEffect(() => {
+        if (!pageIds.length) return;
+        this.syncPages(pageIds);
+        // Virtual list rows can land after this commit.
+        const retry = setTimeout(() => this.syncPages(pageIds), 1000);
+        return () => clearTimeout(retry);
+      }, [pagesSignature, profile?.id]);
       const rows = Array.isArray(props.rows)
         ? keep(props.rows, (row) =>
             row?.type === 'channel' ? !this.hides(row.id) : !profile || !pageForRow(profile, row?.key),
@@ -350,6 +374,20 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const dms = Array.isArray(props.dms) ? keep(props.dms, (dm) => !this.hides(dm?.channel?.id)) : props.dms;
       return <Original {...props} channelIds={channelIds} dms={dms} />;
     });
+  }
+
+  /** Follows the sidebar's pages, so the editor can offer ones Slack adds. */
+  private syncPages(ids: PageId[]) {
+    const previous = this.sidebarPages.get();
+    const next = mergePages(previous, ids, (id) => {
+      const name = document.querySelector<HTMLElement>(
+        `.c-virtual_list__item[data-item-key="${CSS.escape(id)}"] .p-channel_sidebar__name`,
+      );
+      return name?.textContent?.trim() || undefined;
+    });
+    if (next === previous) return;
+    this.sidebarPages.set(next);
+    void this.api.storage.set(PAGES_KEY, next);
   }
 
   private shownCache = new WeakMap<object, { version: number; out: unknown[] }>();
@@ -554,7 +592,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     if (!profile || !id || this.revealed.has(id)) return null;
     const page = pageForView(profile, id);
     let title: string;
-    if (page) title = page.label;
+    if (page) title = pageLabel(page, this.sidebarPages.get());
     else {
       // Until sections load, their channels look hidden.
       if (!this.sectionsLoaded && profile.rules.some((rule) => rule.kind === 'section')) return null;
@@ -831,6 +869,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return {
       store: this.store,
       sections: this.sections,
+      pages: this.sidebarPages,
       focus: this.focus,
       setState: this.setState,
       candidates: this.candidates,

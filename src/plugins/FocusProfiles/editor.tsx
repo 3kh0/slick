@@ -6,13 +6,14 @@ import {
   LEVELS,
   newProfile,
   nextProfileName,
-  PAGES,
+  pageLabel,
   type FocusState,
   type Level,
   type Mode,
   type Profile,
   type Rule,
   type RuleKind,
+  type SidebarPage,
   type Window,
 } from './rules.ts';
 import { DAY_PRESETS, dayPreset, SHORT_DAYS, summarize, type DayPreset } from './summary.ts';
@@ -30,6 +31,8 @@ export type EmojiTrigger = React.ComponentType<{
 export type EditorContext = {
   store: Store<FocusState>;
   sections: Store<SectionInfo[]>;
+  /** The sidebar's pages, as last seen. */
+  pages: Store<SidebarPage[]>;
   /** A profile to open next, set when something outside the editor opens it. */
   focus: Store<string | null>;
   setState(update: (state: FocusState) => FocusState): void;
@@ -202,6 +205,14 @@ function ProfileDetail({
 }) {
   const [confirming, setConfirming] = React.useState(false);
   const { Button, BasicSelect } = ctx.elements;
+  const known = ctx.pages.use();
+  // Pages the sidebar no longer shows stay listed while chosen, so they can be cleared.
+  const pages = [
+    ...known,
+    ...profile.pages
+      .filter((id) => !known.some((page) => page.id === id))
+      .map((id) => ({ id, label: pageLabel(id, known) })),
+  ];
   const status = profile.status;
   const fallback = profile.mode === 'allow' ? 'Hide' : 'Show and notify';
   const dmOptions: SelectOption[] = [{ value: DEFAULT, label: `${fallback} (default)` }, ...LEVEL_OPTIONS];
@@ -230,7 +241,7 @@ function ProfileDetail({
           <span>{active ? 'On' : 'Off'}</span>
         </label>
       </div>
-      <div className="c-hint slick-focus-summary">{summarize(profile, formatTime)}</div>
+      <div className="c-hint slick-focus-summary">{summarize(profile, formatTime, known)}</div>
 
       <div className="slick-focus-divider" />
 
@@ -306,14 +317,14 @@ function ProfileDetail({
           Hidden pages leave your sidebar, and are covered up if you open them another way, like a keyboard shortcut.
         </div>
         <div className="slick-focus-pages">
-          {PAGES.map((page) => (
+          {pages.map((page) => (
             <Check
               key={page.id}
               checked={profile.pages.includes(page.id)}
               onChange={(on) =>
                 update((p) => ({
                   ...p,
-                  pages: PAGES.map((each) => each.id).filter((id) => (id === page.id ? on : p.pages.includes(id))),
+                  pages: pages.map((each) => each.id).filter((id) => (id === page.id ? on : p.pages.includes(id))),
                 }))
               }
               label={page.label}

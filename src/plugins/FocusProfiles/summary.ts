@@ -1,4 +1,4 @@
-import { PAGES, type Profile, type RuleKind, type Window } from './rules.ts';
+import { pageLabel, type Profile, type RuleKind, type SidebarPage, type Window } from './rules.ts';
 
 export type DayPreset = 'everyday' | 'weekdays' | 'weekends' | 'custom';
 
@@ -71,9 +71,13 @@ export function describeRules(profile: Pick<Profile, 'mode' | 'rules'>): string 
 }
 
 /** One line for the profile list: what it shows, when it runs, and what else it changes. */
-export function summarize(profile: Profile, formatTime?: (time: string) => string): string {
+export function summarize(
+  profile: Profile,
+  formatTime?: (time: string) => string,
+  known?: readonly SidebarPage[],
+): string {
   const parts = [describeRules(profile)];
-  const pages = PAGES.filter((page) => profile.pages.includes(page.id)).map((page) => page.label);
+  const pages = profile.pages.map((id) => pageLabel(id, known));
   if (pages.length) parts.push(pages.length <= 2 ? `Hides ${listPhrase(pages)}` : `Hides ${pages.length} pages`);
   const [first, ...rest] = profile.schedule;
   if (first) parts.push(describeWindow(first, formatTime) + (rest.length ? ` (+${rest.length} more)` : ''));

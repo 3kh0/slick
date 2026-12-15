@@ -1,5 +1,5 @@
 // Adapted from BetterBlock's filters: these hide by conversation, not by sender.
-import { isConversationId, isUserId, type Sections } from './rules.ts';
+import { isConversationId, isUserId, pageLabel, type PageId, type Sections, type SidebarPage } from './rules.ts';
 
 type Data = Record<string, any>;
 export type Hides = { conversation(id: string): boolean; person(id: string): boolean };
@@ -112,6 +112,29 @@ export function withoutEmptySections<T extends Data>(rows: T[], hides: (id: unkn
     at = end;
   }
   return out ?? rows;
+}
+
+/** The keys of the page links above the sidebar's first divider or section. */
+export function sidebarPageIds(rows: readonly Data[]): PageId[] {
+  const ids: PageId[] = [];
+  for (const row of rows) {
+    if (row?.type === 'divider' || row?.type === 'sectionHeading') break;
+    if (row?.role === 'treeitem' && typeof row.key === 'string') ids.push(row.key);
+  }
+  return ids;
+}
+
+/** The sidebar's pages in its order, keeping labels from before when a page isn't on screen to read. */
+export function mergePages(
+  previous: readonly SidebarPage[],
+  ids: readonly PageId[],
+  labelOf: (id: PageId) => string | undefined,
+): SidebarPage[] {
+  const next = ids.map((id) => ({ id, label: labelOf(id) || pageLabel(id, previous) }));
+  const same =
+    next.length === previous.length &&
+    next.every((page, index) => page.id === previous[index]!.id && page.label === previous[index]!.label);
+  return same ? (previous as SidebarPage[]) : next;
 }
 
 /** The conversation a view shows; a thread pane's view id is just "thread". */

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mpimLabel, viewConversation, withoutEmptySections, withoutHiddenChannels } from './surfaces.ts';
+import {
+  mergePages,
+  mpimLabel,
+  sidebarPageIds,
+  viewConversation,
+  withoutEmptySections,
+  withoutHiddenChannels,
+} from './surfaces.ts';
 
 test('mpimLabel names the other people, or falls back to the handles', () => {
   const names: Record<string, string> = { U1: 'Ada', U2: 'Grace', U3: 'Me' };
@@ -58,5 +65,36 @@ test('withoutEmptySections drops sections left with only add buttons', () => {
   assert.equal(
     withoutEmptySections(rows, () => false),
     rows,
+  );
+});
+
+test('sidebarPageIds reads the page links above the first divider', () => {
+  const rows = [
+    { type: 'spacer', key: 'top-padding-spacer', role: null },
+    { type: 'pageLink', key: 'Punreads', role: 'treeitem' },
+    { type: 'agentSessionsLink', key: 'CodeChannelsBrowser', role: 'treeitem' },
+    { type: 'divider', key: 'pagesDivider' },
+    { type: 'channel', key: 'C1', role: 'treeitem' },
+  ];
+  assert.deepEqual(sidebarPageIds(rows), ['Punreads', 'CodeChannelsBrowser']);
+});
+
+test('mergePages follows the sidebar and keeps labels it cannot read', () => {
+  const previous = [
+    { id: 'Punreads', label: 'Unread messages' },
+    { id: 'Pdrafts', label: 'Drafts & sent' },
+  ];
+  const labels: Record<string, string> = { CodeChannelsBrowser: 'Agent sessions' };
+  assert.deepEqual(
+    mergePages(previous, ['Punreads', 'CodeChannelsBrowser', 'Pnew_thing'], (id) => labels[id]),
+    [
+      { id: 'Punreads', label: 'Unread messages' },
+      { id: 'CodeChannelsBrowser', label: 'Agent sessions' },
+      { id: 'Pnew_thing', label: 'New thing' },
+    ],
+  );
+  assert.equal(
+    mergePages(previous, ['Punreads', 'Pdrafts'], () => undefined),
+    previous,
   );
 });
