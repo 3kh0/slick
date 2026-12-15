@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  composerDestinations,
+  hidesDestinationOption,
   mergePages,
   mpimLabel,
   sidebarPageIds,
@@ -97,4 +99,23 @@ test('mergePages follows the sidebar and keeps labels it cannot read', () => {
     mergePages(previous, ['Punreads', 'Pdrafts'], () => undefined),
     previous,
   );
+});
+
+test('composerDestinations collects the picked conversation and every channel destination', () => {
+  assert.deepEqual(
+    composerDestinations({
+      contextChannelId: 'C1',
+      draft: { destinations: [{ channel_id: 'C1' }, { channel_id: 'G2' }, { user_ids: ['U1'] }, null] },
+    }),
+    ['C1', 'G2'],
+  );
+  assert.deepEqual(composerDestinations({ draft: { destinations: [] } }), []);
+});
+
+test('hidesDestinationOption checks conversations and people, and keeps other rows', () => {
+  const hides = { conversation: (id: string) => id === 'C1', person: (id: string) => id === 'U1' };
+  assert.equal(hidesDestinationOption({ value: 'C1' }, hides), true);
+  assert.equal(hidesDestinationOption({ value: 'C2' }, hides), false);
+  assert.equal(hidesDestinationOption({ value: 'U1' }, hides), true);
+  assert.equal(hidesDestinationOption({ value: 'workspace_invite' }, hides), false);
 });

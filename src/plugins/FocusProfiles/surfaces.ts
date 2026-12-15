@@ -137,6 +137,22 @@ export function mergePages(
   return same ? (previous as SidebarPage[]) : next;
 }
 
+/** A New message "To:" option, which names a conversation or a person by its `value`. */
+export function hidesDestinationOption(option: Data, hides: Hides): boolean {
+  const id = option?.value;
+  if (isConversationId(id)) return hides.conversation(id);
+  return isUserId(id) ? hides.person(id) : false;
+}
+
+/** The conversations a New message draft is addressed to. */
+export function composerDestinations(props: Data): string[] {
+  const ids = new Set<string>();
+  if (isConversationId(props.contextChannelId)) ids.add(props.contextChannelId);
+  for (const destination of Array.isArray(props.draft?.destinations) ? props.draft.destinations : [])
+    if (isConversationId(destination?.channel_id)) ids.add(destination.channel_id);
+  return [...ids];
+}
+
 /** The conversation a view shows; a thread pane's view id is just "thread". */
 export function viewConversation(view: Data | null | undefined): string | undefined {
   const channel = String(view?.params?.threadId ?? '').split('-')[0];

@@ -17,6 +17,9 @@ export const css = `
 }
 .slick-focus-menu__shortcut { display: inline-flex; align-items: center; gap: 8px; }
 
+.slick-focus-subheader { display: contents; }
+.slick-focus-subheader--hidden .p-composer_page__destination_actions { display: none; }
+
 .slick-focus-blocked {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   flex: 1 1 auto; height: 100%; min-height: 0; padding: 40px 24px; text-align: center;

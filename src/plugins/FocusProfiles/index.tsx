@@ -42,6 +42,8 @@ import { Blocked } from './blocked.tsx';
 import { css } from './style.ts';
 import {
   activityChannel,
+  composerDestinations,
+  hidesDestinationOption,
   keep,
   mergePages,
   mpimLabel,
@@ -560,6 +562,46 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   // ---- hidden views ------------------------------------------------------
 
   private patchViews() {
+    // New message shows the picked conversation's recent history and sends straight to it.
+    this.api.patchComponent<Data>('MessageListPreview', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      const blocked = this.blocked(props.channelId);
+      return blocked ? <Blocked {...blocked} /> : <Original {...props} />;
+    });
+    this.api.patchComponent<Data>('ComposerPage', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      const hidden = this.active && composerDestinations(props).some((id) => this.blocked(id));
+      return <Original {...props} draftIsDisabled={props.draftIsDisabled || !!hidden} />;
+    });
+    // Its search, huddle and member buttons act on the picked conversation.
+    this.api.patchComponent<Data>('ComposerSubheader', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      const hidden = [props.channelId, ...composerDestinations(props)].some((id) => this.blocked(id));
+      return (
+        <div className={hidden ? 'slick-focus-subheader slick-focus-subheader--hidden' : 'slick-focus-subheader'}>
+          <Original {...props} />
+        </div>
+      );
+    });
+    this.api.patchComponent<Data>('ConnectedSearcherSelect', (Original) => (props) => {
+      const processOptions = props.processOptions;
+      const destination = props.selectId === 'composer_page__destination' && typeof processOptions === 'function';
+      const filtered = React.useMemo(
+        () =>
+          destination
+            ? async (...args: unknown[]) => {
+                const options = await processOptions(...args);
+                if (!this.active || !Array.isArray(options)) return options;
+                return keep(options, (option) => !hidesDestinationOption(option, this.suggestionHides));
+              }
+            : processOptions,
+        [destination, processOptions],
+      );
+      return <Original {...props} processOptions={filtered} />;
+    });
     const NoContainer: ViewContainer = React.createContext<ViewInfo | null>(null);
     this.api.patchComponent<Data>('RenderedViewContents', (Original) => (props) => {
       this.api.redux.usePatchVersion();
