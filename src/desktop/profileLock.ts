@@ -1,22 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function clearStaleProfileLock(dir: string): void {
+export function profileLockState(dir: string): 'none' | 'live' | 'stale' {
   let owner: string;
   try {
     owner = fs.readlinkSync(path.join(dir, 'SingletonLock'));
   } catch {
-    return;
+    return 'none';
   }
   const match = /-(\d+)$/.exec(owner);
   const pid = Number(match?.[1]);
-  if (!Number.isSafeInteger(pid) || pid <= 0) return;
+  if (!Number.isSafeInteger(pid) || pid <= 0) return 'live';
   try {
     process.kill(pid, 0);
-    return;
+    return 'live';
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return;
+    return (error as NodeJS.ErrnoException).code === 'ESRCH' ? 'stale' : 'live';
   }
+}
+
+export function clearStaleProfileLock(dir: string): void {
+  if (profileLockState(dir) !== 'stale') return;
   for (const name of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
     const file = path.join(dir, name);
     try {
