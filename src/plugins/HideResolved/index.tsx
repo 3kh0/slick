@@ -154,6 +154,11 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
         <Toggle />
       </Original>
     ));
+    this.api.setStyle(
+      `.slick-hide-resolved-button[aria-pressed="true"] { color: var(--dt_color-content-hgl-1, #1d9bd1); }
+.slick-hide-resolved-button[aria-pressed="true"] svg { transform: rotate(180deg); }`,
+      'button',
+    );
   }
 
   private patchHeader() {
