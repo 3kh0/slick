@@ -35,6 +35,7 @@ export const PLUGINS = [
   'IgnoreTime',
   'InstalledApps',
   'LastSeen',
+  'LetMeIn',
   'LetMeSee',
   'LocalTime',
   'MentionProfiles',
