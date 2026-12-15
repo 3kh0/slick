@@ -1,9 +1,10 @@
-import { app, BrowserWindow, clipboard } from 'electron';
+import { BrowserWindow, clipboard } from 'electron';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SlickMainPlugin } from '$slick';
 import { serialQueue } from '../../shared/queue.ts';
 import { connectionConfig, type ConnectionStatus } from './connection.ts';
 import { executionScript } from './execution.ts';
+import { focusForInput, releaseFocus } from './focus.ts';
 import { id } from './meta.ts';
 import { toolNames, type AgentTool, type ToolAccessState } from './toolAccess.ts';
 
@@ -143,21 +144,7 @@ export default {
                   image = image.resize({ width: Number(args.max_width) });
                 return { __slickImage: true, data: image.toPNG().toString('base64') };
               }
-              if (action === 'click' || action === 'keypress' || action === 'hover') {
-                window.show();
-                app.focus({ steal: true });
-                window.focus();
-                window.webContents.focus();
-                // a background dev app on macOS refuses focus, and unfocused windows drop input
-                if (
-                  process.platform === 'darwin' &&
-                  process.env.SLICK_BACKGROUND === '1' &&
-                  !BrowserWindow.getFocusedWindow()
-                )
-                  throw new Error(
-                    'This dev app is running in the background and cannot take input. Use `bun run cdp click/press`, or click into Slick first.',
-                  );
-              }
+              if (action === 'click' || action === 'keypress' || action === 'hover') await focusForInput(window);
               if (action === 'click' || action === 'hover') {
                 const point = await execute(window, 'locate', args, scope);
                 const zoom = window.webContents.getZoomFactor();
@@ -242,6 +229,7 @@ export default {
     return async () => {
       disposed = true;
       controller.abort();
+      releaseFocus();
       removeSettings();
       rotate = undefined;
       configureTools = undefined;
