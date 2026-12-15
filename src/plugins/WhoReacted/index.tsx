@@ -13,10 +13,9 @@ type Member = { isUnknown?: boolean; isNonExistent?: boolean; profile?: Record<s
 const NO_REACTORS: string[] = [];
 
 /** Slack's 16px avatar images as `1x\t2x` lines: a primitive, so the store selector's result stays stable. */
-function avatarImages(members: Record<string, Member | undefined> | undefined, ids: string[]): string {
-  return ids
-    .map((id) => {
-      const member = members?.[id];
+function avatarImages(members: (Member | undefined)[]): string {
+  return members
+    .map((member) => {
       const profile = member && !member.isUnknown && !member.isNonExistent ? member.profile : undefined;
       const src = profile?.image_24 || profile?.image_32 || profile?.image_48;
       return typeof src === 'string' ? `${src}\t${typeof profile?.image_32 === 'string' ? profile.image_32 : ''}` : '';
@@ -45,7 +44,10 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
     const users = React.useContext(this.ReactorsContext);
     const max = this.maxAvatars;
     const shown = React.useMemo(() => users.slice(0, max), [users, max]);
-    const images = this.api.redux.useReduxState((state) => avatarImages(state.members, shown)) ?? '';
+    const images =
+      this.api.redux.useReduxState((state) =>
+        avatarImages(shown.map((id) => this.api.members.readMember(state, id) as Member | undefined)),
+      ) ?? '';
     const pairs = images.split('\n');
 
     React.useEffect(() => {

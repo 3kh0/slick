@@ -76,6 +76,8 @@ function lookup<K extends Wanted>(key: K): Converters[K] | undefined {
       }
       return !missing;
     });
+    // Modules that load later still fill `found`, so a synchronous caller finds them.
+    for (const wanted of [...NAMED, 'Delta'] as Wanted[]) if (!found[wanted]) void load(wanted);
   }
   return found[key];
 }

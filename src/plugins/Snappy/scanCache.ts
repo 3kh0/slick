@@ -7,11 +7,23 @@ type Stored = { key: string; sheets: Record<string, { count: number; paths: stri
 /** Keeps only the sheets seen this session, so hrefs from old Slack builds drop out. */
 export function storedScanCache(storage: Storage, name: string, key: string): ScanCache {
   let previous: Stored['sheets'] = {};
+  let written: string | null = null;
   try {
-    const value = JSON.parse(storage.getItem(name) ?? 'null') as Stored | null;
+    written = storage.getItem(name);
+    const value = JSON.parse(written ?? 'null') as Stored | null;
     if (value?.key === key && value.sheets) previous = value.sheets;
   } catch {}
   const current: Stored['sheets'] = {};
+  let queued = false;
+  const write = () => {
+    queued = false;
+    const value = JSON.stringify({ key, sheets: current });
+    if (value === written) return;
+    try {
+      storage.setItem(name, value);
+      written = value;
+    } catch {}
+  };
   return {
     get(href): SheetEntry | undefined {
       const entry = previous[href];
@@ -22,9 +34,10 @@ export function storedScanCache(storage: Storage, name: string, key: string): Sc
     },
     set(href, entry) {
       current[href] = { count: entry.count, paths: entry.paths.map((path) => path.join('.')).join(',') };
-      try {
-        storage.setItem(name, JSON.stringify({ key, sheets: current }));
-      } catch {}
+      if (!queued) {
+        queued = true;
+        queueMicrotask(write);
+      }
     },
   };
 }

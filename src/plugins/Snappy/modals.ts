@@ -93,6 +93,8 @@ export function persistDragSuppression(component: unknown): Stoppable {
     const doc = documentOf(this);
     if (!doc || this.hasAcquiredDragRegionSuppression) return;
     this.hasAcquiredDragRegionSuppression = true;
+    // A closed pop-out window's document would otherwise stay reachable until Snappy stops.
+    for (const other of overlays.keys()) if (!other.defaultView) overlays.delete(other);
     let overlay = overlays.get(doc);
     if (!overlay?.element.isConnected) {
       const element = doc.createElement('div');

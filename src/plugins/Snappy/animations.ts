@@ -60,5 +60,13 @@ export function shortenAnimations(root: Document, { all = false } = {}): { stop(
     }
   };
   root.addEventListener('animationstart', onStart, true);
+  if (all) {
+    for (const animation of root.getAnimations()) {
+      const effect = animation.effect as unknown as Effect | null;
+      if (!effect || !('animationName' in animation) || seen.has(animation)) continue;
+      seen.add(animation);
+      shorten(animation, effect, true);
+    }
+  }
   return { stop: () => root.removeEventListener('animationstart', onStart, true) };
 }

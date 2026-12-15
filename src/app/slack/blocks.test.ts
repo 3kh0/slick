@@ -85,3 +85,13 @@ test('conversions wait for converters that load after first use', async () => {
   assert.deepEqual((await delta).ops, ['op']);
   assert.throws(() => blocks.fromDeltaNow([]), /redux store unavailable/);
 });
+
+test('a converter that loads after an earlier lookup is ready for the first synchronous call', async () => {
+  const { blocks, load } = fixture();
+  const api = await blocks.blocksReady;
+  load({ Delta });
+  await api.makeDelta([]);
+  load({ convertDeltaToBlocks() {} });
+  await Promise.resolve();
+  assert.throws(() => blocks.fromDeltaNow([]), /redux store unavailable/);
+});

@@ -107,28 +107,32 @@ test('with all, ends every timed animation and cancels loops', () => {
   Object.defineProperty(globalThis, 'Element', { value: FakeElement, configurable: true });
   try {
     const listeners = new Map<string, (event: unknown) => void>();
+    const pulse = effect([{ opacity: '0' }, { opacity: '1' }], { iterations: Infinity });
+    let cancelled = 0;
+    const running = [{ animationName: 'pulse', effect: pulse, cancel: () => cancelled++ }];
     const root = {
       addEventListener: (type: string, fn: (event: unknown) => void) => listeners.set(type, fn),
       removeEventListener: (type: string, fn: unknown) => listeners.get(type) === fn && listeners.delete(type),
+      getAnimations: () => running,
     };
     const target = new FakeElement();
     const toast = effect([{ opacity: '0' }, { opacity: '1' }], { duration: 3000 });
     const spinner = effect([{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }], { iterations: Infinity });
     const scroll = effect([{ opacity: '0' }, { opacity: '1' }], { duration: 'auto' });
     for (const e of [toast, spinner, scroll]) e.target = target as unknown as Element;
-    let cancelled = 0;
     target.animations = [
       { animationName: 'toast', effect: toast, cancel: () => cancelled++ },
       { animationName: 'spin', effect: spinner, cancel: () => cancelled++ },
       { animationName: 'scroll', effect: scroll, cancel: () => cancelled++ },
     ];
     const handle = shortenAnimations(root as unknown as Document, { all: true });
+    assert.equal(cancelled, 1, 'a loop already running when the switch turns on');
     for (const animationName of ['toast', 'spin', 'scroll']) {
       listeners.get('animationstart')!({ target, animationName, pseudoElement: '' });
     }
     assert.deepEqual(toast.updates, [{ duration: 0.01, delay: 0 }]);
     assert.equal(spinner.updates.length, 0);
-    assert.equal(cancelled, 1);
+    assert.equal(cancelled, 2);
     assert.equal(scroll.updates.length, 0);
     assert.equal(listeners.has('transitionrun'), false);
     handle.stop();

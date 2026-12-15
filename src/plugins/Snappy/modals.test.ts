@@ -58,7 +58,7 @@ function fakeDocument() {
     };
     return element;
   };
-  return { body, createElement };
+  return { body, createElement, defaultView: {} as object | null };
 }
 
 test('keeps one hidden overlay per document and restores Slack ownership on stop', () => {
@@ -168,4 +168,28 @@ test('adopts each react-modal copy once its trap appears and releases them on st
   assert.equal(disconnected, true);
   assert.deepEqual(keep, [true, false]);
   assert.deepEqual(removed, [kept]);
+});
+
+test('forgets the overlay of a closed window', () => {
+  const closed = fakeDocument();
+  const open = fakeDocument();
+  class Popover {
+    hasAcquiredDragRegionSuppression = false;
+    readonly doc: ReturnType<typeof fakeDocument>;
+    constructor(doc: ReturnType<typeof fakeDocument>) {
+      this.doc = doc;
+    }
+    get props() {
+      return { windowRef: { deref: () => ({ document: this.doc }) } };
+    }
+    acquireDragRegionSuppression() {}
+    releaseDragRegionSuppression() {}
+  }
+  const handle = persistDragSuppression(Popover);
+  new Popover(closed).acquireDragRegionSuppression();
+  closed.defaultView = null;
+  new Popover(open).acquireDragRegionSuppression();
+  handle.stop();
+  assert.equal(open.body.children.length, 0);
+  assert.equal(closed.body.children.length, 1, 'no longer tracked, so stop leaves the closed window alone');
 });

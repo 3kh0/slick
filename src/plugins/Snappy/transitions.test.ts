@@ -82,7 +82,7 @@ test('emits every transitioned selector in pre-order across nested rules', (t) =
   assert.deepEqual(selectors, ['.a', '.c', '.d', '&:hover', '.n0', '.n100', '.n200', '.e']);
 });
 
-test('replays a cached sheet by visiting only the rules a full walk acted on', (t) => {
+test('replays a cached sheet by visiting only the rules a full walk acted on', async (t) => {
   const data = new Map<string, string>();
   const storage = {
     getItem: (key: string) => data.get(key) ?? null,
@@ -97,7 +97,7 @@ test('replays a cached sheet by visiting only the rules a full walk acted on', (
       ...Array.from({ length: 200 + extra }, (_, i) => new FakeStyleRule(`.n${i}`, i === 150 ? 'left 5ms' : '')),
     ],
   });
-  const boot = (key: string, sheets: object[]) => {
+  const boot = async (key: string, sheets: object[]) => {
     const env = environment(t, sheets as { cssRules: object[] }[]);
     const visited: string[] = [];
     const emitted: string[] = [];
@@ -111,19 +111,38 @@ test('replays a cached sheet by visiting only the rules a full walk acted on', (
     const handle = overrideTransitions((css) => emitted.push(css), rewriter, storedScanCache(storage, 'scan', key));
     env.runUntil(60_000);
     handle.stop();
+    await Promise.resolve();
     return { visited, emitted };
   };
 
-  const full = boot('k1', [sheet()]);
+  const full = await boot('k1', [sheet()]);
   assert.equal(full.visited.length, 206);
-  const cached = boot('k1', [sheet()]);
+  const cached = await boot('k1', [sheet()]);
   assert.deepEqual(cached.visited, ['.a', ':is(.c)', '.d', '&:hover', '.n150']);
   assert.deepEqual(cached.emitted, full.emitted);
-  assert.equal(boot('k1', [sheet(1)]).visited.length, 207, 'a different rule count walks the whole sheet');
-  assert.equal(boot('k2', [sheet(1)]).visited.length, 207, 'a different key walks the whole sheet');
+  assert.equal((await boot('k1', [sheet(1)])).visited.length, 207, 'a different rule count walks the whole sheet');
+  assert.equal((await boot('k2', [sheet(1)])).visited.length, 207, 'a different key walks the whole sheet');
   assert.equal(
-    boot('k2', [{ ...sheet(1), href: null }]).visited.length,
+    (await boot('k2', [{ ...sheet(1), href: null }])).visited.length,
     207,
     'sheets without an href are never cached',
   );
+});
+
+test('the scan cache writes once per scan and skips unchanged data', async () => {
+  const writes: string[] = [];
+  const storage = {
+    getItem: () => writes.at(-1) ?? null,
+    setItem: (_: string, value: string) => void writes.push(value),
+  } as unknown as Storage;
+  const first = storedScanCache(storage, 'scan', 'k');
+  first.set('a.css', { count: 2, paths: [[0]] });
+  first.set('b.css', { count: 3, paths: [] });
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
+  const second = storedScanCache(storage, 'scan', 'k');
+  second.set('a.css', second.get('a.css')!);
+  second.set('b.css', second.get('b.css')!);
+  await Promise.resolve();
+  assert.equal(writes.length, 1);
 });
