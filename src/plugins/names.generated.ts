@@ -31,6 +31,7 @@ export const PLUGINS = [
   'HideResolved',
   'HoldForActions',
   'HuddleMuteDetector',
+  'HuddlePersist',
   'HumanCount',
   'IgnoreTime',
   'InstalledApps',
