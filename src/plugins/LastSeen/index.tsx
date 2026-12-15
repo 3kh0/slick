@@ -110,20 +110,23 @@ export default class LastSeen extends SlickPlugin<typeof meta.settings> {
       ));
     }
 
-    this.api.patchComponent<PresenceProps>('Presence', (Original) => (props) => {
-      const surface = React.useContext(this.Surface);
-      // Only where Slack already draws words, for someone else, who is away.
-      const id = props.showText && !props.isActive && !props.isSelf && !surface?.card ? surface?.userId : undefined;
-      const seen = this.useLastSeen(id);
-      if (!seen) return <Original {...props} />;
+    // Slack has shipped both names.
+    for (const name of ['Presence', 'BasePresence']) {
+      this.api.patchComponent<PresenceProps>(name, (Original) => (props) => {
+        const surface = React.useContext(this.Surface);
+        // Only where Slack already draws words, for someone else, who is away.
+        const id = props.showText && !props.isActive && !props.isSelf && !surface?.card ? surface?.userId : undefined;
+        const seen = this.useLastSeen(id);
+        if (!seen) return <Original {...props} />;
 
-      return (
-        <>
-          <Original {...props} showText={false} />
-          <span className="padding_left_50 slick-last-seen" aria-hidden="true">{`Last seen ${ago(seen)}`}</span>
-        </>
-      );
-    });
+        return (
+          <>
+            <Original {...props} showText={false} />
+            <span className="padding_left_50 slick-last-seen" aria-hidden="true">{`Last seen ${ago(seen)}`}</span>
+          </>
+        );
+      });
+    }
 
     // The hover card's presence has no text, so it gets a line of its own.
     this.api.patchComponent<ProfileProps>('LocalTime', (Original) => (props) => {

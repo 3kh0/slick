@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addTabMenuItem, addThreadTabAction, THREAD_TAB_ACTION } from './menu.ts';
+import { addTabMenuItem, addThreadTabAction, THREAD_TAB_ACTION, withTabMenuItem } from './menu.ts';
 
 test('the native context menu keeps its actions and adds the tab option next to window navigation', () => {
   let clicked = false;
@@ -41,4 +41,17 @@ test('reply menus add one native action beside reply without changing Slack acti
   assert.equal(next[0]![1]?.id, THREAD_TAB_ACTION);
   assert.equal(next[0]![2], source[0]![1]);
   assert.equal(addThreadTabAction(next), next);
+});
+
+test('withTabMenuItem covers menus given as a template or built on open', () => {
+  const items = [{ key: 'copy', label: 'Copy link' }];
+  const keys = (template: unknown) => (template as { key?: string }[]).map((item) => item.key);
+  const added = ['copy', 'slick-chat-tabs-open'];
+  assert.deepEqual(keys(withTabMenuItem({ template: items }, () => {}).template), added);
+  assert.deepEqual(keys(withTabMenuItem({ getTemplate: () => items }, () => {}).getTemplate?.()), added);
+  assert.equal(withTabMenuItem({ getTemplate: () => undefined }, () => {}).getTemplate?.(), undefined);
+  assert.deepEqual(
+    withTabMenuItem({}, () => {}),
+    {},
+  );
 });

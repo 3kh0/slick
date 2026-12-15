@@ -13,6 +13,20 @@ export function addTabMenuItem(template: MenuTemplateItem[], open: () => void): 
   return next;
 }
 
+export type MenuProps = { template?: unknown; getTemplate?: () => MenuTemplateItem[] | undefined };
+
+export function withTabMenuItem(props: MenuProps, open: () => void): MenuProps {
+  const { template, getTemplate } = props;
+  const next: MenuProps = {};
+  if (Array.isArray(template)) next.template = addTabMenuItem(template, open);
+  if (getTemplate)
+    next.getTemplate = () => {
+      const items = getTemplate();
+      return items && addTabMenuItem(items, open);
+    };
+  return next;
+}
+
 export const THREAD_TAB_ACTION = 'slick-chat-tabs-open-thread';
 export type MessageAction = { id: string; name?: string; [key: string]: unknown };
 
