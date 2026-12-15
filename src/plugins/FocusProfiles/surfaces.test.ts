@@ -51,6 +51,8 @@ test('withoutEmptySections drops sections left with only add buttons', () => {
     ...heading('C', ['C4'], true),
     ...heading('D', ['D1']),
     { type: 'addMore', key: 'addMoreDM' },
+    ...heading('E', []),
+    { type: 'addMore', key: 'addMoreE' },
     { type: 'spacer', key: 'spacer-footer' },
   ];
   const hidden = new Set(['C2', 'C3', 'D1']);
@@ -62,6 +64,9 @@ test('withoutEmptySections drops sections left with only add buttons', () => {
     'C1',
     'spacer-sectionHeading-C',
     'sectionHeading-C',
+    'spacer-sectionHeading-E',
+    'sectionHeading-E',
+    'addMoreE',
     'spacer-footer',
   ]);
   assert.equal(
@@ -75,6 +80,7 @@ test('sidebarPageIds reads the page links above the first divider', () => {
     { type: 'spacer', key: 'top-padding-spacer', role: null },
     { type: 'pageLink', key: 'Punreads', role: 'treeitem' },
     { type: 'agentSessionsLink', key: 'CodeChannelsBrowser', role: 'treeitem' },
+    { type: 'channel', key: 'C0', role: 'treeitem' },
     { type: 'divider', key: 'pagesDivider' },
     { type: 'channel', key: 'C1', role: 'treeitem' },
   ];
@@ -101,15 +107,18 @@ test('mergePages follows the sidebar and keeps labels it cannot read', () => {
   );
 });
 
-test('composerDestinations collects the picked conversation and every channel destination', () => {
+test('composerDestinations collects the picked conversation and every destination', () => {
   assert.deepEqual(
     composerDestinations({
       contextChannelId: 'C1',
-      draft: { destinations: [{ channel_id: 'C1' }, { channel_id: 'G2' }, { user_ids: ['U1'] }, null] },
+      channelId: 'D3',
+      draft: {
+        destinations: [{ channel_id: 'C1' }, { channel_id: 'G2' }, { user_ids: ['U1', 'W2', 'nope'] }, null],
+      },
     }),
-    ['C1', 'G2'],
+    { conversations: ['C1', 'D3', 'G2'], people: ['U1', 'W2'] },
   );
-  assert.deepEqual(composerDestinations({ draft: { destinations: [] } }), []);
+  assert.deepEqual(composerDestinations({ draft: { destinations: [] } }), { conversations: [], people: [] });
 });
 
 test('hidesDestinationOption checks conversations and people, and keeps other rows', () => {

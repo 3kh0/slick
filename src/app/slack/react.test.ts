@@ -287,6 +287,27 @@ test('lazy components scan missing exports once while keeping loaded components 
   assert.equal(AlreadyLoaded({ label: 'first render' }).type, DeferredComponent);
 });
 
+test("eager lazy components resolve before rendering and carry Slack's component tags", async () => {
+  const { react, load } = fixture();
+  let reads = 0;
+  load({
+    get unrelated() {
+      reads++;
+      return function OtherComponent() {};
+    },
+  });
+  reads = 0;
+  const Lazy = react.lazyComponent('TaggedItem', undefined, { eager: true });
+  assert.equal(reads, 1, 'an eager component looks before its first render');
+  function TaggedItem() {}
+  Object.assign(TaggedItem, { _isSlackMenuItem: true, other: true });
+  load({ TaggedItem });
+  await Promise.resolve();
+  assert.equal(Lazy._isSlackMenuItem, true);
+  assert.equal(Lazy.other, undefined);
+  assert.equal(Lazy({}).type, TaggedItem);
+});
+
 test('lazy components recover when their module arrives after the missing-component timeout', async () => {
   const { react, load, timers, errors } = fixture();
   const Lazy = react.lazyComponent('LateComponent');

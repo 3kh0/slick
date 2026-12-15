@@ -85,24 +85,24 @@ export function pageLabel(id: PageId, known: readonly SidebarPage[] = DEFAULT_PA
 
 export function coerceSidebarPages(value: unknown): SidebarPage[] | null {
   if (!Array.isArray(value)) return null;
-  const pages = value
-    .slice(0, MAX_PAGES)
-    .filter((page): page is SidebarPage => record(page) && typeof page.id === 'string' && PAGE_ID.test(page.id))
-    .map((page) => ({ id: page.id, label: text(page.label, 60) || pageLabel(page.id) }));
-  return pages.length ? pages : null;
+  const pages = new Map<PageId, SidebarPage>();
+  for (const page of value.slice(0, MAX_PAGES))
+    if (record(page) && typeof page.id === 'string' && PAGE_ID.test(page.id) && !pages.has(page.id))
+      pages.set(page.id, { id: page.id, label: text(page.label, 60) || pageLabel(page.id) });
+  return pages.size ? [...pages.values()] : null;
 }
 
 export const pageForRow = (profile: Pick<Profile, 'pages'>, row: unknown): PageId | undefined =>
   typeof row === 'string' && profile.pages.includes(row) ? row : undefined;
 
 export const pageForView = (profile: Pick<Profile, 'pages'>, view: unknown): PageId | undefined =>
-  profile.pages.find((id) => (PAGE_VIEWS[id] ?? [id]).includes(view as string));
+  profile.pages.find((id) => (Object.hasOwn(PAGE_VIEWS, id) ? PAGE_VIEWS[id]! : [id]).includes(view as string));
 
 function coercePages(value: unknown): PageId[] {
   if (!Array.isArray(value)) return [];
   const pages = new Set<PageId>();
   for (const each of value.slice(0, MAX_PAGES)) {
-    const id = typeof each === 'string' ? (LEGACY_PAGES[each] ?? each) : null;
+    const id = typeof each === 'string' ? (Object.hasOwn(LEGACY_PAGES, each) ? LEGACY_PAGES[each]! : each) : null;
     if (id && PAGE_ID.test(id)) pages.add(id);
   }
   return [...pages];

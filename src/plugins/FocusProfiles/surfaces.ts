@@ -106,6 +106,7 @@ export function withoutEmptySections<T extends Data>(rows: T[], hides: (id: unkn
     const empty =
       rows.slice(at + 1, end).every((row) => row?.type === 'addMore') &&
       Array.isArray(heading.channelIds) &&
+      heading.channelIds.length > 0 &&
       heading.channelIds.every(hides);
     if (empty) out ??= rows.slice(0, start);
     else out?.push(...rows.slice(start, end));
@@ -119,7 +120,7 @@ export function sidebarPageIds(rows: readonly Data[]): PageId[] {
   const ids: PageId[] = [];
   for (const row of rows) {
     if (row?.type === 'divider' || row?.type === 'sectionHeading') break;
-    if (row?.role === 'treeitem' && typeof row.key === 'string') ids.push(row.key);
+    if (row?.role === 'treeitem' && row.type !== 'channel' && typeof row.key === 'string') ids.push(row.key);
   }
   return ids;
 }
@@ -144,13 +145,16 @@ export function hidesDestinationOption(option: Data, hides: Hides): boolean {
   return isUserId(id) ? hides.person(id) : false;
 }
 
-/** The conversations a New message draft is addressed to. */
-export function composerDestinations(props: Data): string[] {
-  const ids = new Set<string>();
-  if (isConversationId(props.contextChannelId)) ids.add(props.contextChannelId);
-  for (const destination of Array.isArray(props.draft?.destinations) ? props.draft.destinations : [])
-    if (isConversationId(destination?.channel_id)) ids.add(destination.channel_id);
-  return [...ids];
+/** Who a New message draft is addressed to: conversations, and people it has no DM with yet. */
+export function composerDestinations(props: Data): { conversations: string[]; people: string[] } {
+  const conversations = new Set<string>();
+  const people = new Set<string>();
+  for (const id of [props.contextChannelId, props.channelId]) if (isConversationId(id)) conversations.add(id);
+  for (const destination of Array.isArray(props.draft?.destinations) ? props.draft.destinations : []) {
+    if (isConversationId(destination?.channel_id)) conversations.add(destination.channel_id);
+    for (const id of Array.isArray(destination?.user_ids) ? destination.user_ids : []) if (isUserId(id)) people.add(id);
+  }
+  return { conversations: [...conversations], people: [...people] };
 }
 
 /** The conversation a view shows; a thread pane's view id is just "thread". */

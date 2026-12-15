@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   applySchedule,
   classify,
+  coerceSidebarPages,
   coerceState,
   newProfile,
   nextProfileName,
@@ -169,15 +170,37 @@ test('nextProfileName skips names already taken', () => {
 
 test('pages migrate old ids, drop junk, and match their rows and views', () => {
   const focus = coerceState({
-    profiles: [{ id: 'p', pages: ['saved', 'bogus id', 'Vall_threads', 'threads', 'CodeChannelsBrowser', 4] }],
+    profiles: [
+      { id: 'p', pages: ['saved', 'bogus id', 'Vall_threads', 'threads', 'CodeChannelsBrowser', 4, 'toString'] },
+    ],
   }).profiles[0]!;
-  assert.deepEqual(focus.pages, ['Pbookmarks', 'Vall_threads', 'CodeChannelsBrowser']);
+  assert.deepEqual(focus.pages, ['Pbookmarks', 'Vall_threads', 'CodeChannelsBrowser', 'toString']);
+  assert.equal(pageForView(focus, 'toString'), 'toString');
   assert.equal(pageForRow(focus, 'Pbookmarks'), 'Pbookmarks');
   assert.equal(pageForRow(focus, 'Pdrafts'), undefined);
   assert.equal(pageForView(focus, 'LaterList'), 'Pbookmarks');
   assert.equal(pageForView(focus, 'CodeChannelsBrowser'), 'CodeChannelsBrowser');
   assert.equal(pageForView(focus, 'C123'), undefined);
   assert.deepEqual(coerceState({ profiles: [{ id: 'q' }] }).profiles[0]!.pages, []);
+});
+
+test('coerceSidebarPages keeps valid pages once, labelling any without a label', () => {
+  assert.deepEqual(
+    coerceSidebarPages([
+      { id: 'Punreads', label: 'Unreads' },
+      { id: 'Punreads', label: 'Again' },
+      { id: 'CodeChannelsBrowser', label: '' },
+      { id: 'bad id', label: 'Nope' },
+      'Pdrafts',
+      null,
+    ]),
+    [
+      { id: 'Punreads', label: 'Unreads' },
+      { id: 'CodeChannelsBrowser', label: 'Code channels browser' },
+    ],
+  );
+  assert.equal(coerceSidebarPages([]), null);
+  assert.equal(coerceSidebarPages({ id: 'Punreads' }), null);
 });
 
 test('pageLabel falls back to a readable row key', () => {

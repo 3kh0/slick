@@ -115,6 +115,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private store!: Store<FocusState>;
   private sections!: Store<SectionInfo[]>;
   private sidebarPages!: Store<SidebarPage[]>;
+  private pagesRead = false;
   private switcherOpen!: Store<boolean>;
   private switcherAnchor!: Store<HTMLElement | null>;
   private focus!: Store<string | null>;
@@ -146,7 +147,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     void this.api.storage.get<unknown>(PAGES_KEY, null).then((stored) => {
       const pages = coerceSidebarPages(stored);
       // The sidebar may have been read already, and that's newer.
-      if (pages && this.api.isActive() && this.sidebarPages.get() === DEFAULT_PAGES) this.sidebarPages.set(pages);
+      if (pages && this.api.isActive() && !this.pagesRead) this.sidebarPages.set(pages);
     });
     this.switcherOpen = new this.api.Store<boolean>(false);
     this.switcherAnchor = new this.api.Store<HTMLElement | null>(null);
@@ -380,6 +381,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   /** Follows the sidebar's pages, so the editor can offer ones Slack adds. */
   private syncPages(ids: PageId[]) {
+    if (ids.length) this.pagesRead = true;
     const previous = this.sidebarPages.get();
     const next = mergePages(previous, ids, (id) => {
       const name = document.querySelector<HTMLElement>(
@@ -572,16 +574,18 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<Data>('ComposerPage', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       this.store.use();
-      const hidden = this.active && composerDestinations(props).some((id) => this.blocked(id));
-      return <Original {...props} draftIsDisabled={props.draftIsDisabled || !!hidden} />;
+      return <Original {...props} draftIsDisabled={props.draftIsDisabled || this.hidesDraft(props)} />;
     });
     // Its search, huddle and member buttons act on the picked conversation.
     this.api.patchComponent<Data>('ComposerSubheader', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       this.store.use();
-      const hidden = [props.channelId, ...composerDestinations(props)].some((id) => this.blocked(id));
       return (
-        <div className={hidden ? 'slick-focus-subheader slick-focus-subheader--hidden' : 'slick-focus-subheader'}>
+        <div
+          className={
+            this.hidesDraft(props) ? 'slick-focus-subheader slick-focus-subheader--hidden' : 'slick-focus-subheader'
+          }
+        >
           <Original {...props} />
         </div>
       );
@@ -592,10 +596,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const filtered = React.useMemo(
         () =>
           destination
-            ? async (...args: unknown[]) => {
-                const options = await processOptions(...args);
-                if (!this.active || !Array.isArray(options)) return options;
-                return keep(options, (option) => !hidesDestinationOption(option, this.suggestionHides));
+            ? (...args: unknown[]) => {
+                const filter = (options: unknown) =>
+                  this.active && Array.isArray(options)
+                    ? keep(options, (option) => !hidesDestinationOption(option, this.suggestionHides))
+                    : options;
+                const options = processOptions(...args);
+                return typeof options?.then === 'function' ? options.then(filter) : filter(options);
               }
             : processOptions,
         [destination, processOptions],
@@ -626,6 +633,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
         </Original>
       );
     });
+  }
+
+  /** Whether a New message draft goes somewhere the active profile hides. */
+  private hidesDraft(props: Data): boolean {
+    if (!this.active) return false;
+    const { conversations, people } = composerDestinations(props);
+    return conversations.some((id) => !!this.blocked(id)) || people.some(this.hidesPerson);
   }
 
   /** What covers a view the active profile hides, if it does. */

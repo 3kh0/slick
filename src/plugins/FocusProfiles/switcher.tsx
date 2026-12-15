@@ -127,7 +127,7 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const showButton = ctx.showButton();
 
   React.useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) return setPlacement(null);
     setPlacement(
       placeMenu(ctx.anchor.get() ?? button.current ?? document.querySelector<HTMLElement>('.slick-focus-trigger')),
     );
