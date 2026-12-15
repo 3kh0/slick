@@ -12,6 +12,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - FocusProfiles shows its switcher and replaces Slack's focus button as soon as you turn it on, without a restart.
 - FocusProfiles profiles show up in the macOS Focus filter picker again.
 - FocusProfiles keeps hidden conversations out of badges, the thread pane, Threads, Unreads and sidebar section menus.
+- FocusProfiles' switcher now looks like Slack's Create menu, with a short description under each profile.
 
 ## Build 171
 

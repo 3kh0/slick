@@ -1,7 +1,7 @@
 // Slack's own React components by name, each a `lazyComponent` (renders
 // nothing until its chunk loads). Only Button, Tooltip, Label, MenuTrigger,
-// ConfirmationModal, ConnectedBaseAvatar, SvgIcon and BasicSelect have been
-// observed rendering; the other names and all prop shapes are unverified
+// Popover, Menu, MenuItem, MenuItemHeader, MenuSeparator, ConfirmationModal,
+// ConnectedBaseAvatar, SvgIcon and BasicSelect have been observed rendering; the other names and all prop shapes are unverified
 // Slack-private contracts, so don't put UI whose silent loss breaks a feature
 // on them.
 
@@ -174,6 +174,52 @@ export type MemberLinkProps = {
 
 export type MenuFromTemplateProps = { template?: MenuTemplateItem[] };
 
+/** Slack's popover, opened and placed by its props rather than a trigger. */
+export type PopoverProps = {
+  isOpen: boolean;
+  targetBounds: { top: number; left: number; right: number; bottom: number; width?: number; height?: number };
+  position?: string;
+  offsetX?: number;
+  offsetY?: number;
+  onClose?: (event?: unknown) => void;
+  useRestoreFocus?: boolean;
+  shouldFade?: boolean;
+  ariaHideApp?: boolean;
+  children?: React.ReactNode;
+};
+
+/** The menu body that `MenuTrigger` renders inside its popover. */
+export type MenuProps = {
+  isOpen?: boolean;
+  onClose?: (event?: unknown) => void;
+  onTriggerClose?: (event?: unknown) => void;
+  onMenuItemSelected?: (event?: unknown, item?: unknown) => void;
+  menuClassNames?: string;
+  width?: number;
+  noMargin?: boolean;
+  styleMode?: 'alternate';
+  'aria-labelledby'?: string;
+  children?: React.ReactNode;
+};
+
+export type MenuItemProps = {
+  onSelected?: (event?: unknown) => void;
+  className?: string;
+  type?: 'radio' | 'checkbox';
+  checked?: boolean;
+  ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  children?: React.ReactNode;
+};
+
+/** A menu's title row; its id is `${for}-label`. */
+export type MenuItemHeaderProps = { for?: string; label: React.ReactNode; className?: string };
+
+export type MenuSeparatorProps = { noPadding?: boolean };
+
 export type MenuTriggerProps = {
   position?: 'top' | 'bottom' | 'left' | 'right';
   isDisabled?: boolean;
@@ -225,6 +271,12 @@ export const elementsReady = (async () => {
     Blocks: lazyComponent<BlocksProps>('Blocks'),
     MenuTrigger: lazyComponent<MenuTriggerProps>('MenuTrigger'),
     MenuFromTemplate: lazyComponent<MenuFromTemplateProps>('MenuFromTemplate'),
+    Popover: lazyComponent<PopoverProps>('PopoverWithWindow'),
+    Menu: lazyComponent<MenuProps>('withLogger(withWindow(Menu))'),
+    // A Menu checks its rows' markers before they render, so these resolve up front.
+    MenuItem: lazyComponent<MenuItemProps>('MenuItem', undefined, { eager: true }),
+    MenuItemHeader: lazyComponent<MenuItemHeaderProps>('MenuItemHeaderComponent', undefined, { eager: true }),
+    MenuSeparator: lazyComponent<MenuSeparatorProps>('MenuSeparatorComponent', undefined, { eager: true }),
   };
 })();
 

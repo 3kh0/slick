@@ -63,18 +63,16 @@ export function describeWindow(window: Window, formatTime: (time: string) => str
   return `${describeDays(window.days)}, ${formatTime(window.start)} to ${formatTime(window.end)}${overnight}`;
 }
 
+/** What the profile shows, in a few words. */
+export function describeRules(profile: Pick<Profile, 'mode' | 'rules'>): string {
+  const counted = countRules(profile);
+  if (profile.mode === 'allow') return counted ? `Only ${counted}` : 'Hides everything';
+  return counted ? `Everything except ${counted}` : 'Nothing hidden yet';
+}
+
 /** One line for the profile list: what it shows, when it runs, and what else it changes. */
 export function summarize(profile: Profile, formatTime?: (time: string) => string): string {
-  const counted = countRules(profile);
-  const parts = [
-    profile.mode === 'allow'
-      ? counted
-        ? `Only ${counted}`
-        : 'Hides everything'
-      : counted
-        ? `Everything except ${counted}`
-        : 'Nothing hidden yet',
-  ];
+  const parts = [describeRules(profile)];
   const pages = PAGES.filter((page) => profile.pages.includes(page.id)).map((page) => page.label);
   if (pages.length) parts.push(pages.length <= 2 ? `Hides ${listPhrase(pages)}` : `Hides ${pages.length} pages`);
   const [first, ...rest] = profile.schedule;

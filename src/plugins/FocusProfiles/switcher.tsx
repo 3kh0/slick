@@ -1,6 +1,7 @@
-import type { ElementsAPI } from '../../app/api/elements.ts';
+import type { ElementsAPI, PopoverProps } from '../../app/api/elements.ts';
 import type { Store } from '../../app/store.ts';
 import type { FocusState } from './rules.ts';
+import { describeRules } from './summary.ts';
 
 export type SwitcherContext = {
   store: Store<FocusState>;
@@ -84,14 +85,18 @@ function FocusTriggerView({ ctx }: { ctx: SwitcherContext }) {
   );
 }
 
-type Position = { top?: number; bottom?: number; left?: number; right?: number };
+type Placement = { targetBounds: PopoverProps['targetBounds']; position: string; offsetX: number; offsetY: number };
 
-function placeMenu(anchor: HTMLElement | null | undefined): Position {
+function placeMenu(anchor: HTMLElement | null | undefined): Placement {
   const rect = anchor?.isConnected ? anchor.getBoundingClientRect() : undefined;
-  if (!rect?.width) return { top: 48, right: Math.max(8, window.innerWidth / 2 - 140) };
-  // Slack's focus button sits at the bottom of the rail, so open upwards from it.
-  if (rect.top > window.innerHeight / 2) return { bottom: window.innerHeight - rect.top + 6, left: rect.left };
-  return { top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) };
+  if (!rect?.width) {
+    const x = window.innerWidth / 2;
+    return { targetBounds: { top: 40, bottom: 40, left: x, right: x }, position: 'bottom', offsetX: 0, offsetY: 0 };
+  }
+  const targetBounds = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+  // Slack's focus button sits at the bottom of the rail, like its Create button.
+  if (rect.top > window.innerHeight / 2) return { targetBounds, position: 'right-bottom', offsetX: 15, offsetY: 0 };
+  return { targetBounds, position: 'bottom-right', offsetX: 0, offsetY: 6 };
 }
 
 export function Switcher() {
@@ -103,42 +108,28 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const state = ctx.store.use();
   const open = ctx.open.use();
   const button = React.useRef<HTMLButtonElement>(null);
-  const menu = React.useRef<HTMLDivElement>(null);
-  const [position, setPosition] = React.useState<Position | null>(null);
+  const [placement, setPlacement] = React.useState<Placement | null>(null);
   const active = state.profiles.find((profile) => profile.id === state.active);
   const showButton = ctx.showButton();
 
   React.useLayoutEffect(() => {
     if (!open) return;
-    setPosition(
+    setPlacement(
       placeMenu(ctx.anchor.get() ?? button.current ?? document.querySelector<HTMLElement>('.slick-focus-trigger')),
     );
   }, [open]);
 
+  const close = () => {
+    ctx.open.set(false);
+    ctx.anchor.set(null);
+  };
+
   React.useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const close = () => {
-      ctx.open.set(false);
-      ctx.anchor.set(null);
-    };
-    window.addEventListener(
-      'mousedown',
-      (event) => {
-        const target = event.target as Node;
-        const anchor = ctx.anchor.get() ?? button.current;
-        if (!menu.current?.contains(target) && !anchor?.contains(target)) close();
-      },
-      { capture: true, signal: controller.signal },
-    );
     window.addEventListener(
       'keydown',
       (event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          close();
-          return;
-        }
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
         if (!digit) return;
@@ -152,14 +143,12 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
       },
       { capture: true, signal: controller.signal },
     );
-    menu.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus();
     return () => controller.abort();
   }, [open, state.profiles]);
 
   const pick = (id: string | null) => {
     ctx.setActive(id);
-    ctx.open.set(false);
-    ctx.anchor.set(null);
+    close();
   };
 
   return (
@@ -183,51 +172,110 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
           </button>
         </div>
       )}
-      {open && position && (
-        <div ref={menu} role="menu" aria-label="Focus profiles" className="slick-focus-menu" style={position}>
-          <div className="slick-focus-menu__header">Focus profile</div>
-          {state.profiles.map((profile, index) => (
-            <button
-              key={profile.id}
-              type="button"
-              role="menuitemradio"
-              aria-checked={profile.id === state.active}
-              className="slick-focus-menu__item"
-              onClick={() => pick(profile.id)}
-            >
-              <Emoji elements={ctx.elements} name={profile.emoji} />
-              <span className="slick-focus-menu__label">{profile.name}</span>
-              {index < 9 && <kbd>{index + 1}</kbd>}
-              <span className="slick-focus-menu__check" aria-hidden="true">
-                {profile.id === state.active && <ctx.elements.SvgIcon name="check" size={16} />}
-              </span>
-            </button>
-          ))}
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={!active}
-            className="slick-focus-menu__item"
-            onClick={() => pick(null)}
-          >
-            <span className="slick-focus-emoji" aria-hidden="true">
-              <TargetIcon />
-            </span>
-            <span className="slick-focus-menu__label">Off</span>
-            <kbd>0</kbd>
-            <span className="slick-focus-menu__check" aria-hidden="true">
-              {!active && <ctx.elements.SvgIcon name="check" size={16} />}
-            </span>
-          </button>
-          <div className="slick-focus-menu__separator" role="separator" />
-          <button type="button" role="menuitem" className="slick-focus-menu__item" onClick={() => ctx.openEditor()}>
-            <span className="slick-focus-menu__label">
-              {state.profiles.length ? 'Manage profiles…' : 'Create a profile…'}
-            </span>
-            <span className="slick-focus-menu__check" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      {open && placement && <SwitcherMenu ctx={ctx} placement={placement} state={state} pick={pick} close={close} />}
     </>
+  );
+}
+
+type MenuRow = {
+  id: string | null;
+  key: string;
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  shortcut?: string;
+};
+
+function SwitcherMenu({
+  ctx,
+  placement,
+  state,
+  pick,
+  close,
+}: {
+  ctx: SwitcherContext;
+  placement: Placement;
+  state: FocusState;
+  pick(id: string | null): void;
+  close(): void;
+}) {
+  const { Popover, Menu, MenuItem, MenuItemHeader, MenuSeparator, SvgIcon } = ctx.elements;
+  const id = `slick-focus-menu-${React.useId()}`;
+  const rows: MenuRow[] = [
+    ...state.profiles.map((profile, index) => ({
+      id: profile.id,
+      key: profile.id,
+      icon: <Emoji elements={ctx.elements} name={profile.emoji} />,
+      title: profile.name,
+      subtitle: describeRules(profile),
+      shortcut: index < 9 ? String(index + 1) : undefined,
+    })),
+    { id: null, key: 'off', icon: <TargetIcon size={20} />, title: 'Off', subtitle: 'Show everything', shortcut: '0' },
+  ];
+  return (
+    <Popover isOpen {...placement} onClose={close} useRestoreFocus shouldFade={false} ariaHideApp={false}>
+      <div className="p-ia4_create_menu__container">
+        <Menu
+          isOpen
+          onClose={close}
+          onTriggerClose={close}
+          onMenuItemSelected={close}
+          menuClassNames="p-ia4_create_menu p-peek_card--animate-in slick-focus-menu"
+          width={360}
+          noMargin
+          styleMode="alternate"
+          aria-labelledby={`${id}-label`}
+        >
+          <MenuItemHeader for={id} label="Focus profile" className="p-ia4_create_menu__header p-peek_card__header" />
+          {rows.map((row) => {
+            const checked = row.id === state.active;
+            return (
+              <MenuItem
+                key={row.key}
+                type="radio"
+                checked={checked}
+                onSelected={() => pick(row.id)}
+                className="p-ia4_create_menu__item"
+                ariaLabelledBy={`${id}-${row.key}-label`}
+                ariaDescribedBy={`${id}-${row.key}-description`}
+              >
+                <div
+                  className={`p-ia4_create_menu__item__icon slick-focus-menu__icon ${checked ? 'slick-focus-menu__icon--on' : 'p-ia4_create_menu__item__icon--channel'}`}
+                >
+                  {row.icon}
+                </div>
+                <div className="p-ia4_create_menu__item__label">
+                  <div id={`${id}-${row.key}-label`} className="p-ia4_create_menu__item__label__title">
+                    {row.title}
+                  </div>
+                  <div id={`${id}-${row.key}-description`} className="p-ia4_create_menu__item__label__subtitle">
+                    {row.subtitle}
+                  </div>
+                </div>
+                <div className="p-ia4_create_menu__item__shortcut slick-focus-menu__shortcut">
+                  {checked && <SvgIcon name="check" size={16} />}
+                  {row.shortcut}
+                </div>
+              </MenuItem>
+            );
+          })}
+          <MenuSeparator noPadding />
+          <MenuItem
+            onSelected={() => ctx.openEditor()}
+            className="p-ia4_create_menu__item"
+            ariaLabelledBy={`${id}-manage`}
+          >
+            <div className="p-ia4_create_menu__item__icon p-ia4_create_menu__item__icon--invite">
+              <SvgIcon name="settings" size={20} />
+            </div>
+            <div className="p-ia4_create_menu__item__label">
+              <div id={`${id}-manage`} className="p-ia4_create_menu__item__label__title">
+                {state.profiles.length ? 'Manage profiles…' : 'Create a profile…'}
+              </div>
+            </div>
+          </MenuItem>
+        </Menu>
+      </div>
+    </Popover>
   );
 }

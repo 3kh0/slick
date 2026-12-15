@@ -1,5 +1,3 @@
-const fg = (alpha = 1) => `rgba(var(--sk_primary_foreground, 29, 28, 29), ${alpha})`;
-const bg = 'rgb(var(--sk_primary_background, 255, 255, 255))';
 const accent = 'rgb(var(--sk_highlight, 18, 100, 163))';
 
 export const css = `
@@ -10,22 +8,12 @@ export const css = `
 .slick-focus-emoji { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; line-height: 1; flex: none; }
 .slick-focus-emoji .c-emoji, .slick-focus-emoji img { width: 18px !important; height: 18px !important; }
 
-.slick-focus-menu {
-  position: fixed; z-index: 10000; min-width: 240px; max-width: 320px; padding: 6px 0;
-  background: ${bg}; color: ${fg()}; border-radius: 8px;
-  box-shadow: 0 0 0 1px ${fg(0.13)}, 0 4px 12px rgba(0, 0, 0, 0.12);
-  font-size: 15px;
+.slick-focus-menu__icon .slick-focus-emoji, .slick-focus-menu__icon .slick-focus-emoji .c-emoji, .slick-focus-menu__icon .slick-focus-emoji img { width: 22px !important; height: 22px !important; }
+.slick-focus-menu__icon--on {
+  --bg: light-dark(rgb(var(--dt_color-plt-jade-5)), rgb(var(--dt_color-plt-jade-20)));
+  --color: light-dark(rgb(var(--dt_color-plt-jade-80)), rgb(var(--dt_color-plt-jade-90)));
 }
-.slick-focus-menu__header { padding: 4px 16px 6px; font-size: 13px; font-weight: 700; color: ${fg(0.7)}; }
-.slick-focus-menu__item {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 16px; border: 0;
-  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.slick-focus-menu__item:hover, .slick-focus-menu__item:focus-visible { background: ${accent}; color: #fff; outline: none; }
-.slick-focus-menu__check { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; }
-.slick-focus-menu__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slick-focus-menu kbd { font: inherit; font-size: 12px; opacity: 0.6; }
-.slick-focus-menu__separator { height: 1px; margin: 6px 0; background: ${fg(0.13)}; }
+.slick-focus-menu__shortcut { display: inline-flex; align-items: center; gap: 8px; }
 
 .slick-focus-blocked {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
