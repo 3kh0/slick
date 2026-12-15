@@ -20,6 +20,11 @@ type Filtered = {
   hidden: number;
 };
 
+const PRIORITY =
+  'M13.021 2.5c.782 0 1.508.406 1.917 1.071l3.228 5.25a2.25 2.25 0 0 1 0 2.358l-3.228 5.25a2.25 2.25 0 0 1-1.917 1.071H3.754c-1.642 0-2.732-1.702-2.044-3.192l1.842-3.993a.75.75 0 0 0 0-.63L1.71 5.693C1.022 4.202 2.112 2.5 3.754 2.5zM3.754 4a.75.75 0 0 0-.682 1.064l1.842 3.994a2.25 2.25 0 0 1 0 1.884l-1.842 3.993A.75.75 0 0 0 3.754 16h9.267a.75.75 0 0 0 .639-.357l3.228-5.25a.75.75 0 0 0 0-.786l-3.228-5.25A.75.75 0 0 0 13.02 4z';
+const PRIORITY_DISMISS =
+  'M16.468 2.469a.75.75 0 0 1 1.06 1.061l-14 14a.75.75 0 0 1-1.06-1.061zm1.698 6.352a2.25 2.25 0 0 1 0 2.358l-3.228 5.25A2.25 2.25 0 0 1 13.02 17.5H5.632l1.5-1.5h5.889a.75.75 0 0 0 .639-.357l3.228-5.25a.75.75 0 0 0 0-.786l-1.281-2.083 1.09-1.09zM13.02 2.5c.355 0 .699.085 1.007.24L12.768 4H3.753a.75.75 0 0 0-.681 1.064l1.842 3.994a2.25 2.25 0 0 1 0 1.884l-.783 1.695-2.63 2.63a2.24 2.24 0 0 1 .208-.96l1.842-3.992a.75.75 0 0 0 0-.63L1.71 5.693C1.022 4.202 2.112 2.5 3.753 2.5z';
+
 export default class HideResolved extends SlickPlugin<typeof meta.settings> {
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
@@ -28,7 +33,7 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   static readonly requiredAPIs = ['redux', 'elements'] as const;
-  static readonly liveSettings = ['channels', 'hide', 'openEmoji', 'resolvedEmoji'];
+  static readonly liveSettings = ['active', 'channels', 'hide', 'openEmoji', 'resolvedEmoji'];
 
   private rules: Rules = { open: new Set(), resolved: new Set() };
   private isHelpChannel: (name: string | undefined) => boolean = () => false;
@@ -36,6 +41,7 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
   private version = 0;
   private filtered = new WeakMap<object, Filtered>();
   private hiddenBy = new WeakMap<object, number>();
+  private listeners = new Set<() => void>();
 
   start() {
     this.load();
@@ -49,11 +55,13 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
       };
     });
     this.patchHeader();
+    this.installButton();
   }
 
   onSettingsChange() {
     this.load();
     this.refresh();
+    for (const listener of this.listeners) listener();
   }
 
   private load() {
@@ -70,7 +78,11 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
   }
 
   private applies(state: Data, channelId: string): boolean {
-    return !this.revealed.has(channelId) && this.isHelpChannel((state.channels?.[channelId] as SlackChannel)?.name);
+    return (
+      this.config.active &&
+      !this.revealed.has(channelId) &&
+      this.isHelpChannel((state.channels?.[channelId] as SlackChannel)?.name)
+    );
   }
 
   private filter(state: Data, channelId: string, history: History): { history: History; hidden: number } {
@@ -110,13 +122,48 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
     this.refresh();
   }
 
+  private installButton() {
+    const { Tooltip } = this.api.elements;
+    const subscribe = (listener: () => void) => {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    };
+    const Toggle = () => {
+      const active = React.useSyncExternalStore(subscribe, () => this.config.active === true);
+      const label = active ? 'Stop hiding resolved tickets' : 'Hide resolved tickets';
+      return (
+        <Tooltip tip={label} position="top">
+          <button
+            type="button"
+            className="c-button-unstyled c-icon_button c-icon_button--size_smedium c-wysiwyg_container__button c-icon_button--default slick-hide-resolved-button"
+            aria-label={label}
+            aria-pressed={active}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void this.api.settings.set('active', !active)}
+          >
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d={active ? PRIORITY : PRIORITY_DISMISS} />
+            </svg>
+          </button>
+        </Tooltip>
+      );
+    };
+    this.api.patchComponent<{ children?: React.ReactNode }>('TextyButtonOverflow', (Original) => (props) => (
+      <Original {...props}>
+        {props.children}
+        <Toggle />
+      </Original>
+    ));
+  }
+
   private patchHeader() {
     const { SvgIcon, Tooltip } = this.api.elements;
     this.api.patchComponent<{ channel?: SlackChannel | string }>('ViewHeaderSearch', (Original) => (props) => {
       this.api.redux.usePatchVersion();
       const channelId = typeof props.channel === 'string' ? props.channel : props.channel?.id;
       const info = this.api.redux.useReduxState((state) => {
-        if (!channelId || !this.isHelpChannel(state.channels?.[channelId]?.name)) return undefined;
+        if (!this.config.active || !channelId || !this.isHelpChannel(state.channels?.[channelId]?.name))
+          return undefined;
         return this.revealed.has(channelId) ? -1 : this.hiddenCount(state, channelId);
       });
       if (info === undefined || !channelId) return <Original {...props} />;

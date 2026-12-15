@@ -7,6 +7,12 @@ export const category: PluginCategory = 'hackclub';
 export const defaultEnabled = false;
 
 export const settings = {
+  active: {
+    type: 'boolean',
+    label: 'Hide resolved tickets',
+    description: 'Also toggled by the priority button in the message box',
+    default: true,
+  },
   channels: {
     type: 'text',
     label: 'Help channels',
