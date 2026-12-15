@@ -117,6 +117,7 @@ let shrinking: Promise<unknown> = Promise.resolve();
 /** Resizing and encoding run one at a time in idle periods, so scrolling past images never waits on them. */
 function shrinkWhenIdle(blob: Blob, signal: AbortSignal): Promise<string | null> {
   const run = shrinking.then(async () => {
+    signal.throwIfAborted();
     await new Promise<void>((resolve) =>
       typeof requestIdleCallback === 'function'
         ? requestIdleCallback(() => resolve(), { timeout: 5_000 })

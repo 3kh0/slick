@@ -130,12 +130,14 @@ export function persistDragSuppression(component: unknown): Stoppable {
       if (proto.acquireDragRegionSuppression === acquire) proto.acquireDragRegionSuppression = original.acquire;
       if (proto.releaseDragRegionSuppression === release) proto.releaseDragRegionSuppression = original.release;
       for (const { element, holders } of overlays.values()) {
+        element.remove();
         // Hand open popovers to Slack's own bookkeeping so their release still clears the overlay.
         for (const popover of holders) {
           popover.hasAcquiredDragRegionSuppression = false;
-          original.acquire.call(popover);
+          try {
+            original.acquire.call(popover);
+          } catch {}
         }
-        element.remove();
       }
       overlays.clear();
     },
