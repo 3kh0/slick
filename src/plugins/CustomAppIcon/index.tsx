@@ -61,14 +61,17 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
         </badgeState.Provider>
       );
     });
-    this.api.patchComponent<{ href?: string }>('Favicon', (Original) => (props) => {
-      const icon = this.selection.use();
-      const theme = this.themeFor(this.appearance.use(), this.theme.use());
-      const custom = this.custom.use();
-      const source = icon === 'custom' ? custom : tab.TAB_ICONS[tab.TAB_ALIASES[icon] ?? icon]?.[theme];
-      const href = tab.useTabIcon(source, React.useContext(badgeState));
-      return <Original {...props} href={href ?? props.href} />;
-    });
+    // Slack has shipped both names.
+    for (const name of ['Favicon', 'BaseFavicon']) {
+      this.api.patchComponent<{ href?: string }>(name, (Original) => (props) => {
+        const icon = this.selection.use();
+        const theme = this.themeFor(this.appearance.use(), this.theme.use());
+        const custom = this.custom.use();
+        const source = icon === 'custom' ? custom : tab.TAB_ICONS[tab.TAB_ALIASES[icon] ?? icon]?.[theme];
+        const href = tab.useTabIcon(source, React.useContext(badgeState));
+        return <Original {...props} href={href ?? props.href} />;
+      });
+    }
   }
 
   private themeFor(appearance: string, theme: Theme): Theme {

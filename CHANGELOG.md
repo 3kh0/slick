@@ -20,6 +20,9 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - FocusProfiles keeps hidden conversations out of badges, the thread pane, Threads, Unreads and sidebar section menus.
 - FocusProfiles keeps hidden conversations out of New message, so you can't pick, preview or message them there.
 - FocusProfiles shows a sharper profile icon, in a circle, on pages it hides.
+- ChatTabs shows Open in new Slick tab again when you right-click a channel.
+- LastSeen shows when someone was last around on their full profile again.
+- CustomAppIcon keeps your icon on Slack's browser tab after a Slack update.
 
 ## Build 171
 
