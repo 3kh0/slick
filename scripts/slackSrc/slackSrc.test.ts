@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseClientPage } from './cdn.ts';
-import { missingReferences, referencesIn } from './check.ts';
+import { missingReferences, scanReferences } from './check.ts';
 import { formatModule, splitChunk } from './split.ts';
 import { moduleFileName } from './store.ts';
 
@@ -56,19 +56,35 @@ test('referencesIn finds names Slick patches by string', () => {
     "dispatchThunk('handleDeepLink', { uri });",
   ].join('\n');
   assert.deepEqual(
-    referencesIn(source, 'x.ts').map((r) => `${r.kind}:${r.name}@${r.line}`),
+    scanReferences(source, 'x.ts').refs.map((r) => `${r.kind}:${r.name}@${r.line}`),
     [
       'component:Favicon@1',
-      'component:MessageList@3',
       'component:Tabs@2',
+      'component:MessageList@3',
       'thunk:blocksFormatFetcher@4',
       'thunk:handleDeepLink@5',
     ],
   );
 });
 
+test('scanReferences follows loops and generics, and reports what it cannot resolve', () => {
+  const source = [
+    "const ROWS = ['MessageWrapper', 'ThreadReplyGeneric'] as const;",
+    'for (const name of ROWS) patchComponent<{ onClick: (e: Event) => void }>(name, (O) => O);',
+    "for (const name of ['currentUserStartedTyping']) patchThunk(name, (o) => o);",
+    "patchComponent<{ getTemplate?: () => Item[] }>('ChannelRowMenu', (O) => O);",
+    'patchComponent(computed(), (O) => O);',
+  ].join('\n');
+  const { refs, unresolved } = scanReferences(source, 'x.ts');
+  assert.deepEqual(
+    refs.map((r) => r.name),
+    ['MessageWrapper', 'ThreadReplyGeneric', 'currentUserStartedTyping', 'ChannelRowMenu'],
+  );
+  assert.deepEqual(unresolved, [{ kind: 'component', file: 'x.ts', line: 5 }]);
+});
+
 test('a name counts as present only where it reads as code', () => {
-  const refs = referencesIn(
+  const { refs } = scanReferences(
     "patchComponent('Tabs', r); patchComponent('Favicon', r); patchComponent('Presence', r); getThunkCreator('a$b');",
     'x.ts',
   );

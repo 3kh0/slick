@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { ROOT } from './paths.ts';
+import { DIST_DESKTOP, ROOT } from './paths.ts';
 
 export const DEV_DIR = path.join(ROOT, 'work', 'dev');
 export const STATE_FILE = path.join(DEV_DIR, 'state.json');
@@ -19,7 +19,8 @@ const MAX_LOG_BYTES = 20 * 1024 * 1024;
 export type DevState = {
   runnerPid: number;
   electronPid?: number;
-  port: number;
+  port?: number;
+  mainTarget?: string;
   profile: string;
   label: string;
   background?: boolean;
@@ -63,36 +64,82 @@ export function alive(pid: number | undefined): boolean {
   }
 }
 
-// A state file can outlive its runner, and the pid can be reused by an unrelated process.
-function isRunner(pid: number): boolean {
-  if (!alive(pid)) return false;
-  if (process.platform === 'win32') return true;
+function commandLine(pid: number): string {
+  const [file, args] =
+    process.platform === 'win32'
+      ? [
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`,
+          ],
+        ]
+      : ['ps', ['-ww', '-o', 'command=', '-p', String(pid)]];
   try {
-    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).includes('desktop.ts');
+    return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   } catch {
-    return false;
+    return '';
+  }
+}
+
+// A state file can outlive its runner, and the pid can be reused by an unrelated process.
+const isRunner = (pid: number) => alive(pid) && commandLine(pid).includes('desktop.ts');
+const isDevElectron = (pid: number) => alive(pid) && commandLine(pid).includes(DIST_DESKTOP);
+
+function readStateFile(file: string): DevState | null {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
   }
 }
 
 export function readState(file = STATE_FILE, runner = isRunner): DevState | null {
-  let state: DevState;
-  try {
-    state = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
-  return runner(state.runnerPid) ? state : null;
+  const state = readStateFile(file);
+  return state && runner(state.runnerPid) ? state : null;
 }
+
+// The Electron left behind by a runner that was killed before it could clean up.
+export function orphanPid(file = STATE_FILE, runner = isRunner, electron = isDevElectron): number | undefined {
+  const state = readStateFile(file);
+  if (!state?.electronPid || runner(state.runnerPid)) return undefined;
+  return electron(state.electronPid) ? state.electronPid : undefined;
+}
+
+export async function killAll(pids: number[]): Promise<void> {
+  const signal = (pid: number, name: NodeJS.Signals) => {
+    try {
+      process.kill(pid, name);
+    } catch {}
+  };
+  for (const pid of pids) signal(pid, 'SIGTERM');
+  const end = Date.now() + 10_000;
+  while (Date.now() < end && pids.some(alive)) await new Promise((resolve) => setTimeout(resolve, 200));
+  for (const pid of pids.filter(alive)) signal(pid, 'SIGKILL');
+}
+
+const LOCK_STALE_MS = 30_000;
 
 export function claimState(state: DevState, file = STATE_FILE, runner = isRunner): boolean {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (readState(file, runner)) return false;
-  fs.rmSync(file, { force: true });
+  const lock = `${file}.lock`;
   try {
-    fs.writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx' });
+    if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) fs.rmSync(lock, { force: true });
+  } catch {}
+  try {
+    fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+  try {
+    if (readState(file, runner)) return false;
+    writeState(state, file);
     return true;
-  } catch {
-    return false;
+  } finally {
+    fs.rmSync(lock, { force: true });
   }
 }
 
@@ -115,7 +162,11 @@ export function appendJsonl(file: string, entry: object): void {
   try {
     if (fs.statSync(file).size > MAX_LOG_BYTES) rotateLog(file);
   } catch {}
-  fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  // losing a log line must not stop the runner, which would take the app with it
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  } catch {}
 }
 
 export function readJsonl<T>(file: string): T[] {
@@ -136,6 +187,5 @@ export function readJsonl<T>(file: string): T[] {
 }
 
 export function logEvent(type: string, data: Record<string, unknown> = {}): void {
-  fs.mkdirSync(DEV_DIR, { recursive: true });
   appendJsonl(EVENTS_LOG, { t: new Date().toISOString(), type, ...data });
 }

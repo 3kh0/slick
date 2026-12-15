@@ -26,10 +26,21 @@ export function keepInBackground(): void {
   app.on('did-resign-active', () => (appActive = false));
 
   const proto = BrowserWindow.prototype;
-  const { show, focus, moveTop } = proto;
+  const { show, showInactive, focus, moveTop, setFullScreen } = proto;
   proto.show = function (this: BrowserWindow) {
     if (appActive) show.call(this);
     else if (!this.isVisible()) showBehind(this);
+  };
+  proto.showInactive = function (this: BrowserWindow) {
+    if (appActive) showInactive.call(this);
+    else if (!this.isVisible()) {
+      showInactive.call(this);
+      this.blur();
+    }
+  };
+  // Entering full screen switches the user to the window's new Space.
+  proto.setFullScreen = function (this: BrowserWindow, flag: boolean) {
+    if (appActive || !flag) setFullScreen.call(this, flag);
   };
   proto.focus = function (this: BrowserWindow) {
     if (appActive) focus.call(this);
@@ -55,7 +66,7 @@ export function keepInBackground(): void {
 }
 
 // A window built with show: true activates the app, so build it hidden and show it inactive.
-export function backgroundWindowOptions<T extends { show?: boolean; webPreferences?: object }>(
+export function backgroundWindowOptions<T extends { show?: boolean; fullscreen?: boolean; webPreferences?: object }>(
   options: T,
 ): { options: T; showInactive: boolean } {
   if (!inBackground()) return { options, showInactive: false };
@@ -63,7 +74,7 @@ export function backgroundWindowOptions<T extends { show?: boolean; webPreferenc
   return {
     options: {
       ...options,
-      ...(showInactive ? { show: false } : {}),
+      ...(showInactive ? { show: false, ...(options.fullscreen ? { fullscreen: false } : {}) } : {}),
       webPreferences: { ...options.webPreferences, backgroundThrottling: false },
     },
     showInactive,

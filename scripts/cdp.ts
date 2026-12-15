@@ -8,20 +8,24 @@ import {
   emulateFocus,
   EvaluationError,
   evaluate,
+  evaluateText,
   insertText,
+  listTargets,
   press,
   READY_EXPRESSION,
   screenshot,
+  slackPages,
   sleep,
   waitForReady,
 } from './lib/cdp.ts';
 import {
-  alive,
   clearState,
   CONSOLE_LOG,
   type ConsoleEntry,
   type DevEvent,
   EVENTS_LOG,
+  killAll,
+  orphanPid,
   readJsonl,
   readState,
   SHOTS_DIR,
@@ -37,7 +41,7 @@ Start the dev app first: bun run desktop:dev -- --detach
   wait [--change]             Wait until Slick has loaded; with --change, until your
                               latest edit is applied (hot reload or reload)
   eval <code> | -f <file> | - Run code in Slack's page (top-level await works) and
-                              print the result as JSON
+                              print the result, as JSON where it can be
   reload                      Reload Slack and wait until Slick has loaded again
   logs [--since 5m] [--errors] [--all]
                               Page console output; by default problems and [slick] lines.
@@ -50,12 +54,14 @@ Start the dev app first: bun run desktop:dev -- --detach
   press <key>                 Press a key: Enter, Escape, e, Meta+K, Shift+ArrowUp
   stop                        Stop the dev app for this checkout
 
-Options: --port <n> (default: this checkout's dev app), --timeout <s>`;
+Options: --port <n> (default: this checkout's dev app), --timeout <s>
+         --target <id> picks a Slack window when several are open (ids: cdp status)`;
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     port: { type: 'string' },
+    target: { type: 'string' },
     timeout: { type: 'string' },
     change: { type: 'boolean' },
     file: { type: 'string', short: 'f' },
@@ -75,25 +81,30 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function port(): number {
-  if (opts.port) return Number(opts.port);
+const NO_PORT = 'The dev app is running without a debugging port. Restart it with --detach or --cdp.';
+
+function findApp(): { port: number; target?: string } | null {
+  if (opts.port) return { port: Number(opts.port), target: opts.target };
   const state = readState();
-  if (!state) fail('No dev app is running for this checkout. Start one with: bun run desktop:dev -- --detach');
-  return state.port;
+  if (!state) return null;
+  if (!state.port) fail(NO_PORT);
+  return { port: state.port, target: opts.target ?? state.mainTarget };
+}
+
+function requireApp() {
+  return findApp() ?? fail('No dev app is running for this checkout. Start one with: bun run desktop:dev -- --detach');
 }
 
 async function withPage<T>(fn: (session: CdpSession) => Promise<T>): Promise<T> {
-  const session = await connectPage(port());
+  const { port, target } = requireApp();
+  if (opts.target && !slackPages(await listTargets(port)).some((page) => page.id === target))
+    fail(`No Slack window ${target}. See: bun run cdp status`);
+  const session = await connectPage(port, target);
   try {
     return await fn(session);
   } finally {
     session.close();
   }
-}
-
-function print(value: unknown) {
-  if (value === undefined) return;
-  console.log(typeof value === 'string' ? value : JSON.stringify(value, null, 2));
 }
 
 type PluginInfo = { id: string; enabled: boolean; running: boolean; active: boolean; startError: string | null };
@@ -109,7 +120,7 @@ async function status() {
   const report: Record<string, unknown> = {
     running: true,
     ready: state.ready,
-    port: state.port,
+    port: state.port ?? 'none',
     runnerPid: state.runnerPid,
     electronPid: state.electronPid,
     label: state.label,
@@ -117,7 +128,9 @@ async function status() {
     profile: path.relative(ROOT, state.profile) || state.profile,
     startedAt: state.startedAt,
   };
-  if (state.ready) {
+  if (state.port) {
+    const pages = slackPages(await listTargets(state.port).catch(() => []));
+    if (pages.length > 1) report.windows = pages.map((p) => `${p.id}${p.id === state.mainTarget ? ' (default)' : ''}`);
     const plugins = await withPage((s) => evaluate<PluginInfo[]>(s, PLUGINS)).catch(() => null);
     if (plugins) {
       report.pluginsRunning = plugins.filter((p) => p.running).length;
@@ -151,10 +164,13 @@ function newestSourceChange(): number {
 async function waitCommand() {
   const deadline = timeoutMs(120_000);
   if (!opts.change) {
-    await waitForReady(port(), deadline).catch((error) => fail(error.message));
+    const started = Date.now();
+    // desktop:dev takes a moment to write its state after it starts
+    const find = () => findApp() ?? (Date.now() - started > 15_000 ? requireApp() : null);
+    await waitForReady(find, deadline).catch((error) => fail(error.message));
     return console.log('ready');
   }
-  port();
+  requireApp();
   const since = newestSourceChange();
   const end = Date.now() + deadline;
   let seen = false;
@@ -176,7 +192,8 @@ async function evalCommand() {
   else code = rest.join(' ');
   if (!code.trim()) fail('Nothing to evaluate. Pass code, -f <file>, or - for stdin.');
   try {
-    print(await withPage((s) => evaluate(s, code, timeoutMs(30_000))));
+    const text = await withPage((s) => evaluateText(s, code, timeoutMs(30_000)));
+    if (text) console.log(text);
   } catch (error) {
     if (error instanceof EvaluationError) fail(error.message);
     throw error;
@@ -228,17 +245,23 @@ async function plugin() {
   const result = await withPage(async (s) => {
     const known = await evaluate<boolean>(s, `__slickPluginManager.info().some((p) => p.id === ${JSON.stringify(id)})`);
     if (!known) fail(`No plugin with id ${id}. See: bun run cdp plugin list`);
-    await evaluate(s, `__slickPluginManager.config.setPluginEnabled(${JSON.stringify(id)}, ${enabled})`);
+    const saved = await evaluate<boolean>(
+      s,
+      `__slickPluginManager.config.setPluginEnabled(${JSON.stringify(id)}, ${enabled})`,
+    );
+    if (saved !== true) fail(`Couldn't save the setting for ${id}`);
     const end = Date.now() + timeoutMs(10_000);
     let info: PluginInfo | undefined;
     while (Date.now() < end) {
       info = (await evaluate<PluginInfo[]>(s, PLUGINS)).find((p) => p.id === id);
-      if (info && (info.startError || info.running === (enabled && info.active))) break;
+      if (info?.enabled === enabled) {
+        if (enabled ? info.startError || info.running === info.active : !info.running) break;
+      }
       await sleep(200);
     }
     return info;
   });
-  if (result?.startError) fail(`${id} failed to start: ${result.startError}`);
+  if (enabled && result?.startError) fail(`${id} failed to start: ${result.startError}`);
   console.log(`${id} ${result?.running ? 'running' : enabled ? 'enabled (not running here)' : 'off'}`);
 }
 
@@ -255,20 +278,9 @@ async function input(kind: 'click' | 'type' | 'press') {
 
 async function stop() {
   const state = readState();
-  if (!state) return console.log('not running');
-  const pids = [state.runnerPid, state.electronPid].filter((pid): pid is number => !!pid);
-  for (const pid of pids) {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {}
-  }
-  const end = Date.now() + 10_000;
-  while (Date.now() < end && pids.some(alive)) await sleep(200);
-  for (const pid of pids.filter(alive)) {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {}
-  }
+  const pids = (state ? [state.runnerPid, state.electronPid] : [orphanPid()]).filter((pid) => pid !== undefined);
+  if (!pids.length) return console.log('not running');
+  await killAll(pids);
   clearState();
   console.log('stopped');
 }

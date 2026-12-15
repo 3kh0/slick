@@ -25,6 +25,7 @@ export async function bootstrap(bridge: SlickBridge): Promise<void> {
 
   if (bridge.safeMode) {
     console.warn('[slick] safe mode: no plugins will be registered');
+    manager.ready = true;
     await addSettingsTab(manager, config, bridge);
     return;
   }
@@ -37,6 +38,7 @@ export async function bootstrap(bridge: SlickBridge): Promise<void> {
   manager.adoptUserPlugins();
   if (__SLICK_LOADER__ === 'electron') installHot(bridge, manager);
   await manager.reconcile();
+  manager.ready = true;
   await addSettingsTab(manager, config, bridge);
   manager.startAutoUpdate();
   void showWhatsNew(config, manager).catch((error) => console.error("[slick] what's new failed:", error));

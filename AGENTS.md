@@ -86,18 +86,19 @@ bun run desktop:dev -- --detach                   # later runs
 bun run cdp wait                                  # until Slick has loaded
 ```
 
-- **Start `desktop:dev` in the background**, with `--detach` or your tool's background mode, then run `bun run cdp wait`. It's the file watcher and never exits. `--detach` returns at `READY` and keeps running after your session ends. Don't launch a packaged app binary in the foreground either.
+- **Start `desktop:dev` in the background**, with `--detach`, or `--cdp` in your tool's background mode, then run `bun run cdp wait`. It's the file watcher and never exits. `--detach` returns at `READY` and keeps running after your session ends. Don't launch a packaged app binary in the foreground either.
 - **It never takes focus:** `--detach` opens Slick behind whatever the user is doing (`SLICK_BACKGROUND=1` does the same without detaching, `=0` turns it off). The window stays unfocused, so read the background-window notes below before blaming a plugin.
-- **One app per checkout:** each worktree gets its own debugging port and profile (`work/dev-profile`). The runner writes `work/dev/state.json`, and `bun run cdp` finds the app from it. A second start reports the running one.
+- **One app per checkout:** each worktree gets its own debugging port and profile (`work/dev-profile`). The port is only open with `--detach` or `--cdp`, since it exposes the signed-in session to local processes. The runner writes `work/dev/state.json`, and `bun run cdp` finds the app from it. A second start reports the running one.
 - **`bun run cdp`** (`bun run cdp help` for details):
   - `status`: running, ready, port, plugin start errors.
-  - `eval '<code>'` (or `-f file.js`): runs in Slack's page with top-level `await` and prints JSON. Use this instead of writing a CDP script.
+  - `eval '<code>'` (or `-f file.js`): runs in Slack's page with top-level `await` and prints JSON, or a DevTools-style description for functions and other values JSON can't hold. Use this instead of writing a CDP script.
   - `wait --change`: after saving a file, waits for the hot reload or reload and reports build errors. Use it instead of `sleep`.
   - `reload`: reloads Slack and waits until Slick is back.
   - `logs`: page console problems and `[slick]` lines (`--all`, `--errors`, `--since 5m`). Electron's own output is in `work/dev/main.log`.
   - `plugin list|enable|disable <Id>`: toggles plugins live; don't edit `settings.json`.
   - `shot [selector] -o file.png`, `click <selector>`, `type <text>`, `press <key>` (e.g. `Meta+K`). Input commands handle focus emulation.
-  - `stop`: stops this checkout's app.
+  - `stop`: stops this checkout's app, including an Electron left behind by a killed runner.
+  - `--target <id>`: picks a window when several are open; `status` lists them. The default is the first one that opened.
 - **Custom CDP work:** import `connectPage`, `evaluate` and friends from `scripts/lib/cdp.ts` instead of writing another client. The window is unfocused, so send `Emulation.setFocusEmulationEnabled { enabled: true }` before input, and keep the interaction in one session.
 - **Background windows throttle timers:** a blurred window (`body.p-window--blurred`) leaves virtual lists stuck in `--scrolling` (clicks hit the scrollbar) and API calls lag. Don't mistake that for a plugin bug. A detached dev app is always blurred; `cdp click`, `type` and `press` emulate focus for their input.
 - **Hover cards:** send pointer moves from a trigger into a card in one session without awaiting each reply, or the card closes in the gap.

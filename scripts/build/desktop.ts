@@ -1,6 +1,6 @@
 // Stages the runnable Electron app into dist/desktop/ (also packaging's input).
 
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build, type Metafile } from 'esbuild';
 import { mainHalvesModule, slickSharedAlias } from '../lib/plugin.ts';
@@ -56,7 +56,9 @@ const MONACO_CSS_FILES = [
 export async function stageApp({ debug = false, hot = false } = {}): Promise<Metafile> {
   const { metafile } = await buildDesktopRuntime({ debug, hot });
   // Served over slick://; session.ts resolves it relative to this dir in dev.
-  await copyFile(SLICK_JS, path.join(DIST_DESKTOP, 'slick.js'));
+  const out = path.join(DIST_DESKTOP, 'slick.js');
+  await copyFile(SLICK_JS, `${out}.tmp`);
+  await rename(`${out}.tmp`, out);
   return metafile;
 }
 

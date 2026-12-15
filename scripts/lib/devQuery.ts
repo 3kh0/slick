@@ -36,13 +36,20 @@ export type ChangeOutcome =
 
 export function changeOutcome(events: DevEvent[], since: number): ChangeOutcome {
   const recent = (e: DevEvent) => Date.parse(e.t) >= since;
-  const start = events.findLastIndex((e) => e.type === 'change' && recent(e));
-  if (start < 0) return { status: events.some((e) => e.type === 'change-ignored' && recent(e)) ? 'ignored' : 'none' };
+  if (!events.some((e) => (e.type === 'change' || e.type === 'change-ignored') && recent(e))) return { status: 'none' };
+  // An edit that needs no rebuild must not hide an earlier one that failed or is still going.
+  const start = events.findLastIndex((e) => e.type === 'change');
+  if (start < 0) return { status: 'ignored' };
+  const outcome = outcomeAfter(events.slice(start + 1));
+  return outcome.status === 'applied' && !recent(events[start]) ? { status: 'ignored' } : outcome;
+}
 
+function outcomeAfter(events: DevEvent[]): ChangeOutcome {
   let waitingFor: 'hot' | 'ready' | null = null;
   let how = 'reload';
+  let rebuilt = false;
   const plugins = new Set<string>();
-  for (const event of events.slice(start + 1)) {
+  for (const event of events) {
     if (event.type === 'build-failed') return { status: 'failed', message: String(event.message ?? 'build failed') };
     if (event.type === 'hot-failed') return { status: 'failed', message: String(event.text ?? 'hot reload failed') };
     if (event.type === 'hot-sent') {
@@ -51,9 +58,10 @@ export function changeOutcome(events: DevEvent[], since: number): ChangeOutcome 
     } else if (event.type === 'reload-sent' || event.type === 'restart') {
       waitingFor = 'ready';
       how = event.type === 'restart' ? 'restart' : 'reload';
-    } else if (event.type === 'hot' && waitingFor === 'hot') {
-      plugins.delete(String(event.plugin));
-      if (!plugins.size) return { status: 'applied', how: 'hot reload' };
+    } else if ((event.type === 'hot' || event.type === 'rebuilt') && waitingFor === 'hot') {
+      if (event.type === 'rebuilt') rebuilt = true;
+      else plugins.delete(String(event.plugin));
+      if (rebuilt && !plugins.size) return { status: 'applied', how: 'hot reload' };
     } else if (event.type === 'ready' && waitingFor === 'ready') {
       return { status: 'applied', how };
     }

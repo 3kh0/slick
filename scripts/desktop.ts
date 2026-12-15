@@ -1,9 +1,10 @@
 // Dev runner: build the loader, launch it with the project's Electron, then
 // rebuild on save. A file only one renderer plugin uses hot-swaps that plugin;
 // other page code reloads Slack; main/preload code restarts Electron.
-// `node scripts/desktop.ts [--detach] [--copy-installed] [--safe-mode]`
+// `node scripts/desktop.ts [--detach] [--cdp] [--copy-installed] [--safe-mode]`
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, watch } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -23,11 +24,14 @@ import {
   CONSOLE_LOG,
   type DevState,
   EVENTS_LOG,
+  killAll,
   logEvent,
   MAIN_LOG,
+  orphanPid,
   readState,
   rotateLog,
   RUNNER_LOG,
+  STATE_FILE,
   writeState,
 } from './lib/devState.ts';
 import { DIST_DESKTOP, ROOT, SRC, THEMES } from './lib/paths.ts';
@@ -43,12 +47,15 @@ if (!existsSync(electron)) {
 
 const COPY_FLAG = '--copy-installed';
 const DETACH_FLAG = '--detach';
+const CDP_FLAG = '--cdp';
 const PORT_FLAG = /^--remote-debugging-port=(\d+)$/;
 const args = process.argv.slice(2);
 
 const running = readState();
 if (running) {
-  console.log(`[dev] already running (pid ${running.runnerPid}, port ${running.port}); stop it with: bun run cdp stop`);
+  console.log(
+    `[dev] already running (pid ${running.runnerPid}, port ${running.port ?? 'none'}); stop it with: bun run cdp stop`,
+  );
   process.exit(args.includes(DETACH_FLAG) ? 0 : 1);
 }
 
@@ -87,11 +94,13 @@ async function detach(): Promise<never> {
 }
 
 const requestedPort = args.map((a) => PORT_FLAG.exec(a)?.[1]).find(Boolean);
-const port = requestedPort ? Number(requestedPort) : await choosePort();
+// The port has no authentication and reaches the signed-in session, so it's only opened when asked for.
+const wantsPort = args.includes(CDP_FLAG) || process.env.SLICK_DEV_DETACHED === '1';
+const port = requestedPort ? Number(requestedPort) : wantsPort ? await choosePort() : undefined;
 const background = process.env.SLICK_BACKGROUND === '1';
 const electronArgs = [
-  ...args.filter((arg) => arg !== COPY_FLAG),
-  ...(requestedPort ? [] : [`--remote-debugging-port=${port}`]),
+  ...args.filter((arg) => arg !== COPY_FLAG && arg !== CDP_FLAG),
+  ...(requestedPort || !port ? [] : [`--remote-debugging-port=${port}`]),
 ];
 
 // Separate profile so dev can't mangle the real install's session. Point
@@ -107,6 +116,11 @@ const state: DevState = {
   startedAt: new Date().toISOString(),
   ready: false,
 };
+const orphan = orphanPid();
+if (orphan) {
+  console.log(`[dev] stopping the dev app a killed runner left behind (pid ${orphan})`);
+  await killAll([orphan]);
+}
 if (!claimState(state)) {
   console.error('[dev] another dev app started for this checkout; see: bun run cdp status');
   process.exit(1);
@@ -134,6 +148,7 @@ console.log(`[dev] profile: ${profile}`);
 
 for (const file of [CONSOLE_LOG, EVENTS_LOG, MAIN_LOG]) rotateLog(file);
 const mainLog = createWriteStream(MAIN_LOG, { flags: 'a' });
+mainLog.on('error', () => {});
 
 // Labels the window and icon with the branch, so parallel worktrees' dev builds stay apart.
 function devLabel(): string {
@@ -168,6 +183,7 @@ const plistValue = (plist: string, key: string) =>
   execFileSync('plutil', ['-extract', key, 'raw', plist], { encoding: 'utf8' }).trim();
 
 // The dock names a running app after its bundle, so macOS runs a renamed APFS clone of Electron.app.
+// Its own bundle id keeps slack:// sign-in links from opening another Electron.app.
 function devElectron(appLabel: string): string {
   if (process.platform !== 'darwin') return electron;
   const source = path.resolve(electron, '..', '..', '..');
@@ -175,8 +191,13 @@ function devElectron(appLabel: string): string {
   const dir = path.join(ROOT, 'work', 'dev-app.noindex');
   const bundle = path.join(dir, `${name}.app`);
   const plist = path.join(bundle, 'Contents', 'Info.plist');
+  const id = `com.github.electron.slick-dev-${createHash('sha256').update(ROOT).digest('hex').slice(0, 8)}`;
   const version = plistValue(path.join(source, 'Contents', 'Info.plist'), 'CFBundleVersion');
-  if (!existsSync(plist) || plistValue(plist, 'CFBundleVersion') !== version) {
+  if (
+    !existsSync(plist) ||
+    plistValue(plist, 'CFBundleVersion') !== version ||
+    plistValue(plist, 'CFBundleIdentifier') !== id
+  ) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     try {
@@ -188,6 +209,7 @@ function devElectron(appLabel: string): string {
     for (const key of ['CFBundleName', 'CFBundleDisplayName']) {
       execFileSync('plutil', ['-replace', key, '-string', name, plist]);
     }
+    execFileSync('plutil', ['-replace', 'CFBundleIdentifier', '-string', id, plist]);
   }
   return path.join(bundle, 'Contents', 'MacOS', path.basename(electron));
 }
@@ -219,31 +241,41 @@ function launch() {
 }
 
 function restart() {
-  if (restarting || !child) return;
+  if (!child) return;
+  logEvent('restart');
+  if (restarting) return;
   restarting = true;
   console.log('[dev] restarting Electron');
-  logEvent('restart');
   const c = child;
   c.kill();
   setTimeout(() => c.kill('SIGKILL'), 5_000);
 }
 
 launch();
-console.log(`[dev] debugging port: ${port}`);
-
-startMonitor(port, {
-  onReady() {
-    state.ready = true;
-    writeState(state);
-    logEvent('ready');
-    console.log(`[dev] READY port=${port}`);
-  },
-  onNotReady() {
-    state.ready = false;
-    writeState(state);
-    logEvent('not-ready');
-  },
-});
+// `bun run cdp` can't find the app once someone clears work/dev
+setInterval(() => {
+  if (!existsSync(STATE_FILE)) writeState(state);
+}, 1_000);
+if (port) {
+  console.log(`[dev] debugging port: ${port}`);
+  startMonitor(port, {
+    onReady() {
+      state.ready = true;
+      writeState(state);
+      logEvent('ready');
+      console.log(`[dev] READY port=${port}`);
+    },
+    onNotReady() {
+      state.ready = false;
+      writeState(state);
+      logEvent('not-ready');
+    },
+    onMainTarget(id) {
+      state.mainTarget = id;
+      writeState(state);
+    },
+  });
+}
 
 let seq = Date.now();
 async function notify(update: { reload: true } | { plugins: string[] }) {
@@ -300,6 +332,7 @@ async function apply() {
   await Promise.all(plugins.map(buildHotPlugin));
   await notify({ plugins });
   await rebuildApp();
+  logEvent('rebuilt');
 }
 
 for (const root of [SRC, THEMES]) watch(root, { recursive: true }, (_event, name) => changed(root, name));

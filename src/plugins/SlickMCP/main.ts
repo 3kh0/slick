@@ -148,6 +148,15 @@ export default {
                 app.focus({ steal: true });
                 window.focus();
                 window.webContents.focus();
+                // a background dev app on macOS refuses focus, and unfocused windows drop input
+                if (
+                  process.platform === 'darwin' &&
+                  process.env.SLICK_BACKGROUND === '1' &&
+                  !BrowserWindow.getFocusedWindow()
+                )
+                  throw new Error(
+                    'This dev app is running in the background and cannot take input. Use `bun run cdp click/press`, or click into Slick first.',
+                  );
               }
               if (action === 'click' || action === 'hover') {
                 const point = await execute(window, 'locate', args, scope);

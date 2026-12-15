@@ -48,6 +48,8 @@ test('changeOutcome follows a hot reload to every plugin it sent', () => {
   const events = [ev('ready'), ev('change'), ev('hot-sent', { plugins: ['A', 'B'] }), ev('hot', { plugin: 'A' })];
   assert.deepEqual(changeOutcome(events, 0), { status: 'pending' });
   events.push(ev('hot', { plugin: 'B' }));
+  assert.deepEqual(changeOutcome(events, 0), { status: 'pending' }, 'slick.js is still the old build');
+  events.push(ev('rebuilt'));
   assert.deepEqual(changeOutcome(events, 0), { status: 'applied', how: 'hot reload' });
 });
 
@@ -69,6 +71,18 @@ test('changeOutcome reports failures and uses the newest change', () => {
 test('changeOutcome ignores changes before the window', () => {
   const events = [ev('change'), ev('reload-sent'), ev('ready')];
   assert.deepEqual(changeOutcome(events, Date.parse(events[2].t) + 1), { status: 'none' });
+});
+
+test('changeOutcome reports an unapplied change behind an edit that needed no rebuild', () => {
+  const failed = [ev('change'), ev('build-failed', { message: 'bad' }), ev('change-ignored')];
+  assert.deepEqual(changeOutcome(failed, Date.parse(failed[2].t)), { status: 'failed', message: 'bad' });
+  const applied = [ev('change'), ev('reload-sent'), ev('ready'), ev('change-ignored')];
+  assert.deepEqual(changeOutcome(applied, Date.parse(applied[3].t)), { status: 'ignored' });
+});
+
+test('changeOutcome settles when a second edit lands during a restart', () => {
+  const events = [ev('change'), ev('restart'), ev('change'), ev('restart'), ev('launch'), ev('ready')];
+  assert.deepEqual(changeOutcome(events, 0), { status: 'applied', how: 'restart' });
 });
 
 test('changeOutcome says when the only edit needed no rebuild', () => {

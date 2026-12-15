@@ -1,7 +1,7 @@
 export type Target = { id: string; type: string; url: string; title: string; webSocketDebuggerUrl?: string };
 
 const SLACK_CLIENT = 'https://app.slack.com/client';
-export const READY_EXPRESSION = "typeof globalThis.__slickPluginManager?.info === 'function'";
+export const READY_EXPRESSION = 'globalThis.__slickPluginManager?.ready === true';
 
 export async function listTargets(port: number): Promise<Target[]> {
   const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2_000) });
@@ -93,35 +93,104 @@ export class CdpSession {
   }
 }
 
-export async function connectPage(port: number): Promise<CdpSession> {
-  const pages = slackPages(await listTargets(port));
-  if (!pages.length) throw new Error(`no Slack page on port ${port}`);
-  return CdpSession.connect(pages[0].webSocketDebuggerUrl!);
+// The target list's order changes with use, so fall back to the id rather than the first entry.
+export function pickPage(pages: Target[], preferred?: string): Target | undefined {
+  return (
+    pages.find((page) => preferred && page.id === preferred) ?? pages.toSorted((a, b) => (a.id < b.id ? -1 : 1))[0]
+  );
+}
+
+export async function connectPage(port: number, preferred?: string): Promise<CdpSession> {
+  const page = pickPage(slackPages(await listTargets(port)), preferred);
+  if (!page) throw new Error(`no Slack page on port ${port}`);
+  return CdpSession.connect(page.webSocketDebuggerUrl!);
 }
 
 export class EvaluationError extends Error {}
 
-export async function evaluate<T = unknown>(session: CdpSession, expression: string, timeoutMs = 30_000): Promise<T> {
-  const result = await session.send(
-    'Runtime.evaluate',
-    { expression, awaitPromise: true, returnByValue: true, replMode: true, userGesture: true },
-    timeoutMs,
-  );
+type RemoteObject = {
+  type: string;
+  subtype?: string;
+  value?: unknown;
+  unserializableValue?: string;
+  description?: string;
+  objectId?: string;
+  preview?: { properties: { name: string; type: string; value?: string }[]; overflow?: boolean };
+};
+
+function unwrap(result: any): RemoteObject {
   if (result.exceptionDetails) {
     const details = result.exceptionDetails;
-    throw new EvaluationError(details.exception?.description ?? details.text ?? 'evaluation failed');
+    const thrown = details.exception;
+    const value = thrown?.value === undefined ? undefined : String(thrown.value);
+    throw new EvaluationError(thrown?.description ?? value ?? details.text ?? 'evaluation failed');
   }
-  return result.result?.value as T;
+  return result.result;
+}
+
+// replMode awaits only its own wrapper, so a promise the code returns needs a second await.
+async function evaluateRemote(session: CdpSession, expression: string, timeoutMs: number): Promise<RemoteObject> {
+  const params = { expression, awaitPromise: true, replMode: true, userGesture: true, generatePreview: true };
+  const remote = unwrap(await session.send('Runtime.evaluate', params, timeoutMs));
+  if (remote.subtype !== 'promise') return remote;
+  return unwrap(
+    await session.send('Runtime.awaitPromise', { promiseObjectId: remote.objectId, generatePreview: true }, timeoutMs),
+  );
+}
+
+async function valueOf(session: CdpSession, remote: RemoteObject, timeoutMs: number): Promise<unknown> {
+  if (!remote.objectId) return remote.value;
+  const result = await session.send(
+    'Runtime.callFunctionOn',
+    { objectId: remote.objectId, functionDeclaration: 'function () { return this; }', returnByValue: true },
+    timeoutMs,
+  );
+  return unwrap(result).value;
+}
+
+export async function evaluate<T = unknown>(session: CdpSession, expression: string, timeoutMs = 30_000): Promise<T> {
+  return (await valueOf(session, await evaluateRemote(session, expression, timeoutMs), timeoutMs)) as T;
+}
+
+function describe(remote: RemoteObject): string {
+  const name = remote.description ?? remote.type;
+  if (!remote.preview || remote.subtype === 'error') return name;
+  const properties = remote.preview.properties.map((p) => `${p.name}: ${p.value || p.type}`);
+  if (remote.preview.overflow) properties.push('...');
+  return properties.length ? `${name} { ${properties.join(', ')} }` : name;
+}
+
+// JSON where the value survives it, otherwise the description DevTools would show.
+export async function evaluateText(session: CdpSession, expression: string, timeoutMs = 30_000): Promise<string> {
+  const remote = await evaluateRemote(session, expression, timeoutMs);
+  if (remote.type === 'undefined') return '';
+  if (remote.unserializableValue) return remote.unserializableValue;
+  if (typeof remote.value === 'string') return remote.value;
+  if (!remote.objectId) return remote.type === 'symbol' ? describe(remote) : JSON.stringify(remote.value, null, 2);
+  if (remote.type !== 'object' || (remote.subtype && remote.subtype !== 'array')) return describe(remote);
+  try {
+    return JSON.stringify(await valueOf(session, remote, timeoutMs), null, 2);
+  } catch {
+    return describe(remote);
+  }
 }
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function waitForReady(port: number, timeoutMs: number): Promise<void> {
+export async function waitForReady(
+  find: () => { port: number; target?: string } | null,
+  timeoutMs: number,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  let last = 'no Slack page yet';
+  let last = 'no dev app is running for this checkout';
   while (Date.now() < deadline) {
+    const app = find();
+    if (!app) {
+      await sleep(500);
+      continue;
+    }
     try {
-      const session = await connectPage(port);
+      const session = await connectPage(app.port, app.target);
       try {
         if (await evaluate<boolean>(session, READY_EXPRESSION, 5_000)) return;
         last = 'Slick has not loaded yet';

@@ -4,7 +4,16 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { appendJsonl, choosePort, claimState, preferredPort, readJsonl, readState, writeState } from './devState.ts';
+import {
+  appendJsonl,
+  choosePort,
+  claimState,
+  orphanPid,
+  preferredPort,
+  readJsonl,
+  readState,
+  writeState,
+} from './devState.ts';
 
 test('preferredPort is stable per checkout and stays in range', () => {
   const a = preferredPort('/repos/slick');
@@ -45,6 +54,45 @@ test('readState ignores a state file whose runner has exited', (t) => {
   assert.equal(readState(file, runner), null);
   assert.equal(claimState({ ...base, runnerPid: process.pid }, file, runner), true, 'a stale file is replaced');
   assert.equal(claimState({ ...base, runnerPid: 2 }, file, runner), false, 'a live runner keeps it');
+});
+
+test('claimState gives way while another runner is claiming', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slick-dev-state-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  const state = { runnerPid: 1, profile: dir, label: 'x', startedAt: '', ready: false };
+  fs.writeFileSync(`${file}.lock`, '1');
+  assert.equal(
+    claimState(state, file, () => false),
+    false,
+  );
+  fs.utimesSync(`${file}.lock`, 0, 0);
+  assert.equal(
+    claimState(state, file, () => false),
+    true,
+    'an abandoned lock is cleared',
+  );
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+});
+
+test('orphanPid finds only an Electron whose runner is gone', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slick-dev-state-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  writeState({ runnerPid: 1, electronPid: 2, profile: dir, label: 'x', startedAt: '', ready: true }, file);
+  const yes = () => true;
+  const no = () => false;
+  assert.equal(orphanPid(file, no, yes), 2);
+  assert.equal(orphanPid(file, yes, yes), undefined);
+  assert.equal(orphanPid(file, no, no), undefined, 'a reused pid');
+});
+
+test('appendJsonl recreates a deleted folder', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slick-dev-state-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'gone', 'log.jsonl');
+  appendJsonl(file, { a: 1 });
+  assert.deepEqual(readJsonl(file), [{ a: 1 }]);
 });
 
 test('readJsonl skips torn lines', (t) => {

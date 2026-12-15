@@ -37,7 +37,7 @@ bun run desktop:dev -- --copy-installed
 
 This replaces `work/dev-profile` with your installed Slick's sign-ins, settings and plugin data, leaving out caches, logs and downloaded updates. It's tested on macOS; Windows (quit Slick first, since Windows locks its files) and Linux, including Flatpak installs, should work but are untested.
 
-To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. On macOS the dock and menu bar call the app `Slick (<label>)`, because dev runs a renamed clone of Electron.app from `work/dev-app.noindex`. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
+To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. On macOS the dock and menu bar call the app `Slick (<label>)`, because dev runs a renamed clone of Electron.app from `work/dev-app.noindex`. The clone has its own bundle ID per checkout, so `slack://` sign-in links reach it and macOS asks for permissions such as notifications once per checkout. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
 
 Slick has [HMR](https://webpack.js.org/concepts/hot-module-replacement/), so you can leave it running while you edit and have your changes applied instantly. It watches `src/` and `themes/` and picks the cheapest way to apply each save:
 
@@ -59,17 +59,19 @@ Open DevTools with **Slick > Toggle Developer Tools** or `Cmd+Option+I` / `Ctrl+
 bun run desktop:dev -- --detach
 ```
 
-It returns once Slick has loaded and prints `READY port=…`. Each checkout gets its own debugging port, and its state, console log and Electron output go to `work/dev/`. `bun run cdp` drives that app:
+It returns once Slick's plugins have started and prints `READY port=…`. Each checkout gets its own debugging port, and its state, console log and Electron output go to `work/dev/`. `bun run cdp` drives that app:
 
 ```sh
 bun run cdp status                   # running? ready? plugin errors
-bun run cdp eval 'getStore().getState().channels'   # run code in Slack's page
+bun run cdp eval 'thunkNames().length'  # run code in Slack's page
 bun run cdp wait --change            # after a save: hot reload, reload or the build error
 bun run cdp logs --errors            # console problems from the page
 bun run cdp plugin enable LocalTime  # toggle a plugin live
 bun run cdp shot '.p-client' -o shot.png
 bun run cdp stop
 ```
+
+The debugging port is only opened with `--detach` or `--cdp` (the same thing in the foreground). It has no authentication: while it's open, any process on your machine can connect and read the signed-in Slack session, so don't use it on a shared machine.
 
 `bun run cdp help` lists everything, including `reload`, `click`, `type` and `press`.
 

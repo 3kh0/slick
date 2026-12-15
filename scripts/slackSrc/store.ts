@@ -24,7 +24,6 @@ export const moduleFileName = (id: string) =>
   `${encodeURIComponent(id)
     .replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())
     .replace(/[A-Z]/g, (c) => `,${c.toLowerCase()}`)}.js`;
-export const moduleFile = (build: string, id: string) => path.join(modulesDir(build), moduleFileName(id));
 
 export function readMeta(build: string): BuildMeta | null {
   try {
@@ -36,6 +35,10 @@ export function readMeta(build: string): BuildMeta | null {
 
 export function writeMeta(meta: BuildMeta): void {
   fs.writeFileSync(metaFile(meta.build), `${JSON.stringify(meta, null, 2)}\n`);
+}
+
+export function removeMeta(build: string): void {
+  fs.rmSync(metaFile(build), { force: true });
 }
 
 const buildNumber = (build: string) => Number(/(\d+)/.exec(build)?.[1] ?? 0);

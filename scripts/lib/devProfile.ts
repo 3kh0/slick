@@ -19,8 +19,8 @@ const PROFILE_SKIP = new Set([
   'logs',
   'sentry',
 ]);
-// `code` holds the installed app's code-only updates, which would boot instead of the dev build.
-const SLICK_SKIP = new Set(['code', 'update-check.json']);
+// `code` would boot instead of the dev build, and a staged Slack would replace the installed one
+const SLICK_SKIP = new Set(['code', 'slack-staging', 'update-check.json']);
 
 export function keepInCopy(rel: string): boolean {
   const parts = rel.split(/[\\/]/).filter(Boolean);

@@ -11,10 +11,11 @@ import {
   buildDir,
   chunksDir,
   listBuilds,
-  moduleFile,
+  moduleFileName,
   modulesDir,
   prune,
   readMeta,
+  removeMeta,
   resolveBuild,
   writeMeta,
 } from './slackSrc/store.ts';
@@ -57,18 +58,24 @@ function progress(label: string) {
   };
 }
 
+// Swapped in whole, and without meta.json until then, so an interrupted fetch never looks complete.
 async function writeModules(build: string, modules: ModuleSource[]) {
-  fs.mkdirSync(modulesDir(build), { recursive: true });
+  const staging = `${modulesDir(build)}.tmp`;
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
   const report = progress('formatting modules');
   for (let i = 0; i < modules.length; i += 64) {
     await Promise.all(
       modules.slice(i, i + 64).map(async (m) => {
         const code = await formatModule(m.source);
-        fs.writeFileSync(moduleFile(build, m.id), code);
+        fs.writeFileSync(path.join(staging, moduleFileName(m.id)), code);
       }),
     );
     report(Math.min(i + 64, modules.length), modules.length);
   }
+  removeMeta(build);
+  fs.rmSync(modulesDir(build), { recursive: true, force: true });
+  fs.renameSync(staging, modulesDir(build));
 }
 
 async function fetchCommand() {
@@ -79,7 +86,6 @@ async function fetchCommand() {
     console.log(`already have ${page.build} (${existing.modules} modules): ${rel(buildDir(page.build))}`);
     return;
   }
-  if (opts.force) fs.rmSync(modulesDir(page.build), { recursive: true, force: true });
 
   console.log(`fetching ${page.build}: ${page.files.length} files from ${page.publicPath}`);
   const started = Date.now();
@@ -121,13 +127,17 @@ function* moduleSources(build: string) {
 function check() {
   const build = resolveBuild(rest[0] ?? opts.build);
   const meta = readMeta(build)!;
-  const refs = collectReferences(ROOT, ['src/app', 'src/plugins']);
+  const { refs, unresolved } = collectReferences(ROOT, ['src/app', 'src/plugins']);
   const missing = missingReferences(refs, moduleSources(build));
   for (const ref of missing) console.log(`  ${ref.file}:${ref.line}  ${ref.kind} ${ref.name}`);
   const names = new Set(refs.map((r) => r.name));
   const gone = new Set(missing.map((r) => r.name));
   console.log(`${build}: ${names.size - gone.size}/${names.size} names Slick uses appear in this build`);
   if (meta.partial) console.log('this build is partial, so a missing name may just not be loaded yet');
+  if (unresolved.length) {
+    console.log(`not checked, ${unresolved.length} calls that don't give a name directly:`);
+    for (const { file, line, kind } of unresolved) console.log(`  ${file}:${line}  ${kind}`);
+  }
   if (missing.length) process.exitCode = 1;
 }
 

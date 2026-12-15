@@ -34,6 +34,7 @@ test('keepInCopy drops caches, logs, locks and installed code updates', () => {
     'slick/boot.log',
     'slick/account-switcher.log.1',
     'slick/update-check.json',
+    'slick/slack-staging',
     'GPUCache',
     String.raw`profile\Cache\Cache_Data`,
   ]) {
