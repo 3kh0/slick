@@ -37,7 +37,7 @@ bun run desktop:dev -- --copy-installed
 
 This replaces `work/dev-profile` with your installed Slick's sign-ins, settings and plugin data, leaving out caches, logs and downloaded updates. It's tested on macOS; Windows (quit Slick first, since Windows locks its files) and Linux, including Flatpak installs, should work but are untested.
 
-To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
+To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. On macOS the dock and menu bar call the app `Slick (<label>)`, because dev runs a renamed clone of Electron.app from `work/dev-app.noindex`. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
 
 Slick has [HMR](https://webpack.js.org/concepts/hot-module-replacement/), so you can leave it running while you edit and have your changes applied instantly. It watches `src/` and `themes/` and picks the cheapest way to apply each save:
 
@@ -72,6 +72,8 @@ bun run cdp stop
 ```
 
 `bun run cdp help` lists everything, including `reload`, `click`, `type` and `press`.
+
+A detached app never takes focus: its window opens and reloads without pulling you out of what you're doing, and works normally once you click into it. On Windows and Linux it only opens without focus; the OS's own rules handle the rest. Set `SLICK_BACKGROUND=1` to get this without detaching, or `SLICK_BACKGROUND=0` to turn it off.
 
 If you suspect a plugin broke startup, run in safe mode:
 

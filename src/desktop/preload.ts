@@ -208,6 +208,15 @@ function runClientPreload() {
     console.error(`[slick] failed to load ${appUrl}; Slack will run unmodified`);
   };
 
+  // Chromium activates the app for a page's window.focus(), past the main-process guards.
+  if (boot?.background === true) {
+    void Promise.resolve(
+      webFrame.executeJavaScript(
+        '{ const focus = window.focus; window.focus = function () { if (document.hasFocus()) focus.call(this); }; }',
+      ),
+    ).catch(() => {});
+  }
+
   void Promise.resolve(webFrame.executeJavaScript(earlyCode)).then(
     () => {
       attachRuntimeScript(appUrl, failRuntime);

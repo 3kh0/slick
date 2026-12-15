@@ -22,6 +22,7 @@ export type DevState = {
   port: number;
   profile: string;
   label: string;
+  background?: boolean;
   startedAt: string;
   ready: boolean;
 };

@@ -4,7 +4,7 @@
 // `node scripts/desktop.ts [--detach] [--copy-installed] [--safe-mode]`
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { createWriteStream, existsSync, openSync, readFileSync, watch } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, watch } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -61,7 +61,7 @@ async function detach(): Promise<never> {
   const script = fileURLToPath(import.meta.url);
   const runner = spawn(process.execPath, [...process.execArgv, script, ...args.filter((a) => a !== DETACH_FLAG)], {
     cwd: ROOT,
-    env: { ...process.env, SLICK_DEV_DETACHED: '1' },
+    env: { SLICK_BACKGROUND: '1', ...process.env, SLICK_DEV_DETACHED: '1' },
     detached: true,
     stdio: ['ignore', out, out],
     windowsHide: true,
@@ -88,6 +88,7 @@ async function detach(): Promise<never> {
 
 const requestedPort = args.map((a) => PORT_FLAG.exec(a)?.[1]).find(Boolean);
 const port = requestedPort ? Number(requestedPort) : await choosePort();
+const background = process.env.SLICK_BACKGROUND === '1';
 const electronArgs = [
   ...args.filter((arg) => arg !== COPY_FLAG),
   ...(requestedPort ? [] : [`--remote-debugging-port=${port}`]),
@@ -97,12 +98,12 @@ const electronArgs = [
 // SLICK_HANDOFF_PROFILE at "~/Library/Application Support/Slick" to reuse it.
 const profile = process.env.SLICK_HANDOFF_PROFILE || path.join(ROOT, 'work', 'dev-profile');
 
-const label = devLabel();
 const state: DevState = {
   runnerPid: process.pid,
   port,
   profile,
-  label,
+  label: devLabel(),
+  background,
   startedAt: new Date().toISOString(),
   ready: false,
 };
@@ -163,14 +164,43 @@ const rebuildApp = async () => void (appInputs = (await stageApp({ debug: true, 
 await buildAll();
 
 let restarting = false;
+const plistValue = (plist: string, key: string) =>
+  execFileSync('plutil', ['-extract', key, 'raw', plist], { encoding: 'utf8' }).trim();
+
+// The dock names a running app after its bundle, so macOS runs a renamed APFS clone of Electron.app.
+function devElectron(appLabel: string): string {
+  if (process.platform !== 'darwin') return electron;
+  const source = path.resolve(electron, '..', '..', '..');
+  const name = appLabel ? `Slick (${appLabel.replace(/[/:]/g, '-')})` : 'Slick Dev';
+  const dir = path.join(ROOT, 'work', 'dev-app.noindex');
+  const bundle = path.join(dir, `${name}.app`);
+  const plist = path.join(bundle, 'Contents', 'Info.plist');
+  const version = plistValue(path.join(source, 'Contents', 'Info.plist'), 'CFBundleVersion');
+  if (!existsSync(plist) || plistValue(plist, 'CFBundleVersion') !== version) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    try {
+      execFileSync('cp', ['-cR', source, bundle], { stdio: 'ignore' });
+    } catch {
+      rmSync(bundle, { recursive: true, force: true });
+      execFileSync('cp', ['-R', source, bundle]);
+    }
+    for (const key of ['CFBundleName', 'CFBundleDisplayName']) {
+      execFileSync('plutil', ['-replace', key, '-string', name, plist]);
+    }
+  }
+  return path.join(bundle, 'Contents', 'MacOS', path.basename(electron));
+}
+
 function launch() {
   clearStaleProfileLock(profile);
-  child = spawn(electron, [DIST_DESKTOP, ...electronArgs], {
+  state.label = devLabel();
+  child = spawn(devElectron(state.label), [DIST_DESKTOP, ...electronArgs], {
     stdio: ['inherit', 'pipe', 'pipe'],
     env: {
       ...process.env,
       ELECTRON_ENABLE_LOGGING: '1',
-      SLICK_DEV_LABEL: label,
+      SLICK_DEV_LABEL: state.label,
       SLICK_HANDOFF_PROFILE: profile,
       SLICK_HOT: '1',
     },

@@ -113,6 +113,7 @@ async function status() {
     runnerPid: state.runnerPid,
     electronPid: state.electronPid,
     label: state.label,
+    background: Boolean(state.background),
     profile: path.relative(ROOT, state.profile) || state.profile,
     startedAt: state.startedAt,
   };

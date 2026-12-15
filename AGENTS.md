@@ -86,7 +86,8 @@ bun run desktop:dev -- --detach                   # later runs
 bun run cdp wait                                  # until Slick has loaded
 ```
 
-- **Never run `desktop:dev` in the foreground.** It's the file watcher and never exits. `--detach` starts it in the background and returns at `READY`. Don't launch a packaged app binary in the foreground either.
+- **Start `desktop:dev` in the background**, with `--detach` or your tool's background mode, then run `bun run cdp wait`. It's the file watcher and never exits. `--detach` returns at `READY` and keeps running after your session ends. Don't launch a packaged app binary in the foreground either.
+- **It never takes focus:** `--detach` opens Slick behind whatever the user is doing (`SLICK_BACKGROUND=1` does the same without detaching, `=0` turns it off). The window stays unfocused, so read the background-window notes below before blaming a plugin.
 - **One app per checkout:** each worktree gets its own debugging port and profile (`work/dev-profile`). The runner writes `work/dev/state.json`, and `bun run cdp` finds the app from it. A second start reports the running one.
 - **`bun run cdp`** (`bun run cdp help` for details):
   - `status`: running, ready, port, plugin start errors.
@@ -98,7 +99,7 @@ bun run cdp wait                                  # until Slick has loaded
   - `shot [selector] -o file.png`, `click <selector>`, `type <text>`, `press <key>` (e.g. `Meta+K`). Input commands handle focus emulation.
   - `stop`: stops this checkout's app.
 - **Custom CDP work:** import `connectPage`, `evaluate` and friends from `scripts/lib/cdp.ts` instead of writing another client. The window is unfocused, so send `Emulation.setFocusEmulationEnabled { enabled: true }` before input, and keep the interaction in one session.
-- **Background windows throttle timers:** a blurred window (`body.p-window--blurred`) leaves virtual lists stuck in `--scrolling` (clicks hit the scrollbar) and API calls lag. Don't mistake that for a plugin bug.
+- **Background windows throttle timers:** a blurred window (`body.p-window--blurred`) leaves virtual lists stuck in `--scrolling` (clicks hit the scrollbar) and API calls lag. Don't mistake that for a plugin bug. A detached dev app is always blurred; `cdp click`, `type` and `press` emulate focus for their input.
 - **Hover cards:** send pointer moves from a trigger into a card in one session without awaiting each reply, or the card closes in the gap.
 - **Common routes in Slack's UI:**
   - User menu: `[data-qa=user-button]`, then menuitem **Profile** or **Preferences** (with the **Slick** tab).
