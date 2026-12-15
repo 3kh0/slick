@@ -1,7 +1,8 @@
 // Slack's own React components by name, each a `lazyComponent` (renders
 // nothing until its chunk loads). Only Button, Tooltip, Label, MenuTrigger,
-// Popover, Menu, MenuItem, MenuItemHeader, MenuSeparator, ConfirmationModal,
-// ConnectedBaseAvatar, SvgIcon and BasicSelect have been observed rendering; the other names and all prop shapes are unverified
+// Popover, Menu, MenuItem, MenuItemHeader, MenuSeparator, Emoji,
+// ConfirmationModal, ConnectedBaseAvatar, SvgIcon and BasicSelect have been
+// observed rendering; the other names and all prop shapes are unverified
 // Slack-private contracts, so don't put UI whose silent loss breaks a feature
 // on them.
 
