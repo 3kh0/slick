@@ -128,8 +128,15 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
       this.listeners.add(listener);
       return () => this.listeners.delete(listener);
     };
+    const ChannelContext = React.createContext<string | undefined>(undefined);
     const Toggle = () => {
+      this.api.redux.usePatchVersion();
+      const channelId = React.useContext(ChannelContext);
+      const help = this.api.redux.useReduxState((state) =>
+        channelId ? this.isHelpChannel(state.channels?.[channelId]?.name) : false,
+      );
       const active = React.useSyncExternalStore(subscribe, () => this.config.active === true);
+      if (!help) return null;
       const label = active ? 'Stop hiding resolved tickets' : 'Hide resolved tickets';
       return (
         <Tooltip tip={label} position="top">
@@ -148,6 +155,11 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
         </Tooltip>
       );
     };
+    this.api.patchComponent<{ channelId?: string }>('TextyButtons', (Original) => (props) => (
+      <ChannelContext.Provider value={props.channelId}>
+        <Original {...props} />
+      </ChannelContext.Provider>
+    ));
     this.api.patchComponent<{ children?: React.ReactNode }>('TextyButtonOverflow', (Original) => (props) => (
       <Original {...props}>
         {props.children}
