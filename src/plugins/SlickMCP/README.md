@@ -52,7 +52,7 @@ Activity, Later, and unread counts use interfaces observed in Slack’s current 
 
 `slack_set_status` sets or clears a status with optional expiry. `slack_set_dnd` pauses notifications for the requested minutes; `0` ends snooze.
 
-`slack_screenshot` returns an MCP image, optionally cropped to an element reference or selector and scaled by `max_width`. `slack_hover` moves the real pointer to an element. `slack_scroll` scrolls the selected element’s nearest scrollable container (or the page) and returns its actual position. Native clicks, hover, and keyboard actions can bring Slack to the foreground.
+`slack_screenshot` returns an MCP image, optionally cropped to an element reference or selector and scaled by `max_width`. `slack_hover` moves the real pointer to an element. `slack_scroll` scrolls the selected element’s nearest scrollable container (or the page) and returns its actual position. Native clicks, hover, and keyboard actions can bring Slack to the foreground. In a background dev app (`desktop:dev -- --detach`) on macOS they leave it behind and emulate focus for the page instead, until you click into Slick or turn SlickMCP off.
 
 `slick_list_plugins` lists plugin activation and runtime errors, with optional schemas/settings. `slick_configure_plugin` validates and saves a whole setting update atomically, optionally enabling/disabling the plugin. It reports boot-only settings requiring relaunch. Changes to SlickMCP itself can disconnect your agent.
 
