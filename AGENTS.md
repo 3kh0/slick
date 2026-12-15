@@ -44,6 +44,8 @@ Web plugin lists live in `src/extension/plugins.ts` and `src/userscript/plugins.
 
 Slack ships minified code that can change weekly. Find things by display name, thunk name, source string or prop shape. Never rely on minified export keys or numeric module ids.
 
+**Reading Slack's source:** `bun run slack-src fetch` downloads the current client from Slack's CDN (no sign-in), split into one formatted file per module under `work/slack-src/` for `rg`. `slack-src check` lists names Slick patches that Slack no longer ships. See [.claude/skills/slack-source/SKILL.md](.claude/skills/slack-source/SKILL.md).
+
 - **Bundler:** Slack is on rspack. The chunk globals are `webpackChunkwebapp`, `rspackChunkwebapp` and `rspackChunkGantryV2` (`CHUNK_GLOBALS` in `src/app/slack/webpack.ts`), and Slick hooks all of them.
 - **Module sources:** Slick wraps module factories, so `String(require.m[id])` shows the wrapper. Read Slack's source from the `__slickModuleFactories` Map, or with `getModuleSource(id)`.
 - **Never full-scan exports from a per-module callback.** Thousands of modules settle in one task, and a full scan each time hangs the renderer for 15–35 s. Probe only the module that just settled.

@@ -98,6 +98,18 @@ The default search covers `/Applications/Slack.app`, Windows standalone/Store in
 
 To use another disposable dev profile, set `SLICK_HANDOFF_PROFILE` to an absolute directory before launching. Leave it unset for the normal `work/dev-profile` default.
 
+## Reading Slack's source
+
+To see how Slack builds something, or whether a Slack update broke a patch:
+
+```sh
+bun run slack-src fetch           # current build from Slack's CDN, no sign-in needed
+rg -l 'displayName = "MessageWrapper"' work/slack-src/*/modules
+bun run slack-src check           # names Slick patches that this build no longer has
+```
+
+Builds go to `work/slack-src/<build>/`, one formatted file per module (~250 MB each; `bun run slack-src prune` clears old ones). `fetch --from-app` takes the exact build your running dev app uses. `bun run slack-src help` lists everything.
+
 ## Userscript
 
 Yes, this has its own build command lol
