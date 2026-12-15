@@ -83,6 +83,37 @@ export function withoutHiddenChannels<T>(sections: T, hides: (id: unknown) => bo
   return (out ?? sections) as T;
 }
 
+const startsSection = (rows: Data[], at: number) =>
+  rows[at]?.type === 'sectionHeading' ||
+  (rows[at]?.type === 'spacer' &&
+    rows[at + 1]?.type === 'sectionHeading' &&
+    rows[at]?.key === `spacer-${rows[at + 1]?.key}`);
+
+/** Sidebar rows without sections that show nothing but their add buttons, along with their spacers. */
+export function withoutEmptySections<T extends Data>(rows: T[], hides: (id: unknown) => boolean): T[] {
+  let out: T[] | undefined;
+  let at = 0;
+  while (at < rows.length) {
+    if (!startsSection(rows, at)) {
+      out?.push(rows[at]!);
+      at++;
+      continue;
+    }
+    const start = at;
+    const heading = rows[at]!.type === 'sectionHeading' ? rows[at]! : rows[++at]!;
+    let end = at + 1;
+    while (end < rows.length && !['sectionHeading', 'spacer', 'divider'].includes(rows[end]?.type)) end++;
+    const empty =
+      rows.slice(at + 1, end).every((row) => row?.type === 'addMore') &&
+      Array.isArray(heading.channelIds) &&
+      heading.channelIds.every(hides);
+    if (empty) out ??= rows.slice(0, start);
+    else out?.push(...rows.slice(start, end));
+    at = end;
+  }
+  return out ?? rows;
+}
+
 /** The conversation a view shows; a thread pane's view id is just "thread". */
 export function viewConversation(view: Data | null | undefined): string | undefined {
   const channel = String(view?.params?.threadId ?? '').split('-')[0];

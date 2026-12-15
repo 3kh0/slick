@@ -43,6 +43,7 @@ import {
   readSections,
   sliceKeys,
   viewConversation,
+  withoutEmptySections,
   withoutHiddenChannels,
   type Hides,
 } from './surfaces.ts';
@@ -312,7 +313,9 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
             row?.type === 'channel' ? !this.hides(row.id) : !profile || !pageForRow(profile, row?.key),
           )
         : props.rows;
-      return <Original {...props} rows={rows} />;
+      return (
+        <Original {...props} rows={profile && Array.isArray(rows) ? withoutEmptySections(rows, this.hides) : rows} />
+      );
     });
     for (const name of ['ActivityDM', 'DmsListItem', 'DmsChannel']) {
       this.api.patchComponent<Data>(name, (Original) => (props) => {
