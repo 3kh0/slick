@@ -57,6 +57,8 @@ const loadAPIs = createAPILoader({
   channels: (): Promise<import('./slack/channels.ts').ChannelsAPI> =>
     import('./slack/channels.ts').then((m) => m.channelsReady),
   blocks: (): Promise<import('./slack/blocks.ts').BlocksAPI> => import('./slack/blocks.ts').then((m) => m.blocksReady),
+  huddles: (): Promise<import('./slack/huddles.ts').HuddlesAPI> =>
+    import('./slack/huddles.ts').then((m) => m.huddlesReady),
   files: (): Promise<import('./slack/files.ts').FilesAPI> => import('./slack/files.ts').then((m) => m.filesReady),
   elements: (): Promise<import('./api/elements.ts').ElementsAPI> =>
     import('./api/elements.ts').then((m) => m.elementsReady),
@@ -131,6 +133,9 @@ async function createBaseAPI(bridge: SlickBridge, required: readonly PluginAPINa
     get blocks() {
       return integrations.blocks;
     },
+    get huddles() {
+      return integrations.huddles;
+    },
     get files() {
       return integrations.files;
     },
@@ -187,6 +192,7 @@ function createScopedAPI(
   const storage = new ScopedStorage(blob);
   const workspaceId = currentWorkspaceId();
   let menu: BaseAPI['menu'] | undefined;
+  let huddles: BaseAPI['huddles'] | undefined;
   let notifications: BaseAPI['notifications'] | undefined;
   let redux: BaseAPI['redux'] | undefined;
   let rtm: BaseAPI['rtm'] | undefined;
@@ -220,6 +226,9 @@ function createScopedAPI(
     },
     get blocks() {
       return base.blocks;
+    },
+    get huddles() {
+      return (huddles ??= { liftScreenshareLimit: tracked(base.huddles.liftScreenshareLimit) });
     },
     get files() {
       return base.files;

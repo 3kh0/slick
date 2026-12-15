@@ -1,3 +1,5 @@
+| `huddles` | `api.huddles.liftScreenshareLimit()`: lets you share your screen when two people already are. Released on stop.
+
 # Writing Slick plugins
 
 The long awaited plugins docs are here! A plugin is a TypeScript class bundled into Slick. It gets helpers for patching Slack's React components, reading and transforming Redux state, handling messages, saving data, and cleaning up after itself. Desktop plugins can also have a privileged `main.ts` half.

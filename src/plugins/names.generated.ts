@@ -52,6 +52,7 @@ export const PLUGINS = [
   'QuickJoin',
   'QuietSpotify',
   'RestrictedChannelWarning',
+  'ScreenshareGalore',
   'SelfCare',
   'ShowRealUser',
   'ShowSendingBot',

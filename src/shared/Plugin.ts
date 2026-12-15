@@ -11,6 +11,7 @@ export const PLUGIN_APIS = [
   'members',
   'channels',
   'blocks',
+  'huddles',
   'files',
   'elements',
   'menu',

@@ -55,6 +55,8 @@ const bundle = await build({
       export const patchSlice = () => () => {};
       export const dispatchThunk = () => {};
       export const lazyComponent = () => () => {};
+      export const patchExportFunction = () => () => {};
+      export const refresh = () => {};
     `,
           loader: 'js',
         }));
