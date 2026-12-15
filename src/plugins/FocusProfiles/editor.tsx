@@ -16,6 +16,7 @@ import {
   type Window,
 } from './rules.ts';
 import { DAY_PRESETS, dayPreset, SHORT_DAYS, summarize, type DayPreset } from './summary.ts';
+import { Emoji } from './switcher.tsx';
 
 export type SectionInfo = { id: string; name: string; emoji: string; detail: string };
 export type Candidate = { kind: RuleKind; id: string; label: string; detail?: string };
@@ -829,11 +830,7 @@ function ScheduleWindow({
 }
 
 function EmojiImage({ ctx, name }: { ctx: EditorContext; name: string }) {
-  return (
-    <span className="slick-focus-emoji" aria-hidden="true">
-      <ctx.elements.MrkdwnElement text={name} />
-    </span>
-  );
+  return <Emoji elements={ctx.elements} name={name} />;
 }
 
 function EmojiButton({

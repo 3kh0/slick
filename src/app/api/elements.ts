@@ -17,6 +17,13 @@ export type MrkdwnElementProps = {
   text: string;
 };
 
+/** One emoji, as a rich text element, at a size Slack has an image for. */
+export type EmojiProps = {
+  element: { type: 'emoji'; name: string; skin_tone?: number };
+  emojiSize?: 'small' | 'medium' | 'large' | 'larger' | 'xlarge';
+  isEmojiTooltipHidden?: boolean;
+};
+
 export type ButtonProps = {
   type?: 'primary' | 'ghost' | 'outline' | 'danger';
   size?: 'small' | 'medium' | 'large';
@@ -257,6 +264,7 @@ export const elementsReady = (async () => {
     ProfileHoverTrigger: lazyComponent<ProfileHoverTriggerProps>('ProfileHoverTrigger'),
     MemberLink: lazyComponent<MemberLinkProps>('MemberLink'),
     MrkdwnElement: lazyComponent<MrkdwnElementProps>('MrkdwnElement'),
+    Emoji: lazyComponent<EmojiProps>('Emoji'),
     Button: lazyComponent<ButtonProps>('Button'),
     Tooltip: lazyComponent<TooltipProps>('Tooltip'),
     IconButtonBase: lazyComponent<IconButtonBaseProps>('IconButtonBase'),

@@ -14,10 +14,24 @@ export type SwitcherContext = {
   elements: ElementsAPI;
 };
 
-export function Emoji({ elements, name }: { elements: ElementsAPI; name: string }) {
+function emojiElement(text: string) {
+  const [, name = 'dart', tone] = /^:([^:]+):(?::skin-tone-(\d):)?$/.exec(text) ?? [];
+  return { type: 'emoji' as const, name, ...(tone ? { skin_tone: Number(tone) } : {}) };
+}
+
+/** A profile's emoji, without Slack's hover card; `xlarge` for anything over 22px. */
+export function Emoji({
+  elements,
+  name,
+  size = 'medium',
+}: {
+  elements: ElementsAPI;
+  name: string;
+  size?: 'medium' | 'xlarge';
+}) {
   return (
     <span className="slick-focus-emoji" aria-hidden="true">
-      <elements.MrkdwnElement text={name} />
+      <elements.Emoji element={emojiElement(name)} emojiSize={size} isEmojiTooltipHidden />
     </span>
   );
 }

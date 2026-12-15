@@ -7,6 +7,8 @@ export const css = `
 .slick-focus-button--on { background: rgba(255, 255, 255, 0.18); border-radius: 6px; }
 .slick-focus-emoji { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; line-height: 1; flex: none; }
 .slick-focus-emoji .c-emoji, .slick-focus-emoji img { width: 18px !important; height: 18px !important; }
+.slick-focus-emoji .c-emoji { display: flex; }
+.slick-focus-emoji img { position: static !important; margin: 0 !important; }
 
 .slick-focus-menu__icon .slick-focus-emoji, .slick-focus-menu__icon .slick-focus-emoji .c-emoji, .slick-focus-menu__icon .slick-focus-emoji img { width: 22px !important; height: 22px !important; }
 .slick-focus-menu__icon--on {
@@ -20,8 +22,11 @@ export const css = `
   flex: 1 1 auto; height: 100%; min-height: 0; padding: 40px 24px; text-align: center;
   background: var(--dt_color-base-pry); color: var(--dt_color-content-pry);
 }
-.slick-focus-blocked__emoji .slick-focus-emoji, .slick-focus-blocked__emoji { width: 64px; height: 64px; }
-.slick-focus-blocked__emoji .c-emoji, .slick-focus-blocked__emoji img { width: 56px !important; height: 56px !important; }
+.slick-focus-blocked__emoji {
+  display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 9999px;
+  background: light-dark(rgb(var(--dt_color-plt-gray-5)), rgb(var(--dt_color-plt-gray-20)));
+}
+.slick-focus-blocked__emoji .slick-focus-emoji, .slick-focus-blocked__emoji .c-emoji, .slick-focus-blocked__emoji img { width: 32px !important; height: 32px !important; }
 .slick-focus-blocked__title { margin: 8px 0 0; font-size: 22px; font-weight: 900; line-height: 30px; }
 .slick-focus-blocked__text { max-width: 420px; margin: 0 0 12px; font-size: 15px; line-height: 22px; color: var(--dt_color-content-sec); }
 .slick-focus-blocked__actions { display: flex; gap: 12px; margin-bottom: 8px; }

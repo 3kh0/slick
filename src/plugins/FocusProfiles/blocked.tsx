@@ -1,5 +1,6 @@
 import type { ElementsAPI } from '../../app/api/elements.ts';
 import type { Profile } from './rules.ts';
+import { Emoji } from './switcher.tsx';
 
 export function Blocked({
   title,
@@ -14,11 +15,11 @@ export function Blocked({
   reveal(): void;
   turnOff(): void;
 }) {
-  const { Button, MrkdwnElement } = elements;
+  const { Button } = elements;
   return (
     <div className="slick-focus-blocked" role="region" aria-label={`${title} is hidden`}>
       <div className="slick-focus-blocked__emoji" aria-hidden="true">
-        <MrkdwnElement text={profile.emoji} />
+        <Emoji elements={elements} name={profile.emoji} size="xlarge" />
       </div>
       <h2 className="slick-focus-blocked__title">{title} is hidden</h2>
       <p className="slick-focus-blocked__text">
