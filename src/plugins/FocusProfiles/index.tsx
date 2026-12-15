@@ -12,7 +12,9 @@ import {
   applySchedule,
   chooseProfile,
   classify,
+  coerceSidebarPages,
   coerceState,
+  DEFAULT_PAGES,
   hasRule,
   isConversationId,
   isUserId,
@@ -22,6 +24,7 @@ import {
   notificationChannel,
   pageForRow,
   pageForView,
+  pageLabel,
   personLevel,
   resolveLevel,
   toggleRule,
@@ -30,19 +33,26 @@ import {
   type Profile,
   type Rule,
   type RuleKind,
+  type PageId,
   type Sections,
+  type SidebarPage,
 } from './rules.ts';
 import { primaryView } from '../ChatTabs/tabs.ts';
 import { Blocked } from './blocked.tsx';
 import { css } from './style.ts';
 import {
   activityChannel,
+  composerDestinations,
+  hidesDestinationOption,
   keep,
+  mergePages,
   mpimLabel,
   projectSuggestions,
   readSections,
+  sidebarPageIds,
   sliceKeys,
   viewConversation,
+  withoutEmptySections,
   withoutHiddenChannels,
   type Hides,
 } from './surfaces.ts';
@@ -72,6 +82,7 @@ type HeldStatus = {
 };
 
 const STATE_KEY = 'state';
+const PAGES_KEY = 'sidebarPages';
 const TICK_MS = 30_000;
 const SYNC_MS = 15_000;
 // Our own status change reaches Slack's store over RTM; don't mistake the lag for a manual edit.
@@ -103,6 +114,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   private store!: Store<FocusState>;
   private sections!: Store<SectionInfo[]>;
+  private sidebarPages!: Store<SidebarPage[]>;
+  private pagesRead = false;
   private switcherOpen!: Store<boolean>;
   private switcherAnchor!: Store<HTMLElement | null>;
   private focus!: Store<string | null>;
@@ -130,6 +143,12 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   async start() {
     this.store = new this.api.Store<FocusState>({ profiles: [], active: null, scheduled: null });
     this.sections = new this.api.Store<SectionInfo[]>([]);
+    this.sidebarPages = new this.api.Store<SidebarPage[]>(DEFAULT_PAGES);
+    void this.api.storage.get<unknown>(PAGES_KEY, null).then((stored) => {
+      const pages = coerceSidebarPages(stored);
+      // The sidebar may have been read already, and that's newer.
+      if (pages && this.api.isActive() && !this.pagesRead) this.sidebarPages.set(pages);
+    });
     this.switcherOpen = new this.api.Store<boolean>(false);
     this.switcherAnchor = new this.api.Store<HTMLElement | null>(null);
     this.focus = new this.api.Store<string | null>(null);
@@ -307,12 +326,23 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       this.api.redux.usePatchVersion();
       this.store.use();
       const profile = this.active;
+      const pageIds = Array.isArray(props.rows) ? sidebarPageIds(props.rows) : [];
+      const pagesSignature = pageIds.join();
+      React.useEffect(() => {
+        if (!pageIds.length) return;
+        this.syncPages(pageIds);
+        // Virtual list rows can land after this commit.
+        const retry = setTimeout(() => this.syncPages(pageIds), 1000);
+        return () => clearTimeout(retry);
+      }, [pagesSignature, profile?.id]);
       const rows = Array.isArray(props.rows)
         ? keep(props.rows, (row) =>
             row?.type === 'channel' ? !this.hides(row.id) : !profile || !pageForRow(profile, row?.key),
           )
         : props.rows;
-      return <Original {...props} rows={rows} />;
+      return (
+        <Original {...props} rows={profile && Array.isArray(rows) ? withoutEmptySections(rows, this.hides) : rows} />
+      );
     });
     for (const name of ['ActivityDM', 'DmsListItem', 'DmsChannel']) {
       this.api.patchComponent<Data>(name, (Original) => (props) => {
@@ -347,6 +377,21 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       const dms = Array.isArray(props.dms) ? keep(props.dms, (dm) => !this.hides(dm?.channel?.id)) : props.dms;
       return <Original {...props} channelIds={channelIds} dms={dms} />;
     });
+  }
+
+  /** Follows the sidebar's pages, so the editor can offer ones Slack adds. */
+  private syncPages(ids: PageId[]) {
+    if (ids.length) this.pagesRead = true;
+    const previous = this.sidebarPages.get();
+    const next = mergePages(previous, ids, (id) => {
+      const name = document.querySelector<HTMLElement>(
+        `.c-virtual_list__item[data-item-key="${CSS.escape(id)}"] .p-channel_sidebar__name`,
+      );
+      return name?.textContent?.trim() || undefined;
+    });
+    if (next === previous) return;
+    this.sidebarPages.set(next);
+    void this.api.storage.set(PAGES_KEY, next);
   }
 
   private shownCache = new WeakMap<object, { version: number; out: unknown[] }>();
@@ -519,6 +564,51 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   // ---- hidden views ------------------------------------------------------
 
   private patchViews() {
+    // New message shows the picked conversation's recent history and sends straight to it.
+    this.api.patchComponent<Data>('MessageListPreview', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      const blocked = this.blocked(props.channelId);
+      return blocked ? <Blocked {...blocked} /> : <Original {...props} />;
+    });
+    this.api.patchComponent<Data>('ComposerPage', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      return <Original {...props} draftIsDisabled={props.draftIsDisabled || this.hidesDraft(props)} />;
+    });
+    // Its search, huddle and member buttons act on the picked conversation.
+    this.api.patchComponent<Data>('ComposerSubheader', (Original) => (props) => {
+      this.api.redux.usePatchVersion();
+      this.store.use();
+      return (
+        <div
+          className={
+            this.hidesDraft(props) ? 'slick-focus-subheader slick-focus-subheader--hidden' : 'slick-focus-subheader'
+          }
+        >
+          <Original {...props} />
+        </div>
+      );
+    });
+    this.api.patchComponent<Data>('ConnectedSearcherSelect', (Original) => (props) => {
+      const processOptions = props.processOptions;
+      const destination = props.selectId === 'composer_page__destination' && typeof processOptions === 'function';
+      const filtered = React.useMemo(
+        () =>
+          destination
+            ? (...args: unknown[]) => {
+                const filter = (options: unknown) =>
+                  this.active && Array.isArray(options)
+                    ? keep(options, (option) => !hidesDestinationOption(option, this.suggestionHides))
+                    : options;
+                const options = processOptions(...args);
+                return typeof options?.then === 'function' ? options.then(filter) : filter(options);
+              }
+            : processOptions,
+        [destination, processOptions],
+      );
+      return <Original {...props} processOptions={filtered} />;
+    });
     const NoContainer: ViewContainer = React.createContext<ViewInfo | null>(null);
     this.api.patchComponent<Data>('RenderedViewContents', (Original) => (props) => {
       this.api.redux.usePatchVersion();
@@ -545,13 +635,20 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     });
   }
 
+  /** Whether a New message draft goes somewhere the active profile hides. */
+  private hidesDraft(props: Data): boolean {
+    if (!this.active) return false;
+    const { conversations, people } = composerDestinations(props);
+    return conversations.some((id) => !!this.blocked(id)) || people.some(this.hidesPerson);
+  }
+
   /** What covers a view the active profile hides, if it does. */
   private blocked(id: string | undefined): React.ComponentProps<typeof Blocked> | null {
     const profile = this.active;
     if (!profile || !id || this.revealed.has(id)) return null;
     const page = pageForView(profile, id);
     let title: string;
-    if (page) title = page.label;
+    if (page) title = pageLabel(page, this.sidebarPages.get());
     else {
       // Until sections load, their channels look hidden.
       if (!this.sectionsLoaded && profile.rules.some((rule) => rule.kind === 'section')) return null;
@@ -828,6 +925,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     return {
       store: this.store,
       sections: this.sections,
+      pages: this.sidebarPages,
       focus: this.focus,
       setState: this.setState,
       candidates: this.candidates,

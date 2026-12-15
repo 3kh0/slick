@@ -94,7 +94,11 @@ const MISSING_MS = 30_000;
  * Slack loads that chunk. Lookup is deferred to first render so unused entries
  * cost nothing.
  */
-export function lazyComponent<P extends {}>(name: string, filter?: Filter): React.ComponentType<P> {
+export function lazyComponent<P extends {}>(
+  name: string,
+  filter?: Filter,
+  { eager = false }: { eager?: boolean } = {},
+): React.ComponentType<P> {
   const match = componentFilter(name, filter);
   const component = new Store<React.ComponentType<P> | undefined>(undefined);
   let looked = false;
@@ -105,10 +109,10 @@ export function lazyComponent<P extends {}>(name: string, filter?: Filter): Reac
 
     const result = getExportOrWait<React.ComponentType<P>>(match);
     if (result.found) {
-      component.set(result.value);
+      resolve(result.value);
       return;
     }
-    void result.promise.then(component.set);
+    void result.promise.then(resolve);
     setTimeout(() => {
       if (component.get()) return;
       console.error(`[slick] "${name}" is unavailable`);
@@ -120,6 +124,12 @@ export function lazyComponent<P extends {}>(name: string, filter?: Filter): Reac
     }, MISSING_MS);
   };
 
+  // Slack tags some components (`_isSlackMenuItem`), and a Menu only treats tagged children as rows.
+  const resolve = (value: React.ComponentType<P>) => {
+    for (const key of Object.keys(value)) if (key.startsWith('_is')) (LazyComponent as any)[key] = (value as any)[key];
+    component.set(value);
+  };
+
   function LazyComponent(props: P) {
     // Looking synchronously here keeps an already-loaded component from
     // flashing in a tick later.
@@ -128,6 +138,7 @@ export function lazyComponent<P extends {}>(name: string, filter?: Filter): Reac
     return Component ? <Component {...props} /> : null;
   }
   LazyComponent.displayName = `Lazy(${name})`;
+  if (eager) look();
   return LazyComponent;
 }
 

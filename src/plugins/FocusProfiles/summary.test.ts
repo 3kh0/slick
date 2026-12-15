@@ -66,11 +66,11 @@ test('summarize describes mode, schedule and status', () => {
     'Everything except 1 person · Pauses notifications',
   );
   assert.equal(
-    summarize({ ...base, mode: 'hide', pages: ['saved', 'threads'] }),
+    summarize({ ...base, mode: 'hide', pages: ['Vall_threads', 'Pbookmarks'] }),
     'Nothing hidden yet · Hides Threads and Saved',
   );
   assert.equal(
-    summarize({ ...base, mode: 'hide', pages: ['unreads', 'drafts', 'huddles'] }),
+    summarize({ ...base, mode: 'hide', pages: ['Punreads', 'Pdrafts', 'Pbrowse-huddles'] }),
     'Nothing hidden yet · Hides 3 pages',
   );
 });
