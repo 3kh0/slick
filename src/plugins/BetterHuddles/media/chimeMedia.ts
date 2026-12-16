@@ -16,7 +16,7 @@ import {
 import { transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
-import { createAudioDeviceControls } from './audioDevices.ts';
+import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
@@ -187,7 +187,9 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
     await audio.setAudioInput(available('audioinput', options.audioInputId));
     await audioVideo.bindAudioElement(speakerOutput);
-    await audio.setAudioOutput(available('audiooutput', options.audioOutputId));
+    await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
+      logger.warn(message),
+    );
     watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
