@@ -243,7 +243,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         window.open(
           'about:blank',
           `slick-huddle-${routeTeamId(location.pathname)}`,
-          'popup=yes,width=960,height=720,resizable=yes,slick-titlebar=inline',
+          'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
         ),
       mount: (doc, detached) => {
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
