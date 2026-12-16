@@ -26,6 +26,10 @@ export function takeOverRequest(args: unknown): TakeOverRequest | null {
   return { channelId, muted: muted === true };
 }
 
+export function withoutPreview(args: unknown): unknown {
+  return takeOverRequest(args) ? { ...(args as object), overrideJoinPreview: true } : args;
+}
+
 /**
  * Closes windows Slack opened ahead of the dispatch (some entry points open the
  * huddle / preview window synchronously, to dodge popup blockers, and pass it

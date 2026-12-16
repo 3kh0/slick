@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from '../takeOver.ts';
+import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest, withoutPreview } from '../takeOver.ts';
 
 describe('takeOverRequest', () => {
   it('takes over huddles in channels, private channels, DMs and group DMs', () => {
@@ -26,6 +26,20 @@ describe('takeOverRequest', () => {
 describe('TAKEN_OVER_THUNKS', () => {
   it('preserves Slack preview and confirmation, taking over only the confirmed join', () => {
     assert.deepEqual(TAKEN_OVER_THUNKS, ['startHuddle']);
+  });
+});
+
+describe('withoutPreview', () => {
+  it('skips the preview and keeps everything else Slack asked for', () => {
+    const args = { channelId: 'C1234', threadTs: '1.2', muted: true };
+    assert.deepEqual(withoutPreview(args), { ...args, overrideJoinPreview: true });
+    assert.equal('overrideJoinPreview' in args, false);
+  });
+
+  it('leaves huddles Slack keeps alone', () => {
+    const args = { channelId: 'C1234', isStandaloneHuddle: true };
+    assert.equal(withoutPreview(args), args);
+    assert.equal(withoutPreview(undefined), undefined);
   });
 });
 
