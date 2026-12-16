@@ -17,7 +17,7 @@ import {
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
-import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest } from './takeOver.ts';
+import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest, withoutPreview } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
 import { huddleUiContext, type HuddleUiServices } from './ui/context.ts';
@@ -47,6 +47,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Moving the call UI must not restart its media session.
   static readonly liveSettings = [
     'layout',
+    'skipPreview',
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
@@ -122,6 +123,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       ),
     );
 
+    this.api.redux.patchThunk('startHuddleWithConfirmation', (original) => (...args: unknown[]) => {
+      const [request, ...rest] = args;
+      return original(this.config.skipPreview && this.presentation ? withoutPreview(request) : request, ...rest);
+    });
+
     for (const name of TAKEN_OVER_THUNKS) {
       this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
         const thunk = original(...args);
@@ -144,7 +150,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             closePreparedWindows(args[0]);
             this.presentation?.show(this.config.layout === 'separate');
             void call.join(request.channelId, {
-              muted: preview?.muted ?? request.muted,
+              muted: preview?.muted ?? (request.muted || this.mutedByDefault()),
               cameraOn: preview?.cameraOn,
               cameraInputId: preview?.cameraInputId,
             });
@@ -209,6 +215,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.root = null;
     this.host?.remove();
     this.host = null;
+  }
+
+  private mutedByDefault(): boolean {
+    return this.api.redux.getRawState()?.userPrefs?.huddles_mute_by_default === true;
   }
 
   private async resumeAfterReload(call: HuddleCall, teams: () => ReturnType<typeof candidateTeams>) {

@@ -46,6 +46,12 @@ export const settings = {
       { value: 'minimized', label: 'Minimized inside Slack' },
     ],
   },
+  skipPreview: {
+    type: 'boolean',
+    label: 'Skip huddle preview',
+    description: 'Join a huddle as soon as you click without the preview. Incoming calls will still show it.',
+    default: false,
+  },
   participantSide: {
     type: 'select',
     label: 'Participants beside screen shares',
