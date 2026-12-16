@@ -14,6 +14,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - BetterHuddles joins huddles on your system speaker when your saved speaker can't be used, instead of failing.
+- BetterHuddles enforces a minimum window size to prevent you losing it.
 
 ## Build 172
 
