@@ -29,7 +29,15 @@ bun run desktop:dev
 
 This builds a debug bundle, launches the project's Electron, and keeps a separate profile at `work/dev-profile`. Your first launch needs a Slack sign-in; later launches reuse that dev profile.
 
-To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
+To skip signing in, start from a copy of your installed Slick's data:
+
+```sh
+bun run desktop:dev -- --copy-installed
+```
+
+This replaces `work/dev-profile` with your installed Slick's sign-ins, settings and plugin data, leaving out caches, logs and downloaded updates. It's tested on macOS; Windows (quit Slick first, since Windows locks its files) and Linux, including Flatpak installs, should work but are untested.
+
+To tell dev builds from parallel worktrees apart, the dev app is labelled with the current branch, minus anything before the last `/`. The label goes at the start of every window title, on a strip of hazard tape along the top of each window, and on an app icon coloured from the branch name, which overrides CustomAppIcon. On macOS the dock and menu bar call the app `Slick (<label>)`, because dev runs a renamed clone of Electron.app from `work/dev-app.noindex`. The clone has its own bundle ID per checkout, so `slack://` sign-in links reach it and macOS asks for permissions such as notifications once per checkout. Set `SLICK_DEV_LABEL` to use another label, or set it empty to turn the label off. The label is read again whenever Electron restarts.
 
 Slick has [HMR](https://webpack.js.org/concepts/hot-module-replacement/), so you can leave it running while you edit and have your changes applied instantly. It watches `src/` and `themes/` and picks the cheapest way to apply each save:
 
@@ -42,6 +50,32 @@ Slick has [HMR](https://webpack.js.org/concepts/hot-module-replacement/), so you
 A failed build prints the esbuild error and leaves the app alone; fix it and save again. Hot reload only undoes what the old plugin registered through `this.api` (plus its own `stop()`), so anything a plugin's module does at the top level runs again in the new copy. HMR is not bulletproof and may have some edgecases, if you see a plugin not working as intended, give the app a reboot and it should be jazzy again!
 
 Open DevTools with **Slick > Toggle Developer Tools** or `Cmd+Option+I` / `Ctrl+Alt+I`. Renderer messages are prefixed with `[slick]`; main-process logs appear in the launching terminal. `--debug` keeps inline source maps and skips minification.
+
+### Running it in the background
+
+`desktop:dev` keeps running to watch your files. To get your terminal back, or when an agent drives the app, start it detached:
+
+```sh
+bun run desktop:dev -- --detach
+```
+
+It returns once Slick's plugins have started and prints `READY port=…`. Each checkout gets its own debugging port, and its state, console log and Electron output go to `work/dev/`. `bun run cdp` drives that app:
+
+```sh
+bun run cdp status                   # running? ready? plugin errors
+bun run cdp eval 'thunkNames().length'  # run code in Slack's page
+bun run cdp wait --change            # after a save: hot reload, reload or the build error
+bun run cdp logs --errors            # console problems from the page
+bun run cdp plugin enable LocalTime  # toggle a plugin live
+bun run cdp shot '.p-client' -o shot.png
+bun run cdp stop
+```
+
+The debugging port is only opened with `--detach` or `--cdp` (the same thing in the foreground). It has no authentication: while it's open, any process on your machine can connect and read the signed-in Slack session, so don't use it on a shared machine.
+
+`bun run cdp help` lists everything, including `reload`, `click`, `type` and `press`.
+
+A detached app never takes focus: its window opens and reloads without pulling you out of what you're doing, and works normally once you click into it. On Windows and Linux it only opens without focus; the OS's own rules handle the rest. Set `SLICK_BACKGROUND=1` to get this without detaching, or `SLICK_BACKGROUND=0` to turn it off.
 
 If you suspect a plugin broke startup, run in safe mode:
 
@@ -67,6 +101,18 @@ bun run desktop:dev
 The default search covers `/Applications/Slack.app`, Windows standalone/Store installs, and common Linux locations such as `/usr/lib/slack/resources` and `/opt/Slack/resources`. Linux ARM64 downloads a Slack bundle when needed; its native replacements are prepared by the [packaging path](#packaging-optional), so use that path for ARM64 desktop work.
 
 To use another disposable dev profile, set `SLICK_HANDOFF_PROFILE` to an absolute directory before launching. Leave it unset for the normal `work/dev-profile` default.
+
+## Reading Slack's source
+
+To see how Slack builds something, or whether a Slack update broke a patch:
+
+```sh
+bun run slack-src fetch           # current build from Slack's CDN, no sign-in needed
+rg -l 'displayName = "MessageWrapper"' work/slack-src/*/modules
+bun run slack-src check           # names Slick patches that this build no longer has
+```
+
+Builds go to `work/slack-src/<build>/`, one formatted file per module (~250 MB each; `bun run slack-src prune` clears old ones). `fetch --from-app` takes the exact build your running dev app uses. `bun run slack-src help` lists everything.
 
 ## Userscript
 

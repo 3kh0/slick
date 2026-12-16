@@ -7,7 +7,9 @@ export type RuleKind = 'channel' | 'section' | 'person' | 'mpim';
 export type Rule = { kind: RuleKind; id: string; label: string; level: Level };
 export type Window = { days: number[]; start: string; end: string };
 export type ProfileStatus = { enabled: boolean; text: string; emoji: string; dnd: boolean };
-export type PageId = 'unreads' | 'threads' | 'huddles' | 'drafts' | 'saved' | 'directories';
+/** A sidebar page by its row key in Slack's sidebar, like `Punreads`. */
+export type PageId = string;
+export type SidebarPage = { id: PageId; label: string };
 
 export type Profile = {
   id: string;
@@ -42,21 +44,69 @@ export const LEVELS: { value: Level; label: string }[] = [
   { value: 'hide', label: 'Hide' },
 ];
 
-/** Slack's sidebar rows and the view ids each page opens as. */
-export const PAGES: { id: PageId; label: string; row: string; views: readonly string[] }[] = [
-  { id: 'unreads', label: 'Unread messages', row: 'Punreads', views: ['Punreads'] },
-  { id: 'threads', label: 'Threads', row: 'Vall_threads', views: ['Vall_threads'] },
-  { id: 'huddles', label: 'Huddles', row: 'Pbrowse-huddles', views: ['Pbrowse-huddles'] },
-  { id: 'drafts', label: 'Drafts & sent', row: 'Pdrafts', views: ['Pdrafts'] },
-  { id: 'saved', label: 'Saved', row: 'Pbookmarks', views: ['Pbookmarks', 'LaterList'] },
-  { id: 'directories', label: 'Directories', row: 'unified_directory', views: ['UnifiedDirectory'] },
+/** What the sidebar showed before Slick has seen it. */
+export const DEFAULT_PAGES: SidebarPage[] = [
+  { id: 'Punreads', label: 'Unread messages' },
+  { id: 'Vall_threads', label: 'Threads' },
+  { id: 'Pbrowse-huddles', label: 'Huddles' },
+  { id: 'Pdrafts', label: 'Drafts & sent' },
+  { id: 'Pbookmarks', label: 'Saved' },
+  { id: 'unified_directory', label: 'Directories' },
 ];
 
-export const pageForRow = (profile: Pick<Profile, 'pages'>, row: unknown) =>
-  PAGES.find((page) => page.row === row && profile.pages.includes(page.id));
+// Profiles saved pages under these ids before the list came from the sidebar.
+const LEGACY_PAGES: Record<string, PageId> = {
+  unreads: 'Punreads',
+  threads: 'Vall_threads',
+  huddles: 'Pbrowse-huddles',
+  drafts: 'Pdrafts',
+  saved: 'Pbookmarks',
+  directories: 'unified_directory',
+};
 
-export const pageForView = (profile: Pick<Profile, 'pages'>, view: unknown) =>
-  PAGES.find((page) => page.views.includes(view as string) && profile.pages.includes(page.id));
+// Most pages open a view with their row's key; these don't.
+const PAGE_VIEWS: Record<PageId, readonly string[]> = {
+  Pbookmarks: ['Pbookmarks', 'LaterList'],
+  unified_directory: ['UnifiedDirectory'],
+};
+
+const PAGE_ID = /^[\w-]{1,64}$/;
+const MAX_PAGES = 50;
+
+export function pageLabel(id: PageId, known: readonly SidebarPage[] = DEFAULT_PAGES): string {
+  const label = known.find((page) => page.id === id)?.label ?? DEFAULT_PAGES.find((page) => page.id === id)?.label;
+  if (label) return label;
+  const words = id
+    .replace(/^[PV](?=[a-z][a-z0-9_-]*$)/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+}
+
+export function coerceSidebarPages(value: unknown): SidebarPage[] | null {
+  if (!Array.isArray(value)) return null;
+  const pages = new Map<PageId, SidebarPage>();
+  for (const page of value.slice(0, MAX_PAGES))
+    if (record(page) && typeof page.id === 'string' && PAGE_ID.test(page.id) && !pages.has(page.id))
+      pages.set(page.id, { id: page.id, label: text(page.label, 60) || pageLabel(page.id) });
+  return pages.size ? [...pages.values()] : null;
+}
+
+export const pageForRow = (profile: Pick<Profile, 'pages'>, row: unknown): PageId | undefined =>
+  typeof row === 'string' && profile.pages.includes(row) ? row : undefined;
+
+export const pageForView = (profile: Pick<Profile, 'pages'>, view: unknown): PageId | undefined =>
+  profile.pages.find((id) => (Object.hasOwn(PAGE_VIEWS, id) ? PAGE_VIEWS[id]! : [id]).includes(view as string));
+
+function coercePages(value: unknown): PageId[] {
+  if (!Array.isArray(value)) return [];
+  const pages = new Set<PageId>();
+  for (const each of value.slice(0, MAX_PAGES)) {
+    const id = typeof each === 'string' ? (Object.hasOwn(LEGACY_PAGES, each) ? LEGACY_PAGES[each]! : each) : null;
+    if (id && PAGE_ID.test(id)) pages.add(id);
+  }
+  return [...pages];
+}
 
 const MAX_PROFILES = 50;
 const MAX_RULES = 5000;
@@ -146,7 +196,7 @@ export function coerceProfile(value: unknown): Profile | null {
     rules,
     allDms: level(value.allDms),
     allMpims: level(value.allMpims),
-    pages: Array.isArray(value.pages) ? PAGES.map((page) => page.id).filter((id) => value.pages.includes(id)) : [],
+    pages: coercePages(value.pages),
     grey: value.grey !== false,
     status: {
       enabled: status.enabled === true,

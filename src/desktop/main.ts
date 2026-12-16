@@ -25,6 +25,7 @@ import { devLabel, labelWindow } from './devLabel.ts';
 import { refreshInstalledIcons } from './iconRefresh.js';
 import { readStoredSettings, watchSettings } from './settingsFile.js';
 import { applyPatches, setMenuHandlers } from './patch.js';
+import { inBackground, keepInBackground } from './background.ts';
 import {
   findSlackAsar,
   macSlackApp,
@@ -259,6 +260,7 @@ function startSlack(asar: string) {
     if (label) labelWindow(window, label, process.platform);
     windowCreated(window);
   };
+  if (inBackground()) keepInBackground();
   applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn, popupOptionsFromPlugins);
   setupBridge();
   setupPluginRpc();

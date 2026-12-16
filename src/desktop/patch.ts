@@ -13,6 +13,7 @@ import { relabelAppMenu } from './menuLabels.ts';
 import { popupOptions } from './popupOptions.ts';
 import { claimFlatpakScheme } from './flatpakHandler.ts';
 import { installSchemeMerger } from './privilegedSchemes.ts';
+import { backgroundWindowOptions, showBehind } from './background.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 const NodeModule = cjsRequire('module') as any;
@@ -150,11 +151,15 @@ export function applyPatches(
   const OrigBrowserWindow = electronCjs.BrowserWindow;
   overrides.BrowserWindow = new Proxy(OrigBrowserWindow, {
     construct(Target: any, [opts = {}]: any[]) {
-      if (opts.transparent) return new Target(opts);
-      const window = new Target({
-        ...opts,
-        webPreferences: { ...opts.webPreferences, devTools: true, scrollBounce: true },
-      });
+      const background = backgroundWindowOptions(opts);
+      const window = opts.transparent
+        ? new Target(background.options)
+        : new Target({
+            ...background.options,
+            webPreferences: { ...background.options.webPreferences, devTools: true, scrollBounce: true },
+          });
+      if (background.showInactive) showBehind(window);
+      if (opts.transparent) return window;
       try {
         onWindow?.(window);
       } catch (error) {
@@ -183,8 +188,14 @@ export function applyPatches(
         // Leave overlays (huddle drawing, Slackbot Mini) exactly as Slack builds them.
         if (result?.action !== 'allow' || result.overrideBrowserWindowOptions?.transparent) return result;
 
+        const background = backgroundWindowOptions({
+          ...result.overrideBrowserWindowOptions,
+          ...popupOptions(details, process.platform),
+          ...pluginPopupOptions?.(details),
+        });
         // The next window this contents creates is the one just allowed.
         contents.once('did-create-window', (window: Electron.BrowserWindow) => {
+          if (background.showInactive) showBehind(window);
           try {
             onWindow?.(window);
           } catch (error) {
@@ -194,11 +205,9 @@ export function applyPatches(
         return {
           ...result,
           overrideBrowserWindowOptions: {
-            ...result.overrideBrowserWindowOptions,
-            ...popupOptions(details, process.platform),
-            ...pluginPopupOptions?.(details),
+            ...background.options,
             webPreferences: {
-              ...result.overrideBrowserWindowOptions?.webPreferences,
+              ...background.options.webPreferences,
               devTools: true,
               scrollBounce: true,
             },

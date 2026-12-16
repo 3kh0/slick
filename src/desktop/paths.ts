@@ -9,7 +9,10 @@ import path from 'node:path';
 export function configDir(): string {
   const override = process.env.SLICK_HANDOFF_PROFILE;
   if (override) return path.resolve(override);
+  return defaultConfigDir();
+}
 
+export function defaultConfigDir(): string {
   if (process.platform === 'darwin') {
     return path.join(os.homedir(), 'Library', 'Application Support', 'Slick');
   }

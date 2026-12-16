@@ -1,5 +1,5 @@
 // Adapted from BetterBlock's filters: these hide by conversation, not by sender.
-import { isConversationId, isUserId, type Sections } from './rules.ts';
+import { isConversationId, isUserId, pageLabel, type PageId, type Sections, type SidebarPage } from './rules.ts';
 
 type Data = Record<string, any>;
 export type Hides = { conversation(id: string): boolean; person(id: string): boolean };
@@ -81,6 +81,80 @@ export function withoutHiddenChannels<T>(sections: T, hides: (id: unknown) => bo
     if (next) (out ??= { ...(sections as Data) })[id] = next;
   }
   return (out ?? sections) as T;
+}
+
+const startsSection = (rows: Data[], at: number) =>
+  rows[at]?.type === 'sectionHeading' ||
+  (rows[at]?.type === 'spacer' &&
+    rows[at + 1]?.type === 'sectionHeading' &&
+    rows[at]?.key === `spacer-${rows[at + 1]?.key}`);
+
+/** Sidebar rows without sections that show nothing but their add buttons, along with their spacers. */
+export function withoutEmptySections<T extends Data>(rows: T[], hides: (id: unknown) => boolean): T[] {
+  let out: T[] | undefined;
+  let at = 0;
+  while (at < rows.length) {
+    if (!startsSection(rows, at)) {
+      out?.push(rows[at]!);
+      at++;
+      continue;
+    }
+    const start = at;
+    const heading = rows[at]!.type === 'sectionHeading' ? rows[at]! : rows[++at]!;
+    let end = at + 1;
+    while (end < rows.length && !['sectionHeading', 'spacer', 'divider'].includes(rows[end]?.type)) end++;
+    const empty =
+      rows.slice(at + 1, end).every((row) => row?.type === 'addMore') &&
+      Array.isArray(heading.channelIds) &&
+      heading.channelIds.length > 0 &&
+      heading.channelIds.every(hides);
+    if (empty) out ??= rows.slice(0, start);
+    else out?.push(...rows.slice(start, end));
+    at = end;
+  }
+  return out ?? rows;
+}
+
+/** The keys of the page links above the sidebar's first divider or section. */
+export function sidebarPageIds(rows: readonly Data[]): PageId[] {
+  const ids: PageId[] = [];
+  for (const row of rows) {
+    if (row?.type === 'divider' || row?.type === 'sectionHeading') break;
+    if (row?.role === 'treeitem' && row.type !== 'channel' && typeof row.key === 'string') ids.push(row.key);
+  }
+  return ids;
+}
+
+/** The sidebar's pages in its order, keeping labels from before when a page isn't on screen to read. */
+export function mergePages(
+  previous: readonly SidebarPage[],
+  ids: readonly PageId[],
+  labelOf: (id: PageId) => string | undefined,
+): SidebarPage[] {
+  const next = ids.map((id) => ({ id, label: labelOf(id) || pageLabel(id, previous) }));
+  const same =
+    next.length === previous.length &&
+    next.every((page, index) => page.id === previous[index]!.id && page.label === previous[index]!.label);
+  return same ? (previous as SidebarPage[]) : next;
+}
+
+/** A New message "To:" option, which names a conversation or a person by its `value`. */
+export function hidesDestinationOption(option: Data, hides: Hides): boolean {
+  const id = option?.value;
+  if (isConversationId(id)) return hides.conversation(id);
+  return isUserId(id) ? hides.person(id) : false;
+}
+
+/** Who a New message draft is addressed to: conversations, and people it has no DM with yet. */
+export function composerDestinations(props: Data): { conversations: string[]; people: string[] } {
+  const conversations = new Set<string>();
+  const people = new Set<string>();
+  for (const id of [props.contextChannelId, props.channelId]) if (isConversationId(id)) conversations.add(id);
+  for (const destination of Array.isArray(props.draft?.destinations) ? props.draft.destinations : []) {
+    if (isConversationId(destination?.channel_id)) conversations.add(destination.channel_id);
+    for (const id of Array.isArray(destination?.user_ids) ? destination.user_ids : []) if (isUserId(id)) people.add(id);
+  }
+  return { conversations: [...conversations], people: [...people] };
 }
 
 /** The conversation a view shows; a thread pane's view id is just "thread". */

@@ -358,6 +358,7 @@ export function pluginUrl(input: string): string {
 
 export class PluginManager {
   readonly plugins = new Map<string, Entry>();
+  ready = false;
   private queues = new Map<string, Promise<unknown>>();
   private statusListeners = new Set<() => void>();
   private sources = new Map<string, string>();
@@ -435,9 +436,13 @@ export class PluginManager {
       this.config.registerSchema(id, PluginClass.settings ?? {}, PluginClass.defaultEnabled === true);
       entry.settings = this.config.settingsFor(id);
       if (this.config.isActive(id)) await this.start(id, entry);
-      else this.notifyStatus();
+      else {
+        entry.startError = null;
+        this.notifyStatus();
+      }
     });
-    console.log(`[slick] reloaded ${id}`);
+    if (entry.startError) console.error(`[slick] reload failed: ${id}: ${entry.startError}`);
+    else console.log(`[slick] reloaded ${id}`);
   }
 
   get supportsUserPlugins(): boolean {

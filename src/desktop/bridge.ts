@@ -11,6 +11,7 @@ import type { Updater } from './updater.js';
 import { appUrl } from './session.js';
 import { readBootSettings, readStoredSettings } from './settingsFile.js';
 import { createCssEditor } from './windows/cssEditor.js';
+import { inBackground } from './background.ts';
 
 const SETTINGS_FILE = 'settings.json';
 const USER_CSS_FILE = 'custom.css';
@@ -171,6 +172,7 @@ export function setupBridge() {
       safeMode: safeMode(),
       initialSettings: isSlackClient(e.senderFrame) ? readBootSettings() : undefined,
       appUrl: appUrl(),
+      background: inBackground(),
     };
   });
 

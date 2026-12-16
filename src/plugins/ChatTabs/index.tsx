@@ -1,4 +1,4 @@
-import { SlickPlugin, type MenuTemplateItem } from '$slick';
+import { SlickPlugin } from '$slick';
 import { getActiveTeam, readLocalConfig } from '../../app/slack/localConfig.ts';
 import {
   closeTabs,
@@ -20,7 +20,7 @@ import {
   type HeaderView,
 } from './tabs.ts';
 import * as meta from './meta.ts';
-import { addTabMenuItem, THREAD_TAB_ACTION } from './menu.ts';
+import { type MenuProps, THREAD_TAB_ACTION, withTabMenuItem } from './menu.ts';
 import { chatLabel, chatMemberIds, chatType, memberName } from './people.ts';
 import { recentPlaces, searchPlaces, type PickerPlace } from './picker.ts';
 import { arrowShortcutHints, sidebarTabClick, tabSwitchDirection, textFieldHasContent } from './shortcut.ts';
@@ -88,34 +88,28 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
         </this.MenuTarget.Provider>
       ));
     }
-    this.api.patchComponent<{
-      getTemplate?: () => MenuTemplateItem[];
-      renderMenu?: (...args: any[]) => React.ReactNode;
-    }>('ContextMenuTriggerWithKeyboardFocus', (Original) => (props) => {
-      const channel = React.useContext(this.MenuTarget);
-      if (!channel || !/^[CDG][A-Z0-9]+$/.test(channel)) return <Original {...props} />;
-      const open = () => {
-        void this.openChat?.({ channel });
-      };
-      const { getTemplate, renderMenu } = props;
-      return (
-        <Original
-          {...props}
-          getTemplate={getTemplate ? () => addTabMenuItem(getTemplate(), open) : undefined}
-          renderMenu={
-            renderMenu
-              ? (...args) => {
-                  const menu = renderMenu(...args);
-                  return React.isValidElement<{ template?: MenuTemplateItem[] }>(menu) &&
-                    Array.isArray(menu.props.template)
-                    ? React.cloneElement(menu, { template: addTabMenuItem(menu.props.template, open) })
-                    : menu;
-                }
-              : undefined
-          }
-        />
+    for (const name of ['ContextMenuTrigger', 'ContextMenuTriggerWithKeyboardFocus']) {
+      this.api.patchComponent<MenuProps & { renderMenu?: (...args: any[]) => React.ReactNode }>(
+        name,
+        (Original) => (props) => {
+          const channel = React.useContext(this.MenuTarget);
+          if (!channel || !/^[CDG][A-Z0-9]+$/.test(channel)) return <Original {...props} />;
+          const open = () => {
+            void this.openChat?.({ channel });
+          };
+          const { renderMenu } = props;
+          const render =
+            renderMenu &&
+            ((...args: any[]) => {
+              const menu = renderMenu(...args);
+              return React.isValidElement<MenuProps>(menu)
+                ? React.cloneElement(menu, withTabMenuItem(menu.props, open))
+                : menu;
+            });
+          return <Original {...props} {...withTabMenuItem(props, open)} renderMenu={render} />;
+        },
       );
-    });
+    }
     this.api.menu.addMessageActions(({ channelId, ts, threadTs }) => {
       const tab = threadTabForMessage(channelId, ts, threadTs, this.api.redux.getStore()?.getState());
       return tab

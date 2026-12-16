@@ -14,12 +14,25 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 - BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
 
+## Build 172
+
+### New
+
+- FocusProfiles opens its switcher as a menu like Slack's Create menu, with a short description under each profile.
+- FocusProfiles hides sidebar sections that have nothing left to show.
+- FocusProfiles can hide any sidebar page, including ones Slack adds later, like Agent sessions.
+
 ### Fixed
 
 - FocusProfiles no longer lets a profile's emoji spill outside its round button.
 - FocusProfiles shows its switcher and replaces Slack's focus button as soon as you turn it on, without a restart.
 - FocusProfiles profiles show up in the macOS Focus filter picker again.
 - FocusProfiles keeps hidden conversations out of badges, the thread pane, Threads, Unreads and sidebar section menus.
+- FocusProfiles keeps hidden conversations out of New message, so you can't pick, preview or message them there.
+- FocusProfiles shows a sharper profile icon, in a circle, on pages it hides.
+- ChatTabs shows Open in new Slick tab again when you right-click a channel.
+- LastSeen shows when someone was last around on their full profile again.
+- CustomAppIcon keeps your icon on Slack's browser tab after a Slack update.
 
 ## Build 171
 
