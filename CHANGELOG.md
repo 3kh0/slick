@@ -10,6 +10,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
 
+### Fixed
+
+- BetterHuddles joins huddles on your system speaker when your saved speaker can't be used, instead of failing.
+
 ## Build 172
 
 ### New
