@@ -67,3 +67,9 @@ export function isHuddleShortcut(event: ShortcutEvent): boolean {
   if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   return event.code === 'KeyH' || event.key.toLowerCase() === 'h';
 }
+
+/** Command-. on a Mac, Control-. elsewhere. */
+export function isSidebarShortcut(event: ShortcutEvent, mac: boolean): boolean {
+  if (event.altKey || event.shiftKey || event.ctrlKey === mac || event.metaKey !== mac) return false;
+  return event.key === '.' || event.code === 'Period';
+}

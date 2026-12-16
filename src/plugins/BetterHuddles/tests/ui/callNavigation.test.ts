@@ -4,6 +4,7 @@ import { coerceSetting } from '../../../../shared/settings.ts';
 import { settings } from '../../meta.ts';
 import {
   isHuddleShortcut,
+  isSidebarShortcut,
   layoutAfterLeaving,
   layoutForPlacement,
   placementForLayout,
@@ -126,5 +127,31 @@ describe('isHuddleShortcut', () => {
     assert.equal(isHuddleShortcut(key({ shiftKey: true })), false);
     assert.equal(isHuddleShortcut(key({ altKey: true })), false);
     assert.equal(isHuddleShortcut(key({ key: '1', code: 'Digit1' })), false);
+  });
+});
+
+describe('isSidebarShortcut', () => {
+  const key = (change: Partial<Parameters<typeof isSidebarShortcut>[0]> = {}) => ({
+    key: '.',
+    code: 'Period',
+    ctrlKey: false,
+    metaKey: true,
+    altKey: false,
+    shiftKey: false,
+    ...change,
+  });
+
+  it('is Command-. on a Mac', () => {
+    assert.equal(isSidebarShortcut(key(), true), true);
+    assert.equal(isSidebarShortcut(key({ metaKey: false, ctrlKey: true }), true), false);
+    assert.equal(isSidebarShortcut(key({ ctrlKey: true }), true), false);
+    assert.equal(isSidebarShortcut(key({ shiftKey: true }), true), false);
+    assert.equal(isSidebarShortcut(key({ altKey: true }), true), false);
+    assert.equal(isSidebarShortcut(key({ key: ',', code: 'Comma' }), true), false);
+  });
+
+  it('is Control-. elsewhere', () => {
+    assert.equal(isSidebarShortcut(key({ metaKey: false, ctrlKey: true }), false), true);
+    assert.equal(isSidebarShortcut(key(), false), false);
   });
 });

@@ -2,7 +2,7 @@ import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import { Captions } from './Captions.tsx';
 import { formatHuddleDuration, peopleCountLabel } from './callText.ts';
-import { useCallState, useHuddleUi } from './context.ts';
+import { type SidebarPage, useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, SpeakerView } from './HuddleCard.tsx';
 import type { CallDialogs, DialogHandle } from './dialogs.ts';
@@ -13,6 +13,7 @@ import { SettingsDialog, type SettingsHandle } from './SettingsDialog.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Stage } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
+import { isSidebarShortcut } from './callNavigation.ts';
 import { useFullscreen } from './useFullscreen.ts';
 import { pipShowsGrid } from './windowRect.ts';
 
@@ -269,6 +270,34 @@ function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: bool
   }, [enabled, ref]);
 }
 
+/** Command-. (Control-. off a Mac) hides the sidebar, and brings back the page it last showed. */
+function useSidebarShortcut(view: Window, enabled: boolean, report: (prefix: string, error: unknown) => void) {
+  const { useSidebar, showSidebar } = useHuddleUi();
+  const page = useSidebar();
+  const last = React.useRef<SidebarPage>('people');
+  if (page) last.current = page;
+  const toggle = React.useRef(() => {});
+  toggle.current = () => {
+    const next = page ? null : last.current;
+    showSidebar(next).catch((error) =>
+      report(next === 'chat' ? "Couldn't open the huddle thread" : "Couldn't open the sidebar", error),
+    );
+  };
+  React.useEffect(() => {
+    if (!enabled) return;
+    const mac = view.navigator.platform.startsWith('Mac');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || !isSidebarShortcut(event, mac)) return;
+      // Slack's view is under the call, so its own handling of the key shouldn't run.
+      event.preventDefault();
+      event.stopPropagation();
+      toggle.current();
+    };
+    view.addEventListener('keydown', onKeyDown, true);
+    return () => view.removeEventListener('keydown', onKeyDown, true);
+  }, [view, enabled]);
+}
+
 function useCallDialogsMarkup(report: (prefix: string, error: unknown) => void) {
   const state = useCallState();
   const { dialogs, invite, topic, settings } = useCallDialogs();
@@ -341,6 +370,7 @@ function FullWindow() {
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup(report);
+  useSidebarShortcut(view, state.status === 'connected', report);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   // In Slack's window the call covers its content area; its own window it fills.
   const bounds = useWorkspaceBounds(view, surface === 'slack' && !fullscreen);
