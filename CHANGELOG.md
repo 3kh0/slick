@@ -8,13 +8,22 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
-- BetterHuddles has a setting to skip the start huddle window and join as soon as you click.
 - AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
 
 ### Fixed
 
 - AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
+
+## Build 173
+
+### New
+
+- HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
+- BetterHuddles has a setting to skip the start huddle window and join as soon as you click.
+
+### Fixed
+
+- LastSeen no longer shows relative times in your OS language when it differs from Slack's.
 - BetterHuddles joins huddles on your system speaker when your saved speaker can't be used, instead of failing.
 - BetterHuddles enforces a minimum window size to prevent you losing it.
 - BetterHuddles lets you paste images and files into the huddle chat in a separate window.

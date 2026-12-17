@@ -146,7 +146,10 @@ export default class LastSeen extends SlickPlugin<typeof meta.settings> {
     const presence = this.api.redux.useReduxState((state) => state.presence?.[userId]?.presence);
     if (!seen || presence === 'active') return null;
     return (
-      <span className="slick-last-seen__card" title={new Date(seen).toLocaleString()}>
+      <span
+        className="slick-last-seen__card"
+        title={new Date(seen).toLocaleString(document.documentElement.lang || undefined)}
+      >
         {`Last seen ${ago(seen)}`}
       </span>
     );

@@ -26,11 +26,11 @@ test('when: seconds-with-decimals becomes ms, and nonsense falls back to now', (
   assert.ok(Math.abs(now - Date.now()) < 1000);
 });
 
-test('ago: picks the largest unit that fits', () => {
+test('ago: picks the largest unit that fits in English', () => {
   const now = 1_000_000_000_000;
-  assert.match(ago(now - 3 * 24 * 60 * 60 * 1000, now), /3 days/);
-  assert.match(ago(now - 2 * 60 * 60 * 1000, now), /2 hours/);
-  assert.match(ago(now - 90 * 1000, now), /minute/);
+  assert.equal(ago(now - 3 * 24 * 60 * 60 * 1000, now), '3 days ago');
+  assert.equal(ago(now - 2 * 60 * 60 * 1000, now), '2 hours ago');
+  assert.equal(ago(now - 90 * 1000, now), '1 minute ago');
   assert.equal(ago(now - 5 * 1000, now), 'just now');
 });
 
