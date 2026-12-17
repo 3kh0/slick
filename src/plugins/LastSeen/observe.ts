@@ -36,11 +36,12 @@ const UNITS = [
   ['minute', 60 * 1000],
 ] as const;
 
+const relativeTime = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+
 export function ago(at: number, now = Date.now()): string {
   const elapsed = now - at;
-  const format = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
   for (const [unit, size] of UNITS) {
-    if (elapsed >= size) return format.format(-Math.max(1, Math.floor(elapsed / size)), unit);
+    if (elapsed >= size) return relativeTime.format(-Math.max(1, Math.floor(elapsed / size)), unit);
   }
   return 'just now';
 }
