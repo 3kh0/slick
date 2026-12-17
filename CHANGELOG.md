@@ -6,8 +6,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
-## Build 173
-
 ### New
 
 - BetterHuddles has a new call layout: a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
@@ -15,6 +13,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles uses Slack's noise suppression (Voice Focus), and its microphone menu has a level meter, a speaker test and a noise suppression switch.
 - BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 - BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
+
+## Build 173
+
+### New
+
 - HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
 - BetterHuddles has a setting to skip the start huddle window and join as soon as you click.
 
