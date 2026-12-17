@@ -12,6 +12,7 @@ import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddle
 import {
   createSlackThread,
   isChildWindowProvider,
+  isClipboardHandler,
   isModalContainer,
   isThreadPane,
   isWindowContext,
@@ -20,7 +21,7 @@ import {
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
-import { TAKEN_OVER_THUNKS, thunkRequest, type TakeOverRequest } from './takeOver.ts';
+import { TAKEN_OVER_THUNKS, takeOverRequest, thunkRequest, withoutPreview, type TakeOverRequest } from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
@@ -49,6 +50,8 @@ import { createValueStore } from './valueStore.ts';
 
 // Slack's Huddle button in a conversation's header (with its "More call options" half).
 const HEADER_BUTTON = '.p-huddle_channel_header_button__container';
+// Slack's switch-huddle or thread confirmation can sit between the click and startHuddle.
+const SKIP_PREVIEW_MS = 60_000;
 
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
 type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
@@ -73,6 +76,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   static readonly liveSettings = [
     'layout',
     'noiseSuppression',
+    'skipPreview',
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
@@ -92,6 +96,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private lastPointer: { target: EventTarget | null; focus: Element | null; time: number } | null = null;
   // Picked from the popover's menu for the huddle that's starting.
   private huddleLayout: LayoutSetting | null = null;
+  private skipPreviewFor: { channelId: string; time: number } | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly toolbar = createValueStore({
@@ -159,6 +164,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       (event) => (this.lastPointer = { target: event.target, focus: document.activeElement, time: performance.now() }),
       { capture: true, signal: this.api.signal },
     );
+
+    this.api.redux.patchThunk('startHuddleWithConfirmation', (original) => (...args: unknown[]) => {
+      const [request, ...rest] = args;
+      const skip = this.config.skipPreview && this.presentation ? takeOverRequest(request) : null;
+      // Slack then calls startHuddle without the flag, so remember which huddle skips the popover.
+      this.skipPreviewFor = skip && { channelId: skip.channelId, time: performance.now() };
+      return original(skip ? withoutPreview(request) : request, ...rest);
+    });
+
     for (const name of TAKEN_OVER_THUNKS) {
       this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
         const thunk = original(...args);
@@ -369,7 +383,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const { call, reactDom } = this;
     if (!call || !reactDom) return;
     const current = call.state.get();
+    const skip = this.skipPreviewFor;
+    this.skipPreviewFor = null;
     if (isActiveCall(current.status) && current.channelId === channelId) return this.openCall();
+    if (skip?.channelId === channelId && performance.now() - skip.time < SKIP_PREVIEW_MS) {
+      this.prejoin?.close();
+      this.huddleLayout = null;
+      this.showForLayout();
+      void call.join(channelId, { muted: muted || this.mutedByDefault() });
+      return;
+    }
     const open = this.prejoin;
     open?.close();
     // A second press of the same Huddle button closes it.
@@ -407,7 +430,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           return member ? memberDisplayName(member) : undefined;
         })}
         selfId={selfId}
-        muted={muted}
+        muted={muted || this.mutedByDefault()}
         defaultLayout={this.config.layout as LayoutSetting}
         audioInputId={preferences.audioInputId}
         audioOutputId={preferences.audioOutputId}
@@ -446,6 +469,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     void call.join(session.channelId, { muted: choice.muted, cameraOn: choice.cameraOn });
   }
 
+  private mutedByDefault(): boolean {
+    return this.api.redux.getRawState()?.userPrefs?.huddles_mute_by_default === true;
+  }
+
   private async resumeAfterReload(call: HuddleCall, teams: () => ReturnType<typeof candidateTeams>) {
     const outcome = await resumeHuddleAfterReload({
       storage: sessionStorage,
@@ -471,7 +498,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           : window.open(
               'about:blank',
               `slick-huddle-${routeTeamId(location.pathname)}`,
-              'popup=yes,width=960,height=720,resizable=yes,slick-titlebar=inline',
+              'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
             ),
       mount: (doc, surface) => {
         const detached = surface !== 'slack';
@@ -542,12 +569,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const Provider = this.api.getExport<any>(isChildWindowProvider);
     const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
     const Modals = this.api.getExport<any>(isModalContainer);
+    const Clipboard = this.api.getExport<any>(isClipboardHandler);
     const WindowContext = this.api.getExport<any>(isWindowContext);
     if (!Provider || !Thread || !Modals || !WindowContext) return null;
     this.slackThread = createSlackThread({
       Provider,
       Thread,
       Modals,
+      Clipboard,
       WindowContext,
       teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
     });

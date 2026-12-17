@@ -34,3 +34,7 @@ export function thunkRequest(name: string, args: unknown[]): TakeOverRequest | n
   const first = args[0] as { payload?: unknown } | undefined;
   return takeOverRequest(name === PREVIEW_THUNK ? first?.payload : first);
 }
+
+export function withoutPreview(args: unknown): unknown {
+  return takeOverRequest(args) ? { ...(args as object), overrideJoinPreview: true } : args;
+}

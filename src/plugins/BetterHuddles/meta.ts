@@ -56,6 +56,12 @@ export const settings = {
       { value: 'off', label: 'Off' },
     ],
   },
+  skipPreview: {
+    type: 'boolean',
+    label: 'Skip huddle preview',
+    description: 'Join a huddle as soon as you click without the preview. Incoming calls will still show it.',
+    default: false,
+  },
   participantSide: {
     type: 'select',
     label: 'Participants beside screen shares',
