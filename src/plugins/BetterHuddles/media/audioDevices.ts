@@ -48,3 +48,16 @@ export function createAudioDeviceControls(
     },
   };
 }
+
+/** Joins on the system speaker when the saved one can't be used. */
+export async function restoreAudioOutput(
+  setAudioOutput: (deviceId: string) => Promise<void>,
+  deviceId: string,
+  warn: (message: string) => void,
+): Promise<void> {
+  try {
+    await setAudioOutput(deviceId);
+  } catch (error) {
+    warn(`couldn't use the saved speaker, using the system default: ${String(error)}`);
+  }
+}

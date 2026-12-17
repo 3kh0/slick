@@ -27,6 +27,9 @@ export const isChildWindowProvider = (exp: any) =>
 export const isModalContainer = (exp: any) =>
   (exp?.displayName ?? exp?.type?.displayName) === 'Connect(BaseModalContainer)';
 
+export const isClipboardHandler = (exp: any) =>
+  typeof exp === 'function' && (exp.displayName === 'ClipboardHandler' || exp.name === 'ClipboardHandler');
+
 export const isWindowContext = (exp: any) =>
   exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'WindowContext';
 
@@ -35,19 +38,27 @@ export function createSlackThread({
   Provider,
   Thread,
   Modals,
+  Clipboard,
   WindowContext,
   teamId,
 }: {
   Provider: React.ComponentType<ChildWindowProviderProps>;
   Thread: React.ComponentType<ThreadPaneProps>;
   Modals: React.ComponentType<{ windowId: string }>;
+  Clipboard?: React.ComponentType;
   WindowContext: React.Context<WindowContextValue>;
   teamId: () => string | undefined;
 }): React.ComponentType<SlackThreadProps> {
-  // The main window's container is already mounted in Slack's own tree.
-  function WindowModals() {
+  // The main window already mounts its own modal container and clipboard handler in Slack's tree.
+  function WindowChrome() {
     const { windowId, isMainWindow } = React.useContext(WindowContext);
-    return isMainWindow || !windowId ? null : <Modals windowId={windowId} />;
+    if (isMainWindow) return null;
+    return (
+      <>
+        {Clipboard ? <Clipboard /> : null}
+        {windowId ? <Modals windowId={windowId} /> : null}
+      </>
+    );
   }
 
   return function SlackThread({ channelId, threadTs, view }) {
@@ -58,7 +69,7 @@ export function createSlackThread({
     return (
       <Provider teamId={team} windowRef={windowRef} windowLabel="huddle-slick">
         <Thread key={key} channelId={channelId} threadTs={threadTs} serializationKey={key} />
-        <WindowModals />
+        <WindowChrome />
       </Provider>
     );
   };
