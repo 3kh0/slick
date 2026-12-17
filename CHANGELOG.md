@@ -6,6 +6,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 173
+
 ### New
 
 - HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
