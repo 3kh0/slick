@@ -36,6 +36,7 @@ export const PLUGINS = [
   'InstalledApps',
   'LastSeen',
   'LetMeSee',
+  'LocaleLock',
   'LocalTime',
   'MentionProfiles',
   'MessageLogger',
