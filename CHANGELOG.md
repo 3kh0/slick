@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- LastSeen no longer shows relative times in your OS language when it differs from Slack's.
 - BetterHuddles joins huddles on your system speaker when your saved speaker can't be used, instead of failing.
 - BetterHuddles enforces a minimum window size to prevent you losing it.
 - BetterHuddles lets you paste images and files into the huddle chat in a separate window.

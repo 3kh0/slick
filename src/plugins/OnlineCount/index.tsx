@@ -20,7 +20,17 @@ const isFlannelQuery = (exp: any) =>
   exp.name === 'query' &&
   Function.prototype.toString.call(exp).includes('Unsupported flannel method');
 const isSubscriptionGetter = (exp: any) => typeof exp === 'function' && exp.name === 'getPresenceSubscriptionByTeamId';
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+let compactFormat: { lang: string; format: Intl.NumberFormat } | undefined;
+const formatCompact = (n: number) => {
+  const lang = document.documentElement.lang || '';
+  if (compactFormat?.lang !== lang) {
+    compactFormat = {
+      lang,
+      format: new Intl.NumberFormat(lang || undefined, { notation: 'compact', maximumFractionDigits: 1 }),
+    };
+  }
+  return compactFormat.format.format(n);
+};
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default class OnlineCount extends SlickPlugin<typeof meta.settings> {
@@ -190,10 +200,11 @@ export default class OnlineCount extends SlickPlugin<typeof meta.settings> {
       const online = this.api.redux.useReduxState((state) => (ids ? onlineCount(ids, state.presence) : undefined));
       if (online === undefined || !ids) return null;
       const away = ids.length - online;
+      const locale = document.documentElement.lang || undefined;
       return (
         <Count
-          text={online.toLocaleString()}
-          tip={`${online.toLocaleString()} online, ${away.toLocaleString()} away`}
+          text={online.toLocaleString(locale)}
+          tip={`${online.toLocaleString(locale)} online, ${away.toLocaleString(locale)} away`}
         />
       );
     };
@@ -202,13 +213,14 @@ export default class OnlineCount extends SlickPlugin<typeof meta.settings> {
       const estimate = this.useEstimate(channelId, count);
       if (!estimate) return null;
       const complete = estimate.sampled === count;
+      const locale = document.documentElement.lang || undefined;
       return (
         <Count
-          text={complete ? estimate.online.toLocaleString() : `~${compact.format(estimate.online)}`}
+          text={complete ? estimate.online.toLocaleString(locale) : `~${formatCompact(estimate.online)}`}
           tip={
             complete
-              ? `${estimate.online.toLocaleString()} online, ${(count - estimate.online).toLocaleString()} away`
-              : `About ${estimate.online.toLocaleString()} online, estimated from ${estimate.sampled.toLocaleString()} of ${count.toLocaleString()} members`
+              ? `${estimate.online.toLocaleString(locale)} online, ${(count - estimate.online).toLocaleString(locale)} away`
+              : `About ${estimate.online.toLocaleString(locale)} online, estimated from ${estimate.sampled.toLocaleString(locale)} of ${count.toLocaleString(locale)} members`
           }
         />
       );
