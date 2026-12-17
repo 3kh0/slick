@@ -10,6 +10,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
 - BetterHuddles has a setting to skip the start huddle window and join as soon as you click.
+- AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
 
 ### Fixed
 

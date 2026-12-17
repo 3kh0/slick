@@ -618,3 +618,150 @@ test('workspace summaries include safe saved icons without sending the workspace
   assert.equal(accounts[0]!.workspaces[teamId]!.iconUrl, image);
   assert.equal(JSON.stringify(accounts).includes(team.token), false);
 });
+
+test('token import verifies with the pasted pair, saves the account and never touches the live session', async () => {
+  const { ctx, call, writes, removed, requests } = fixture();
+  ctx.net.fetch = async (url: string, init?: RequestInit) => {
+    requests.push({ url, init });
+    const token = new URLSearchParams(String(init?.body)).get('token');
+    const cookie = new Headers(init?.headers).get('Cookie');
+    if (token !== 'xoxc-1-2-3' || cookie !== 'd=xoxd-a%2Fb%3D')
+      return { status: 200, body: '{"ok":false,"error":"invalid_auth"}' };
+    if (url.endsWith('/team.info'))
+      return {
+        status: 200,
+        body: JSON.stringify({
+          ok: true,
+          team: { id: 'T999999', name: 'Other', domain: 'other', icon: { image_68: 'https://a.slack-edge.com/i.png' } },
+        }),
+      };
+    return {
+      status: 200,
+      body: JSON.stringify({
+        ok: true,
+        url: 'https://other.slack.com/',
+        team: 'Other',
+        team_id: 'T999999',
+        user_id: 'U999999',
+      }),
+    };
+  };
+  const results = (await call('importTokens', [
+    { xoxc: 'xoxc-1-2-3', xoxd: 'xoxd-a/b=' },
+    { xoxc: 'xoxc-9-9-9', xoxd: 'xoxd-a/b=' },
+  ])) as { ok: boolean; account?: { userId: string; label: string; workspaces: object }; error?: string }[];
+  assert.equal(results[0]!.ok, true);
+  assert.equal(results[0]!.account!.userId, 'U999999');
+  assert.equal(results[0]!.account!.label, 'Other · U999999');
+  assert.equal(JSON.stringify(results[0]).includes('xoxc'), false);
+  assert.equal(results[1]!.ok, false);
+  assert.match(results[1]!.error!, /rejected/);
+  assert.equal(requests[0]!.url, 'https://app.slack.com/api/auth.test');
+  assert.ok(requests.some((request) => request.url === 'https://other.slack.com/api/auth.test'));
+  assert.deepEqual(writes, []);
+  assert.deepEqual(removed, []);
+
+  const result = (await call('switchTo', 'U999999')) as { team: Record<string, unknown> };
+  assert.equal(result.team.token, 'xoxc-1-2-3');
+  assert.equal(result.team.domain, 'other');
+  assert.equal((writes as Electron.CookiesSetDetails[])[0]!.value, 'xoxd-a%2Fb%3D');
+});
+
+test('token import rejects malformed input before any request', async () => {
+  const { call, requests } = fixture();
+  for (const pairs of [null, [{ xoxc: 'xoxp-1', xoxd: 'xoxd-1' }], [{ xoxc: 'xoxc-1' }]])
+    await assert.rejects(async () => call('importTokens', pairs), /bad tokens/);
+  assert.deepEqual(requests, []);
+});
+
+type Identity = { cookie: string; team_id: string; user_id: string; url: string; enterprise_id?: string };
+function slackFor(identities: Record<string, Identity>) {
+  return async (url: string, init?: RequestInit) => {
+    const token = new URLSearchParams(String(init?.body)).get('token') ?? '';
+    const cookie = new Headers(init?.headers).get('Cookie');
+    const who = identities[token];
+    if (!who || cookie !== `d=${who.cookie}`) return { status: 200, body: '{"ok":false,"error":"invalid_auth"}' };
+    if (url.endsWith('/team.info'))
+      return { status: 200, body: JSON.stringify({ ok: true, team: { id: who.team_id } }) };
+    return { status: 200, body: JSON.stringify({ ok: true, team: 'Grid', ...who }) };
+  };
+}
+type Imported = {
+  ok: boolean;
+  account?: { userId: string; workspaces: Record<string, { userId: string }> };
+  error?: string;
+};
+
+test('merging keeps the saved key and order and reverifies the whole login', async () => {
+  const { ctx, call } = fixture();
+  ctx.cookies.get = async () => ({ value: 'xoxd-same' }) as Electron.Cookie;
+  ctx.net.fetch = slackFor({
+    'saved-token': { cookie: 'xoxd-same', team_id: teamId, user_id: team.user_id, url: team.url },
+    'xoxc-2-2-2': { cookie: 'xoxd-same', team_id: 'T222222', user_id: 'U222222', url: 'https://second.slack.com/' },
+  });
+  await call('capture', teamId, team);
+  const [result] = (await call('importTokens', [{ xoxc: 'xoxc-2-2-2', xoxd: 'xoxd-same' }])) as Imported[];
+  assert.equal(result!.ok, true, result!.error);
+  assert.equal(result!.account!.userId, team.user_id);
+  assert.deepEqual(Object.keys(result!.account!.workspaces), [teamId, 'T222222']);
+  assert.equal(((await call('list')) as unknown[]).length, 1);
+  const handoff = (await call('switchTo', team.user_id, 'T222222')) as { team: { token: string } };
+  assert.equal(handoff.team.token, 'xoxc-2-2-2');
+});
+
+test('a new sign-in replaces a single-workspace login but never one with other workspaces', async () => {
+  const { ctx, call } = fixture();
+  const identities: Record<string, Identity> = {
+    'saved-token': { cookie: 'saved-session', team_id: teamId, user_id: team.user_id, url: team.url },
+    'xoxc-3-3-3': {
+      cookie: 'xoxd-new',
+      team_id: teamId,
+      user_id: team.user_id,
+      url: team.url,
+      enterprise_id: 'E123456',
+    },
+  };
+  ctx.net.fetch = slackFor(identities);
+  await call('capture', teamId, team);
+  const [refreshed] = (await call('importTokens', [{ xoxc: 'xoxc-3-3-3', xoxd: 'xoxd-new' }])) as Imported[];
+  assert.equal(refreshed!.ok, true, refreshed!.error);
+  const handoff = (await call('switchTo', team.user_id)) as { team: { token: string; enterprise_id?: string } };
+  assert.equal(handoff.team.token, 'xoxc-3-3-3');
+  assert.equal(handoff.team.enterprise_id, 'E123456');
+
+  identities['xoxc-4-4-4'] = { cookie: 'xoxd-new', team_id: 'T444444', user_id: team.user_id, url: team.url };
+  assert.equal(((await call('importTokens', [{ xoxc: 'xoxc-4-4-4', xoxd: 'xoxd-new' }])) as Imported[])[0]!.ok, true);
+  identities['xoxc-5-5-5'] = { cookie: 'xoxd-newer', team_id: teamId, user_id: team.user_id, url: team.url };
+  const [refused] = (await call('importTokens', [{ xoxc: 'xoxc-5-5-5', xoxd: 'xoxd-newer' }])) as Imported[];
+  assert.match(refused!.error!, /already saved with other workspaces/);
+  const [saved] = (await call('list')) as { workspaces: object }[];
+  assert.deepEqual(Object.keys(saved!.workspaces), [teamId, 'T444444']);
+});
+
+test('an import does not overwrite saved accounts that changed while it was verifying', async () => {
+  const { ctx, call } = fixture();
+  const fetch = slackFor({
+    'xoxc-6-6-6': { cookie: 'xoxd-six', team_id: 'T666666', user_id: 'U666666', url: 'https://six.slack.com/' },
+  });
+  let raced = false;
+  ctx.net.fetch = async (url, init) => {
+    if (url === 'https://six.slack.com/api/auth.test' && !raced) {
+      raced = true;
+      const other = {
+        userId: 'U666666',
+        teamId: 'T666666',
+        team: { user_id: 'U666666', token: 'x' },
+        xoxd: 'other',
+        updatedAt: 1,
+      };
+      await ctx.secrets.write('accounts', JSON.stringify({ U666666: other }));
+    }
+    return fetch(url, init);
+  };
+  const [result] = (await call('importTokens', [{ xoxc: 'xoxc-6-6-6', xoxd: 'xoxd-six' }])) as Imported[];
+  assert.match(result!.error ?? '', /changed while this one was being added/);
+  const [kept] = (await call('list')) as { userId: string; teamId: string }[];
+  assert.equal(raced, true);
+  assert.equal(kept!.teamId, 'T666666');
+  assert.equal(((await call('list')) as unknown[]).length, 1);
+});
