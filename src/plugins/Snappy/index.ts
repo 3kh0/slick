@@ -5,9 +5,12 @@ import { SlickPlugin } from '$slick';
 import { getBridge } from '../../app/bridge.ts';
 import * as meta from './meta.ts';
 import { selectorRewriter } from './selectors.ts';
-import { overrideTransitions } from './transitions.ts';
+import { overrideTransitions, scanFingerprint } from './transitions.ts';
+import { storedScanCache } from './scanCache.ts';
 import { composerSpellcheck } from './spellcheck.ts';
 import { suppressDuplicateStyles } from './duplicateStyles.ts';
+import { isDragPopover, keepBodyTraps, persistDragSuppression } from './modals.ts';
+import { shortenAnimations } from './animations.ts';
 
 const loader = getBridge()?.loader;
 const browserLoader = loader === 'extension' || loader === 'userscript';
@@ -53,7 +56,11 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
       this.api.signal.addEventListener('abort', () => this.spellcheck?.dispose(), { once: true });
     }
     const selectors = this.config.optimizeSelectors ? selectorRewriter() : undefined;
-    const transitions = overrideTransitions((css, key) => this.api.setStyle(css, key), selectors);
+    const transitions = overrideTransitions(
+      (css, key) => this.api.setStyle(css, key),
+      selectors,
+      storedScanCache(localStorage, 'slick:snappy:scan', `${__SLICK_VERSION__}:${scanFingerprint(selectors)}`),
+    );
     this.api.signal.addEventListener(
       'abort',
       () => {
@@ -62,6 +69,11 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
       },
       { once: true },
     );
+    if (this.config.skipAnimations || this.config.disableAnimations) {
+      const animations = shortenAnimations(document, { all: this.config.disableAnimations === true });
+      this.api.signal.addEventListener('abort', () => animations.stop(), { once: true });
+    }
+    if (this.config.optimizeModals) this.keepModalSiblings();
 
     // Not live: the gate is registered in start/stop, so toggling restarts.
     if (this.config.optimizeResize) {
@@ -87,6 +99,17 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
 
   onSettingsChange() {
     this.spellcheck?.update(this.config.disableSpellcheck === true);
+  }
+
+  private keepModalSiblings() {
+    const { signal } = this.api;
+    const traps = keepBodyTraps((node) => this.api.getFiberFromNode(node));
+    signal.addEventListener('abort', () => traps.stop(), { once: true });
+    void this.api.waitForComponent('Popover', isDragPopover).then((popover) => {
+      if (signal.aborted) return;
+      const drag = persistDragSuppression(popover);
+      signal.addEventListener('abort', () => drag.stop(), { once: true });
+    });
   }
 
   // Slack sizes the top nav's left container from JS, so gating resize work

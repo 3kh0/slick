@@ -32,6 +32,25 @@ export const settings = {
     description: "Rewrite Slack's slowest CSS selectors into equivalent ones Chromium can index",
     default: true,
   },
+  skipAnimations: {
+    type: 'boolean',
+    label: 'Skip entrance animations',
+    description:
+      "Finish Slack's short slide and fade animations at once. Loading, highlight and timed animations still play",
+    default: true,
+  },
+  disableAnimations: {
+    type: 'boolean',
+    label: 'Turn off all animations',
+    description: 'Stop every Slack animation, including loading spinners and highlights',
+    default: false,
+  },
+  optimizeModals: {
+    type: 'boolean',
+    label: 'Faster popups',
+    description: 'Stop the Quick Switcher and other popups from restyling the whole window when they open and close',
+    default: true,
+  },
   ignoreGpuBlocklist: {
     type: 'boolean',
     label: 'Ignore GPU blocklist',

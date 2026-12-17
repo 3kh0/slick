@@ -16,4 +16,12 @@ export const settings = {
     description: 'Also drop navigator.sendBeacon calls to Slack telemetry endpoints',
     default: true,
   },
+  quietLogs: {
+    type: 'boolean',
+    label: "Quiet Slack's logs",
+    description:
+      'Stop Slack writing routine info messages to its log files. Warnings and errors are kept. Reload to apply.',
+    default: false,
+    restartRequired: true,
+  },
 } as const satisfies SettingsSchema;

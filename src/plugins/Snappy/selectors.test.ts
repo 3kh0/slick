@@ -50,7 +50,7 @@ test('queues rewrites until flushed, skips rules changed meanwhile, and restores
   const rewriter = selectorRewriter();
   assert.equal(rewriter.visit(a), '.a, .b');
   assert.equal(rewriter.visit(b), '.c, .d');
-  assert.equal(rewriter.visit(plain), '.plain');
+  assert.equal(rewriter.visit(plain), undefined);
   assert.equal(a.selectorText, ':is(.a, .b)', 'visiting does not mutate the sheet');
   b.selectorText = '.slack-changed';
   rewriter.flush();

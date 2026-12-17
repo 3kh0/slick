@@ -7,6 +7,7 @@ const CSS = `
 `;
 
 export default class IgnoreTime extends SlickPlugin<typeof meta.settings> {
+  static readonly requiredAPIs = [] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;

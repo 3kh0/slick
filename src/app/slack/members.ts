@@ -138,7 +138,7 @@ export const membersReady = (async () => {
     return member;
   }
 
-  return { getCachedMember, getCurrentMemberId, getMember, useMember, modifyMemberObject };
+  return { getCachedMember, getCurrentMemberId, getMember, readMember, useMember, modifyMemberObject };
 })();
 
 export type MembersAPI = Awaited<typeof membersReady>;

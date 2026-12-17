@@ -1,6 +1,7 @@
 import { setStyle } from './api/css.ts';
 import type { SlickBridge } from './bridge.ts';
 import { newerThan } from '../shared/changelog.ts';
+import { patchComponent, patchingReady } from './slack/react.tsx';
 import type { UpdateStatus } from './updateStatus.ts';
 
 const NOTE_LINES = 8;
@@ -112,15 +113,17 @@ export function installUpdateButton(bridge: SlickBridge): void {
     button.setAttribute('aria-busy', String(downloading));
     button.dataset.indeterminate = String(downloading && status.percent === undefined);
     button.style.setProperty('--slick-update-progress', String(Math.max(0, Math.min(100, status.percent ?? 0)) / 100));
-    // An idle button is detached. Observing the entire message tree in that
-    // state only allocates mutation records to remove it again.
-    if (status.state === 'idle') observer.disconnect();
-    else observer.observe(document.documentElement, { childList: true, subtree: true });
     mount();
   }
 
-  // Slack can replace the title bar during navigation. Reattach the same button.
-  const observer = new MutationObserver(mount);
+  // Slack can replace the title bar during navigation, remounting HelpButton with it.
+  void patchingReady.then(() => {
+    if (stopped) return;
+    patchComponent('HelpButton', (Original) => (props) => {
+      React.useLayoutEffect(mount);
+      return React.createElement(Original, props);
+    });
+  });
   let received = false;
   const unsubscribe = bridge.onUpdateStatus((next) => {
     received = true;
@@ -136,7 +139,6 @@ export function installUpdateButton(bridge: SlickBridge): void {
     'pagehide',
     () => {
       stopped = true;
-      observer.disconnect();
       unsubscribe();
     },
     { once: true },

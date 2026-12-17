@@ -214,10 +214,12 @@ function getRootFiber(): any | null {
 }
 
 /**
- * Poisoning memoized props makes a mounted subtree re-run when React next
- * visits it; `rerenderParents` schedules that visit for changed patches.
- * Batched to one walk per microtask; iterative because recursing down
- * `sibling` can overflow the stack on a long channel.
+ * Poisoning memoized props makes a mounted fiber re-run when React next visits
+ * it; `rerenderParents` schedules that visit for changed patches. Only fibers a
+ * changed patch matches and their ancestors need it: React reaches a fiber
+ * through its ancestors, and one of them created its element. Batched to one
+ * walk per microtask; iterative because recursing down `sibling` can overflow
+ * the stack on a long channel.
  */
 let dirtyQueued = false;
 // Patches added or removed since the last walk; their mounted instances still render the old type.
@@ -233,19 +235,45 @@ function dirtyMemoizationCache() {
     const container = getRootFiber();
     // The container keeps the HostRoot it was created with; React may since be rendering its alternate.
     const root = container?.stateNode?.current ?? container;
-    if (!root) return;
+    if (!root || !changed.length) return;
+
+    const hits = new Map<unknown, boolean>();
+    const isHit = (type: any): boolean => {
+      if (type == null) return false;
+      let hit = hits.get(type);
+      if (hit === undefined) {
+        const source = (typeof type === 'object' || typeof type === 'function') && replacementSources.get(type);
+        hit = changed.some((matcher) => safeMatch(matcher, type) || (!!source && safeMatch(matcher, source)));
+        hits.set(type, hit);
+      }
+      return hit;
+    };
 
     const stale: any[] = [];
     const matched = new Map<unknown, boolean>();
+    // `return` can point into the alternate tree, so track parents from this walk.
+    const parents = new Map<any, any>();
+    const poisoned = new Set<any>();
     const stack: any[] = [root];
     while (stack.length) {
       const node = stack.pop();
-      if (node.memoizedProps && typeof node.memoizedProps === 'object') {
-        node.memoizedProps = { ...node.memoizedProps, __slickPoison: 1 };
+      if (isHit(node.elementType) || (node.type !== node.elementType && isHit(node.type))) {
+        for (let fiber = node; fiber && !poisoned.has(fiber); fiber = parents.get(fiber)) {
+          poisoned.add(fiber);
+          if (fiber.memoizedProps && typeof fiber.memoizedProps === 'object') {
+            fiber.memoizedProps = { ...fiber.memoizedProps, __slickPoison: 1 };
+          }
+        }
+        if (isStale(node, changed, matched)) stale.push(node);
       }
-      if (changed.length && isStale(node, changed, matched)) stale.push(node);
-      if (node.sibling) stack.push(node.sibling);
-      if (node.child) stack.push(node.child);
+      if (node.sibling) {
+        parents.set(node.sibling, parents.get(node));
+        stack.push(node.sibling);
+      }
+      if (node.child) {
+        parents.set(node.child, node);
+        stack.push(node.child);
+      }
     }
     rerenderParents(stale);
   });
@@ -443,6 +471,7 @@ function resolveType(type: any, props: any): any {
     return type;
   }
   if (typeof type === 'string' || typeof type === 'symbol') {
+    if (!primitiveMatchers.size) return type;
     const cached = resolvedPrimitives.get(type);
     if (cached !== undefined) return cached;
     const result = resolveUncached(type);
@@ -479,6 +508,7 @@ function resolveUncached(type: any): any {
       replaced = applyReplacer(replacer, replaced);
     } catch (error) {
       replacements.delete(matches);
+      primitiveMatchers.delete(matches);
       invalidateCaches();
       console.error(`[slick] component patch for "${getDisplayName(type)}" threw and was disabled:`, replacer, error);
     }
@@ -491,6 +521,9 @@ function resolveUncached(type: any): any {
 }
 
 export type PatchMatcher<P = any> = string | { displayName?: string; filter?: Filter; component?: ComponentType<P> };
+
+// Host tags and symbols have no component name, so only these matchers can hit them.
+const primitiveMatchers = new Set<ComponentMatcher>();
 
 /** Replace a component wherever Slack renders it. Returns a disposer. */
 export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement: ComponentReplacer<P>): () => void {
@@ -508,12 +541,16 @@ export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement
 
   replacements.set(matches, replacement as ComponentReplacer);
   changedMatchers.add(matches);
+  if (typeof component === 'string' || typeof component === 'symbol' || (displayName === undefined && filter)) {
+    primitiveMatchers.add(matches);
+  }
   invalidateCaches();
   dirtyMemoizationCache();
 
   return () => {
     replacements.delete(matches);
     changedMatchers.add(matches);
+    primitiveMatchers.delete(matches);
     invalidateCaches();
     dirtyMemoizationCache();
   };

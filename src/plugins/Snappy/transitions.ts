@@ -15,33 +15,59 @@ const SETTLE_MS = 1_000;
 const WORKSPACE = '.p-client_workspace, .p-workspace__primary_view';
 const SLICE_MS = 4;
 
+/** Style rules between yields; a yield per rule cost more than the scan itself. */
+const BATCH = 64;
+
 function hasDuration(style: CSSStyleDeclaration): boolean {
-  const duration = style.getPropertyValue('transition-duration');
+  const duration = style.transitionDuration;
   if (duration) return duration.includes('var(') || duration.split(',').some((part) => Number.parseFloat(part) > 0);
   // A shorthand built from var() leaves its longhands empty until computed.
-  return style.getPropertyValue('transition').includes('var(');
-}
-
-function* collect(rules: CSSRuleList): Generator<CSSStyleRule> {
-  for (const rule of rules) {
-    if (rule instanceof CSSStyleRule) {
-      yield rule;
-    }
-    // @media, @supports, @layer and nested rules all carry cssRules.
-    const nested = (rule as CSSGroupingRule).cssRules;
-    if (nested) yield* collect(nested);
-  }
+  return style.transition.includes('var(');
 }
 
 export type TransitionOverride = { stop(): void };
 
-export type RuleRewriter = { visit(rule: CSSStyleRule): string; flush(): void; discard?(): void };
+/** `visit` returns the selector to override, or undefined when the rule doesn't concern the rewriter. */
+export type RuleRewriter = {
+  visit(rule: CSSStyleRule, selector?: string): string | undefined;
+  flush(): void;
+  discard?(): void;
+  fingerprint?: string;
+};
+
+/** Pre-order index paths of the rules a full scan of one sheet acted on. */
+export type SheetEntry = { count: number; paths: number[][] };
+export type ScanCache = { get(href: string): SheetEntry | undefined; set(href: string, entry: SheetEntry): void };
+
+/** Changes whenever the scan or rewriter code does, so a cache never outlives the logic that filled it. */
+export function scanFingerprint(rewriter?: RuleRewriter): string {
+  const text = [String(hasDuration), String(overrideTransitions), rewriter?.fingerprint ?? ''].join('\n');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+function resolve(rules: CSSRuleList, paths: number[][]): CSSStyleRule[] | undefined {
+  const out: CSSStyleRule[] = [];
+  for (const path of paths) {
+    let rule: CSSRule | undefined;
+    let list: CSSRuleList | undefined = rules;
+    for (const index of path) {
+      rule = list?.[index];
+      list = (rule as CSSGroupingRule | undefined)?.cssRules;
+    }
+    if (!(rule instanceof CSSStyleRule)) return undefined;
+    out.push(rule);
+  }
+  return out;
+}
 
 // Each batch gets its own key, so later batches add a sheet instead of
 // re-parsing earlier ones.
 export function overrideTransitions(
   emit: (css: string, key: string) => void,
   rewriter?: RuleRewriter,
+  cache?: ScanCache,
 ): TransitionOverride {
   const known = new Set<string>();
   /** Rule count per sheet at its last scan; a change means Slack inserted rules. */
@@ -56,6 +82,14 @@ export function overrideTransitions(
   const scan = function* (): Generator<void> {
     const found = new Set<string>();
     const visited = new Map<CSSStyleSheet, number>();
+    const learned = new Map<string, SheetEntry>();
+    let steps = 0;
+    const visit = (rule: CSSStyleRule) => {
+      const rewritten = rewriter?.visit(rule, rule.selectorText);
+      const duration = hasDuration(rule.style);
+      if (duration) found.add(rewritten ?? rule.selectorText);
+      return duration || rewritten !== undefined;
+    };
     for (const sheet of document.styleSheets) {
       const owner = sheet.ownerNode as HTMLElement | null;
       if (owner?.dataset?.slickStyle !== undefined) continue;
@@ -67,17 +101,51 @@ export function overrideTransitions(
       }
       if (scanned.get(sheet) === rules.length) continue;
       const count = rules.length;
-      for (const rule of collect(rules)) {
-        const selector = rewriter?.visit(rule);
-        if (hasDuration(rule.style)) found.add(selector ?? rule.selectorText);
-        yield;
+      // Same href and rule count is the same hashed file; replay only the rules a full walk acted on.
+      const href = cache && !scanned.has(sheet) ? sheet.href : null;
+      const entry = href ? cache?.get(href) : undefined;
+      const replay = entry?.count === count ? resolve(rules, entry.paths) : undefined;
+      if (href && entry && replay) {
+        for (const rule of replay) {
+          visit(rule);
+          if (++steps % BATCH === 0) yield;
+        }
+        learned.set(href, entry);
+        visited.set(sheet, count);
+        continue;
       }
+      const paths: number[][] | undefined = href ? [] : undefined;
+      // Pre-order walk; @media, @supports, @layer and nested rules all carry cssRules.
+      const lists: CSSRuleList[] = [rules];
+      const next: number[] = [0];
+      while (lists.length) {
+        const top = lists.length - 1;
+        const list = lists[top];
+        const index = next[top]++;
+        if (index >= list.length) {
+          lists.pop();
+          next.pop();
+          continue;
+        }
+        const rule = list[index];
+        if (rule instanceof CSSStyleRule) {
+          if (visit(rule)) paths?.push(next.map((i) => i - 1));
+          if (++steps % BATCH === 0) yield;
+        }
+        const nested = (rule as CSSGroupingRule).cssRules;
+        if (nested) {
+          lists.push(nested);
+          next.push(0);
+        }
+      }
+      if (href && paths && rules.length === count) learned.set(href, { count, paths });
       visited.set(sheet, count);
     }
     rewriter?.flush();
     // An interrupted scan emits nothing. Only cache completed scans so sheets
     // visited before an interruption still get their transition overrides.
     for (const [sheet, count] of visited) scanned.set(sheet, count);
+    for (const [href, entry] of learned) cache?.set(href, entry);
 
     const fresh = [...found].filter((selector) => !known.has(selector));
     if (!fresh.length) return;

@@ -7,12 +7,24 @@ import * as meta from './meta.ts';
 
 type ReactionProps = { users?: string[] };
 type ButtonProps = { 'data-qa'?: string; children?: React.ReactNode };
+type Member = { isUnknown?: boolean; isNonExistent?: boolean; profile?: Record<string, unknown> };
 
 /** Stable identity, so context consumers do not re-render for an empty list. */
 const NO_REACTORS: string[] = [];
 
+/** Slack's 16px avatar images as `1x\t2x` lines: a primitive, so the store selector's result stays stable. */
+function avatarImages(members: (Member | undefined)[]): string {
+  return members
+    .map((member) => {
+      const profile = member && !member.isUnknown && !member.isNonExistent ? member.profile : undefined;
+      const src = profile?.image_24 || profile?.image_32 || profile?.image_48;
+      return typeof src === 'string' ? `${src}\t${typeof profile?.image_32 === 'string' ? profile.image_32 : ''}` : '';
+    })
+    .join('\n');
+}
+
 export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['elements'] as const;
+  static readonly requiredAPIs = ['members', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -27,34 +39,35 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
     return Number.isFinite(count) && count > 0 ? Math.min(count, 20) : 8;
   }
 
-  private readonly Avatar = ({ userId }: { userId: string }) => {
-    const { Avatar } = this.api.elements;
-    return (
-      <span className="slick-wr__av" aria-hidden="true">
-        <Avatar
-          userId={userId}
-          size={16}
-          isInteractive={false}
-          showCard={false}
-          showTooltip={false}
-          tabIndex={-1}
-          ariaHidden="true"
-        />
-      </span>
-    );
-  };
-
+  // One store subscription per pill, instead of one connected Slack Avatar per reactor.
   private readonly Reactors = () => {
     const users = React.useContext(this.ReactorsContext);
-    if (!users.length) return null;
+    const max = this.maxAvatars;
+    const shown = React.useMemo(() => users.slice(0, max), [users, max]);
+    const images =
+      this.api.redux.useReduxState((state) =>
+        avatarImages(shown.map((id) => this.api.members.readMember(state, id) as Member | undefined)),
+      ) ?? '';
+    const pairs = images.split('\n');
 
-    const shown = users.slice(0, this.maxAvatars);
+    React.useEffect(() => {
+      shown.forEach((userId, index) => {
+        if (!pairs[index]) void this.api.members.getMember(userId);
+      });
+    }, [shown, images]);
+
+    if (!shown.length) return null;
     const rest = users.length - shown.length;
     return (
       <span className="slick-wr">
-        {shown.map((userId) => (
-          <this.Avatar key={userId} userId={userId} />
-        ))}
+        {shown.map((userId, index) => {
+          const [src, src2x] = (pairs[index] ?? '').split('\t');
+          return (
+            <span key={userId} className="slick-wr__av" aria-hidden="true">
+              {src && <img src={src} srcSet={src2x ? `${src2x} 2x` : undefined} alt="" />}
+            </span>
+          );
+        })}
         {rest > 0 && <span className="slick-wr__more">+{rest}</span>}
       </span>
     );
@@ -83,15 +96,17 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
         border: 1px solid var(--dt_color-surf-pry);
         background-color: var(--dt_color-surf-pry);
       }
-      .slick-wr__av .c-avatar,
-      .slick-wr__av .c-base_icon__width_only_container,
       .slick-wr__av img {
         display: block;
-        width: 100% !important;
-        height: 100% !important;
-      }
-      .slick-wr__av img {
+        /* Positioned like Slack's avatar, so each one still paints over the previous one's border. */
+        position: relative;
+        width: 100%;
+        height: 100%;
         object-fit: contain;
+        background-color: var(--dt_color-base-ter);
+      }
+      .slick-wr__av:empty {
+        background-color: var(--dt_color-base-ter);
       }
       .slick-wr__av:first-child {
         margin-left: 0;

@@ -234,6 +234,30 @@ test('primitive replacement caches preserve host tags and React symbols through 
   }
 });
 
+test('host tags reach only matchers that can match them', () => {
+  const { react, core } = fixture();
+  const filtered: unknown[] = [];
+  const removeNamed = react.patchComponent(
+    { displayName: 'Named', filter: (candidate: unknown) => (filtered.push(candidate), true) },
+    () => () => null,
+  );
+  assert.equal(core.jsx('div', {}).type, 'div');
+  assert.deepEqual(filtered, []);
+
+  const replacement = () => null;
+  const removeTag = react.patchComponent({ component: 'span' }, () => replacement);
+  assert.equal(core.jsx('span', {}).type, replacement);
+  assert.equal(core.jsx('div', {}).type, 'div');
+  removeTag();
+  assert.equal(core.jsx('span', {}).type, 'span');
+
+  const removeFilter = react.patchComponent({ filter: (candidate: unknown) => candidate === 'em' }, () => replacement);
+  assert.equal(core.jsx('em', {}).type, replacement);
+  removeFilter();
+  assert.equal(core.jsx('em', {}).type, 'em');
+  removeNamed();
+});
+
 test('a failed replacer is disabled without breaking surviving replacements or their caches', () => {
   const { react, core, errors } = fixture();
   function Target() {}
@@ -322,4 +346,64 @@ test('lazy components recover when their module arrives after the missing-compon
   await Promise.resolve();
   assert.equal(Lazy({}).type, LateComponent);
   assert.equal(errors.length, 1);
+});
+
+test('toggling a patch poisons only the fibers it matches and their ancestors', async () => {
+  type Fiber = {
+    elementType: unknown;
+    type: unknown;
+    memoizedProps: any;
+    child?: Fiber;
+    sibling?: Fiber;
+    stateNode?: any;
+  };
+  const fiber = (type: unknown, children: Fiber[] = []): Fiber => {
+    const node: Fiber = { elementType: type, type, memoizedProps: {} };
+    children.forEach((child, index) => {
+      if (index === 0) node.child = child;
+      else children[index - 1]!.sibling = child;
+    });
+    return node;
+  };
+  function App() {}
+  function Left() {}
+  function Right() {}
+  function Target() {}
+  const target = fiber(Target, [fiber('span')]);
+  const left = fiber(Left, [fiber('div')]);
+  const right = fiber(Right, [target]);
+  const app = fiber(App, [left, right]);
+  const root = fiber(null, [app]);
+  root.stateNode = { current: root };
+  const container = { __reactContainer$test: root };
+  const { react, core } = fixture(container);
+  const fibers = { app, left, right, target, div: left.child!, span: target.child! };
+  const poisoned = () =>
+    Object.entries(fibers)
+      .filter(([, node]) => node.memoizedProps.__slickPoison)
+      .map(([name]) => name);
+  const reset = () => Object.values(fibers).forEach((node) => (node.memoizedProps = {}));
+
+  const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+  const removeOther = react.patchComponent('Other', () => () => null);
+  await flush();
+  assert.deepEqual(poisoned(), []);
+  removeOther();
+  await flush();
+  assert.deepEqual(poisoned(), []);
+
+  function Replacement() {}
+  const remove = react.patchComponent('Target', () => Replacement);
+  await flush();
+  assert.deepEqual(poisoned().toSorted(), ['app', 'right', 'target']);
+
+  // Once rendered, the fiber holds the replacement, which does not render Target itself.
+  assert.equal(core.jsx(Target, {}).type, Replacement);
+  target.elementType = target.type = Replacement;
+  target.child = undefined;
+  reset();
+  remove();
+  await flush();
+  assert.deepEqual(poisoned().toSorted(), ['app', 'right', 'target']);
+  assert.equal(core.jsx(Target, {}).type, Target);
 });
