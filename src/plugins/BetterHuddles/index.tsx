@@ -9,6 +9,7 @@ import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddle
 import {
   createSlackThread,
   isChildWindowProvider,
+  isClipboardHandler,
   isModalContainer,
   isThreadPane,
   isWindowContext,
@@ -293,12 +294,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const Provider = this.api.getExport<any>(isChildWindowProvider);
     const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
     const Modals = this.api.getExport<any>(isModalContainer);
+    const Clipboard = this.api.getExport<any>(isClipboardHandler);
     const WindowContext = this.api.getExport<any>(isWindowContext);
     if (!Provider || !Thread || !Modals || !WindowContext) return null;
     this.slackThread = createSlackThread({
       Provider,
       Thread,
       Modals,
+      Clipboard,
       WindowContext,
       teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
     });
