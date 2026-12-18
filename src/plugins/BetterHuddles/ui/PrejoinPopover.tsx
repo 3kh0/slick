@@ -23,6 +23,8 @@ export interface PrejoinChoice {
   audioOutputId: string;
   videoInputId: string;
   layout: LayoutSetting;
+  /** Move the huddle off your other device instead of joining on both. */
+  switchDevice: boolean;
 }
 
 export interface PrejoinProps {
@@ -30,6 +32,8 @@ export interface PrejoinProps {
   conversation: string;
   selfId: string;
   muted: boolean;
+  /** You're in this huddle on another device already. */
+  otherDevice?: boolean;
   /** The "Open huddles as" setting, which Start uses. */
   defaultLayout: LayoutSetting;
   audioInputId?: string;
@@ -130,6 +134,7 @@ export function PrejoinPopover({
   conversation,
   selfId,
   muted: initiallyMuted,
+  otherDevice = false,
   defaultLayout,
   audioInputId: savedInput,
   audioOutputId: savedOutput,
@@ -146,6 +151,7 @@ export function PrejoinPopover({
   const action = joining ? 'Join huddle' : 'Start huddle';
   const [micOn, setMicOn] = React.useState(!initiallyMuted);
   const [cameraOn, setCameraOn] = React.useState(false);
+  const [switchDevice, setSwitchDevice] = React.useState(false);
   const [notice, setNotice] = React.useState('');
   const reportDevices = React.useCallback(() => setNotice("Couldn't list your devices."), []);
   const devices = useMediaDevices(reportDevices, cameraOn);
@@ -231,6 +237,7 @@ export function PrejoinPopover({
       audioOutputId: outputId,
       videoInputId: cameraId,
       layout,
+      switchDevice: otherDevice && switchDevice,
     });
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -307,6 +314,18 @@ export function PrejoinPopover({
           </div>
         </div>
         {joining && <WhoIsHere ids={participants} useMember={useMember} />}
+        {otherDevice && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={switchDevice}
+            className="sbh-prejoin-switch"
+            onClick={() => setSwitchDevice(!switchDevice)}
+          >
+            <span>Switch to this device</span>
+            <span className="sbh-switch" aria-hidden="true" />
+          </button>
+        )}
         <div className="sbh-prejoin-devices">
           {cameraOn && (
             <DevicePicker

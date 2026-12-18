@@ -175,6 +175,13 @@ describe('huddleCall join', () => {
     assert.equal(state.localUserId, 'U_ME');
   });
 
+  it('joins alongside your other devices only when asked', async () => {
+    const { call, posts } = setup();
+    await call.join('C1', { multiDevice: true });
+    assert.deepEqual(posts[0].params, { channel_id: 'C1', regions: 'us-east-2', multidevice: true });
+    assert.equal(call.state.get().multiDevice, true);
+  });
+
   it('starts muted when Slack asked for a muted join', async () => {
     const { call, medias, mediaOptions } = setup();
     await call.join('C1', { muted: true });

@@ -51,6 +51,8 @@ export interface CallState {
   message: string;
   /** The noise suppression your microphone is running through. */
   audioProcessing: AudioProcessing;
+  /** Joined alongside your other devices instead of moving the huddle off them. */
+  multiDevice: boolean;
 }
 
 interface RoomsJoinResponse {
@@ -76,6 +78,7 @@ export const IDLE_CALL: CallState = {
   captions: [],
   message: '',
   audioProcessing: NO_AUDIO_PROCESSING,
+  multiDevice: false,
 };
 
 /**
@@ -237,7 +240,11 @@ export function createHuddleCall({
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
   async function join(
     channelId: string,
-    { muted = false, cameraOn = false }: { muted?: boolean; cameraOn?: boolean } = {},
+    {
+      muted = false,
+      cameraOn = false,
+      multiDevice = false,
+    }: { muted?: boolean; cameraOn?: boolean; multiDevice?: boolean } = {},
   ): Promise<void> {
     const current = state.get();
     const busy = current.status === 'joining' || current.status === 'connected';
@@ -246,8 +253,11 @@ export function createHuddleCall({
     const thisAttempt = ++attempt;
     // Each attempt gets a fresh log, so what you copy is about this call.
     log.clear();
-    log.add('info', `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}`);
-    state.set({ ...IDLE_CALL, status: 'joining', channelId });
+    log.add(
+      'info',
+      `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
+    );
+    state.set({ ...IDLE_CALL, status: 'joining', channelId, multiDevice });
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
     let room: JoinedRoom | null = null;
     try {
@@ -259,6 +269,8 @@ export function createHuddleCall({
       const joined = await joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
         channel_id: channelId,
         regions: preferredHuddleRegion(timeZone()),
+        // Without it, Slack moves the huddle off your other devices.
+        ...(multiDevice && { multidevice: true }),
       });
       const roomId = joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
       log.add('info', `rooms.join ok with team ${joined.team.id}: room ${roomId || '(no id)'}`);

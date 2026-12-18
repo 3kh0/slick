@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   JOIN_THUNK,
+  multiDeviceRequest,
   PREVIEW_THUNK,
   TAKEN_OVER_THUNKS,
   takeOverRequest,
@@ -47,6 +48,20 @@ describe('withoutPreview', () => {
     const args = { channelId: 'C1234', isStandaloneHuddle: true };
     assert.equal(withoutPreview(args), args);
     assert.equal(withoutPreview(undefined), undefined);
+  });
+});
+
+describe('multiDeviceRequest', () => {
+  it("reads the modal's channel and the callback that carries on Slack's start flow", () => {
+    const onConfirm = () => {};
+    const action = { type: 'openHuddleMultiDeviceModalUsingSideEffect', payload: { channelId: 'C1234', onConfirm } };
+    assert.deepEqual(multiDeviceRequest([action]), { channelId: 'C1234', onConfirm });
+  });
+
+  it('leaves the modal to Slack without a callback or a conversation', () => {
+    assert.equal(multiDeviceRequest([{ payload: { channelId: 'C1234' } }]), null);
+    assert.equal(multiDeviceRequest([{ payload: { channelId: '', onConfirm: () => {} } }]), null);
+    assert.equal(multiDeviceRequest([]), null);
   });
 });
 

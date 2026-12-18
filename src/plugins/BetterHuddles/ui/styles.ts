@@ -1066,6 +1066,24 @@ export const CALL_WINDOW_CSS = `
 .sbh-prejoin-stack .sbh-prejoin-avatar:first-child { margin-left: 0; }
 .sbh-prejoin-who-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sbh-prejoin-devices { display: flex; flex-direction: column; gap: 6px; }
+.sbh-prejoin-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--sbh-panel-border);
+  border-radius: 8px;
+  background: var(--sbh-log-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.sbh-prejoin-switch:hover, .sbh-prejoin-switch:focus-visible { border-color: var(--sbh-control-hover); outline: none; }
+.sbh-prejoin-switch[aria-checked="true"] .sbh-switch { background: var(--sbh-success); }
+.sbh-prejoin-switch[aria-checked="true"] .sbh-switch::after { left: 14px; }
 .sbh-prejoin-devices .sbh-picker-button { padding: 7px 10px; }
 .sbh-prejoin-notice { margin: 0; padding: 0 6px; font-size: 12px; color: var(--dt_color-content-imp, #e891a4); }
 .sbh-prejoin-actions { position: relative; display: flex; margin-top: 4px; }

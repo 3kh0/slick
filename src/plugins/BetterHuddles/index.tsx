@@ -21,7 +21,15 @@ import {
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
-import { TAKEN_OVER_THUNKS, takeOverRequest, thunkRequest, withoutPreview, type TakeOverRequest } from './takeOver.ts';
+import {
+  MULTI_DEVICE_THUNK,
+  multiDeviceRequest,
+  TAKEN_OVER_THUNKS,
+  takeOverRequest,
+  thunkRequest,
+  withoutPreview,
+  type TakeOverRequest,
+} from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
@@ -53,6 +61,7 @@ const HEADER_BUTTON = '.p-huddle_channel_header_button__container';
 // Slack's switch-huddle or thread confirmation can sit between the click and startHuddle.
 const SKIP_PREVIEW_MS = 60_000;
 
+type PrejoinSession = { channelId: string; otherDevice: boolean; close: () => void };
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
 type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
 
@@ -91,12 +100,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
   private reactDom: ReactDomClient | null = null;
-  private prejoin: { channelId: string; close: () => void } | null = null;
+  private prejoin: PrejoinSession | null = null;
   // The last press, so the popover can open under the Huddle button that was clicked.
   private lastPointer: { target: EventTarget | null; focus: Element | null; time: number } | null = null;
   // Picked from the popover's menu for the huddle that's starting.
   private huddleLayout: LayoutSetting | null = null;
   private skipPreviewFor: { channelId: string; time: number } | null = null;
+  private otherDeviceFor: { channelId: string; time: number } | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly toolbar = createValueStore({
@@ -171,6 +181,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       // Slack then calls startHuddle without the flag, so remember which huddle skips the popover.
       this.skipPreviewFor = skip && { channelId: skip.channelId, time: performance.now() };
       return original(skip ? withoutPreview(request) : request, ...rest);
+    });
+
+    this.api.redux.patchThunk(MULTI_DEVICE_THUNK, (original) => (...args: unknown[]) => {
+      const thunk = original(...args);
+      const request = multiDeviceRequest(args);
+      if (!request || !this.presentation || !this.reactDom || typeof thunk !== 'function') return thunk;
+      return new Proxy(thunk, {
+        apply: () => {
+          this.otherDeviceFor = { channelId: request.channelId, time: performance.now() };
+          request.onConfirm({ isMultiDevice: true, overrideJoinPreview: false });
+          return Promise.resolve();
+        },
+      });
     });
 
     for (const name of TAKEN_OVER_THUNKS) {
@@ -383,14 +406,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const { call, reactDom } = this;
     if (!call || !reactDom) return;
     const current = call.state.get();
-    const skip = this.skipPreviewFor;
+    const fresh = (noted: { channelId: string; time: number } | null) =>
+      noted?.channelId === channelId && performance.now() - noted.time < SKIP_PREVIEW_MS;
+    const skip = fresh(this.skipPreviewFor);
+    const otherDevice = fresh(this.otherDeviceFor);
     this.skipPreviewFor = null;
+    this.otherDeviceFor = null;
     if (isActiveCall(current.status) && current.channelId === channelId) return this.openCall();
-    if (skip?.channelId === channelId && performance.now() - skip.time < SKIP_PREVIEW_MS) {
+    if (skip) {
       this.prejoin?.close();
       this.huddleLayout = null;
       this.showForLayout();
-      void call.join(channelId, { muted: muted || this.mutedByDefault() });
+      void call.join(channelId, { muted: muted || this.mutedByDefault(), multiDevice: otherDevice });
       return;
     }
     const open = this.prejoin;
@@ -412,8 +439,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     host.className = 'sbh-prejoin-host';
     document.body.append(host);
     const root = reactDom.createRoot(host);
-    const session = {
+    const session: PrejoinSession = {
       channelId,
+      otherDevice,
       close: () => {
         if (this.prejoin !== session) return;
         this.prejoin = null;
@@ -431,6 +459,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         })}
         selfId={selfId}
         muted={muted || this.mutedByDefault()}
+        otherDevice={otherDevice}
         defaultLayout={this.config.layout as LayoutSetting}
         audioInputId={preferences.audioInputId}
         audioOutputId={preferences.audioOutputId}
@@ -454,7 +483,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   /** Runs inside the Start click, so a new window or picture in picture can open. */
-  private startFromPrejoin(session: { channelId: string; close: () => void }, choice: PrejoinChoice) {
+  private startFromPrejoin(session: PrejoinSession, choice: PrejoinChoice) {
     const call = this.call;
     if (!call || this.prejoin !== session) return;
     // Unmounting stops the preview's microphone and camera before the call opens them.
@@ -466,7 +495,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.huddleLayout = choice.layout;
     this.showForLayout();
-    void call.join(session.channelId, { muted: choice.muted, cameraOn: choice.cameraOn });
+    void call.join(session.channelId, {
+      muted: choice.muted,
+      cameraOn: choice.cameraOn,
+      multiDevice: !choice.switchDevice && session.otherDevice,
+    });
   }
 
   private mutedByDefault(): boolean {

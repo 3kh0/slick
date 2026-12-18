@@ -3,6 +3,8 @@
 export const PREVIEW_THUNK = 'openHuddleInviteWindowWithPreviewThunk';
 export const JOIN_THUNK = 'startHuddle';
 export const TAKEN_OVER_THUNKS = [PREVIEW_THUNK, JOIN_THUNK] as const;
+// "You're in this huddle on a different device": the popover asks instead.
+export const MULTI_DEVICE_THUNK = 'openHuddleMultiDeviceModalThunk';
 
 export interface TakeOverRequest {
   channelId: string;
@@ -37,4 +39,19 @@ export function thunkRequest(name: string, args: unknown[]): TakeOverRequest | n
 
 export function withoutPreview(args: unknown): unknown {
   return takeOverRequest(args) ? { ...(args as object), overrideJoinPreview: true } : args;
+}
+
+export interface MultiDeviceRequest {
+  channelId: string;
+  /** Carries on with Slack's start flow, which ends in the popover. */
+  onConfirm: (choice: { isMultiDevice: boolean; overrideJoinPreview: boolean }) => void;
+}
+
+/** The multi device modal's side effect action, for a huddle the popover can offer. */
+export function multiDeviceRequest(args: unknown[]): MultiDeviceRequest | null {
+  const payload = (args[0] as { payload?: unknown } | undefined)?.payload;
+  const request = takeOverRequest(payload);
+  const onConfirm = (payload as { onConfirm?: unknown } | undefined)?.onConfirm;
+  if (!request || typeof onConfirm !== 'function') return null;
+  return { channelId: request.channelId, onConfirm: onConfirm as MultiDeviceRequest['onConfirm'] };
 }
