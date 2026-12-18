@@ -1,0 +1,141 @@
+export function toMrkDwn(blocks) {
+  if (!Array.isArray(blocks)) return "";
+
+  return blocks
+    .map(blockToMrkDwn)
+    .filter((s) => s && s.trim().length > 0)
+    .join("\n\n");
+}
+
+function blockToMrkDwn(block) {
+  if (!block || typeof block !== "object") return "";
+
+  switch (block.type) {
+    case "section": {
+      const parts = [];
+      if (block.text) parts.push(textObjectToMrkDwn(block.text));
+      if (Array.isArray(block.fields)) {
+        parts.push(block.fields.map(textObjectToMrkDwn).filter(Boolean).join("\n"));
+      }
+      return parts.filter(Boolean).join("\n");
+    }
+
+    case "header":
+      return block.text ? `*${textObjectToMrkDwn(block.text)}*` : "";
+
+    case "context":
+      return (block.elements || [])
+        .filter((el) => el.type === "mrkdwn" || el.type === "plain_text")
+        .map(textObjectToMrkDwn)
+        .filter(Boolean)
+        .join(" ");
+
+    case "markdown":
+      return block.text || "";
+
+    case "rich_text":
+      return (block.elements || []).map(richTextElementToMrkDwn).filter(Boolean).join("\n");
+
+    default:
+      return ""; // non-text block
+  }
+}
+
+function textObjectToMrkDwn(t) {
+  if (!t) return "";
+  return t.text || "";
+}
+
+/* ---------- rich_text ---------- */
+
+function richTextElementToMrkDwn(el, indent = 0) {
+  if (!el) return "";
+
+  switch (el.type) {
+    case "rich_text_section":
+      return inlineElementsToMrkDwn(el.elements);
+
+    case "rich_text_quote":
+      return inlineElementsToMrkDwn(el.elements)
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+
+    case "rich_text_preformatted":
+      return "```\n" + (el.elements || []).map(plainText).join("") + "\n```";
+
+    case "rich_text_list": {
+      const level = el.indent || indent;
+      const pad = "    ".repeat(level);
+      return (el.elements || [])
+        .map((item, i) => {
+          const marker = el.style === "ordered" ? `${i + 1}.` : "•";
+          return `${pad}${marker} ${inlineElementsToMrkDwn(item.elements)}`;
+        })
+        .join("\n");
+    }
+
+    default:
+      return "";
+  }
+}
+
+function inlineElementsToMrkDwn(elements) {
+  return (elements || []).map(inlineElementToMrkDwn).join("");
+}
+
+function inlineElementToMrkDwn(el) {
+  switch (el.type) {
+    case "text":
+      return applyStyle(el.text || "", el.style);
+
+    case "link": {
+      const label = el.text ? applyStyle(el.text, el.style) : null;
+      return label ? `<${el.url}|${label}>` : `<${el.url}>`;
+    }
+
+    case "user":
+      return applyStyle(`<@${el.user_id}>`, el.style);
+
+    case "usergroup":
+      return applyStyle(`<!subteam^${el.usergroup_id}>`, el.style);
+
+    case "channel":
+      return applyStyle(`<#${el.channel_id}>`, el.style);
+
+    case "broadcast":
+      return `<!${el.range}>`;
+
+    case "emoji":
+      return `:${el.name}:`;
+
+    default:
+      return ""; // e.g. date, color: ignored for now
+  }
+}
+
+function plainText(el) {
+  if (el.type === "text") return el.text || "";
+  if (el.type === "link") return el.url || "";
+  return "";
+}
+
+/**
+ * mrkdwn markers must hug the text, so leading/trailing whitespace is moved
+ * outside the markers (e.g. " hi " -> " *hi* ").
+ */
+function applyStyle(text, style) {
+  if (!style || !text) return text;
+
+  const match = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  const [, lead, core, trail] = match;
+  if (!core) return text;
+
+  let out = core;
+  if (style.code) out = `\`${out}\``;
+  if (style.bold) out = `*${out}*`;
+  if (style.italic) out = `_${out}_`;
+  if (style.strike) out = `~${out}~`;
+
+  return lead + out + trail;
+}
