@@ -6,6 +6,14 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
+
+### Fixed
+
+- AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
+
 ## Build 173
 
 ### New

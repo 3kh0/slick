@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { RENAMED_COMPONENTS } from '../../src/app/slack/renamedComponents.ts';
 
 export type Reference = { kind: 'component' | 'thunk'; name: string; file: string; line: number };
 
@@ -87,8 +88,10 @@ export function collectReferences(root: string, dirs: string[]): Scan {
 
 // A name counts as an identifier, or as a string only where Slack names things (displayName, thunk name, fetcher).
 export function missingReferences(refs: Reference[], sources: Iterable<string>): Reference[] {
-  const names = [...new Set(refs.map((ref) => ref.name))];
-  if (!names.length) return [];
+  const wanted = new Set(refs.map((ref) => ref.name));
+  const renamed = [...RENAMED_COMPONENTS].filter(([, old]) => wanted.has(old)).map(([current]) => current);
+  const names = [...new Set([...wanted, ...renamed])];
+  if (!wanted.size) return [];
   const alt = names.map((name) => name.replace(/\$/g, '\\$')).join('|');
   const pattern = new RegExp(
     `(?:displayName\\s*[=:]\\s*|\\bname\\s*:\\s*|\\)\\(\\s*)["'\x60](${alt})["'\x60]|(?<![\\w$"'\x60])(${alt})(?=[\\s,;:()=.?}\\]])`,
@@ -96,8 +99,11 @@ export function missingReferences(refs: Reference[], sources: Iterable<string>):
   );
   const seen = new Set<string>();
   for (const source of sources) {
-    for (const m of source.matchAll(pattern)) seen.add(m[1] ?? m[2]);
-    if (seen.size === names.length) break;
+    for (const m of source.matchAll(pattern)) {
+      const name = m[1] ?? m[2]!;
+      seen.add(RENAMED_COMPONENTS.get(name) ?? name);
+    }
+    if ([...wanted].every((name) => seen.has(name))) break;
   }
   return refs.filter((ref) => !seen.has(ref.name));
 }

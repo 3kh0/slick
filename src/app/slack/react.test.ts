@@ -323,3 +323,19 @@ test('lazy components recover when their module arrives after the missing-compon
   assert.equal(Lazy({}).type, LateComponent);
   assert.equal(errors.length, 1);
 });
+
+test('renamed Slack components still match their old name, memoized or not', () => {
+  const { react, core } = fixture();
+  function MenuFromTemplateInner() {}
+  const memo = { $$typeof: Symbol.for('react.memo'), type: MenuFromTemplateInner, compare: null };
+  const remove = react.patchComponent('MenuFromTemplate', () => () => null);
+  assert.notEqual(core.jsx(MenuFromTemplateInner, {}).type, MenuFromTemplateInner);
+  assert.notEqual(core.jsx(memo, {}).type, memo);
+  assert.equal(react.getComponentName(memo), 'MenuFromTemplate');
+  assert.equal(
+    react.getComponentName(function constructor() {}),
+    'constructor',
+  );
+  remove();
+  assert.equal(core.jsx(MenuFromTemplateInner, {}).type, MenuFromTemplateInner);
+});

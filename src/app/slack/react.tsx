@@ -5,6 +5,7 @@
 
 import { forEachExport, findModuleId, getExport, getExportOrWait, getValueSource, waitForExport } from './webpack.ts';
 import { Store } from '../store.ts';
+import { RENAMED_COMPONENTS } from './renamedComponents.ts';
 
 const global = globalThis as any;
 
@@ -41,6 +42,11 @@ function isOriginalComponentObject(value: any): value is OriginalComponentObject
 }
 
 export function getComponentName(component: any): string | null {
+  const name = rawComponentName(component);
+  return (name && RENAMED_COMPONENTS.get(name)) || name;
+}
+
+function rawComponentName(component: any): string | null {
   if (!component) return null;
 
   if (typeof component === 'object') {
