@@ -1,6 +1,7 @@
 import { overlayLines, type CaptionLine } from '../captions.ts';
 import { memberDisplayName } from './callText.ts';
 import { CaptionText } from './CaptionText.tsx';
+import { ProfileLink } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 
 function CaptionLineView({ line }: { line: CaptionLine }) {
@@ -8,7 +9,10 @@ function CaptionLineView({ line }: { line: CaptionLine }) {
   const member = useMember(line.userId);
   return (
     <p className="sbh-cc-line">
-      <strong>{member ? memberDisplayName(member) : 'Someone'}</strong> <CaptionText words={line.words} />
+      <ProfileLink userId={line.userId} className="sbh-cc-name">
+        {memberDisplayName(member)}
+      </ProfileLink>{' '}
+      <CaptionText words={line.words} />
     </p>
   );
 }

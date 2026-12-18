@@ -1,4 +1,6 @@
-import { BrowserWindow, screen } from 'electron';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { app, BrowserWindow, screen, shell } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 import { id } from './meta.ts';
 import { isPipFrameName, isSize, isWindowRect, resizePipRect } from './ui/windowRect.ts';
@@ -16,6 +18,24 @@ function findPipWindow(sender: Electron.WebContents, frameName: string): Electro
 }
 
 const mac = process.platform === 'darwin';
+
+const savedTranscripts = new Set<string>();
+
+/** Writes `text` to `name` in `folder`, as "name (2).txt" and so on if that's taken. */
+async function saveNewFile(folder: string, name: string, text: string): Promise<string> {
+  const { name: stem, ext } = path.parse(name);
+  for (let copy = 1; copy < 1000; copy++) {
+    const file = path.join(folder, copy === 1 ? name : `${stem} (${copy})${ext}`);
+    try {
+      await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+      savedTranscripts.add(file);
+      return file;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error('Too many transcripts with that name in Downloads.');
+}
 
 export default {
   id,
@@ -37,6 +57,17 @@ export default {
     };
   },
   rpc: {
+    /** Saves an exported transcript to your Downloads folder, next to any earlier one; resolves to its path. */
+    saveTranscript(_ctx, [fileName, text]) {
+      if (typeof fileName !== 'string' || typeof text !== 'string' || !fileName.endsWith('.txt'))
+        throw new Error('bad arguments');
+      return saveNewFile(app.getPath('downloads'), path.basename(fileName), text);
+    },
+    /** Shows a transcript saved by `saveTranscript` in Finder / Explorer. */
+    showTranscript(_ctx, [file]) {
+      if (typeof file !== 'string' || !savedTranscripts.has(file)) throw new Error('bad arguments');
+      shell.showItemInFolder(file);
+    },
     /** Floats the window above other apps (and on every desktop), then sizes it on its display. */
     fitPip(_ctx, [frameName, bounds, minimum, resizable], sender) {
       if (!isPipFrameName(frameName) || !isWindowRect(bounds) || !isSize(minimum) || typeof resizable !== 'boolean')

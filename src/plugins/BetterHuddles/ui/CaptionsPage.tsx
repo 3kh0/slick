@@ -9,7 +9,7 @@ import {
 } from '../transcript.ts';
 import { memberDisplayName, memberPhotoUrl } from './callText.ts';
 import { CaptionText } from './CaptionText.tsx';
-import { useCallState, useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi, type SavedTranscript } from './context.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 
@@ -80,6 +80,31 @@ function Line({ line, query, first }: { line: TranscriptLine; query: string; fir
 
 type SpeakerRow = Extract<TranscriptRow, { kind: 'speaker' }>;
 
+/** A name or photo that opens the person's profile in Slack, like a message's sender. */
+export function ProfileLink({
+  userId,
+  className = '',
+  label,
+  children,
+}: {
+  userId: string;
+  className?: string;
+  label?: string;
+  children: React.ReactNode;
+}) {
+  const { showProfile } = useHuddleUi();
+  return (
+    <button
+      type="button"
+      className={`sbh-profile-link ${className}`}
+      aria-label={label}
+      onClick={() => showProfile(userId)}
+    >
+      {children}
+    </button>
+  );
+}
+
 function SpeakerGroupView({ row, query }: GroupProps) {
   const { useMember } = useHuddleUi();
   const member = useMember(row.userId);
@@ -89,11 +114,15 @@ function SpeakerGroupView({ row, query }: GroupProps) {
     <div className="sbh-tx-group">
       <div className={lineClass(first, 'sbh-tx-line sbh-tx-line--first')}>
         <span className="sbh-tx-gutter">
-          <PersonAvatar userId={row.userId} name={name} photo={memberPhotoUrl(member)} />
+          <ProfileLink userId={row.userId} label={`${name}’s profile`}>
+            <PersonAvatar userId={row.userId} name={name} photo={memberPhotoUrl(member)} />
+          </ProfileLink>
         </span>
         <div className="sbh-tx-body">
           <div className="sbh-tx-head">
-            <strong>{name}</strong>
+            <ProfileLink userId={row.userId} className="sbh-tx-name">
+              {name}
+            </ProfileLink>
             <Time at={first.at} className="sbh-tx-time" />
           </div>
           <p className="sbh-tx-text">
@@ -140,7 +169,13 @@ function EventRow({ entry, match, query }: { entry: EventEntry; match: boolean |
         <Icon name={EVENT_ICONS[entry.type]} size={14} />
       </span>
       <p className="sbh-tx-text">
-        {actor && <strong>{memberDisplayName(member)} </strong>}
+        {actor && (
+          <>
+            <ProfileLink userId={actor} className="sbh-tx-name">
+              {memberDisplayName(member)}
+            </ProfileLink>{' '}
+          </>
+        )}
         <CaptionText words={[{ text, partial: false }]} query={query} />
         <Time at={entry.at} className="sbh-tx-time" />
       </p>
@@ -175,7 +210,15 @@ function useStickToBottom(list: React.RefObject<HTMLDivElement | null>, content:
   const stuck = React.useRef(true);
   React.useLayoutEffect(() => {
     const element = list.current;
-    if (element && stuck.current) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    const toBottom = () => {
+      if (stuck.current) element.scrollTop = element.scrollHeight;
+    };
+    toBottom();
+    // Rows can still grow as names and photos arrive.
+    const observer = new (element.ownerDocument.defaultView ?? window).ResizeObserver(toBottom);
+    for (const child of element.children) observer.observe(child);
+    return () => observer.disconnect();
   }, [list, content]);
   return () => {
     const element = list.current;
@@ -190,6 +233,19 @@ export function CaptionsPage() {
   const transcript = useTranscript();
   const requestError = useTranscriptionError();
   const [query, setQuery] = React.useState('');
+  const [saved, setSaved] = React.useState<SavedTranscript | { error: string } | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const save = async () => {
+    setSaving(true);
+    setSaved(null);
+    try {
+      setSaved((await downloadTranscript()) ?? null);
+    } catch (error) {
+      setSaved({ error: `Couldn’t save the transcript: ${(error as Error).message}` });
+    } finally {
+      setSaving(false);
+    }
+  };
   const list = React.useRef<HTMLDivElement>(null);
   const entries = transcript && transcript.roomId === state.roomId ? transcript.entries : null;
   const live = React.useMemo(() => captionLines(partialWords(state.captions)), [state.captions]);
@@ -216,8 +272,8 @@ export function CaptionsPage() {
           <button
             type="button"
             className="sbh-icon-button"
-            disabled={!entries?.length}
-            onClick={downloadTranscript}
+            disabled={!entries?.length || saving}
+            onClick={() => void save()}
             aria-label="Download transcript"
             title="Download transcript (.txt)"
           >
@@ -254,6 +310,25 @@ export function CaptionsPage() {
           </span>
         )}
       </label>
+      {saved && (
+        <p className="sbh-captions-saved" role="status">
+          {'error' in saved ? (
+            saved.error
+          ) : (
+            <>
+              Saved “{saved.name}” to Downloads.
+              {saved.show && (
+                <button type="button" className="sbh-captions-show" onClick={() => void saved.show?.()}>
+                  Show
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" className="sbh-icon-button" aria-label="Dismiss" onClick={() => setSaved(null)}>
+            <Icon name="x" size={14} />
+          </button>
+        </p>
+      )}
       <div className="sbh-captions-list" ref={list} onScroll={onScroll}>
         {transcript && !transcript.loaded && <p className="sbh-captions-notice">Loading earlier captions…</p>}
         {view.rows.map((row) => (

@@ -790,7 +790,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useTranscript: () => React.useSyncExternalStore(this.transcripts.current.subscribe, this.transcripts.current.get),
       useTranscriptionError: () =>
         React.useSyncExternalStore(this.transcriptionError.subscribe, this.transcriptionError.get),
-      downloadTranscript: () => {
+      downloadTranscript: async () => {
         const transcript = this.transcripts.current.get();
         if (!transcript) return;
         const view = doc.defaultView ?? window;
@@ -805,17 +805,31 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             new Date(ms).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
           exportedAt: Date.now(),
         });
+        const fileName = transcriptFileName(conversation, transcript.startedAt);
+        // Slack's desktop app drops downloads it didn't start itself.
+        if (this.api.loader === 'electron') {
+          const file = await this.api.main.call<string>('saveTranscript', fileName, text);
+          return {
+            name: file.split(/[\\/]/).pop() ?? fileName,
+            show: () => this.api.main.call('showTranscript', file),
+          };
+        }
         const url = view.URL.createObjectURL(new view.Blob([text], { type: 'text/plain;charset=utf-8' }));
-        const link = Object.assign(doc.createElement('a'), {
-          href: url,
-          download: transcriptFileName(conversation, transcript.startedAt),
-        });
+        const link = Object.assign(doc.createElement('a'), { href: url, download: fileName });
         doc.body.append(link);
         link.click();
         link.remove();
         view.setTimeout(() => view.URL.revokeObjectURL(url), 60_000);
+        return { name: fileName, show: null };
       },
       useMember: members.useMember,
+      showProfile: (userId) => {
+        this.api.redux
+          .dispatchThunk('openProfile', { memberId: userId })
+          .catch((error: unknown) => console.warn('[slick] [Better Huddles] opening a profile failed:', error));
+        this.leaveCall();
+        window.focus();
+      },
       conversationLabel: (channelId) => conversationLabel(channels.getCachedChannel(channelId), nameOf),
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {

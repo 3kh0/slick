@@ -204,6 +204,26 @@ describe('transcriptView', () => {
     assert.deepEqual(shown, ['before', 'the Budget is set*', 'after', 'gap', 'more unrelated', 'budget again*']);
     assert.equal(transcriptView(entries, [], { query: 'raised', dayOf: sameDay }).matches, 1);
   });
+
+  it('finds context past events, and leaves out only the events', () => {
+    const view = transcriptView(
+      [
+        speech('a', 'U1', 'question', 1000),
+        event('b', 'hand-raised', 1500, 'U2'),
+        speech('c', 'U2', 'the answer', 2000),
+        event('d', 'hand-lowered', 2500, 'U2'),
+        speech('e', 'U2', 'and more', 3000),
+      ],
+      [],
+      { query: 'answer', dayOf: sameDay },
+    );
+    assert.deepEqual(
+      view.rows.map((row) =>
+        row.kind === 'speaker' ? `${row.userId}: ${row.lines.map((line) => line.words[0].text).join(' / ')}` : row.kind,
+      ),
+      ['U1: question', 'U2: the answer / and more'],
+    );
+  });
 });
 
 describe('highlightParts', () => {

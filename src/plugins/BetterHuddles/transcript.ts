@@ -260,8 +260,8 @@ export interface TranscriptView {
 
 /**
  * The page's rows: recorded entries plus lines still being said, oldest first,
- * grouped by speaker. With a query, only matches, each with the line before and
- * after it as context.
+ * grouped by speaker. With a query, only matches, each with the line said before
+ * and after it as context.
  */
 export function transcriptView(
   entries: readonly TranscriptEntry[],
@@ -293,26 +293,33 @@ export function transcriptView(
 
   const needle = query.trim().toLowerCase();
   const matched = needle ? items.map((item) => itemText(item).toLowerCase().includes(needle)) : null;
-  const shown = matched
-    ? items.map(
-        (item, index) =>
-          matched[index] ||
-          (item.kind === 'speech' &&
-            ((items[index - 1]?.kind === 'speech' && matched[index - 1]) ||
-              (items[index + 1]?.kind === 'speech' && matched[index + 1]))),
-      )
-    : null;
+  const shown = matched ? [...matched] : null;
+  if (matched && shown) {
+    // Context is the nearest line said either side, past any events in between.
+    const spoken = items.flatMap((item, index) => (item.kind === 'speech' ? [index] : []));
+    spoken.forEach((index, at) => {
+      if (!matched[index]) return;
+      if (at > 0) shown[spoken[at - 1]] = true;
+      if (at < spoken.length - 1) shown[spoken[at + 1]] = true;
+    });
+  }
+  // How many lines are hidden before each item, to tell where something was left out.
+  const hiddenBefore = [0];
+  items.forEach((item, index) =>
+    hiddenBefore.push(hiddenBefore[index] + (shown && !shown[index] && item.kind === 'speech' ? 1 : 0)),
+  );
 
   const rows: TranscriptRow[] = [];
   let previous: { index: number; item: Item } | null = null;
   items.forEach((item, index) => {
     if (shown && !shown[index]) return;
     const match = matched ? matched[index] : null;
+    const skipped = !!previous && hiddenBefore[index] > hiddenBefore[previous.index + 1];
     if (previous && dayOf(previous.item.at) !== dayOf(item.at))
       rows.push({ kind: 'day', key: `day-${item.key}`, at: item.at });
-    else if (previous && previous.index !== index - 1) rows.push({ kind: 'gap', key: `gap-${item.key}` });
+    else if (skipped) rows.push({ kind: 'gap', key: `gap-${item.key}` });
     const row = rows.at(-1);
-    const contiguous = previous?.index === index - 1;
+    const contiguous = !!previous && !skipped;
     if (item.kind === 'event') rows.push({ kind: 'event', key: item.key, entry: item.entry, match });
     else {
       const line: TranscriptLine = { key: item.key, at: item.at, words: item.words, partial: item.partial, match };

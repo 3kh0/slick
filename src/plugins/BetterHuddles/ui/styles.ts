@@ -735,13 +735,24 @@ export const CALL_WINDOW_CSS = `
 .sbh-tx-gutter-time { font-size: 11px; line-height: 22px; opacity: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sbh-tx-line:hover .sbh-tx-gutter-time, .sbh-tx-line:focus-within .sbh-tx-gutter-time { opacity: 0.6; }
 .sbh-tx-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.sbh-tx-head strong { overflow: hidden; font-size: 15px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.sbh-profile-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.sbh-profile-link:focus-visible { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: 2px; border-radius: 4px; }
+.sbh-tx-name:hover { text-decoration: underline; }
+.sbh-tx-head .sbh-tx-name { overflow: hidden; font-size: 15px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.sbh-tx-event .sbh-tx-name { font-weight: 700; }
+.sbh-tx-gutter > .sbh-profile-link { display: flex; border-radius: 22%; }
+.sbh-captions-saved {
+  display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 4px 4px 4px 10px; border-radius: 8px;
+  background: var(--sbh-control-bg); font-size: 13px; line-height: 1.4;
+}
+.sbh-captions-saved > :last-child { flex: none; width: 22px; height: 22px; margin-left: auto; }
+.sbh-captions-show { padding: 0; border: 0; background: none; color: var(--dt_color-content-hgl-1, #1d9bd1); font: inherit; font-weight: 700; cursor: pointer; }
+.sbh-captions-show:hover { text-decoration: underline; }
 .sbh-tx-time { flex: none; font-size: 12px; opacity: 0.6; white-space: nowrap; }
 .sbh-tx-text { margin: 0; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 .sbh-tx-event { padding-top: 4px; padding-bottom: 4px; }
 .sbh-tx-event .sbh-tx-gutter { align-items: center; height: 20px; opacity: 0.55; }
 .sbh-tx-event .sbh-tx-text { font-size: 13px; line-height: 20px; opacity: 0.75; }
-.sbh-tx-event .sbh-tx-text strong { font-weight: 700; }
 .sbh-tx-event .sbh-tx-time { margin-left: 6px; font-size: 11px; }
 .sbh-tx-match { background: color-mix(in srgb, var(--dt_color-content-hgl-1, #1d9bd1) 10%, transparent); }
 .sbh-tx-context { opacity: 0.6; }
@@ -939,7 +950,8 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-cc-line { margin: 0; overflow-wrap: anywhere; }
 .sbh-cc-line:not(:last-child) { opacity: 0.6; }
-.sbh-cc-line strong { margin-right: 6px; font-weight: 700; opacity: 0.7; }
+.sbh-cc-name { margin-right: 6px; font-weight: 700; opacity: 0.7; pointer-events: auto; }
+.sbh-cc-name:hover { opacity: 1; text-decoration: underline; }
 .sbh-body { position: relative; }
 .sbh-settings {
   --sbh-field-bg: var(--dt_color-base-pry, #1a1d21);

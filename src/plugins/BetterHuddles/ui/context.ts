@@ -15,6 +15,11 @@ import type { Transcript } from '../transcriptStore.ts';
 
 export type SidebarPage = 'chat' | 'people' | 'captions';
 
+export interface SavedTranscript {
+  name: string;
+  show: (() => Promise<unknown>) | null;
+}
+
 export interface HuddleUiServices {
   useInlineLayout: () => InlineLayout;
   /** Shows the call in Slack's window, full or tucked into the sidebar card. */
@@ -59,8 +64,10 @@ export interface HuddleUiServices {
   useTranscript: () => Transcript | null;
   /** Why Slack wouldn't transcribe for the Captions page; '' otherwise (a hook). */
   useTranscriptionError: () => string;
-  /** Saves the whole transcript as a .txt file. */
-  downloadTranscript: () => void;
+  /** Saves the whole transcript as a .txt file in Downloads; `show` reveals it, where Slick can. */
+  downloadTranscript: () => Promise<SavedTranscript | undefined>;
+  /** Opens someone's profile in Slack, the way clicking a message's sender does. */
+  showProfile: (userId: string) => void;
   /** Slick's `members.useMember` (a hook: same call order every render). */
   useMember: (userId: string) => SlackMember | undefined;
   /** "#general" / a DM partner's name for a conversation id. */
