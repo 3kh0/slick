@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { callEvents, SETTLE_MS } from '../callEvents.ts';
+import { callEvents, captionsChange, SETTLE_MS } from '../callEvents.ts';
 import { IDLE_CALL, type CallState } from '../huddleCall.ts';
 import type { VideoTile } from '../media/mediaSession.ts';
 
@@ -46,7 +46,7 @@ describe('callEvents', () => {
     assert.deepEqual(step({ tiles: [] }), ['screen-share-stopped U_BOB']);
   });
 
-  it('reports captions starting, changing language and stopping', () => {
+  it('reports a caption language change, but leaves captions starting and stopping to captionsChange', () => {
     let previous = CONNECTED;
     const step = (change: Partial<CallState>) => {
       const next = { ...previous, ...change };
@@ -54,9 +54,27 @@ describe('callEvents', () => {
       previous = next;
       return events;
     };
-    assert.deepEqual(step({ transcribing: true, captionLanguage: 'en-US' }), ['captions-started en-US']);
+    assert.deepEqual(step({ transcribing: true, captionLanguage: 'en-US' }), []);
     assert.deepEqual(step({ captionLanguage: 'de-DE' }), ['language-changed de-DE']);
-    assert.deepEqual(step({ transcribing: false, transcriptionFailure: 'Quota' }), ['captions-stopped Quota']);
+    assert.deepEqual(step({ transcribing: false }), []);
+  });
+});
+
+describe('captionsChange', () => {
+  it('says captions started or stopped only when that differs from what was last said', () => {
+    const on = { ...CONNECTED, transcribing: true, captionLanguage: 'en-US' };
+    assert.deepEqual(captionsChange(false, on), { type: 'captions-started', userId: '', detail: 'en-US' });
+    assert.equal(captionsChange(true, on), null);
+    assert.deepEqual(captionsChange(true, { ...CONNECTED, transcriptionFailure: 'Quota' }), {
+      type: 'captions-stopped',
+      userId: '',
+      detail: 'Quota',
+    });
+    assert.equal(captionsChange(false, CONNECTED), null);
+  });
+
+  it('says nothing once you have left', () => {
+    assert.equal(captionsChange(false, { ...IDLE_CALL, transcribing: true }), null);
   });
 
   it('reports your connection dropping and coming back', () => {

@@ -2,22 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CaptionLine } from '../captions.ts';
 import {
-  decodeChunk,
-  decodeEntry,
-  encodeEntry,
   eventSentence,
   highlightParts,
-  parseMeta,
   speechEntries,
-  transcriptChunkKey,
-  transcriptChunkPrefix,
   transcriptFileName,
-  transcriptMetaKey,
   transcriptText,
   transcriptView,
   type EventEntry,
   type SpeechEntry,
-  type TranscriptEntry,
 } from '../transcript.ts';
 
 const speech = (id: string, userId: string, text: string, at: number): SpeechEntry => ({
@@ -53,50 +45,6 @@ describe('speechEntries', () => {
       { kind: 'speech', id: 'r1:0', userId: 'U1', text: 'Hi there.', at: 100, endAt: 400 },
       { kind: 'speech', id: 'r1:1', userId: 'U2', text: 'Hey!', at: 500, endAt: 700 },
     ]);
-  });
-});
-
-describe('stored transcripts', () => {
-  it('round-trips entries through their compact stored form', () => {
-    const entries: TranscriptEntry[] = [
-      speech('r1:0', 'U1', 'Hello', 1000),
-      event('e1', 'topic-changed', 2000, 'U1', 'Planning'),
-    ];
-    const stored = JSON.parse(JSON.stringify({ v: 1, entries: entries.map(encodeEntry) }));
-    assert.deepEqual(stored.entries[0], ['s', 'r1:0', 'U1', 'Hello', 1000, 1500]);
-    assert.deepEqual(decodeChunk(stored), entries);
-  });
-
-  it('skips entries it can’t read instead of losing the chunk', () => {
-    const chunk = {
-      v: 1,
-      entries: [['s', 'r1:0', 'U1', 'ok', 1, 2], ['e', 'e1', 'exploded', 1, '', ''], ['s', 'r2:0', 'U1'], 'junk'],
-    };
-    assert.deepEqual(
-      decodeChunk(chunk).map((entry) => entry.id),
-      ['r1:0'],
-    );
-    assert.deepEqual(decodeChunk(null), []);
-    assert.equal(decodeEntry(['x']), null);
-  });
-
-  it('keys a huddle’s chunks under its meta key, per visit', () => {
-    assert.equal(transcriptMetaKey('R0/1'), 'transcript:R0_1');
-    assert.equal(transcriptChunkKey('R1', 'abc', 3), 'transcript:R1:abc-0003');
-    assert.ok(transcriptChunkKey('R1', 'abc', 3).startsWith(transcriptChunkPrefix('R1')));
-    assert.ok(!transcriptChunkKey('R12', 'abc', 0).startsWith(transcriptChunkPrefix('R1')));
-  });
-
-  it('reads meta, rejecting other formats', () => {
-    assert.deepEqual(parseMeta({ v: 1, roomId: 'R1', channelId: 'C1', startedAt: 5 }), {
-      v: 1,
-      roomId: 'R1',
-      channelId: 'C1',
-      startedAt: 5,
-      updatedAt: 5,
-    });
-    assert.equal(parseMeta({ v: 2, roomId: 'R1', startedAt: 5 }), null);
-    assert.equal(parseMeta(null), null);
   });
 });
 

@@ -1,6 +1,6 @@
-// A huddle's transcript: what people said (final caption results) and what
-// happened (joins, screen shares, captions starting…), kept per huddle in
-// plugin storage. Grouped for the Captions page like Slack groups messages.
+// A huddle session's transcript: what people said (final caption results) and
+// what happened (joins, screen shares, captions starting…). Grouped for the
+// Captions page like Slack groups messages.
 
 import type { CaptionLine, CaptionLineWord, TranscriptResult } from './captions.ts';
 
@@ -17,21 +17,6 @@ export type CallEventType =
   | 'topic-changed'
   | 'reconnecting'
   | 'reconnected';
-
-const EVENT_TYPES = new Set<string>([
-  'joined',
-  'left',
-  'screen-share-started',
-  'screen-share-stopped',
-  'hand-raised',
-  'hand-lowered',
-  'captions-started',
-  'captions-stopped',
-  'language-changed',
-  'topic-changed',
-  'reconnecting',
-  'reconnected',
-]);
 
 export interface SpeechEntry {
   kind: 'speech';
@@ -77,84 +62,6 @@ export function speechEntries(result: TranscriptResult): SpeechEntry[] {
     });
   }
   return entries;
-}
-
-// Storage: `transcript:<room>` says what the huddle was, and each visit to it
-// writes its entries to its own `transcript:<room>:<visit>-<n>` chunks, small
-// enough for one storage value (the web extension caps one at 256 KiB), so an
-// append rewrites only the newest chunk and never touches an earlier visit's.
-
-export const TRANSCRIPT_FORMAT = 1;
-export const CHUNK_MAX_CHARS = 64_000;
-
-export interface TranscriptMeta {
-  v: typeof TRANSCRIPT_FORMAT;
-  roomId: string;
-  channelId: string;
-  startedAt: number;
-  updatedAt: number;
-}
-
-type StoredSpeech = ['s', string, string, string, number, number];
-type StoredEvent = ['e', string, string, number, string, string];
-export type StoredEntry = StoredSpeech | StoredEvent;
-
-export interface StoredChunk {
-  v: typeof TRANSCRIPT_FORMAT;
-  entries: StoredEntry[];
-}
-
-const safeRoom = (roomId: string) => roomId.replace(/[^A-Za-z0-9_-]/g, '_');
-export const transcriptMetaKey = (roomId: string) => `transcript:${safeRoom(roomId)}`;
-export const transcriptChunkPrefix = (roomId: string) => `${transcriptMetaKey(roomId)}:`;
-export const transcriptChunkKey = (roomId: string, visit: string, index: number) =>
-  `${transcriptChunkPrefix(roomId)}${visit}-${String(index).padStart(4, '0')}`;
-
-export function encodeEntry(entry: TranscriptEntry): StoredEntry {
-  return entry.kind === 'speech'
-    ? ['s', entry.id, entry.userId, entry.text, entry.at, entry.endAt]
-    : ['e', entry.id, entry.type, entry.at, entry.userId, entry.detail];
-}
-
-const isText = (value: unknown): value is string => typeof value === 'string';
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
-export function decodeEntry(raw: unknown): TranscriptEntry | null {
-  if (!Array.isArray(raw)) return null;
-  if (raw[0] === 's') {
-    const [, id, userId, text, at, endAt] = raw;
-    if (!isText(id) || !isText(userId) || !isText(text) || !isTime(at) || !isTime(endAt)) return null;
-    return { kind: 'speech', id, userId, text, at, endAt };
-  }
-  if (raw[0] === 'e') {
-    const [, id, type, at, userId, detail] = raw;
-    if (!isText(id) || !isText(type) || !EVENT_TYPES.has(type) || !isTime(at) || !isText(userId) || !isText(detail))
-      return null;
-    return { kind: 'event', id, type: type as CallEventType, at, userId, detail };
-  }
-  return null;
-}
-
-/** A stored chunk's entries; anything unreadable is skipped rather than losing the rest. */
-export function decodeChunk(raw: unknown): TranscriptEntry[] {
-  const entries = (raw as Partial<StoredChunk> | null)?.entries;
-  if (!Array.isArray(entries)) return [];
-  return entries.map(decodeEntry).filter((entry): entry is TranscriptEntry => entry !== null);
-}
-
-/** Roughly how much of a chunk an entry takes up once stored. */
-export const storedSize = (entry: TranscriptEntry) => JSON.stringify(encodeEntry(entry)).length + 1;
-
-export function parseMeta(raw: unknown): TranscriptMeta | null {
-  const meta = raw as Partial<TranscriptMeta> | null;
-  if (!meta || meta.v !== TRANSCRIPT_FORMAT || !isText(meta.roomId) || !isTime(meta.startedAt)) return null;
-  return {
-    v: TRANSCRIPT_FORMAT,
-    roomId: meta.roomId,
-    channelId: isText(meta.channelId) ? meta.channelId : '',
-    startedAt: meta.startedAt,
-    updatedAt: isTime(meta.updatedAt) ? meta.updatedAt : meta.startedAt,
-  };
 }
 
 /** Oldest first; entries at the same moment keep the order they were recorded in. */

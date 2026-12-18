@@ -73,10 +73,8 @@ export function callEvents(previous: EventState, next: EventState, now: number):
   for (const userId of hands.removed)
     if (next.participants.includes(userId)) events.push(event('hand-lowered', userId));
 
-  if (!previous.transcribing && next.transcribing) events.push(event('captions-started', '', next.captionLanguage));
-  else if (previous.transcribing && !next.transcribing)
-    events.push(event('captions-stopped', '', next.transcriptionFailure));
-  else if (
+  if (
+    previous.transcribing &&
     next.transcribing &&
     previous.captionLanguage &&
     next.captionLanguage &&
@@ -87,4 +85,18 @@ export function callEvents(previous: EventState, next: EventState, now: number):
   if (!previous.reconnecting && next.reconnecting) events.push(event('reconnecting'));
   else if (previous.reconnecting && !next.reconnecting) events.push(event('reconnected'));
   return events;
+}
+
+/**
+ * Chime replays a huddle's earlier caption starts and stops in one burst when
+ * you join, so captions turning on or off is only news once it has held still.
+ */
+export const CAPTIONS_SETTLE_MS = 1500;
+
+/** Captions starting or stopping, against what the transcript last said about them. */
+export function captionsChange(announced: boolean, state: EventState): CallEvent | null {
+  if (state.status !== 'connected' || state.transcribing === announced) return null;
+  return state.transcribing
+    ? { type: 'captions-started', userId: '', detail: state.captionLanguage }
+    : { type: 'captions-stopped', userId: '', detail: state.transcriptionFailure };
 }

@@ -1,5 +1,5 @@
 import { SlickPlugin } from '$slick';
-import { callEvents } from './callEvents.ts';
+import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
@@ -142,7 +142,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly thread = createValueStore<HuddleThread | null>(null);
   private readonly sidebar = createValueStore<SidebarPage | null>(null);
   // Every huddle's transcript, kept in plugin storage on this machine.
-  private readonly transcripts = createTranscriptStore({ storage: this.api.storage });
+  private readonly transcripts = createTranscriptStore();
   // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
   private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
@@ -171,6 +171,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.call = call;
     this.recordTranscript(call);
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
+    void this.forgetSavedTranscripts();
     this.backgrounds
       .load()
       .catch((error) => console.warn('[slick] [Better Huddles] your background images could not be read:', error));
@@ -230,7 +231,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.presentation?.dispose();
         saveHuddleForReload(call.state.get(), sessionStorage);
         void call.leave({ keepalive: true });
-        void this.transcripts.flush();
       },
       { signal: this.api.signal },
     );
@@ -281,11 +281,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     } catch (error) {
       console.warn('[slick] [Better Huddles] leaving the huddle on stop failed:', error);
     }
-    await this.transcripts.flush();
     this.root?.unmount();
     this.root = null;
     this.host?.remove();
     this.host = null;
+  }
+
+  /** Transcripts used to be saved per huddle; they're only kept for the session now. */
+  private async forgetSavedTranscripts() {
+    const keys = await this.api.storage.keys().catch(() => [] as string[]);
+    await Promise.all(keys.filter((key) => key.startsWith('transcript:')).map((key) => this.api.storage.delete(key)));
   }
 
   /** Writes what happens in each huddle into its transcript, and keeps it transcribed while the Captions page is open. */
@@ -302,17 +307,38 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         console.warn('[slick] [Better Huddles] transcription for the Captions page failed:', error);
       });
     };
+    let captionsOn = false;
+    let captionsTimer: ReturnType<typeof setTimeout> | undefined;
+    let captionsChangedAt = 0;
+    const announceCaptions = () => {
+      captionsTimer = undefined;
+      const state = call.state.get();
+      const change = captionsChange(captionsOn, state);
+      if (!change) return;
+      captionsOn = state.transcribing;
+      this.transcripts.addEvents(state.roomId, [change], captionsChangedAt);
+    };
     const onCall = () => {
       const next = call.state.get();
       if (next === previous) return;
-      if (next.status === 'connected' && next.roomId) this.transcripts.open(next.roomId, next.channelId);
+      const joined =
+        next.status === 'connected' && (previous.status !== 'connected' || previous.roomId !== next.roomId);
+      if (joined && next.roomId) {
+        this.transcripts.start(next.roomId, next.channelId);
+        captionsOn = false;
+      }
       const events = callEvents(previous, next, Date.now());
       if (events.length) this.transcripts.addEvents(next.roomId || previous.roomId, events);
-      if (previous.status === 'connected' && next.status !== 'connected') void this.transcripts.flush();
+      if (next.status === 'connected' && next.transcribing !== previous.transcribing && !captionsTimer) {
+        captionsChangedAt = Date.now();
+        captionsTimer = setTimeout(announceCaptions, CAPTIONS_SETTLE_MS);
+      }
       previous = next;
       syncPage();
     };
-    this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage));
+    this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage), () =>
+      clearTimeout(captionsTimer),
+    );
   }
 
   private placement() {

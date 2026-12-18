@@ -330,7 +330,6 @@ export function CaptionsPage() {
         </p>
       )}
       <div className="sbh-captions-list" ref={list} onScroll={onScroll}>
-        {transcript && !transcript.loaded && <p className="sbh-captions-notice">Loading earlier captions…</p>}
         {view.rows.map((row) => (
           <Row key={row.key} row={row} query={query} />
         ))}
