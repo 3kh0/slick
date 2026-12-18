@@ -15,7 +15,12 @@ import {
   type VideoPlan,
 } from './media/videoEffects.ts';
 import { NO_AUDIO_PROCESSING, type AudioProcessing, type NoiseSuppression } from './media/voiceFocus.ts';
-import { applyTranscriptResult, type HeldCaptionWord } from './captions.ts';
+import {
+  applyTranscriptResult,
+  type HeldCaptionWord,
+  type TranscriptionStatus,
+  type TranscriptResult,
+} from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
 import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
@@ -43,10 +48,22 @@ export interface CallState {
   screenSharing: boolean;
   /** Cameras and screen shares to show (yours included), screen shares first. */
   tiles: VideoTile[];
-  /** You turned captions on; Slack keeps transcribing until everyone who did turns them off. */
+  /** You turned the captions over the call on. */
   captionsOn: boolean;
-  /** Words transcribed since you turned captions on, oldest first. */
+  /** When you last turned them on (Date.now()); they show only what was said since. */
+  captionsSince: number;
+  /** The latest transcribed words, oldest first, whoever asked for transcription. */
   captions: HeldCaptionWord[];
+  /** You asked Slack to transcribe (for the captions or the Captions page); Slack keeps going until everyone who asked stops. */
+  transcriptionRequested: boolean;
+  /** Chime says the huddle is being transcribed, for whoever asked. */
+  transcribing: boolean;
+  /** The language captions are generated in, like `en-US`; '' until Chime says. */
+  captionLanguage: string;
+  /** Why transcription last failed, from Chime; '' otherwise. */
+  transcriptionFailure: string;
+  /** Chime lost the connection and is getting it back. */
+  reconnecting: boolean;
   /** Why joining failed, or why the call ended on its own; shown in the call window. */
   message: string;
   /** The noise suppression your microphone is running through. */
@@ -75,7 +92,13 @@ export const IDLE_CALL: CallState = {
   screenSharing: false,
   tiles: [],
   captionsOn: false,
+  captionsSince: 0,
   captions: [],
+  transcriptionRequested: false,
+  transcribing: false,
+  captionLanguage: '',
+  transcriptionFailure: '',
+  reconnecting: false,
   message: '',
   audioProcessing: NO_AUDIO_PROCESSING,
   multiDevice: false,
@@ -92,6 +115,19 @@ export function preferredHuddleRegion(timeZone: string): string {
     return 'us-west-1';
   }
   return 'us-east-2';
+}
+
+/** The call after Chime announces a change in the huddle's transcription. */
+export function withStatus(state: CallState, { state: change, languageCode, message }: TranscriptionStatus): CallState {
+  const transcribing = change === 'started' || change === 'resumed';
+  return {
+    ...state,
+    transcribing,
+    // Chime won't finish what it was hearing.
+    captions: transcribing ? state.captions : state.captions.filter((word) => !word.partial),
+    captionLanguage: languageCode ?? state.captionLanguage,
+    transcriptionFailure: change === 'failed' ? message || 'Transcription failed.' : '',
+  };
 }
 
 export function credentialsFrom(response: RoomsJoinResponse): ChimeCredentials {
@@ -120,6 +156,8 @@ export interface HuddleCallDeps {
   backgroundImages?: () => readonly BackgroundImage[];
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
+  /** Every caption result in the room, whether or not your captions are on (the transcript keeps the final ones). */
+  onTranscript?: (roomId: string, result: TranscriptResult) => void;
 }
 
 /** What rooms.leave needs to take you out of a room you joined. */
@@ -132,6 +170,9 @@ interface JoinedRoom {
   /** Your Chime attendee id from rooms.join's credentials. */
   attendeeId: string;
 }
+
+/** Why you're asking Slack to transcribe: the captions over the call, or the Captions page. */
+export type TranscriptionReason = 'overlay' | 'page';
 
 /** Slack's own client sends `user_initiated`, or `unload` from its page-unload beacon. */
 type LeaveReason = 'user_initiated' | 'unload';
@@ -148,6 +189,7 @@ export function createHuddleCall({
   preferences: initialPreferences,
   backgroundImages = () => [],
   savePreferences = () => {},
+  onTranscript = () => {},
 }: HuddleCallDeps) {
   const state = createValueStore<CallState>(IDLE_CALL);
   const preferences = createValueStore<CallPreferences>(initialPreferences);
@@ -155,6 +197,9 @@ export function createHuddleCall({
   let joinedRoom: JoinedRoom | null = null;
   // The room whose transcription you asked Slack for and haven't released yet.
   let transcribedRoom: JoinedRoom | null = null;
+  // What you want transcription for; one request covers them all.
+  const transcriptionReasons = new Set<TranscriptionReason>();
+  let transcriptionSync: Promise<void> = Promise.resolve();
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
   let attempt = 0;
   let noiseSuppression: NoiseSuppression = 'voiceFocus';
@@ -182,6 +227,7 @@ export function createHuddleCall({
     const room = transcribedRoom;
     if (!room) return;
     transcribedRoom = null;
+    if (joinedRoom === room) state.update((latest) => ({ ...latest, transcriptionRequested: false }));
     try {
       await post(room.team, 'rooms.stopTranscription', { call_id: room.callId }, { keepalive });
       log.add('info', `rooms.stopTranscription sent for ${room.callId}`);
@@ -218,18 +264,24 @@ export function createHuddleCall({
         onScreenShareEnded: () => patch({ screenSharing: false }),
         onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
         onTranscript: (result) => {
-          if (!isCurrent() || !state.get().captionsOn) return;
+          if (!isCurrent()) return;
           state.update((current) => ({
             ...current,
             captions: applyTranscriptResult(current.captions, result, Date.now()),
+            transcribing: true,
+            captionLanguage: result.languageCode ?? current.captionLanguage,
           }));
+          onTranscript(roomId, result);
         },
+        onTranscriptionStatus: (status) => isCurrent() && state.update((current) => withStatus(current, status)),
+        onReconnecting: (reconnecting) => patch({ reconnecting }),
         onEnded: (reason) => {
           if (!isCurrent()) return;
           log.add('warn', `call ended by Chime: ${reason}`);
           attempt++;
           media = null;
           joinedRoom = null;
+          transcriptionReasons.clear();
           void releaseTranscription();
           state.set({ ...IDLE_CALL, status: 'failed', message: reason });
         },
@@ -343,6 +395,7 @@ export function createHuddleCall({
     const session = media;
     media = null;
     joinedRoom = null;
+    transcriptionReasons.clear();
     state.set(IDLE_CALL);
     try {
       await session?.stop();
@@ -378,25 +431,66 @@ export function createHuddleCall({
     if (thisAttempt === attempt) state.update((latest) => ({ ...latest, [source]: enabled }));
   }
 
-  /** Captions on/off. Turning them on throws a user-readable error if Slack refuses. */
+  /** Asks Slack to transcribe while any reason wants it and you're in the room; releases it otherwise. */
+  async function reconcileTranscription(): Promise<void> {
+    for (;;) {
+      const room = joinedRoom;
+      const wanted = !!room && transcriptionReasons.size > 0;
+      if (wanted && transcribedRoom !== room) {
+        await releaseTranscription();
+        try {
+          await post(room.team, 'rooms.startTranscription', { call_id: room.callId });
+        } catch (error) {
+          log.add('warn', `rooms.startTranscription failed: ${describeError(error)}`);
+          throw error;
+        }
+        transcribedRoom = room;
+        log.add('info', `rooms.startTranscription ok for ${room.callId}`);
+        if (joinedRoom === room) state.update((latest) => ({ ...latest, transcriptionRequested: true }));
+        // Left, or stopped wanting it, while Slack was answering: the next pass releases it.
+        continue;
+      }
+      if (!wanted && transcribedRoom) {
+        await releaseTranscription();
+        continue;
+      }
+      return;
+    }
+  }
+
+  /** One request or release at a time, so Slack's count of who asked stays right. */
+  function syncTranscription(): Promise<void> {
+    const run = transcriptionSync.then(reconcileTranscription);
+    transcriptionSync = run.catch(() => {});
+    return run;
+  }
+
+  /** Wants (or stops wanting) transcription for one reason. Throws a user-readable error if Slack refuses. */
+  async function setTranscriptionWanted(reason: TranscriptionReason, wanted: boolean): Promise<void> {
+    if (wanted && (state.get().status !== 'connected' || !joinedRoom)) return;
+    if (wanted) transcriptionReasons.add(reason);
+    else transcriptionReasons.delete(reason);
+    try {
+      await syncTranscription();
+    } catch (error) {
+      transcriptionReasons.delete(reason);
+      throw error;
+    }
+  }
+
+  /** Captions over the call on/off. Turning them on throws a user-readable error if Slack refuses. */
   async function toggleCaptions(): Promise<void> {
     const current = state.get();
     const room = joinedRoom;
     if (current.status !== 'connected' || !room) return;
     const enabled = !current.captionsOn;
-    state.update((latest) => ({ ...latest, captionsOn: enabled, captions: [] }));
-    if (!enabled) return releaseTranscription();
+    state.update((latest) => ({ ...latest, captionsOn: enabled, captionsSince: enabled ? Date.now() : 0 }));
     try {
-      await post(room.team, 'rooms.startTranscription', { call_id: room.callId });
+      await setTranscriptionWanted('overlay', enabled);
     } catch (error) {
-      log.add('warn', `rooms.startTranscription failed: ${describeError(error)}`);
-      if (joinedRoom === room) state.update((latest) => ({ ...latest, captionsOn: false, captions: [] }));
+      if (joinedRoom === room) state.update((latest) => ({ ...latest, captionsOn: false, captionsSince: 0 }));
       throw error;
     }
-    transcribedRoom = room;
-    log.add('info', `rooms.startTranscription ok for ${room.callId}`);
-    // Left, or turned captions off, while Slack was answering.
-    if (joinedRoom !== room || !state.get().captionsOn) await releaseTranscription();
   }
 
   function updatePreferences(change: Partial<CallPreferences>): void {
@@ -494,6 +588,8 @@ export function createHuddleCall({
     watchInputLevel: (onLevel: (level: number) => void) =>
       state.get().status === 'connected' && media ? media.watchInputLevel(onLevel) : () => {},
     toggleCaptions,
+    /** The Captions page wants transcription while it's open, so it isn't empty. */
+    setTranscriptionWanted,
     toggleCamera: () => toggleVideoSource('cameraOn'),
     toggleScreenShare: () => toggleVideoSource('screenSharing'),
     videoPlan: () => currentPlan(),

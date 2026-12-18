@@ -1,5 +1,6 @@
 import { SlickPlugin } from '$slick';
-import { createHuddleCall, type HuddleCall } from './huddleCall.ts';
+import { callEvents } from './callEvents.ts';
+import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
 import { videoPlan } from './media/videoEffects.ts';
@@ -54,6 +55,8 @@ import { createPipWindow } from './ui/pipWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { PIP_FRAME_PREFIX } from './ui/windowRect.ts';
+import { transcriptFileName, transcriptText } from './transcript.ts';
+import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
 
 // Slack's Huddle button in a conversation's header (with its "More call options" half).
@@ -138,6 +141,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
   private readonly sidebar = createValueStore<SidebarPage | null>(null);
+  // Every huddle's transcript, kept in plugin storage on this machine.
+  private readonly transcripts = createTranscriptStore({ storage: this.api.storage });
+  // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
+  private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
   private slackThread: React.ComponentType<SlackThreadProps> | null = null;
 
@@ -159,8 +166,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       preferences: loadPreferences(localStorage),
       backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
+      onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });
     this.call = call;
+    this.recordTranscript(call);
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
     this.backgrounds
       .load()
@@ -221,6 +230,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.presentation?.dispose();
         saveHuddleForReload(call.state.get(), sessionStorage);
         void call.leave({ keepalive: true });
+        void this.transcripts.flush();
       },
       { signal: this.api.signal },
     );
@@ -271,10 +281,38 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     } catch (error) {
       console.warn('[slick] [Better Huddles] leaving the huddle on stop failed:', error);
     }
+    await this.transcripts.flush();
     this.root?.unmount();
     this.root = null;
     this.host?.remove();
     this.host = null;
+  }
+
+  /** Writes what happens in each huddle into its transcript, and keeps it transcribed while the Captions page is open. */
+  private recordTranscript(call: HuddleCall) {
+    let previous: CallState = call.state.get();
+    let pageWants = false;
+    const syncPage = () => {
+      const wants = this.sidebar.get() === 'captions' && call.state.get().status === 'connected';
+      if (wants === pageWants) return;
+      pageWants = wants;
+      if (wants) this.transcriptionError.set('');
+      call.setTranscriptionWanted('page', wants).catch((error) => {
+        if (wants) this.transcriptionError.set((error as Error).message);
+        console.warn('[slick] [Better Huddles] transcription for the Captions page failed:', error);
+      });
+    };
+    const onCall = () => {
+      const next = call.state.get();
+      if (next === previous) return;
+      if (next.status === 'connected' && next.roomId) this.transcripts.open(next.roomId, next.channelId);
+      const events = callEvents(previous, next, Date.now());
+      if (events.length) this.transcripts.addEvents(next.roomId || previous.roomId, events);
+      if (previous.status === 'connected' && next.status !== 'connected') void this.transcripts.flush();
+      previous = next;
+      syncPage();
+    };
+    this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage));
   }
 
   private placement() {
@@ -618,6 +656,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private services(call: HuddleCall, doc: Document, surface: CallSurface): HuddleUiServices {
     const { members, channels } = this.api;
+    const nameOf = (userId: string) => {
+      const member = members.getCachedMember(userId);
+      return member ? memberDisplayName(member) : undefined;
+    };
     // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
     const roomTeams = () =>
       preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
@@ -734,20 +776,47 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       getSlackThread: () => this.findSlackThread(),
       loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
       setTopic: async (roomId, topic) => {
-        await setHuddleTopic({
+        const renamed = await setHuddleTopic({
           getCall: call.state.get,
           roomId,
           topic,
           rename: (args) =>
             callWithFallback(roomTeams(), 'screenhero.rooms.rename', { room: args.roomId, room_name: args.topic }),
         });
+        this.transcripts.addEvents(roomId, [
+          { type: 'topic-changed', userId: call.state.get().localUserId, detail: renamed },
+        ]);
+      },
+      useTranscript: () => React.useSyncExternalStore(this.transcripts.current.subscribe, this.transcripts.current.get),
+      useTranscriptionError: () =>
+        React.useSyncExternalStore(this.transcriptionError.subscribe, this.transcriptionError.get),
+      downloadTranscript: () => {
+        const transcript = this.transcripts.current.get();
+        if (!transcript) return;
+        const view = doc.defaultView ?? window;
+        const channel = channels.getCachedChannel(transcript.channelId);
+        const label = conversationLabel(channel, nameOf);
+        const conversation = label === 'Huddle' ? '' : label;
+        const text = transcriptText(transcript.entries, {
+          title: !conversation ? 'Huddle' : `Huddle ${channel?.is_im ? 'with' : 'in'} ${conversation}`,
+          nameOf: (userId) => nameOf(userId) ?? userId,
+          time: (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          date: (ms) =>
+            new Date(ms).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          exportedAt: Date.now(),
+        });
+        const url = view.URL.createObjectURL(new view.Blob([text], { type: 'text/plain;charset=utf-8' }));
+        const link = Object.assign(doc.createElement('a'), {
+          href: url,
+          download: transcriptFileName(conversation, transcript.startedAt),
+        });
+        doc.body.append(link);
+        link.click();
+        link.remove();
+        view.setTimeout(() => view.URL.revokeObjectURL(url), 60_000);
       },
       useMember: members.useMember,
-      conversationLabel: (channelId) =>
-        conversationLabel(channels.getCachedChannel(channelId), (userId) => {
-          const member = members.getCachedMember(userId);
-          return member ? memberDisplayName(member) : undefined;
-        }),
+      conversationLabel: (channelId) => conversationLabel(channels.getCachedChannel(channelId), nameOf),
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {
         void this.api.settings.set('participantSide', side);

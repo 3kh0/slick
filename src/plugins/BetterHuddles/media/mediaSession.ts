@@ -1,4 +1,4 @@
-import type { TranscriptResult } from '../captions.ts';
+import type { TranscriptionStatus, TranscriptResult } from '../captions.ts';
 import type { VideoPlan } from './videoEffects.ts';
 import type { AudioProcessing, NoiseSuppression } from './voiceFocus.ts';
 
@@ -30,6 +30,10 @@ export interface MediaCallbacks {
   onParticipantsChanged: (userIds: string[]) => void;
   /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
   onTranscript: (result: TranscriptResult) => void;
+  /** The meeting's transcription started, stopped, failed… */
+  onTranscriptionStatus: (status: TranscriptionStatus) => void;
+  /** The connection dropped and Chime is getting it back (true), or got it back (false). */
+  onReconnecting: (reconnecting: boolean) => void;
   /** Which noise suppression your microphone is running through, after any change. */
   onAudioProcessing: (processing: AudioProcessing) => void;
 }

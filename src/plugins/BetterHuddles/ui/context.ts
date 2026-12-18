@@ -11,8 +11,9 @@ import type { SlackThreadProps } from '../slackThread.tsx';
 import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
 import type { BackgroundImage } from '../media/videoEffects.ts';
+import type { Transcript } from '../transcriptStore.ts';
 
-export type SidebarPage = 'chat' | 'people';
+export type SidebarPage = 'chat' | 'people' | 'captions';
 
 export interface HuddleUiServices {
   useInlineLayout: () => InlineLayout;
@@ -54,6 +55,12 @@ export interface HuddleUiServices {
   inviteMember: (roomId: string, userId: string) => Promise<void>;
   loadTopic: (roomId: string) => Promise<string>;
   setTopic: (roomId: string, topic: string) => Promise<void>;
+  /** The transcript of the huddle you're in (a hook). */
+  useTranscript: () => Transcript | null;
+  /** Why Slack wouldn't transcribe for the Captions page; '' otherwise (a hook). */
+  useTranscriptionError: () => string;
+  /** Saves the whole transcript as a .txt file. */
+  downloadTranscript: () => void;
   /** Slick's `members.useMember` (a hook: same call order every render). */
   useMember: (userId: string) => SlackMember | undefined;
   /** "#general" / a DM partner's name for a conversation id. */

@@ -1,0 +1,90 @@
+import type { CallState } from './huddleCall.ts';
+import type { CallEventType } from './transcript.ts';
+
+export interface CallEvent {
+  type: CallEventType;
+  userId: string;
+  detail: string;
+}
+
+/**
+ * Chime announces everyone already in the huddle (and already sharing, or with
+ * a hand up) in the first moments after you connect; those aren't news.
+ */
+export const SETTLE_MS = 4000;
+
+type EventState = Pick<
+  CallState,
+  | 'status'
+  | 'roomId'
+  | 'localUserId'
+  | 'connectedAt'
+  | 'participants'
+  | 'tiles'
+  | 'raisedHands'
+  | 'transcribing'
+  | 'captionLanguage'
+  | 'transcriptionFailure'
+  | 'reconnecting'
+>;
+
+const sharers = (state: EventState) =>
+  new Set(state.tiles.filter((tile) => tile.isContent && tile.userId).map((tile) => tile.userId!));
+
+function changes<T>(before: Iterable<T>, after: Iterable<T>): { added: T[]; removed: T[] } {
+  const was = new Set(before);
+  const is = new Set(after);
+  return { added: [...is].filter((value) => !was.has(value)), removed: [...was].filter((value) => !is.has(value)) };
+}
+
+/** What happened in the huddle between two call states, for its transcript. */
+export function callEvents(previous: EventState, next: EventState, now: number): CallEvent[] {
+  const event = (type: CallEventType, userId = '', detail = ''): CallEvent => ({ type, userId, detail });
+  const wasIn = previous.status === 'connected';
+  const isIn = next.status === 'connected';
+  if (!wasIn && isIn) return [event('joined', next.localUserId)];
+  if (wasIn && !isIn) return [event('left', previous.localUserId)];
+  if (!isIn || previous.roomId !== next.roomId) return [];
+
+  // Speaking and mute changes arrive many times a second and are never events.
+  if (
+    previous.participants === next.participants &&
+    previous.tiles === next.tiles &&
+    previous.raisedHands === next.raisedHands &&
+    previous.transcribing === next.transcribing &&
+    previous.captionLanguage === next.captionLanguage &&
+    previous.reconnecting === next.reconnecting
+  )
+    return [];
+
+  const settled = now - next.connectedAt >= SETTLE_MS;
+  const events: CallEvent[] = [];
+  const people = changes(previous.participants, next.participants);
+  if (settled) for (const userId of people.added) if (userId !== next.localUserId) events.push(event('joined', userId));
+  for (const userId of people.removed) if (userId !== next.localUserId) events.push(event('left', userId));
+
+  const sharing = changes(sharers(previous), sharers(next));
+  if (settled) for (const userId of sharing.added) events.push(event('screen-share-started', userId));
+  for (const userId of sharing.removed) events.push(event('screen-share-stopped', userId));
+
+  const hands = changes(previous.raisedHands, next.raisedHands);
+  if (settled) for (const userId of hands.added) events.push(event('hand-raised', userId));
+  // Leaving the huddle drops a raised hand too; "left" already says so.
+  for (const userId of hands.removed)
+    if (next.participants.includes(userId)) events.push(event('hand-lowered', userId));
+
+  if (!previous.transcribing && next.transcribing) events.push(event('captions-started', '', next.captionLanguage));
+  else if (previous.transcribing && !next.transcribing)
+    events.push(event('captions-stopped', '', next.transcriptionFailure));
+  else if (
+    next.transcribing &&
+    previous.captionLanguage &&
+    next.captionLanguage &&
+    previous.captionLanguage !== next.captionLanguage
+  )
+    events.push(event('language-changed', '', next.captionLanguage));
+
+  if (!previous.reconnecting && next.reconnecting) events.push(event('reconnecting'));
+  else if (previous.reconnecting && !next.reconnecting) events.push(event('reconnected'));
+  return events;
+}

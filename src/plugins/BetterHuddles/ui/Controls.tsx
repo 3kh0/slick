@@ -580,7 +580,7 @@ export function Controls({ onControlError, dialogs }: ControlsProps) {
   );
 }
 
-/** Chat and People: which page the sidebar shows. */
+/** Chat, People and Captions: which page the sidebar shows. */
 export function SidebarTabs({ onControlError }: { onControlError: ControlError }) {
   const { useSidebar, showSidebar } = useHuddleUi();
   const state = useCallState();
@@ -619,6 +619,14 @@ export function SidebarTabs({ onControlError }: { onControlError: ControlError }
         badgeKind="count"
         disabled={!connected}
         onClick={() => void show('people')}
+      />
+      <ControlButton
+        label={page === 'captions' ? 'Hide caption history' : 'Show caption history'}
+        icon="scroll-text"
+        pressed={page === 'captions'}
+        tone={page === 'captions' ? 'active' : 'default'}
+        disabled={!connected}
+        onClick={() => void show('captions')}
       />
     </div>
   );

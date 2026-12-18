@@ -15,7 +15,7 @@ import {
   type AudioVideoObserver,
   type MeetingSessionStatus,
 } from './chimeSdk.ts';
-import { transcriptResultFrom } from '../captions.ts';
+import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
@@ -170,8 +170,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     log: options.log,
   });
   const onTranscriptEvent = (event: unknown) => {
-    if (event && typeof event === 'object' && 'type' in event) {
-      logger.info(`transcription ${String(event.type)}`);
+    const status = transcriptionStatusFrom(event);
+    if (status) {
+      logger.info(`transcription ${status.state}${status.languageCode ? ` (${status.languageCode})` : ''}`);
+      options.callbacks.onTranscriptionStatus(status);
       return;
     }
     const result = transcriptResultFrom(event, ({ attendeeId, externalUserId }) =>
@@ -203,6 +205,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       logger.warn(message),
     );
     watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
+    audioVideo.addObserver({
+      audioVideoDidStartConnecting: (reconnecting) => reconnecting && options.callbacks.onReconnecting(true),
+      audioVideoDidStart: () => options.callbacks.onReconnecting(false),
+    });
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
       void stop();

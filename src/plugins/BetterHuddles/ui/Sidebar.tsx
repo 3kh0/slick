@@ -1,22 +1,10 @@
-import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
+import { memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
+import { CaptionsPage } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
 import { Icon } from './icons.tsx';
+import { PersonAvatar } from './PersonAvatar.tsx';
 import { ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
-
-function PersonAvatar({ userId, name, photo }: { userId: string; name: string; photo: string }) {
-  const [failed, setFailed] = React.useState(false);
-  return (
-    <span
-      className="sbh-person-avatar"
-      style={{ backgroundColor: `hsl(${avatarHue(userId)} 35% 35%)` }}
-      aria-hidden="true"
-    >
-      {avatarInitials(name)}
-      {photo && !failed && <img src={photo} alt="" onError={() => setFailed(true)} />}
-    </span>
-  );
-}
 
 function Person({ userId }: { userId: string }) {
   const { useMember } = useHuddleUi();
@@ -104,7 +92,7 @@ export function Sidebar({ layout, dialogs }: { layout: SidebarLayout; dialogs: C
   return (
     <aside className={`sbh-sidebar${layout.overlay ? ' sbh-sidebar--overlay' : ''}`} aria-label="Huddle sidebar">
       {!layout.overlay && <div className="sbh-sidebar-resize" {...layout.handle} />}
-      {page === 'chat' ? <ThreadChat /> : <PeoplePage dialogs={dialogs} />}
+      {page === 'chat' ? <ThreadChat /> : page === 'captions' ? <CaptionsPage /> : <PeoplePage dialogs={dialogs} />}
     </aside>
   );
 }

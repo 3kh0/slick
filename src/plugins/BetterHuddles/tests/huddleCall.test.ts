@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { TranscriptResult } from '../captions.ts';
 import { createHuddleCall } from '../huddleCall.ts';
 import type { MediaCallbacks, MediaSession, MediaSessionOptions } from '../media/mediaSession.ts';
 import { ShaderCompileError } from '../media/shaderSource.ts';
@@ -32,6 +33,7 @@ function setup({
   leaveError,
   shaderError,
   startTranscriptionError,
+  onTranscript,
   images = [],
 }: {
   images?: { id: string; url: string }[];
@@ -42,6 +44,7 @@ function setup({
   leaveError?: Error;
   shaderError?: Error;
   startTranscriptionError?: Error;
+  onTranscript?: (roomId: string, result: TranscriptResult) => void;
 } = {}) {
   const saved: CallPreferences[] = [];
   const posts: { team: string; method: string; params: Record<string, unknown>; keepalive?: boolean }[] = [];
@@ -59,6 +62,7 @@ function setup({
     },
     backgroundImages: () => images,
     savePreferences: (preferences) => void saved.push(preferences),
+    onTranscript,
     teams: () => [TEAM],
     timeZone: () => 'Europe/London',
     join: (async (_teams: TeamCredential[], method: string, params: Record<string, unknown>) => {
@@ -481,13 +485,17 @@ describe('huddleCall video choices', () => {
 });
 
 describe('huddleCall captions', () => {
-  const transcript = (resultId: string, text: string) => ({
+  const transcript = (resultId: string, text: string, isPartial = false) => ({
     resultId,
+    isPartial,
     words: [{ userId: 'U_OTHER', text, startMs: 1000, endMs: 1300 }],
   });
   const methods = (posts: { method: string }[]) => posts.map((post) => post.method);
+  const settle = async () => {
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  };
 
-  it('asks Slack to transcribe with the token rooms.join used, and keeps words only while captions are on', async () => {
+  it('asks Slack to transcribe with the token rooms.join used, and shows only what was said since', async () => {
     const { call, posts, callbacks } = setup();
     await call.join('C1');
     callbacks().onTranscript(transcript('r0', 'before'));
@@ -499,17 +507,79 @@ describe('huddleCall captions', () => {
       keepalive: undefined,
     });
     assert.equal(call.state.get().captionsOn, true);
+    assert.equal(call.state.get().transcriptionRequested, true);
+    assert.ok(call.state.get().captionsSince > 0);
     callbacks().onTranscript(transcript('r1', 'hello'));
     assert.deepEqual(
       call.state.get().captions.map((word) => word.text),
-      ['hello'],
+      ['before', 'hello'],
     );
     await call.toggleCaptions();
     assert.deepEqual(posts.at(-1)?.method, 'rooms.stopTranscription');
     assert.equal(call.state.get().captionsOn, false);
-    assert.deepEqual(call.state.get().captions, []);
-    callbacks().onTranscript(transcript('r2', 'after'));
-    assert.deepEqual(call.state.get().captions, []);
+    assert.equal(call.state.get().transcriptionRequested, false);
+  });
+
+  it('hands every result to the transcript, captions on or off', async () => {
+    const results: [string, string, boolean][] = [];
+    const { call, callbacks } = setup({
+      onTranscript: (roomId, result) => results.push([roomId, result.resultId, result.isPartial]),
+    });
+    await call.join('C1');
+    callbacks().onTranscript(transcript('r1', 'hel', true));
+    callbacks().onTranscript(transcript('r1', 'hello'));
+    assert.deepEqual(results, [
+      ['R123', 'r1', true],
+      ['R123', 'r1', false],
+    ]);
+    assert.equal(call.state.get().transcribing, true);
+  });
+
+  it('follows Chime’s transcription status, and forgets unfinished words when it stops', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onTranscriptionStatus({ state: 'started', languageCode: 'en-US', message: '' });
+    assert.equal(call.state.get().transcribing, true);
+    assert.equal(call.state.get().captionLanguage, 'en-US');
+    callbacks().onTranscript(transcript('r1', 'done'));
+    callbacks().onTranscript(transcript('r2', 'half', true));
+    callbacks().onTranscriptionStatus({ state: 'failed', languageCode: null, message: 'Quota' });
+    const state = call.state.get();
+    assert.equal(state.transcribing, false);
+    assert.equal(state.transcriptionFailure, 'Quota');
+    assert.equal(state.captionLanguage, 'en-US');
+    assert.deepEqual(
+      state.captions.map((word) => word.text),
+      ['done'],
+    );
+  });
+
+  it('asks Slack once for the captions and the Captions page, and releases it when neither wants it', async () => {
+    const { call, posts } = setup();
+    await call.join('C1');
+    await call.setTranscriptionWanted('page', true);
+    await call.toggleCaptions();
+    await call.toggleCaptions();
+    assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription']);
+    await call.setTranscriptionWanted('page', false);
+    assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription', 'rooms.stopTranscription']);
+    await call.setTranscriptionWanted('page', false);
+    assert.equal(methods(posts).length, 3);
+  });
+
+  it('doesn’t ask for transcription outside a huddle', async () => {
+    const { call, posts } = setup();
+    await call.setTranscriptionWanted('page', true);
+    assert.deepEqual(posts, []);
+  });
+
+  it('remembers reconnecting', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onReconnecting(true);
+    assert.equal(call.state.get().reconnecting, true);
+    callbacks().onReconnecting(false);
+    assert.equal(call.state.get().reconnecting, false);
   });
 
   it('turns captions back off and reports why when Slack refuses', async () => {
@@ -544,6 +614,7 @@ describe('huddleCall captions', () => {
     await call.join('C1');
     holdPost.method = 'rooms.startTranscription';
     const turningOn = call.toggleCaptions();
+    await settle();
     await call.leave();
     holdPost.method = '';
     holdPost.release?.();

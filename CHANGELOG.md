@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles uses Slack's noise suppression (Voice Focus), and its microphone menu has a level meter, a speaker test and a noise suppression switch.
 - BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 - BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
+- BetterHuddles has a searchable caption history in the call's sidebar that keeps the whole huddle's transcript and can be downloaded as a text file.
 
 ## Build 173
 
