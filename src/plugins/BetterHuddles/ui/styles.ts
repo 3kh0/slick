@@ -210,11 +210,20 @@ export const CALL_WINDOW_CSS = `
   overflow: hidden;
   border-radius: var(--sbh-tile-radius);
   background: var(--sbh-tile-bg);
-  box-shadow: 0 0 0 0 transparent;
-  transition: box-shadow 0.15s ease;
 }
-.sbh-tile--speaking {
-  box-shadow: 0 0 0 3px var(--sbh-speaking-ring), 0 0 18px 4px var(--sbh-speaking-glow);
+/* Drawn inside the tile's edge: a ring outside it is clipped where the tile meets the stage's edge. */
+.sbh-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow 0.15s ease;
+  pointer-events: none;
+}
+.sbh-tile--speaking::after {
+  box-shadow: inset 0 0 0 3px var(--sbh-speaking-ring), inset 0 0 18px 2px var(--sbh-speaking-glow);
 }
 /* Icons in the pill and corner scale with the tile too. */
 .sbh-pill svg, .sbh-corner-button svg, .sbh-hand-badge svg {
@@ -712,15 +721,25 @@ export const CALL_WINDOW_CSS = `
 .sbh-captions-actions { display: inline-flex; gap: 2px; }
 .sbh-captions-actions .sbh-icon-button:disabled { cursor: default; opacity: 0.4; background: transparent; }
 .sbh-captions-search {
-  display: flex; align-items: center; gap: 8px; margin: 4px 16px 8px; padding: 0 10px; height: 32px;
-  border: 1px solid var(--dt_color-otl-pry, #ffffff2e); border-radius: 8px; cursor: text;
+  display: flex; align-items: center; gap: 8px; margin: 2px 16px 10px; padding: 0 6px 0 10px; height: 34px;
+  border: 1px solid var(--dt_color-otl-pry, #ffffff2e); border-radius: 8px;
+  background: color-mix(in srgb, currentColor 4%, transparent); cursor: text;
 }
-.sbh-captions-search:focus-within { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: -1px; border-color: transparent; }
-.sbh-captions-search > svg { flex: none; opacity: 0.6; }
+.sbh-captions-search:hover { border-color: var(--dt_color-otl-sec, #ffffff4d); }
+.sbh-captions-search:focus-within {
+  border-color: var(--dt_color-content-hgl-1, #1d9bd1);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dt_color-content-hgl-1, #1d9bd1) 30%, transparent);
+}
+.sbh-captions-search > svg { flex: none; opacity: 0.55; }
+.sbh-captions-clear {
+  display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; opacity: 0.6; cursor: pointer;
+}
+.sbh-captions-clear:hover, .sbh-captions-clear:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); outline: none; }
 .sbh-captions-search input {
   flex: 1 1 auto; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; font-size: 14px;
 }
-.sbh-captions-count { flex: none; font-size: 12px; opacity: 0.65; white-space: nowrap; }
+.sbh-captions-count { flex: none; font-size: 12px; opacity: 0.55; white-space: nowrap; }
 .sbh-captions-list { flex: 1 1 auto; min-height: 0; padding: 4px 0 12px; overflow-y: auto; user-select: text; }
 .sbh-captions-notice { margin: 12px 20px; font-size: 13px; line-height: 1.4; opacity: 0.65; text-align: center; }
 .sbh-tx-group { padding: 4px 0; }

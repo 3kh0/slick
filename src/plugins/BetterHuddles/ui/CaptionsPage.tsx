@@ -247,6 +247,7 @@ export function CaptionsPage() {
     }
   };
   const list = React.useRef<HTMLDivElement>(null);
+  const search = React.useRef<HTMLInputElement>(null);
   const entries = transcript && transcript.roomId === state.roomId ? transcript.entries : null;
   const live = React.useMemo(() => captionLines(partialWords(state.captions)), [state.captions]);
   const view = React.useMemo(() => transcriptView(entries ?? [], live, { query }), [entries, live, query]);
@@ -293,7 +294,8 @@ export function CaptionsPage() {
       <label className="sbh-captions-search">
         <Icon name="search" size={16} />
         <input
-          type="search"
+          ref={search}
+          type="text"
           placeholder="Search captions"
           aria-label="Search captions"
           value={query}
@@ -308,6 +310,20 @@ export function CaptionsPage() {
           <span className="sbh-captions-count" aria-live="polite">
             {view.matches === 0 ? 'No matches' : view.matches === 1 ? '1 match' : `${view.matches} matches`}
           </span>
+        )}
+        {query && (
+          <button
+            type="button"
+            className="sbh-captions-clear"
+            aria-label="Clear search"
+            title="Clear search"
+            onClick={() => {
+              setQuery('');
+              search.current?.focus();
+            }}
+          >
+            <Icon name="x" size={14} />
+          </button>
         )}
       </label>
       {saved && (
