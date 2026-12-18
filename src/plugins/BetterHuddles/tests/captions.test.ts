@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   applyTranscriptResult,
   captionLines,
+  captionRuns,
   overlayLines,
   partialWords,
   transcriptionStatusFrom,
@@ -164,5 +165,20 @@ describe('transcriptionStatusFrom', () => {
     assert.equal(transcriptionStatusFrom({ results: [] }), null);
     assert.equal(transcriptionStatusFrom({ type: 'paused' }), null);
     assert.equal(transcriptionStatusFrom(null), null);
+  });
+});
+
+const lineWords = (...list: [string, boolean][]) => list.map(([text, partial]) => ({ text, partial }));
+
+describe('captionRuns', () => {
+  it('underlines only the word being said', () => {
+    assert.deepEqual(captionRuns(lineWords(['so', false], ['we', true], ['should', true])), [
+      { text: 'so we', partial: false },
+      { text: 'should', partial: true },
+    ]);
+  });
+
+  it('underlines nothing once the line is finished', () => {
+    assert.deepEqual(captionRuns(lineWords(['all', false], ['done', false])), [{ text: 'all done', partial: false }]);
   });
 });

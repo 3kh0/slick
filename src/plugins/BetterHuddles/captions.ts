@@ -191,3 +191,15 @@ export function overlayLines(words: HeldCaptionWord[], since: number, count = OV
 export function partialWords(words: HeldCaptionWord[]): HeldCaptionWord[] {
   return words.filter((word) => word.partial);
 }
+
+/** Runs of plain words, with only the word being said right now (the last, while unfinished) marked partial. */
+export function captionRuns(words: readonly CaptionLineWord[]): CaptionLineWord[] {
+  const runs: CaptionLineWord[] = [];
+  words.forEach((word, index) => {
+    const partial = word.partial && index === words.length - 1;
+    const run = runs.at(-1);
+    if (run && run.partial === partial) run.text += ` ${word.text}`;
+    else runs.push({ text: word.text, partial });
+  });
+  return runs;
+}

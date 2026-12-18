@@ -1,18 +1,7 @@
-import type { CaptionLineWord } from '../captions.ts';
+import { type CaptionLineWord, captionRuns } from '../captions.ts';
 import { highlightParts } from '../transcript.ts';
 
-/** Runs of words that are all finished, or all still being said. */
-export function captionRuns(words: readonly CaptionLineWord[]): CaptionLineWord[] {
-  const runs: CaptionLineWord[] = [];
-  for (const word of words) {
-    const run = runs.at(-1);
-    if (run && run.partial === word.partial) run.text += ` ${word.text}`;
-    else runs.push({ ...word });
-  }
-  return runs;
-}
-
-/** A caption's words, with what's still being said underlined and any search matches marked. */
+/** A caption's words, with the word being said underlined and any search matches marked. */
 export function CaptionText({ words, query = '' }: { words: readonly CaptionLineWord[]; query?: string }) {
   return (
     <>
@@ -24,7 +13,7 @@ export function CaptionText({ words, query = '' }: { words: readonly CaptionLine
           <React.Fragment key={index}>
             {index > 0 && ' '}
             {run.partial ? (
-              <span className="sbh-caption-partial" title="Still being said">
+              <span className="sbh-caption-partial" title="Being said">
                 {parts}
               </span>
             ) : (
