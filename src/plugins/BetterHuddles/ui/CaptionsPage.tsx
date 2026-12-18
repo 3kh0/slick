@@ -92,8 +92,9 @@ export function ProfileLink({
   label?: string;
   children: React.ReactNode;
 }) {
-  const { showProfile } = useHuddleUi();
-  return (
+  const { showProfile, getProfileHover } = useHuddleUi();
+  const hover = getProfileHover();
+  const link = (
     <button
       type="button"
       className={`sbh-profile-link ${className}`}
@@ -103,6 +104,14 @@ export function ProfileLink({
       {children}
     </button>
   );
+  return hover ? <hover.Trigger memberId={userId}>{link}</hover.Trigger> : link;
+}
+
+/** Slack's hover cards need its store and window around them. */
+function InSlackScope({ children }: { children: React.ReactNode }) {
+  const { getProfileHover, document: uiDocument } = useHuddleUi();
+  const Scope = getProfileHover()?.Scope;
+  return Scope ? <Scope view={uiDocument.defaultView!}>{children}</Scope> : <>{children}</>;
 }
 
 function SpeakerGroupView({ row, query }: GroupProps) {
@@ -346,9 +355,11 @@ export function CaptionsPage() {
         </p>
       )}
       <div className="sbh-captions-list" ref={list} onScroll={onScroll}>
-        {view.rows.map((row) => (
-          <Row key={row.key} row={row} query={query} />
-        ))}
+        <InSlackScope>
+          {view.rows.map((row) => (
+            <Row key={row.key} row={row} query={query} />
+          ))}
+        </InSlackScope>
         {notice && <p className="sbh-captions-notice">{notice}</p>}
       </div>
     </div>

@@ -63,6 +63,15 @@ export default {
         throw new Error('bad arguments');
       return saveNewFile(app.getPath('downloads'), path.basename(fileName), text);
     },
+    /** Brings Slack's own window forward, from a click in the call's window or picture in picture. */
+    focusSlack(_ctx, _args, sender) {
+      const window = BrowserWindow.fromWebContents(sender);
+      if (!window || window.isDestroyed()) return false;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+      return true;
+    },
     /** Shows a transcript saved by `saveTranscript` in Finder / Explorer. */
     showTranscript(_ctx, [file]) {
       if (typeof file !== 'string' || !savedTranscripts.has(file)) throw new Error('bad arguments');

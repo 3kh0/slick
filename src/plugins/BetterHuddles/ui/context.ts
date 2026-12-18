@@ -7,7 +7,12 @@ import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
 import type { InviteMember } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
-import type { SlackThreadProps } from '../slackThread.tsx';
+import type { SlackScopeProps, SlackThreadProps } from '../slackThread.tsx';
+
+export interface ProfileHover {
+  Scope: React.ComponentType<SlackScopeProps>;
+  Trigger: React.ComponentType<{ memberId: string; position?: string; children: React.ReactNode }>;
+}
 import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
 import type { BackgroundImage } from '../media/videoEffects.ts';
@@ -54,6 +59,8 @@ export interface HuddleUiServices {
   useReplyCount: (thread: ThreadTarget | null) => number | undefined;
   /** Slack's own thread pane, once Slick has found it. */
   getSlackThread: () => React.ComponentType<SlackThreadProps> | null;
+  /** Slack's profile hover card for a name or photo, and the scope it needs; null until Slick has found them. */
+  getProfileHover: () => ProfileHover | null;
   searchInviteMembers: (query: string, channelId: string) => Promise<InviteMember[]>;
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;

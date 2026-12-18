@@ -11,12 +11,14 @@ import { loadPreferences, savePreferences } from './preferences.ts';
 import { huddleParticipantKey, pickAnchor, routeChannelId } from './prejoin.ts';
 import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddleThread.ts';
 import {
+  createSlackScope,
   createSlackThread,
   isChildWindowProvider,
   isClipboardHandler,
   isModalContainer,
   isThreadPane,
   isWindowContext,
+  type SlackScopeParts,
   type SlackThreadProps,
 } from './slackThread.tsx';
 import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
@@ -49,7 +51,7 @@ import { RailTabTitle } from './ui/RailTab.tsx';
 import { HUDDLE_TAB_ID, isRailTabs, withHuddleTab, type RailTab } from './ui/railTabs.ts';
 import { SidebarDock } from './ui/SidebarDock.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
-import { huddleUiContext, type HuddleUiServices, type SidebarPage } from './ui/context.ts';
+import { huddleUiContext, type HuddleUiServices, type ProfileHover, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createPipWindow } from './ui/pipWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
@@ -147,6 +149,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
   private slackThread: React.ComponentType<SlackThreadProps> | null = null;
+  private profileHover: ProfileHover | null = null;
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
@@ -660,24 +663,46 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
   }
 
-  /** Slack's thread pane, once its chunk has loaded; until then threads open in Slack itself. */
-  private findSlackThread() {
-    if (this.slackThread) return this.slackThread;
+  /** What Slack's own components need to render outside Slack's React tree. */
+  private slackScopeParts(): SlackScopeParts | null {
     const Provider = this.api.getExport<any>(isChildWindowProvider);
-    const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
     const Modals = this.api.getExport<any>(isModalContainer);
     const Clipboard = this.api.getExport<any>(isClipboardHandler);
     const WindowContext = this.api.getExport<any>(isWindowContext);
-    if (!Provider || !Thread || !Modals || !WindowContext) return null;
-    this.slackThread = createSlackThread({
+    if (!Provider || !Modals || !WindowContext) return null;
+    return {
       Provider,
-      Thread,
       Modals,
       Clipboard,
       WindowContext,
       teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
-    });
+    };
+  }
+
+  /** Slack's thread pane, once its chunk has loaded; until then threads open in Slack itself. */
+  private findSlackThread() {
+    if (this.slackThread) return this.slackThread;
+    const parts = this.slackScopeParts();
+    const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
+    if (!parts || !Thread) return null;
+    this.slackThread = createSlackThread({ ...parts, Thread });
     return this.slackThread;
+  }
+
+  /** Slack's hover card for people, as its messages show it. */
+  private findProfileHover() {
+    if (this.profileHover) return this.profileHover;
+    const parts = this.slackScopeParts();
+    const Trigger = this.api.getComponent<{ memberId: string; children: React.ReactNode }>('ProfileHoverTrigger');
+    if (!parts || !Trigger) return null;
+    this.profileHover = { Scope: createSlackScope(parts), Trigger };
+    return this.profileHover;
+  }
+
+  /** Slack's own window, brought forward even from the call's window or picture in picture. */
+  private focusSlack() {
+    if (this.api.loader !== 'electron') return window.focus();
+    this.api.main.call('focusSlack').catch(() => window.focus());
   }
 
   private services(call: HuddleCall, doc: Document, surface: CallSurface): HuddleUiServices {
@@ -692,7 +717,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const showThreadInSlack = async ({ channelId, threadTs }: ThreadTarget) => {
       await this.api.redux.dispatchThunk('showThread', { channelId, threadTs });
       this.leaveCall();
-      window.focus();
+      this.focusSlack();
     };
     const fetchRoom = async (roomId: string) =>
       (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
@@ -800,6 +825,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       showThreadInSlack,
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
       getSlackThread: () => this.findSlackThread(),
+      getProfileHover: () => this.findProfileHover(),
       loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
       setTopic: async (roomId, topic) => {
         const renamed = await setHuddleTopic({
@@ -854,7 +880,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           .dispatchThunk('openProfile', { memberId: userId })
           .catch((error: unknown) => console.warn('[slick] [Better Huddles] opening a profile failed:', error));
         this.leaveCall();
-        window.focus();
+        this.focusSlack();
       },
       conversationLabel: (channelId) => conversationLabel(channels.getCachedChannel(channelId), nameOf),
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
