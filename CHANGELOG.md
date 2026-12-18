@@ -14,6 +14,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 - BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
 - BetterHuddles has a searchable caption history in the call's sidebar that keeps everything said since you joined and can be downloaded as a text file.
+- AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
+
+### Fixed
+
+- AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
 
 ## Build 173
 

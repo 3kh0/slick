@@ -7,6 +7,7 @@ import { serialQueue } from '../../shared/queue.ts';
 import { record } from '../../shared/objects.ts';
 import { createLiveConnections } from './live.ts';
 import { SEND_AS_METHODS } from './sendAs.ts';
+import { cookieValue, isTokenPair, MAX_TOKEN_PAIRS, type TokenPair } from './tokens.ts';
 
 const SLACK_URL = 'https://app.slack.com';
 const COOKIE_DOMAIN = '.slack.com';
@@ -292,6 +293,139 @@ async function verifyWorkspaceSession(ctx: MainCtx, account: StoredAccount): Pro
   }
 }
 
+type AuthTest = {
+  ok?: boolean;
+  error?: string;
+  url?: string;
+  team?: string;
+  team_id?: string;
+  user_id?: string;
+  enterprise_id?: string;
+};
+
+async function tokenCall<T>(ctx: MainCtx, url: string, token: string, cookie: string): Promise<T> {
+  let response: Awaited<ReturnType<MainCtx['net']['fetch']>>;
+  try {
+    response = await ctx.net.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: `d=${cookie}` },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(10_000),
+      redirect: 'error',
+    });
+  } catch {
+    throw new Error('Could not reach Slack. Check your connection and try again.');
+  }
+  if (response.status === 429) throw new Error('Slack is rate limiting requests. Try again in a minute.');
+  try {
+    return JSON.parse(response.body) as T;
+  } catch {
+    throw new Error(`Slack returned an unexpected response (HTTP ${response.status}).`);
+  }
+}
+
+async function importToken(ctx: MainCtx, pair: TokenPair): Promise<AccountSummary> {
+  const xoxd = cookieValue(pair.xoxd);
+  const who = await tokenCall<AuthTest>(ctx, `${SLACK_URL}/api/auth.test`, pair.xoxc, xoxd);
+  if (!who?.ok) {
+    const code = typeof who?.error === 'string' && /^[a-z_]{1,64}$/.test(who.error) ? who.error : 'unknown_error';
+    throw new Error(
+      code === 'invalid_auth' || code === 'not_authed'
+        ? 'Slack rejected these tokens. Check that the xoxc token and xoxd cookie are from the same sign-in.'
+        : `Slack rejected these tokens (${code}).`,
+    );
+  }
+  const teamId = who.team_id;
+  const userId = who.user_id;
+  if (!teamId || !ID.test(teamId) || !userId || !ID.test(userId)) throw new Error('Slack returned an unknown account.');
+  const team: LocalConfigTeam = {
+    id: teamId,
+    name: typeof who.team === 'string' ? who.team : undefined,
+    url: who.url,
+    user_id: userId,
+    token: pair.xoxc,
+    ...(who.enterprise_id && ID.test(who.enterprise_id) && who.enterprise_id !== teamId
+      ? { enterprise_id: who.enterprise_id }
+      : {}),
+  };
+  let host: URL;
+  try {
+    host = slackHost(team);
+  } catch {
+    throw new Error('Slack returned an unexpected workspace address for these tokens.');
+  }
+  const info = await tokenCall<{ ok?: boolean; team?: Record<string, unknown> }>(
+    ctx,
+    new URL('/api/team.info', host).href,
+    pair.xoxc,
+    xoxd,
+  ).catch(() => null);
+  if (info?.ok && info.team?.id === teamId) {
+    for (const key of ['name', 'domain', 'enterprise_name'] as const)
+      if (typeof info.team[key] === 'string') team[key] = info.team[key];
+    if (workspaceIconUrl(info.team.icon)) team.icon = info.team.icon;
+  }
+  team.domain ??= host.hostname.split('.')[0];
+
+  const before = await load(ctx);
+  const teamsOf = (saved: StoredAccount) => saved.workspaceConfig?.teams ?? { [saved.teamId]: saved.team };
+  const sameLogin = Object.entries(before).filter(([, saved]) => saved.xoxd === xoxd);
+  // Another sign-in of this member: replace it only when it holds nothing but this workspace.
+  const otherLogins = Object.entries(before).filter(
+    ([id, saved]) => saved.xoxd !== xoxd && (id === userId || teamsOf(saved)[teamId]?.user_id === userId),
+  );
+  if (otherLogins.some(([, saved]) => Object.keys(teamsOf(saved)).some((id) => id !== teamId)))
+    throw new Error('This account is already saved with other workspaces. Remove it in Manage accounts to replace it.');
+  const key = sameLogin[0]?.[0] ?? userId;
+  let account: StoredAccount;
+  if (sameLogin.length) {
+    const primary = sameLogin[0]![1];
+    const savedTeams: Record<string, LocalConfigTeam> = Object.assign(
+      {},
+      ...sameLogin.map(([, saved]) => teamsOf(saved)),
+    );
+    const teams = { ...savedTeams, [teamId]: { ...savedTeams[teamId], ...team } };
+    account = {
+      ...primary,
+      team: teams[primary.teamId]!,
+      updatedAt: Date.now(),
+      workspaceConfig: workspaceConfigFor(
+        {
+          teams,
+          orderedTeamIds: [
+            ...sameLogin.flatMap(([, saved]) => saved.workspaceConfig?.orderedTeamIds ?? [saved.teamId]),
+            teamId,
+          ],
+        },
+        primary.teamId,
+        teams[primary.teamId]!,
+      ),
+    };
+  } else {
+    account = {
+      userId,
+      teamId,
+      enterpriseId: team.enterprise_id as string | undefined,
+      team,
+      xoxd,
+      updatedAt: Date.now(),
+    };
+  }
+  account.sessionCookies = await verifyWorkspaceSession(ctx, account);
+  const touched = [...new Set([key, ...sameLogin.map(([id]) => id), ...otherLogins.map(([id]) => id)])];
+  const snapshot = (accounts: Record<string, StoredAccount>) =>
+    JSON.stringify(touched.map((id) => accounts[id] && [accounts[id].xoxd, accounts[id].updatedAt]));
+  const expected = snapshot(before);
+  await update(ctx, (accounts) => {
+    if (snapshot(accounts) !== expected)
+      throw new Error('Your saved accounts changed while this one was being added. Try again.');
+    for (const id of touched) delete accounts[id];
+    accounts[key] = account;
+  });
+  ctx.log?.('import.saved', { merged: sameLogin.length > 0, replaced: otherLogins.length > 0 });
+  return summary(account);
+}
+
 function savedTeam(account: StoredAccount, teamId: string): LocalConfigTeam | undefined {
   const teams = account.workspaceConfig?.teams ?? { [account.teamId]: account.team };
   return teams[teamId] ?? Object.values(teams).find((team) => team.enterprise_id === teamId);
@@ -558,6 +692,24 @@ const plugin: SlickMainPlugin = {
     liveClose(_ctx, args) {
       const [accountId] = args;
       live?.close(typeof accountId === 'string' ? accountId : undefined);
+    },
+
+    async importTokens(ctx, args) {
+      const [pairs] = args;
+      if (!Array.isArray(pairs) || pairs.length > MAX_TOKEN_PAIRS || !pairs.every(isTokenPair))
+        throw new Error('bad tokens');
+      const results: ({ ok: true; account: AccountSummary } | { ok: false; error: string })[] = [];
+      for (const pair of pairs)
+        results.push(
+          await importToken(ctx, pair).then(
+            (account) => ({ ok: true as const, account }),
+            (error: unknown) => ({
+              ok: false as const,
+              error: error instanceof Error ? error.message : 'Could not add this account.',
+            }),
+          ),
+        );
+      return results;
     },
 
     // Slack's browser sign-in hands back a magic-login link, which onSignIn turns into the switch.

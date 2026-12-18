@@ -98,6 +98,15 @@ test('a name counts as present only where it reads as code', () => {
   );
 });
 
+test('a component Slack renamed counts as present under its new name', () => {
+  const { refs } = scanReferences("patchComponent('MenuFromTemplate', r);", 'x.ts');
+  assert.deepEqual(missingReferences(refs, ['(0, r.memo)(function MenuFromTemplateInner({ template })']), []);
+  assert.deepEqual(
+    missingReferences(refs, ['function Other(){}']).map((r) => r.name),
+    ['MenuFromTemplate'],
+  );
+});
+
 test('module file names never collide by case', () => {
   assert.notEqual(moduleFileName('abC').toLowerCase(), moduleFileName('ABc').toLowerCase());
   assert.equal(moduleFileName('Leo/'), ',leo%2f.js');
