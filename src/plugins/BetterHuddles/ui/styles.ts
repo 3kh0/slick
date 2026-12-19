@@ -1140,11 +1140,26 @@ export const CALL_WINDOW_CSS = `
   outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1);
   outline-offset: 2px;
 }
-.sbh-prejoin-who { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 0; font-size: 13px; opacity: 0.85; }
+.sbh-prejoin-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sbh-prejoin-who-toggle {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.sbh-prejoin-who-toggle:hover, .sbh-prejoin-who-toggle:focus-visible { background: var(--sbh-control-hover); outline: none; }
+.sbh-prejoin-who-toggle > svg { flex: none; margin-left: auto; opacity: 0.7; transition: transform 0.15s ease; }
+.sbh-prejoin-who-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.sbh-prejoin-people { display: flex; flex-direction: column; max-height: 180px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.sbh-prejoin-person {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 6px; border: 0; border-radius: 8px;
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.sbh-prejoin-person:hover, .sbh-prejoin-person:focus-visible { background: var(--sbh-control-hover); outline: none; }
+.sbh-prejoin-person > .sbh-prejoin-avatar { flex: none; }
+.sbh-prejoin-person > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbh-prejoin-stack { display: inline-flex; flex: none; }
 .sbh-prejoin-stack .sbh-prejoin-avatar { border: 2px solid var(--sbh-panel-bg); margin-left: -6px; font-size: 9px; }
 .sbh-prejoin-stack .sbh-prejoin-avatar:first-child { margin-left: 0; }
-.sbh-prejoin-who-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sbh-prejoin-who-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
 .sbh-prejoin-devices { display: flex; flex-direction: column; gap: 6px; }
 .sbh-prejoin-switch {
   display: flex;

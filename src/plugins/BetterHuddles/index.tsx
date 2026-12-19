@@ -539,6 +539,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           return React.useMemo(() => (key ? key.split(',') : []), [key]);
         }}
         useMember={members.useMember}
+        onOpenProfile={(userId) => {
+          session.close();
+          this.openProfile(userId);
+        }}
         anchor={anchor}
         onStart={(choice) => this.startFromPrejoin(session, choice)}
         onCancel={(refocus) => {
@@ -700,6 +704,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   /** Slack's own window, brought forward even from the call's window or picture in picture. */
+  private openProfile(userId: string) {
+    this.api.redux
+      .dispatchThunk('openProfile', { memberId: userId })
+      .catch((error: unknown) => console.warn('[slick] [Better Huddles] opening a profile failed:', error));
+  }
+
   private focusSlack() {
     if (this.api.loader !== 'electron') return window.focus();
     this.api.main.call('focusSlack').catch(() => window.focus());
@@ -876,9 +886,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       useMember: members.useMember,
       showProfile: (userId) => {
-        this.api.redux
-          .dispatchThunk('openProfile', { memberId: userId })
-          .catch((error: unknown) => console.warn('[slick] [Better Huddles] opening a profile failed:', error));
+        this.openProfile(userId);
         this.leaveCall();
         this.focusSlack();
       },

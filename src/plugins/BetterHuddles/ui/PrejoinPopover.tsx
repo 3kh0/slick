@@ -44,6 +44,7 @@ export interface PrejoinProps {
   /** Who's in the huddle already (a hook); empty when there's none to join. */
   useParticipants: () => string[];
   useMember: (userId: string) => SlackMember | undefined;
+  onOpenProfile: (userId: string) => void;
   /** The Huddle button it opens from; centered without one. */
   anchor: Element | null;
   onStart: (choice: PrejoinChoice) => void;
@@ -75,18 +76,63 @@ function Avatar({ userId, useMember, size }: { userId: string; useMember: Prejoi
   );
 }
 
-function WhoIsHere({ ids, useMember }: { ids: string[]; useMember: PrejoinProps['useMember'] }) {
+function WhoIsHere({
+  ids,
+  useMember,
+  onOpenProfile,
+}: {
+  ids: string[];
+  useMember: PrejoinProps['useMember'];
+  onOpenProfile: (userId: string) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
   return (
     <div className="sbh-prejoin-who">
-      <span className="sbh-prejoin-stack">
-        {ids.slice(0, 3).map((id) => (
-          <Avatar key={id} userId={id} useMember={useMember} size={22} />
-        ))}
-      </span>
-      <span className="sbh-prejoin-who-text">
-        <Names ids={ids} useMember={useMember} />
-      </span>
+      <button
+        type="button"
+        className="sbh-prejoin-who-toggle"
+        aria-expanded={open}
+        title={open ? 'Hide who’s here' : 'Show who’s here'}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="sbh-prejoin-stack">
+          {ids.slice(0, 3).map((id) => (
+            <Avatar key={id} userId={id} useMember={useMember} size={22} />
+          ))}
+        </span>
+        <span className="sbh-prejoin-who-text">
+          <Names ids={ids} useMember={useMember} />
+        </span>
+        <Icon name="chevron-down" size={14} />
+      </button>
+      {open && (
+        <ul className="sbh-prejoin-people">
+          {ids.map((id) => (
+            <li key={id}>
+              <Person userId={id} useMember={useMember} onOpen={() => onOpenProfile(id)} />
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
+  );
+}
+
+function Person({
+  userId,
+  useMember,
+  onOpen,
+}: {
+  userId: string;
+  useMember: PrejoinProps['useMember'];
+  onOpen: () => void;
+}) {
+  const name = memberDisplayName(useMember(userId));
+  return (
+    <button type="button" className="sbh-prejoin-person" title={`Open ${name}’s profile`} onClick={onOpen}>
+      <Avatar userId={userId} useMember={useMember} size={24} />
+      <span>{name}</span>
+    </button>
   );
 }
 
@@ -142,6 +188,7 @@ export function PrejoinPopover({
   videoPlan,
   useParticipants,
   useMember,
+  onOpenProfile,
   anchor,
   onStart,
   onCancel,
@@ -313,7 +360,7 @@ export function PrejoinPopover({
             </button>
           </div>
         </div>
-        {joining && <WhoIsHere ids={participants} useMember={useMember} />}
+        {joining && <WhoIsHere ids={participants} useMember={useMember} onOpenProfile={onOpenProfile} />}
         {otherDevice && (
           <button
             type="button"
