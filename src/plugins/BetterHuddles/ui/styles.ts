@@ -641,8 +641,18 @@ export const CALL_WINDOW_CSS = `
   user-select: text;
 }
 .sbh-window > .sbh-header { grid-area: 1 / 1 / 2 / -1; }
-.sbh-window > .sbh-body { grid-area: 2 / 1; }
-.sbh-window > .sbh-footer { grid-area: 3 / 1 / 4 / -1; }
+/* The stage runs under the controls, which fade it out; its tiles stay clear of them until it scrolls. */
+.sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; }
+.sbh-window > .sbh-footer {
+  grid-area: 3 / 1 / 4 / -1;
+  background: linear-gradient(to bottom, transparent, var(--sbh-stage-bg) 65%);
+  pointer-events: none;
+}
+.sbh-window > .sbh-footer > .sbh-controls, .sbh-window > .sbh-footer > .sbh-notice, .sbh-footer-end > * { pointer-events: auto; }
+.sbh-window > .sbh-body > .sbh-stage { padding-bottom: calc(12px + var(--sbh-footer-height, 0px)); }
+.sbh-window > .sbh-body .sbh-cc { bottom: calc(8px + var(--sbh-footer-height, 0px)); }
+.sbh-main-grid--scroll { overflow-x: hidden; overflow-y: auto; margin-bottom: calc(-12px - var(--sbh-footer-height, 0px)); }
+.sbh-grid-end { position: absolute; left: 0; width: 1px; height: calc(12px + var(--sbh-footer-height, 0px)); }
 .sbh-window--sidebar { grid-template-columns: minmax(0, 1fr) var(--sbh-sidebar-width, 400px); }
 .sbh-sidebar {
   position: relative;

@@ -3,6 +3,7 @@ import {
   DEFAULT_VIDEO_ASPECT_RATIO,
   fitGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
+  MIN_PARTICIPANT_TILE_HEIGHT,
   PARTICIPANT_ASPECT_RATIO,
   stageSections,
   stripTileSize,
@@ -62,7 +63,7 @@ interface StageProps {
 }
 
 export function Stage({ onToggleSettings }: StageProps) {
-  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowInvitedTiles, useInvitees } =
+  const { call, surface, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowInvitedTiles, useInvitees } =
     useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
@@ -113,15 +114,17 @@ export function Stage({ onToggleSettings }: StageProps) {
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
   const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
-  // Screen shares keep filling the stage so they stay readable.
-  const hasShare = main.some((entry) => entry.kind === 'video' && entry.tile.isContent);
-  const rects = fitGrid(
-    main.map(ratioOf),
-    mainWidth - 1,
-    mainHeight - 1,
-    TILE_GAP,
-    hasShare ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
+  // Screen shares keep filling the stage so they stay readable; a compacted one is a participant tile.
+  const hasShare = main.some(
+    (entry) => entry.kind === 'video' && entry.tile.isContent && !compactKeys.includes(entry.key),
   );
+  const rects = fitGrid(main.map(ratioOf), mainWidth - 1, mainHeight - 1, TILE_GAP, {
+    maxTileHeight: hasShare ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
+    // Picture in picture is too small to scroll.
+    minTileHeight: hasShare || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
+  });
+  const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
+  const scrolls = gridHeight > mainHeight;
   const sidebarSize = (entry: StageEntry) =>
     stacked
       ? { width: Math.floor(stripSize * ratioOf(entry)), height: stripSize }
@@ -197,12 +200,16 @@ export function Stage({ onToggleSettings }: StageProps) {
         </p>
       )}
       {main.length > 0 && (
-        <div className={expanded ? 'sbh-main-grid sbh-expanded-share' : 'sbh-main-grid'}>
+        <div
+          className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}
+        >
           {rects.map((rect, index) => (
             <div className="sbh-grid-cell" key={main[index].key} style={{ left: rect.x, top: rect.y }}>
               {renderTile(main[index], rect.width, rect.height)}
             </div>
           ))}
+          {/* Room to scroll the last row out from behind the controls. */}
+          {scrolls && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
         </div>
       )}
       {sidebar.length > 0 && (

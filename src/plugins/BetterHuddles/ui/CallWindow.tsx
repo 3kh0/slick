@@ -378,12 +378,28 @@ function PipWindow() {
   );
 }
 
+/** The footer's height, so the stage can run under it and keep its tiles clear of it. */
+function useFooterHeight(ref: React.RefObject<HTMLElement | null>, view: Window & typeof globalThis, shown: boolean) {
+  const [height, setHeight] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    setHeight(element?.offsetHeight ?? 0);
+    if (!element) return;
+    const observer = new view.ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, view, shown]);
+  return height;
+}
+
 function FullWindow() {
   const { call, conversationLabel, document: uiDocument, surface, useToolbar, useSidebar } = useHuddleUi();
   const sidebarPage = useSidebar();
   const state = useCallState();
   const view = uiDocument.defaultView!;
   const windowRef = React.useRef<HTMLElement>(null);
+  const footerRef = React.useRef<HTMLElement>(null);
+  const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
   const { autoHideControls } = useToolbar();
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
@@ -404,7 +420,13 @@ function FullWindow() {
     <section
       ref={windowRef}
       className={classes.join(' ')}
-      style={{ ...bounds, '--sbh-sidebar-width': `${sidebarLayout.width}px` } as React.CSSProperties}
+      style={
+        {
+          ...bounds,
+          '--sbh-sidebar-width': `${sidebarLayout.width}px`,
+          '--sbh-footer-height': `${footerHeight}px`,
+        } as React.CSSProperties
+      }
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <WindowHeader>
@@ -419,7 +441,7 @@ function FullWindow() {
         {state.status === 'connected' && state.captionsOn && <Captions />}
       </div>
       {state.status !== 'failed' && (
-        <footer className="sbh-footer">
+        <footer ref={footerRef} className="sbh-footer">
           {notice && (
             <p className="sbh-notice" role="status">
               {notice}

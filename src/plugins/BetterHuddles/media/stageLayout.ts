@@ -80,13 +80,16 @@ export function stripTileSize(ratios: number[], length: number, limit: number, g
 
 /** People's tiles stop growing at this height, so one person alone isn't a wall-sized photo. */
 export const MAX_PARTICIPANT_TILE_HEIGHT = 480;
+/** ...and stop shrinking at this one; past it the grid grows taller than the stage and scrolls. */
+export const MIN_PARTICIPANT_TILE_HEIGHT = 160;
 
+/** Tiles at the biggest size that fits, within the limits; rows start at the top when even the smallest overflows. */
 export function fitGrid(
   aspectRatios: number[],
   width: number,
   height: number,
   gap: number,
-  maxTileHeight = Infinity,
+  { maxTileHeight = Infinity, minTileHeight = 0 }: { maxTileHeight?: number; minTileHeight?: number } = {},
 ): TileRect[] {
   if (!aspectRatios.length || width <= 0 || height <= 0) return [];
   function pack(tileHeight: number) {
@@ -114,15 +117,19 @@ export function fitGrid(
     if (rows * candidate + (rows - 1) * gap <= height) low = candidate;
     else high = candidate;
   }
+  // Never so tall that one tile is wider than the stage.
+  const floor = Math.min(minTileHeight, maxTileHeight, Math.floor(width / Math.max(...aspectRatios)));
+  if (low < floor) low = floor;
   if (!low) return [];
   const { widths, plans, rows } = pack(low);
+  const top = Math.max(0, height - (rows * low + (rows - 1) * gap)) / 2;
   const rects: TileRect[] = Array(aspectRatios.length);
   let end = widths.length;
   for (let row = rows - 1; row >= 0; row--) {
     const start = plans[end].start;
     const rowWidth = widths.slice(start, end).reduce((sum, value) => sum + value, 0) + (end - start - 1) * gap;
     let x = Math.floor((width - rowWidth) / 2);
-    const y = Math.floor((height - (rows * low + (rows - 1) * gap)) / 2 + row * (low + gap));
+    const y = Math.floor(top + row * (low + gap));
     for (let index = start; index < end; index++) {
       rects[index] = { x, y, width: widths[index], height: low };
       x += widths[index] + gap;
