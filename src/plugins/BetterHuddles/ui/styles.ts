@@ -203,6 +203,25 @@ export const CALL_WINDOW_CSS = `
 .sbh-share-size:hover { background: #000d; }
 .sbh-share-expand:focus-visible { outline: 2px solid white; outline-offset: -3px; }
 .sbh-stage-status { margin: 0; font-size: 18px; opacity: 0.8; }
+.sbh-connecting {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 24px; text-align: center; pointer-events: none;
+}
+.sbh-connecting-avatar { position: relative; display: grid; margin-bottom: 18px; border-radius: 22%; }
+.sbh-connecting-avatar::before, .sbh-connecting-avatar::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  border: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); opacity: 0;
+  animation: sbh-connecting-pulse 2s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.sbh-connecting-avatar::after { animation-delay: 1s; }
+@keyframes sbh-connecting-pulse { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.45); opacity: 0; } }
+.sbh-connecting-icon {
+  display: grid; place-items: center; width: 96px; height: 96px; border-radius: 22%;
+  background: var(--sbh-tile-bg); color: var(--dt_color-content-pry, #ffffff);
+}
+.sbh-connecting strong { font-size: 18px; font-weight: 900; }
+.sbh-connecting > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .sbh-connecting-avatar::before, .sbh-connecting-avatar::after { animation: none; } }
 .sbh-tile {
   position: relative;
   flex: none;

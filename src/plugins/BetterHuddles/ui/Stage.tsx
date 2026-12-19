@@ -8,9 +8,32 @@ import {
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
+import { Avatar } from './HuddleCard.tsx';
+import { Icon } from './icons.tsx';
 import { StageTile } from './StageTile.tsx';
 
 const TILE_GAP = 12;
+
+/** While the call connects: you, a pulse, and which huddle it is. */
+function Connecting() {
+  const state = useCallState();
+  const { conversationLabel } = useHuddleUi();
+  return (
+    <div className="sbh-connecting" role="status">
+      <span className="sbh-connecting-avatar">
+        {state.localUserId ? (
+          <Avatar userId={state.localUserId} size={96} speaking={false} />
+        ) : (
+          <span className="sbh-connecting-icon">
+            <Icon name="headphones" size={36} />
+          </span>
+        )}
+      </span>
+      <strong>Connecting…</strong>
+      <span>Huddle in {conversationLabel(state.channelId)}</span>
+    </div>
+  );
+}
 
 function useElementSize(ref: React.RefObject<HTMLElement | null>) {
   const [size, setSize] = React.useState({ width: 0, height: 0 });
@@ -151,11 +174,7 @@ export function Stage({ onToggleSettings }: StageProps) {
         }
       }}
     >
-      {state.status === 'joining' && (
-        <p className="sbh-stage-status" role="status">
-          Connecting…
-        </p>
-      )}
+      {state.status === 'joining' && <Connecting />}
       {state.status === 'connected' && hideNonVideo && entries.length === 0 && (
         <p className="sbh-stage-status" role="status">
           No cameras or screen shares to show. Camera-off participants are hidden.

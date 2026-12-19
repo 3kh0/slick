@@ -348,6 +348,9 @@ export function createHuddleCall({
     let room: JoinedRoom | null = null;
     try {
       const candidates = teams();
+      // Your photo while connecting; rooms.join confirms which team (and so which you) it was.
+      if (candidates[0])
+        state.update((joining) => ({ ...joining, localUserId: joining.localUserId || candidates[0].userId }));
       log.add(
         'info',
         `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`,
