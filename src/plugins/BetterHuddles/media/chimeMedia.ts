@@ -75,13 +75,13 @@ function watchSpeakers(
       removeAttendee(attendeeId);
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
       userByAttendee.delete(attendeeId);
-      tracker.remove(userId);
+      tracker.remove(attendeeId);
       return;
     }
     if (userByAttendee.has(attendeeId)) return;
     userByAttendee.set(attendeeId, userId);
     audioVideo.realtimeSubscribeToVolumeIndicator(attendeeId, (_id, volume, muted) =>
-      tracker.update(userId, volume, muted),
+      tracker.update(attendeeId, volume, muted),
     );
   });
 }

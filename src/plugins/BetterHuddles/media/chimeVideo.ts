@@ -19,6 +19,7 @@ import { samePlan, type VideoPlan } from './videoEffects.ts';
 import {
   createTileTracker,
   mediaDeviceError,
+  sharerAttendeeId,
   slackUserIdFromExternalId,
   tileHasVideo,
   videoCapabilities,
@@ -103,9 +104,15 @@ function tileOwner(state: VideoTileState, localUserId: string): string | null {
   return slackUserIdFromExternalId(state.boundExternalUserId ?? undefined);
 }
 
+function tileAttendee(state: VideoTileState, localAttendeeId: string): string | null {
+  if (state.localTile) return localAttendeeId || null;
+  return state.boundAttendeeId ? sharerAttendeeId(state.boundAttendeeId) : null;
+}
+
 /** Mirrors Chime's tile events into the tracker (tiles without a stream, e.g. a stopped camera, are hidden). */
 function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) {
   const tracker = createTileTracker(options.callbacks.onTilesChanged);
+  const localAttendeeId = String(options.credentials.attendee.AttendeeId ?? '');
   audioVideo.addObserver({
     videoTileDidUpdate: (state) => {
       if (state.tileId === null) return;
@@ -113,6 +120,7 @@ function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) 
       tracker.upsert({
         tileId: state.tileId,
         userId: tileOwner(state, options.localUserId),
+        attendeeId: tileAttendee(state, localAttendeeId),
         isLocal: state.localTile,
         isContent: state.isContent,
       });

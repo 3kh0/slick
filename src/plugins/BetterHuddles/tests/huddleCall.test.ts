@@ -363,14 +363,21 @@ describe('huddleCall in a call', () => {
     const harness = setup();
     await harness.call.join('C1');
     const callbacks = harness.callbacks();
-    callbacks.onSpeaking(new Set(['U2']));
-    callbacks.onMutedChanged(new Set(['U3']));
-    callbacks.onParticipantsChanged(['U_ME', 'U2', 'U3']);
+    callbacks.onParticipantsChanged([
+      { attendeeId: 'me', userId: 'U_ME' },
+      { attendeeId: 'u2-laptop', userId: 'U2' },
+      { attendeeId: 'u2-phone', userId: 'U2' },
+      { attendeeId: 'u3', userId: 'U3' },
+    ]);
+    callbacks.onSpeaking(new Set(['u2-phone']));
+    callbacks.onMutedChanged(new Set(['u3']));
     callbacks.onTilesChanged([{ tileId: 1, userId: 'U2', isLocal: false, isContent: false }]);
     const state = harness.call.state.get();
     assert.deepEqual([...state.speaking], ['U2']);
-    assert.deepEqual([...state.mutedUsers], ['U3']);
+    assert.deepEqual([...state.speakingAttendees], ['u2-phone']);
+    assert.deepEqual([...state.mutedAttendees], ['u3']);
     assert.deepEqual(state.participants, ['U_ME', 'U2', 'U3']);
+    assert.equal(state.attendees.length, 4);
     assert.equal(state.tiles.length, 1);
   });
 

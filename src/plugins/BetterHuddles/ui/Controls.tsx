@@ -11,6 +11,7 @@ import {
 } from '../media/videoEffects.ts';
 import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
 import { useAudioDevices, useMediaDevices, type AudioChoice } from './AudioSettings.tsx';
+import { callAttendees } from './callText.ts';
 import { useCallState, useHuddleUi, usePreferences, type SidebarPage } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
 import { Dropdown } from './Dropdown.tsx';
@@ -615,7 +616,7 @@ export function SidebarTabs({ onControlError }: { onControlError: ControlError }
         icon="users"
         pressed={page === 'people'}
         tone={page === 'people' ? 'active' : 'default'}
-        badge={connected ? state.participants.length : false}
+        badge={connected ? callAttendees(state).length : false}
         badgeKind="count"
         disabled={!connected}
         onClick={() => void show('people')}

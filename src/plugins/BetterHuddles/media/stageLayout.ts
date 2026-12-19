@@ -1,43 +1,49 @@
-import type { VideoTile } from './mediaSession.ts';
+import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 /**
- * What the huddle window shows: one tile per participant (their camera, or
+ * What the huddle window shows: one tile per attendee, so someone on two
+ * devices shows twice as in Slack (their camera, or
  * their profile photo when it's off) plus a tile per screen share, laid out
  * at the biggest size that fits the window. Pure, so the layout is testable.
  */
 
 export type StageEntry =
-  | { kind: 'video'; key: string; tile: VideoTile; userId: string | null }
-  | { kind: 'photo'; key: string; userId: string };
+  | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
+  | { kind: 'photo'; key: string; userId: string; attendeeId: string };
 
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
 
 /**
- * Screen shares first, then each participant (camera if on, else photo), then
- * any camera Chime couldn't match to a participant so no video is ever dropped.
+ * Screen shares first, then each attendee (camera if on, else photo), you
+ * last, then any camera Chime couldn't match to an attendee so no video is ever dropped.
  */
 export function buildStageEntries(
   tiles: VideoTile[],
-  participantIds: string[],
-  localUserId: string,
+  attendees: CallAttendee[],
+  local: CallAttendee | null,
   options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string> } = {},
 ): StageEntry[] {
-  const people =
-    participantIds.includes(localUserId) || !localUserId ? [...participantIds] : [...participantIds, localUserId];
+  const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
+  if (local) people.push(local);
   const cameras = tiles.filter((tile) => !tile.isContent);
-  const shares: StageEntry[] = tiles
-    .filter((tile) => tile.isContent)
-    .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
-  const placed = new Set<number>();
-  const participants = people.map((userId): StageEntry => {
-    const camera = cameras.find((tile) => tile.userId === userId && !placed.has(tile.tileId));
-    if (!camera) return { kind: 'photo', key: `photo-${userId}`, userId };
-    placed.add(camera.tileId);
-    return { kind: 'video', key: `tile-${camera.tileId}`, tile: camera, userId };
+  const videoEntry = (tile: VideoTile): StageEntry => ({
+    kind: 'video',
+    key: `tile-${tile.tileId}`,
+    tile,
+    userId: tile.userId,
+    attendeeId: tile.attendeeId ?? null,
   });
-  const unmatched: StageEntry[] = cameras
-    .filter((tile) => !placed.has(tile.tileId))
-    .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
+  const shares = tiles.filter((tile) => tile.isContent).map(videoEntry);
+  const placed = new Set<number>();
+  const owns = (tile: VideoTile, attendee: CallAttendee) =>
+    tile.attendeeId ? tile.attendeeId === attendee.attendeeId : tile.userId === attendee.userId;
+  const participants = people.map((attendee): StageEntry => {
+    const camera = cameras.find((tile) => owns(tile, attendee) && !placed.has(tile.tileId));
+    if (!camera) return { kind: 'photo', key: `photo-${attendee.attendeeId}`, ...attendee };
+    placed.add(camera.tileId);
+    return { ...videoEntry(camera), userId: attendee.userId, attendeeId: attendee.attendeeId };
+  });
+  const unmatched = cameras.filter((tile) => !placed.has(tile.tileId)).map(videoEntry);
   const visibleParticipants = participants.filter(
     (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
   );

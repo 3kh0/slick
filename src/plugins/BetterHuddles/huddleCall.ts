@@ -4,7 +4,13 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
-import type { ChimeCredentials, MediaSession, MediaSessionFactory, VideoTile } from './media/mediaSession.ts';
+import type {
+  CallAttendee,
+  ChimeCredentials,
+  MediaSession,
+  MediaSessionFactory,
+  VideoTile,
+} from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
 import {
   addEffect,
@@ -25,6 +31,12 @@ import { createCallLog, describeError, type CallLog } from './callLog.ts';
 import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
 
+function usersOf(attendees: CallAttendee[], attendeeIds: ReadonlySet<string>): Set<string> {
+  return new Set(
+    attendees.filter((attendee) => attendeeIds.has(attendee.attendeeId)).map((attendee) => attendee.userId),
+  );
+}
+
 export type CallStatus = 'idle' | 'joining' | 'connected' | 'failed';
 
 export interface CallState {
@@ -32,15 +44,21 @@ export interface CallState {
   channelId: string;
   roomId: string;
   muted: boolean;
-  /** Slack user ids currently talking. */
+  /** Slack user ids currently talking, on any of their devices. */
   speaking: Set<string>;
-  /** Slack user ids with their microphone muted (from Chime; may lag a moment). */
-  mutedUsers: Set<string>;
+  /** Attendee ids currently talking. */
+  speakingAttendees: Set<string>;
+  /** Attendee ids with their microphone muted (from Chime; may lag a moment). */
+  mutedAttendees: Set<string>;
   raisedHands: Set<string>;
-  /** Slack user ids connected to the call (from Chime presence). */
+  /** Slack user ids connected to the call (from Chime presence), each once. */
   participants: string[];
+  /** Each connection to the call (someone on two devices is two), in join order. */
+  attendees: CallAttendee[];
   /** Your Slack user id in the team the call was joined with. */
   localUserId: string;
+  /** This device's attendee id, once rooms.join hands one out. */
+  localAttendeeId: string;
   /** Date.now() when audio connected. */
   connectedAt: number;
   /** Your video is on (the camera, or an effect that draws its own picture). */
@@ -83,9 +101,12 @@ export const IDLE_CALL: CallState = {
   roomId: '',
   muted: false,
   speaking: new Set(),
-  mutedUsers: new Set(),
+  speakingAttendees: new Set(),
+  mutedAttendees: new Set(),
   raisedHands: new Set(),
   participants: [],
+  attendees: [],
+  localAttendeeId: '',
   localUserId: '',
   connectedAt: 0,
   cameraOn: false,
@@ -256,11 +277,24 @@ export function createHuddleCall({
       startMuted: muted,
       log: log.add,
       callbacks: {
-        onSpeaking: (speaking) => patch({ speaking }),
-        onMutedChanged: (mutedUsers) => patch({ mutedUsers }),
+        onSpeaking: (speakingAttendees) =>
+          isCurrent() &&
+          state.update((current) => ({
+            ...current,
+            speakingAttendees,
+            speaking: usersOf(current.attendees, speakingAttendees),
+          })),
+        onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
         onTilesChanged: (tiles) => patch({ tiles }),
-        onParticipantsChanged: (participants) => patch({ participants }),
+        onParticipantsChanged: (attendees) =>
+          isCurrent() &&
+          state.update((current) => ({
+            ...current,
+            attendees,
+            participants: [...new Set(attendees.map((attendee) => attendee.userId))],
+            speaking: usersOf(attendees, current.speakingAttendees),
+          })),
         onScreenShareEnded: () => patch({ screenSharing: false }),
         onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
         onTranscript: (result) => {
@@ -330,6 +364,7 @@ export function createHuddleCall({
       const credentials = credentialsFrom(joined.result);
       logCredentials(credentials);
       const attendeeId = typeof credentials.attendee.AttendeeId === 'string' ? credentials.attendee.AttendeeId : '';
+      if (thisAttempt === attempt) state.update((joining) => ({ ...joining, localAttendeeId: attendeeId }));
       if (roomId && attendeeId) room = { team: joined.team, channelId, callId: roomId, attendeeId };
       if (thisAttempt !== attempt) {
         if (room) await tellSlackWeLeft(room, 'user_initiated');

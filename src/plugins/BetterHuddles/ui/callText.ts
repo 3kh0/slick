@@ -1,4 +1,16 @@
 import type { SlackChannel, SlackMember } from '$slick';
+import type { CallState } from '../huddleCall.ts';
+import type { CallAttendee } from '../media/mediaSession.ts';
+
+/** Everyone connected, each device separately, with you included even before Chime lists you. */
+export function callAttendees({
+  attendees,
+  localAttendeeId,
+  localUserId,
+}: Pick<CallState, 'attendees' | 'localAttendeeId' | 'localUserId'>): CallAttendee[] {
+  if (!localUserId || attendees.some((attendee) => attendee.attendeeId === localAttendeeId)) return attendees;
+  return [...attendees, { attendeeId: localAttendeeId, userId: localUserId }];
+}
 
 /** "3 min", "1 h 5 min": how long you've been in the huddle. */
 export function formatHuddleDuration(seconds: number): string {

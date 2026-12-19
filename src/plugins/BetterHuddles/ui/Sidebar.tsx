@@ -1,4 +1,5 @@
-import { memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
+import type { CallAttendee } from '../media/mediaSession.ts';
+import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { CaptionsPage } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
@@ -6,22 +7,22 @@ import { Icon } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
 
-function Person({ userId }: { userId: string }) {
+function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }) {
   const { useMember } = useHuddleUi();
   const state = useCallState();
   const member = useMember(userId);
   const name = memberDisplayName(member);
   const pronouns = memberPronouns(member);
-  const you = userId === state.localUserId;
-  const muted = you ? state.muted : state.mutedUsers.has(userId);
-  const speaking = state.speaking.has(userId) && !muted;
+  const you = attendeeId === state.localAttendeeId;
+  const muted = you ? state.muted : state.mutedAttendees.has(attendeeId);
+  const speaking = state.speakingAttendees.has(attendeeId) && !muted;
   return (
     <li className={`sbh-person${speaking ? ' sbh-person--speaking' : ''}`}>
       <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
       <span className="sbh-person-name">
         <strong>
           {name}
-          {you && ' (you)'}
+          {you ? ' (you)' : userId === state.localUserId && ' (you, another device)'}
         </strong>
         {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
       </span>
@@ -48,9 +49,7 @@ function Person({ userId }: { userId: string }) {
 function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
   const { showSidebar } = useHuddleUi();
   const state = useCallState();
-  const people = state.participants.includes(state.localUserId)
-    ? state.participants
-    : [...state.participants, state.localUserId].filter(Boolean);
+  const people = callAttendees(state);
   return (
     <div className="sbh-people" role="region" aria-label="People">
       <header className="sbh-sidebar-header">
@@ -77,8 +76,8 @@ function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
         Add people
       </button>
       <ul className="sbh-people-list">
-        {people.map((userId) => (
-          <Person key={userId} userId={userId} />
+        {people.map((attendee) => (
+          <Person key={attendee.attendeeId} attendee={attendee} />
         ))}
       </ul>
     </div>

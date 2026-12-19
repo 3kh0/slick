@@ -51,12 +51,11 @@ export function Stage({ onToggleSettings }: StageProps) {
   // Real stream shapes, learned from each <video> as it loads.
   const [videoRatios, setVideoRatios] = React.useState<Record<number, number>>({});
 
-  // Chime reports you first; Slack's room list shows you last, after the people
-  // already there. buildStageEntries appends the local user when they're missing from the list.
-  const others = state.participants.filter((userId) => userId !== state.localUserId);
+  // Chime reports you first; Slack's room list shows you last, after the people already there.
+  const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
   const entries =
     state.status === 'connected'
-      ? buildStageEntries(state.tiles, others, state.localUserId, { hideNonVideo, raisedHands: state.raisedHands })
+      ? buildStageEntries(state.tiles, state.attendees, local, { hideNonVideo, raisedHands: state.raisedHands })
       : [];
   const { expanded, main, sidebar } = stageSections(entries, expandedKey, compactKeys);
   React.useEffect(() => {
@@ -101,20 +100,26 @@ export function Stage({ onToggleSettings }: StageProps) {
   // Hidden (the window collapsed to its bar): ask for the smallest video layer.
   React.useEffect(() => () => call.setVideoDisplayHeight(0), [call]);
 
-  const isMuted = (userId: string | null) => {
-    if (!userId) return false;
-    return userId === state.localUserId ? state.muted : state.mutedUsers.has(userId);
+  const isLocal = (entry: StageEntry) =>
+    entry.attendeeId ? entry.attendeeId === state.localAttendeeId : entry.userId === state.localUserId;
+  const isMuted = (entry: StageEntry) => {
+    if (isLocal(entry)) return state.muted;
+    return Boolean(entry.attendeeId && state.mutedAttendees.has(entry.attendeeId));
   };
+  const isSpeaking = (entry: StageEntry) =>
+    entry.attendeeId
+      ? state.speakingAttendees.has(entry.attendeeId)
+      : Boolean(entry.userId && state.speaking.has(entry.userId));
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
       key={entry.key}
       entry={entry}
       width={width}
       height={height}
-      speaking={Boolean(entry.userId && state.speaking.has(entry.userId))}
-      muted={isMuted(entry.userId)}
+      speaking={isSpeaking(entry)}
+      muted={isMuted(entry)}
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
-      isYou={entry.userId === state.localUserId}
+      isYou={isLocal(entry)}
       mirrorOwn={mirrorOwn}
       expanded={entry.key === expanded?.key}
       compactShare={compactKeys.includes(entry.key)}

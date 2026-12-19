@@ -5,6 +5,7 @@
 import type { VideoTile } from '../media/mediaSession.ts';
 import {
   avatarHue,
+  callAttendees,
   avatarInitials,
   formatElapsed,
   memberDisplayName,
@@ -217,7 +218,7 @@ export function HuddleCard({ expanded, onToggle, wasDragged }: HuddleCardProps) 
         )}
         <span className="sbh-card-text">
           {connected ? (
-            <TalkingTitle speakers={speakers} count={state.participants.length} />
+            <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
           ) : (
             <strong>Connecting…</strong>
           )}

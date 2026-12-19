@@ -14,11 +14,17 @@ export interface ChimeCredentials {
   attendee: Record<string, unknown>;
 }
 
+/** One connection to the call: someone on two devices is two attendees. */
+export interface CallAttendee {
+  attendeeId: string;
+  userId: string;
+}
+
 export interface MediaCallbacks {
-  /** Slack user ids currently talking (including you). */
-  onSpeaking: (userIds: Set<string>) => void;
-  /** Slack user ids whose microphone is muted (as Chime reports it). */
-  onMutedChanged: (userIds: Set<string>) => void;
+  /** Attendee ids currently talking (including yours). */
+  onSpeaking: (attendeeIds: Set<string>) => void;
+  /** Attendee ids whose microphone is muted (as Chime reports it). */
+  onMutedChanged: (attendeeIds: Set<string>) => void;
   onRaisedHandsChanged: (userIds: Set<string>) => void;
   /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
   onEnded: (reason: string) => void;
@@ -26,8 +32,8 @@ export interface MediaCallbacks {
   onTilesChanged: (tiles: VideoTile[]) => void;
   /** Your screen share stopped on its own (e.g. the browser's "Stop sharing" button). */
   onScreenShareEnded: () => void;
-  /** Slack user ids connected to the call's audio, in join order (you included). */
-  onParticipantsChanged: (userIds: string[]) => void;
+  /** Attendees connected to the call's audio, in join order (you included). */
+  onParticipantsChanged: (attendees: CallAttendee[]) => void;
   /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
   onTranscript: (result: TranscriptResult) => void;
   /** The meeting's transcription started, stopped, failed… */
@@ -43,6 +49,8 @@ export interface VideoTile {
   tileId: number;
   /** Slack user the video belongs to; null when Chime's attendee id can't be mapped. */
   userId: string | null;
+  /** The attendee (device) it comes from; a screen share's is its sharer's. */
+  attendeeId?: string | null;
   isLocal: boolean;
   /** A screen share rather than a camera. */
   isContent: boolean;
@@ -110,25 +118,25 @@ function createReportedSet(onChange: (userIds: Set<string>) => void) {
 }
 
 /**
- * Tracks who's speaking (and who's muted) from per-user volume readings,
+ * Tracks who's speaking (and who's muted) from per-attendee volume readings,
  * reporting only changes; volume callbacks fire many times a second.
  * `muted: null` means Chime didn't say, so the muted state is left as it was.
  */
 export function createSpeakingTracker(
-  onSpeaking: (userIds: Set<string>) => void,
-  onMuted: (userIds: Set<string>) => void = () => {},
+  onSpeaking: (attendeeIds: Set<string>) => void,
+  onMuted: (attendeeIds: Set<string>) => void = () => {},
 ) {
   const setSpeaking = createReportedSet(onSpeaking);
   const setMuted = createReportedSet(onMuted);
 
   return {
-    update(userId: string, volume: number | null, muted: boolean | null = null): void {
-      if (muted !== null) setMuted(userId, muted);
-      setSpeaking(userId, !muted && (volume ?? 0) > SPEAKING_VOLUME);
+    update(attendeeId: string, volume: number | null, muted: boolean | null = null): void {
+      if (muted !== null) setMuted(attendeeId, muted);
+      setSpeaking(attendeeId, !muted && (volume ?? 0) > SPEAKING_VOLUME);
     },
-    remove(userId: string): void {
-      setSpeaking(userId, false);
-      setMuted(userId, false);
+    remove(attendeeId: string): void {
+      setSpeaking(attendeeId, false);
+      setMuted(attendeeId, false);
     },
   };
 }
@@ -136,28 +144,30 @@ export function createSpeakingTracker(
 // Chime's screen share joins as a second attendee with this suffix; it isn't a separate person.
 const CONTENT_ATTENDEE_SUFFIX = '#content';
 
+/** The attendee a screen share belongs to (its own attendee id ends in #content). */
+export function sharerAttendeeId(attendeeId: string): string {
+  return attendeeId.endsWith(CONTENT_ATTENDEE_SUFFIX)
+    ? attendeeId.slice(0, -CONTENT_ATTENDEE_SUFFIX.length)
+    : attendeeId;
+}
+
 /**
- * Who's in the call, from Chime attendee presence. One person can be connected
- * more than once (two devices, or a screen share attendee), so each user is
- * counted until their last attendee leaves. Reports only real changes.
+ * Who's in the call, from Chime attendee presence: each device separately, as
+ * Slack shows them, in join order. Reports only real changes.
  */
-export function createParticipantTracker(onChange: (userIds: string[]) => void) {
-  const attendeesByUser = new Map<string, Set<string>>();
+export function createParticipantTracker(onChange: (attendees: CallAttendee[]) => void) {
+  const attendees = new Map<string, string>();
+  const report = () => onChange([...attendees].map(([attendeeId, userId]) => ({ attendeeId, userId })));
 
   return {
     update(attendeeId: string, userId: string, present: boolean): void {
       if (attendeeId.endsWith(CONTENT_ATTENDEE_SUFFIX)) return;
-      const attendees = attendeesByUser.get(userId);
       if (present) {
-        if (attendees?.has(attendeeId)) return;
-        if (attendees) return void attendees.add(attendeeId);
-        attendeesByUser.set(userId, new Set([attendeeId]));
-        onChange([...attendeesByUser.keys()]);
-        return;
+        if (attendees.get(attendeeId) === userId) return;
+        attendees.set(attendeeId, userId);
+        return report();
       }
-      if (!attendees?.delete(attendeeId) || attendees.size > 0) return;
-      attendeesByUser.delete(userId);
-      onChange([...attendeesByUser.keys()]);
+      if (attendees.delete(attendeeId)) report();
     },
   };
 }
@@ -181,6 +191,7 @@ export function createTileTracker(onChange: (tiles: VideoTile[]) => void) {
       if (
         previous &&
         previous.userId === tile.userId &&
+        previous.attendeeId === tile.attendeeId &&
         previous.isLocal === tile.isLocal &&
         previous.isContent === tile.isContent
       )

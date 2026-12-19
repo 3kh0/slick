@@ -1,7 +1,7 @@
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import { Captions } from './Captions.tsx';
-import { formatHuddleDuration, peopleCountLabel } from './callText.ts';
+import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callText.ts';
 import { type SidebarPage, useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, SpeakerView } from './HuddleCard.tsx';
@@ -167,7 +167,7 @@ function useCallMeta(): string {
   const now = useNow(DURATION_TICK_MS, state.status === 'connected');
   if (state.status === 'failed') return 'Not connected';
   if (state.status !== 'connected') return 'Connecting…';
-  return `${peopleCountLabel(state.participants.length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
+  return `${peopleCountLabel(callAttendees(state).length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
 }
 
 interface HeaderButtonProps {

@@ -18,12 +18,13 @@ it('fits two cameras and two square photos beside a share, then scrolls for larg
   assert.equal(stripTileSize([16 / 9, 1], 320, 148, 12), 110);
 });
 
-const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId });
+const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId, attendeeId: userId });
 const video = (tileId: number, userId: string, isContent = false): StageEntry => ({
   kind: 'video',
   key: `tile-${tileId}`,
   tile: { tileId, userId, isLocal: false, isContent },
   userId,
+  attendeeId: userId,
 });
 
 function assertPacked(rects: TileRect[], width: number, height: number) {
