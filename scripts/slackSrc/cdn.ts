@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const CLIENT_URL = 'https://app.slack.com/client';
-const USER_AGENT =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+// Slack serves an "update your browser" page to an old Chrome, so claim the current release (one every 4 weeks).
+export function chromeMajor(now = Date.now()): number {
+  return 140 + Math.floor((now - Date.UTC(2025, 8, 2)) / (28 * 86_400_000));
+}
+const USER_AGENT = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeMajor()}.0.0.0 Safari/537.36`;
 
 export type ClientPage = {
   build: string;
@@ -13,6 +17,9 @@ export type ClientPage = {
 
 // The /client page's inline rspack runtime names the CDN path, the build and every async chunk.
 export function parseClientPage(html: string): ClientPage {
+  if (html.includes('id="deprecate_system"')) {
+    throw new Error(`Slack served its "update your browser" page; the user agent's Chrome version is too old`);
+  }
   const build = /cacheKey=(gantry-\d+)/.exec(html)?.[1];
   if (!build) throw new Error('no cacheKey in the page; has Slack changed how it loads its bundles?');
 
