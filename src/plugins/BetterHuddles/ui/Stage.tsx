@@ -212,6 +212,7 @@ export function Stage({ onToggleSettings }: StageProps) {
           {scrolls && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
         </div>
       )}
+      {scrolls && <div className="sbh-stage-fade" aria-hidden="true" />}
       {sidebar.length > 0 && (
         <aside
           className={stacked ? 'sbh-participant-strip sbh-participant-strip--horizontal' : 'sbh-participant-strip'}

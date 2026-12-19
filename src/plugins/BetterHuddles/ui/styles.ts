@@ -644,10 +644,30 @@ export const CALL_WINDOW_CSS = `
 /* The stage runs under the controls, which fade it out; its tiles stay clear of them until it scrolls. */
 /* Isolated, so tile rings and captions can't stack over the controls. */
 .sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; isolation: isolate; }
-.sbh-window > .sbh-footer {
-  grid-area: 3 / 1 / 4 / -1;
-  background: linear-gradient(to bottom, transparent, var(--sbh-stage-bg) 65%);
+.sbh-window > .sbh-footer { grid-area: 3 / 1 / 4 / -1; pointer-events: none; }
+/* While the grid scrolls: tiles ease out over a band starting above the controls. */
+.sbh-stage-fade {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--sbh-footer-height, 0px) + 72px);
   pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--sbh-stage-bg) 0%, transparent) 0%,
+    color-mix(in srgb, var(--sbh-stage-bg) 3%, transparent) 10%,
+    color-mix(in srgb, var(--sbh-stage-bg) 9%, transparent) 20%,
+    color-mix(in srgb, var(--sbh-stage-bg) 18%, transparent) 30%,
+    color-mix(in srgb, var(--sbh-stage-bg) 30%, transparent) 40%,
+    color-mix(in srgb, var(--sbh-stage-bg) 44%, transparent) 50%,
+    color-mix(in srgb, var(--sbh-stage-bg) 59%, transparent) 60%,
+    color-mix(in srgb, var(--sbh-stage-bg) 73%, transparent) 70%,
+    color-mix(in srgb, var(--sbh-stage-bg) 85%, transparent) 80%,
+    color-mix(in srgb, var(--sbh-stage-bg) 94%, transparent) 90%,
+    color-mix(in srgb, var(--sbh-stage-bg) 100%, transparent) 100%
+  );
 }
 .sbh-window > .sbh-footer > .sbh-controls, .sbh-window > .sbh-footer > .sbh-notice, .sbh-footer-end > * { pointer-events: auto; }
 .sbh-window > .sbh-body > .sbh-stage { padding-bottom: calc(12px + var(--sbh-footer-height, 0px)); }
@@ -987,7 +1007,7 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-cc {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   left: 16px;
   bottom: 8px;
   display: flex;
