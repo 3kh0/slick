@@ -81,7 +81,8 @@ function Line({ line, query, first }: { line: TranscriptLine; query: string; fir
 type SpeakerRow = Extract<TranscriptRow, { kind: 'speaker' }>;
 
 // Slack's hover card crashes outside its store, so only links inside InSlackScope get it.
-const InScope = React.createContext(false);
+let inScope: React.Context<boolean> | undefined;
+const InScope = () => (inScope ??= React.createContext(false));
 
 /** A name or photo that opens the person's profile in Slack, like a message's sender. */
 export function ProfileLink({
@@ -96,7 +97,7 @@ export function ProfileLink({
   children: React.ReactNode;
 }) {
   const { showProfile, getProfileHover } = useHuddleUi();
-  const hover = React.useContext(InScope) ? getProfileHover() : null;
+  const hover = React.useContext(InScope()) ? getProfileHover() : null;
   const link = (
     <button
       type="button"
@@ -115,9 +116,10 @@ function InSlackScope({ children }: { children: React.ReactNode }) {
   const { getProfileHover, document: uiDocument } = useHuddleUi();
   const Scope = getProfileHover()?.Scope;
   if (!Scope) return <>{children}</>;
+  const Provider = InScope().Provider;
   return (
     <Scope view={uiDocument.defaultView!}>
-      <InScope.Provider value>{children}</InScope.Provider>
+      <Provider value>{children}</Provider>
     </Scope>
   );
 }
