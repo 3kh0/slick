@@ -59,7 +59,8 @@ export const settings = {
   skipPreview: {
     type: 'boolean',
     label: 'Skip huddle preview',
-    description: 'Join a huddle as soon as you click without the preview. Incoming calls will still show it.',
+    description:
+      'Join a huddle as soon as you click without the preview. Right-click a Huddle or Join button to see the preview anyway. Incoming calls will still show it.',
     default: false,
   },
   participantSide: {

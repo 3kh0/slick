@@ -67,6 +67,10 @@ import { createValueStore } from './valueStore.ts';
 const HEADER_BUTTON = '.p-huddle_channel_header_button__container';
 // Slack's switch-huddle or thread confirmation can sit between the click and startHuddle.
 const SKIP_PREVIEW_MS = 60_000;
+// Buttons that start or join a huddle; right-clicking one shows the preview even when it's skipped.
+const JOIN_BUTTONS =
+  '[data-qa="huddle_channel_header_button__start_button"], [data-qa="huddle_msg_join_button"], .p-huddles_active_tile__button';
+const FIBER_HOPS = 30;
 
 type PrejoinSession = { channelId: string; otherDevice: boolean; close: () => void };
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
@@ -113,6 +117,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Picked from the popover's menu for the huddle that's starting.
   private huddleLayout: LayoutSetting | null = null;
   private skipPreviewFor: { channelId: string; time: number } | null = null;
+  private previewFor: string | null = null;
   private otherDeviceFor: { channelId: string; time: number } | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
@@ -185,6 +190,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.watchPlacement(call);
     this.patchSlackChrome();
     this.patchJoinedState(call);
+    document.addEventListener('contextmenu', (event) => this.previewOnRightClick(event), {
+      capture: true,
+      signal: this.api.signal,
+    });
     window.addEventListener(
       'pointerdown',
       (event) => (this.lastPointer = { target: event.target, focus: document.activeElement, time: performance.now() }),
@@ -193,7 +202,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
     this.api.redux.patchThunk('startHuddleWithConfirmation', (original) => (...args: unknown[]) => {
       const [request, ...rest] = args;
-      const skip = this.config.skipPreview && this.presentation ? takeOverRequest(request) : null;
+      const asked = takeOverRequest(request);
+      const forced = asked && this.previewFor === asked.channelId;
+      this.previewFor = null;
+      const skip = this.config.skipPreview && this.presentation && !forced ? asked : null;
       // Slack then calls startHuddle without the flag, so remember which huddle skips the popover.
       this.skipPreviewFor = skip && { channelId: skip.channelId, time: performance.now() };
       return original(skip ? withoutPreview(request) : request, ...rest);
@@ -745,6 +757,30 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!parts || !Thread) return null;
     this.slackThread = createSlackThread({ ...parts, Thread });
     return this.slackThread;
+  }
+
+  /** With the preview skipped, right-clicking a Huddle or Join button still shows it. */
+  private previewOnRightClick(event: MouseEvent) {
+    if (!this.config.skipPreview || !this.presentation) return;
+    const button = event.target instanceof Element ? event.target.closest(JOIN_BUTTONS) : null;
+    const channelId = button && this.channelOf(button);
+    if (!channelId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.previewFor = channelId;
+    this.api.redux
+      .dispatchThunk('startHuddleWithConfirmation', { channelId, entryPoint: 'channel_header_huddle_button' })
+      .catch((error: unknown) => console.warn('[slick] [Better Huddles] showing the huddle preview failed:', error));
+  }
+
+  private channelOf(element: Element): string | null {
+    let fiber = this.api.getFiberFromNode(element);
+    for (let hops = 0; fiber && hops < FIBER_HOPS; hops++, fiber = fiber.return) {
+      const props = fiber.memoizedProps as { channelId?: unknown; channel?: { id?: unknown } } | null;
+      const id = props?.channelId ?? props?.channel?.id;
+      if (typeof id === 'string' && id) return id;
+    }
+    return null;
   }
 
   /** Slack's hover card for people, as its messages show it. */
