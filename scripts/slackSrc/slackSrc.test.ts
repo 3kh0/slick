@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseClientPage } from './cdn.ts';
+import { chromeMajor, parseClientPage } from './cdn.ts';
 import { missingReferences, scanReferences } from './check.ts';
 import { formatModule, splitChunk } from './split.ts';
 import { moduleFileName } from './store.ts';
@@ -26,6 +26,16 @@ test('parseClientPage reads the build, CDN path, entry bundles and async chunks'
 test('parseClientPage says what is missing when Slack changes its loader', () => {
   assert.throws(() => parseClientPage('<html></html>'), /no cacheKey/);
   assert.throws(() => parseClientPage('cacheKey=gantry-1'), /no public path/);
+  assert.throws(
+    () => parseClientPage('<div id="deprecate_system" class="card"><h1>Please update your browser</h1></div>'),
+    /update your browser/,
+  );
+});
+
+test('the user agent claims a current Chrome', () => {
+  assert.equal(chromeMajor(Date.UTC(2025, 8, 2)), 140);
+  assert.equal(chromeMajor(Date.UTC(2025, 11, 2)), 143);
+  assert.equal(chromeMajor(Date.UTC(2026, 11, 19)), 156);
 });
 
 const CHUNK = `"use strict";(globalThis.rspackChunkGantryV2||=[]).push([["huddle"],{
