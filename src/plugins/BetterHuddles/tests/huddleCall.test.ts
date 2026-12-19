@@ -2,9 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { TranscriptResult } from '../captions.ts';
 import { createHuddleCall } from '../huddleCall.ts';
 import type { MediaCallbacks, MediaSession, MediaSessionOptions } from '../media/mediaSession.ts';
 import { ShaderCompileError } from '../media/shaderSource.ts';
+import type { VideoPlan } from '../media/videoEffects.ts';
 import { DEFAULT_PREFERENCES, type CallPreferences } from '../preferences.ts';
 import { SlackApiError, type TeamCredential } from '../slackApi.ts';
 
@@ -18,7 +20,8 @@ interface FakeMedia extends MediaSession {
   outputs: string[];
   muted: boolean[];
   camera: boolean[];
-  shaders: (string | null)[];
+  plans: VideoPlan[];
+  modes: string[];
   stopped: number;
 }
 
@@ -30,7 +33,10 @@ function setup({
   leaveError,
   shaderError,
   startTranscriptionError,
+  onTranscript,
+  images = [],
 }: {
+  images?: { id: string; url: string }[];
   joinResult?: unknown;
   joinError?: Error;
   mediaError?: Error;
@@ -38,6 +44,7 @@ function setup({
   leaveError?: Error;
   shaderError?: Error;
   startTranscriptionError?: Error;
+  onTranscript?: (roomId: string, result: TranscriptResult) => void;
 } = {}) {
   const saved: CallPreferences[] = [];
   const posts: { team: string; method: string; params: Record<string, unknown>; keepalive?: boolean }[] = [];
@@ -49,8 +56,13 @@ function setup({
   const holdPost: { method: string; release?: () => void } = { method: '' };
 
   const call = createHuddleCall({
-    preferences: { ...DEFAULT_PREFERENCES, shaderSource: 'void mainImage(out vec4 c, in vec2 p) {}' },
+    preferences: {
+      ...DEFAULT_PREFERENCES,
+      effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
+    },
+    backgroundImages: () => images,
     savePreferences: (preferences) => void saved.push(preferences),
+    onTranscript,
     teams: () => [TEAM],
     timeZone: () => 'Europe/London',
     join: (async (_teams: TeamCredential[], method: string, params: Record<string, unknown>) => {
@@ -80,23 +92,27 @@ function setup({
         outputs: [],
         muted: [],
         camera: [],
-        shaders: [],
+        plans: [],
+        modes: [],
         stopped: 0,
         setHandRaised: (raised) => options.callbacks.onRaisedHandsChanged(new Set(raised ? [options.localUserId] : [])),
         setMuted: (muted) => void media.muted.push(muted),
         setAudioInput: async (id) => void media.inputs.push(id),
         setAudioOutput: async (id) => void media.outputs.push(id),
+        setNoiseSuppression: async (mode) => void media.modes.push(mode),
+        watchInputLevel: () => () => {},
         setCamera: async (enabled) => {
           if (cameraError) throw cameraError;
           media.camera.push(enabled);
         },
-        setShader: async (source) => {
+        setVideoPlan: async (plan) => {
           if (shaderError) throw shaderError;
-          media.shaders.push(source);
+          media.plans.push(plan);
         },
         setScreenShare: async () => {},
         bindTile: () => {},
         unbindTile: () => {},
+        tileStream: () => null,
         setVideoDisplayHeight: () => {},
         stop: async () => void media.stopped++,
       };
@@ -161,6 +177,13 @@ describe('huddleCall join', () => {
     assert.equal(state.status, 'connected');
     assert.equal(state.roomId, 'R123');
     assert.equal(state.localUserId, 'U_ME');
+  });
+
+  it('joins alongside your other devices only when asked', async () => {
+    const { call, posts } = setup();
+    await call.join('C1', { multiDevice: true });
+    assert.deepEqual(posts[0].params, { channel_id: 'C1', regions: 'us-east-2', multidevice: true });
+    assert.equal(call.state.get().multiDevice, true);
   });
 
   it('starts muted when Slack asked for a muted join', async () => {
@@ -244,6 +267,30 @@ describe('huddleCall join', () => {
 });
 
 describe('huddleCall in a call', () => {
+  it('starts audio with the noise suppression setting and switches it live', async () => {
+    const { call, medias, mediaOptions, callbacks } = setup();
+    await call.setNoiseSuppression('browser');
+    await call.join('C1');
+    assert.equal(mediaOptions().noiseSuppression, 'browser');
+    await call.setNoiseSuppression('off');
+    await call.setNoiseSuppression('off');
+    assert.deepEqual(medias[0].modes, ['off']);
+    callbacks().onAudioProcessing({ active: 'browser', fallback: 'unsupported' });
+    assert.deepEqual(call.state.get().audioProcessing, { active: 'browser', fallback: 'unsupported' });
+  });
+
+  it('applies a noise suppression change made while audio was connecting', async () => {
+    const harness = setup();
+    harness.holdMedia.enabled = true;
+    const joining = harness.call.join('C1');
+    await new Promise((resolve) => setImmediate(resolve));
+    await harness.call.setNoiseSuppression('off');
+    harness.release();
+    await joining;
+    assert.equal(harness.mediaOptions().noiseSuppression, 'voiceFocus');
+    assert.deepEqual(harness.medias[0].modes, ['off']);
+  });
+
   it('switches microphone and speaker independently, preserves mute, and remembers both for the next call', async () => {
     const { call, medias, mediaOptions } = setup();
     await call.join('C1', { muted: true });
@@ -316,14 +363,21 @@ describe('huddleCall in a call', () => {
     const harness = setup();
     await harness.call.join('C1');
     const callbacks = harness.callbacks();
-    callbacks.onSpeaking(new Set(['U2']));
-    callbacks.onMutedChanged(new Set(['U3']));
-    callbacks.onParticipantsChanged(['U_ME', 'U2', 'U3']);
+    callbacks.onParticipantsChanged([
+      { attendeeId: 'me', userId: 'U_ME' },
+      { attendeeId: 'u2-laptop', userId: 'U2' },
+      { attendeeId: 'u2-phone', userId: 'U2' },
+      { attendeeId: 'u3', userId: 'U3' },
+    ]);
+    callbacks.onSpeaking(new Set(['u2-phone']));
+    callbacks.onMutedChanged(new Set(['u3']));
     callbacks.onTilesChanged([{ tileId: 1, userId: 'U2', isLocal: false, isContent: false }]);
     const state = harness.call.state.get();
     assert.deepEqual([...state.speaking], ['U2']);
-    assert.deepEqual([...state.mutedUsers], ['U3']);
+    assert.deepEqual([...state.speakingAttendees], ['u2-phone']);
+    assert.deepEqual([...state.mutedAttendees], ['u3']);
     assert.deepEqual(state.participants, ['U_ME', 'U2', 'U3']);
+    assert.equal(state.attendees.length, 4);
     assert.equal(state.tiles.length, 1);
   });
 
@@ -388,57 +442,67 @@ describe('huddle call log', () => {
   });
 });
 
-describe('huddleCall video effect', () => {
-  it('sends your saved shader, even with the camera off, and stops it again', async () => {
-    const { call, medias } = setup();
+describe('huddleCall video choices', () => {
+  it('starts the call with your camera, background and effect', async () => {
+    const { call, mediaOptions } = setup({ images: [{ id: 'bg-1', url: 'data:image/jpeg;base64,AA' }] });
+    await call.setBackground('bg-1');
+    await call.selectVideoInput('cam-2');
     await call.join('C1');
-    await call.toggleShader();
-    assert.equal(call.state.get().shaderOn, true);
-    assert.equal(call.state.get().cameraOn, false);
-    await call.toggleShader();
-    assert.deepEqual(medias[0].shaders, ['void mainImage(out vec4 c, in vec2 p) {}', null]);
-    assert.equal(call.state.get().shaderOn, false);
+    assert.deepEqual(mediaOptions().videoPlan, {
+      deviceId: 'cam-2',
+      background: { kind: 'image', id: 'bg-1', url: 'data:image/jpeg;base64,AA' },
+      effect: null,
+      camera: true,
+    });
   });
 
-  it("keeps the effect off when the shader doesn't compile", async () => {
-    const { call } = setup({ shaderError: new ShaderCompileError(["Error (line 1): 'x' : undeclared identifier"]) });
-    await call.join('C1');
-    await assert.rejects(call.toggleShader(), /didn't compile: Error \(line 1\)/);
-    assert.equal(call.state.get().shaderOn, false);
-  });
-
-  it('new shader code is saved, and sent straight away only while the effect is on', async () => {
+  it('switches the effect live while in a call, and remembers it', async () => {
     const { call, medias, saved } = setup();
     await call.join('C1');
-    await call.setShaderSource('first');
-    assert.deepEqual(medias[0].shaders, []);
-    await call.toggleShader();
-    await call.setShaderSource('second');
-    assert.deepEqual(medias[0].shaders, ['first', 'second']);
-    assert.deepEqual(
-      saved.map((preferences) => preferences.shaderSource),
-      ['first', 'second'],
-    );
+    await call.setEffect('fx-mine');
+    assert.equal(medias[0].plans.at(-1)?.effect?.id, 'fx-mine');
+    assert.equal(saved.at(-1)?.effectId, 'fx-mine');
   });
 
-  it('the effect is off again in the next call', async () => {
-    const { call } = setup();
+  it("keeps the previous effect when the new one doesn't compile", async () => {
+    const { call } = setup({ shaderError: new ShaderCompileError(["Error (line 1): 'x' : undeclared identifier"]) });
     await call.join('C1');
-    await call.toggleShader();
-    await call.leave();
-    await call.join('C2');
-    assert.equal(call.state.get().shaderOn, false);
+    await assert.rejects(call.setEffect('fx-mine'), /didn't compile: Error \(line 1\)/);
+    assert.equal(call.preferences.get().effectId, null);
+  });
+
+  it('saves new effects and changes to yours, using each one', async () => {
+    const { call, medias } = setup();
+    await call.join('C1');
+    const id = await call.saveNewEffect('Mine', 'void mainImage(out vec4 c, in vec2 p) { c = vec4(1.0); }');
+    assert.equal(call.preferences.get().effects.find((effect) => effect.id === id)?.name, 'Mine 2');
+    assert.equal(call.preferences.get().effectId, id);
+    await call.saveEffect('fx-mine', 'Renamed', 'void mainImage(out vec4 c, in vec2 p) {}');
+    assert.equal(call.preferences.get().effects[0].name, 'Renamed');
+    assert.equal(medias[0].plans.at(-1)?.effect?.id, 'fx-mine');
+  });
+
+  it('deleting the effect in use goes back to none', async () => {
+    const { call } = setup();
+    await call.setEffect('fx-mine');
+    await call.removeEffect('fx-mine');
+    assert.equal(call.preferences.get().effectId, null);
+    assert.deepEqual(call.preferences.get().effects, []);
   });
 });
 
 describe('huddleCall captions', () => {
-  const transcript = (resultId: string, text: string) => ({
+  const transcript = (resultId: string, text: string, isPartial = false) => ({
     resultId,
+    isPartial,
     words: [{ userId: 'U_OTHER', text, startMs: 1000, endMs: 1300 }],
   });
   const methods = (posts: { method: string }[]) => posts.map((post) => post.method);
+  const settle = async () => {
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  };
 
-  it('asks Slack to transcribe with the token rooms.join used, and keeps words only while captions are on', async () => {
+  it('asks Slack to transcribe with the token rooms.join used, and shows only what was said since', async () => {
     const { call, posts, callbacks } = setup();
     await call.join('C1');
     callbacks().onTranscript(transcript('r0', 'before'));
@@ -450,17 +514,79 @@ describe('huddleCall captions', () => {
       keepalive: undefined,
     });
     assert.equal(call.state.get().captionsOn, true);
+    assert.equal(call.state.get().transcriptionRequested, true);
+    assert.ok(call.state.get().captionsSince > 0);
     callbacks().onTranscript(transcript('r1', 'hello'));
     assert.deepEqual(
       call.state.get().captions.map((word) => word.text),
-      ['hello'],
+      ['before', 'hello'],
     );
     await call.toggleCaptions();
     assert.deepEqual(posts.at(-1)?.method, 'rooms.stopTranscription');
     assert.equal(call.state.get().captionsOn, false);
-    assert.deepEqual(call.state.get().captions, []);
-    callbacks().onTranscript(transcript('r2', 'after'));
-    assert.deepEqual(call.state.get().captions, []);
+    assert.equal(call.state.get().transcriptionRequested, false);
+  });
+
+  it('hands every result to the transcript, captions on or off', async () => {
+    const results: [string, string, boolean][] = [];
+    const { call, callbacks } = setup({
+      onTranscript: (roomId, result) => results.push([roomId, result.resultId, result.isPartial]),
+    });
+    await call.join('C1');
+    callbacks().onTranscript(transcript('r1', 'hel', true));
+    callbacks().onTranscript(transcript('r1', 'hello'));
+    assert.deepEqual(results, [
+      ['R123', 'r1', true],
+      ['R123', 'r1', false],
+    ]);
+    assert.equal(call.state.get().transcribing, true);
+  });
+
+  it('follows Chime’s transcription status, and forgets unfinished words when it stops', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onTranscriptionStatus({ state: 'started', languageCode: 'en-US', message: '' });
+    assert.equal(call.state.get().transcribing, true);
+    assert.equal(call.state.get().captionLanguage, 'en-US');
+    callbacks().onTranscript(transcript('r1', 'done'));
+    callbacks().onTranscript(transcript('r2', 'half', true));
+    callbacks().onTranscriptionStatus({ state: 'failed', languageCode: null, message: 'Quota' });
+    const state = call.state.get();
+    assert.equal(state.transcribing, false);
+    assert.equal(state.transcriptionFailure, 'Quota');
+    assert.equal(state.captionLanguage, 'en-US');
+    assert.deepEqual(
+      state.captions.map((word) => word.text),
+      ['done'],
+    );
+  });
+
+  it('asks Slack once for the captions and the Captions page, and releases it when neither wants it', async () => {
+    const { call, posts } = setup();
+    await call.join('C1');
+    await call.setTranscriptionWanted('page', true);
+    await call.toggleCaptions();
+    await call.toggleCaptions();
+    assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription']);
+    await call.setTranscriptionWanted('page', false);
+    assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription', 'rooms.stopTranscription']);
+    await call.setTranscriptionWanted('page', false);
+    assert.equal(methods(posts).length, 3);
+  });
+
+  it('doesn’t ask for transcription outside a huddle', async () => {
+    const { call, posts } = setup();
+    await call.setTranscriptionWanted('page', true);
+    assert.deepEqual(posts, []);
+  });
+
+  it('remembers reconnecting', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onReconnecting(true);
+    assert.equal(call.state.get().reconnecting, true);
+    callbacks().onReconnecting(false);
+    assert.equal(call.state.get().reconnecting, false);
   });
 
   it('turns captions back off and reports why when Slack refuses', async () => {
@@ -495,6 +621,7 @@ describe('huddleCall captions', () => {
     await call.join('C1');
     holdPost.method = 'rooms.startTranscription';
     const turningOn = call.toggleCaptions();
+    await settle();
     await call.leave();
     holdPost.method = '';
     holdPost.release?.();

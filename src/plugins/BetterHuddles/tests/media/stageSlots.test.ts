@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   fitGrid,
+  MAX_PARTICIPANT_TILE_HEIGHT,
+  MIN_PARTICIPANT_TILE_HEIGHT,
   stageSections,
   stripTileSize,
   tileTextScale,
@@ -18,12 +20,13 @@ it('fits two cameras and two square photos beside a share, then scrolls for larg
   assert.equal(stripTileSize([16 / 9, 1], 320, 148, 12), 110);
 });
 
-const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId });
+const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId, attendeeId: userId });
 const video = (tileId: number, userId: string, isContent = false): StageEntry => ({
   kind: 'video',
   key: `tile-${tileId}`,
   tile: { tileId, userId, isLocal: false, isContent },
   userId,
+  attendeeId: userId,
 });
 
 function assertPacked(rects: TileRect[], width: number, height: number) {
@@ -112,6 +115,39 @@ describe('stage tiling', () => {
     assert.equal(new Set(rects.map((rect) => rect.y)).size, 2);
     const lastRow = rects.filter((rect) => rect.y === rects.at(-1)!.y);
     assert.ok(Math.abs(lastRow[0].x - (1600 - lastRow.at(-1)!.x - lastRow.at(-1)!.width)) <= 1);
+  });
+
+  it('stops tiles growing past the cap and keeps them centered', () => {
+    const [alone] = fitGrid([1], 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT });
+    assert.deepEqual(alone, { x: 560, y: 210, width: 480, height: 480 });
+    const pair = fitGrid([1, 16 / 9], 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT });
+    assert.deepEqual(
+      pair.map((rect) => [rect.width, rect.height]),
+      [
+        [480, 480],
+        [853, 480],
+      ],
+    );
+    assert.equal(pair[0].y, pair[1].y);
+    assert.equal(fitGrid([1], 1600, 900, 12)[0].height, 900);
+    assert.equal(
+      fitGrid(Array(9).fill(1), 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT })[0].height,
+      310,
+    );
+  });
+
+  it('stops tiles shrinking past the minimum and lets the rows run past the bottom, starting at the top', () => {
+    const limits = { minTileHeight: MIN_PARTICIPANT_TILE_HEIGHT, maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT };
+    const rects = fitGrid(Array(20).fill(1), 800, 400, 12, limits);
+    assert.ok(rects.every((rect) => rect.width === 160 && rect.height === 160));
+    assert.equal(rects[0].y, 0);
+    assert.equal(new Set(rects.map((rect) => rect.y)).size, 5);
+    assert.equal(Math.max(...rects.map((rect) => rect.x + rect.width)) <= 800, true);
+    assert.equal(rects.at(-1)!.y, 4 * 172);
+    // Narrower than one minimum tile: the tile shrinks to the width instead of overflowing sideways.
+    assert.deepEqual(fitGrid([16 / 9], 200, 100, 12, limits)[0], { x: 0, y: 0, width: 199, height: 112 });
+    // Fits without hitting the minimum: unchanged.
+    assert.deepEqual(fitGrid([1, 1], 1600, 900, 12, limits), fitGrid([1, 1], 1600, 900, 12, { maxTileHeight: 480 }));
   });
 
   it('returns no tiles without usable space', () => {

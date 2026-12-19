@@ -10,7 +10,7 @@ export const defaultEnabled = false;
 const pin = (label: string, visible = false) => ({
   type: 'boolean' as const,
   label,
-  description: 'Show on the compact toolbar instead of under More options.',
+  description: 'Show on the toolbar instead of under More options.',
   default: visible,
 });
 
@@ -20,11 +20,9 @@ export const toolbarButtons = {
   pinShare: pin('Screen sharing', true),
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
-  pinFullscreen: pin('Full screen'),
-  pinSettings: pin('Huddle settings'),
-  pinThread: pin('Thread'),
   pinTopic: pin('Topic'),
   pinInvite: pin('Invite people'),
+  pinSettings: pin('Huddle settings'),
 };
 export type ToolbarButton = keyof typeof toolbarButtons;
 export const buttonKeys = Object.keys(toolbarButtons) as ToolbarButton[];
@@ -37,19 +35,32 @@ export const settings = {
   layout: {
     type: 'select',
     label: 'Open huddles as',
-    description: 'Separate windows are the default. Floating and minimized views inside Slack are optional.',
+    description: "Where a huddle shows when you start or join it. Its header buttons move it while you're in it.",
     default: 'separate',
     options: [
-      { value: 'separate', label: 'A separate window' },
-      { value: 'page', label: 'Inside Slack' },
-      { value: 'window', label: 'Floating inside Slack' },
-      { value: 'minimized', label: 'Minimized inside Slack' },
+      { value: 'page', label: 'In the Slack window' },
+      { value: 'minimized', label: 'Minimized in the Slack window' },
+      { value: 'separate', label: 'In a new window' },
+      { value: 'pip', label: 'Picture in picture', aliases: ['window'] },
+    ],
+  },
+  noiseSuppression: {
+    type: 'select',
+    label: 'Noise suppression',
+    description:
+      "Voice Focus is the noise suppression Slack's own huddles use. Where it can't run, the browser's is used instead.",
+    default: 'voiceFocus',
+    options: [
+      { value: 'voiceFocus', label: 'Voice Focus' },
+      { value: 'browser', label: 'Browser' },
+      { value: 'off', label: 'Off' },
     ],
   },
   skipPreview: {
     type: 'boolean',
     label: 'Skip huddle preview',
-    description: 'Join a huddle as soon as you click without the preview. Incoming calls will still show it.',
+    description:
+      'Join a huddle as soon as you click without the preview. Right-click a Huddle or Join button to see the preview anyway. Incoming calls will still show it.',
     default: false,
   },
   participantSide: {
@@ -65,6 +76,12 @@ export const settings = {
     type: 'boolean',
     label: 'Hide non-video participants',
     description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
+    default: false,
+  },
+  showInvitedTiles: {
+    type: 'boolean',
+    label: 'Show invited people as tiles',
+    description: "People invited to the huddle who haven't joined yet appear on the stage, faded, until they join.",
     default: false,
   },
   compactControls: {

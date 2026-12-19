@@ -4,10 +4,12 @@ import {
   avatarHue,
   avatarInitials,
   conversationLabel,
+  formatElapsed,
   formatHuddleDuration,
   memberDisplayName,
   memberPhotoUrl,
   peopleCountLabel,
+  talkingTitle,
 } from '../../ui/callText.ts';
 
 describe('formatHuddleDuration', () => {
@@ -85,5 +87,32 @@ describe('avatarHue / avatarInitials (no-photo tile)', () => {
   it('uses the first two letters, upper-cased', () => {
     assert.equal(avatarInitials('ada'), 'AD');
     assert.equal(avatarInitials('Z'), 'Z');
+  });
+});
+
+describe('formatElapsed', () => {
+  it('ticks as m:ss, then h:mm:ss', () => {
+    assert.equal(formatElapsed(0), '0:00');
+    assert.equal(formatElapsed(14 * 60 + 32.9), '14:32');
+    assert.equal(formatElapsed(3600 + 2 * 60 + 9), '1:02:09');
+    assert.equal(formatElapsed(-3), '0:00');
+  });
+});
+
+describe('talkingTitle', () => {
+  it('names one or two speakers and counts the rest', () => {
+    assert.equal(talkingTitle(['Mia'], 4), 'Mia is talking');
+    assert.equal(talkingTitle(['Mia', 'Sam'], 4), 'Mia and Sam are talking');
+    assert.equal(talkingTitle(['Mia', 'Sam', 'Alex'], 4), 'Mia and 2 others are talking');
+  });
+
+  it('speaks to you as you', () => {
+    assert.equal(talkingTitle(['You'], 2), 'You are talking');
+    assert.equal(talkingTitle(['Mia', 'You'], 2), 'Mia and you are talking');
+  });
+
+  it('gives the head count while nobody talks', () => {
+    assert.equal(talkingTitle([], 3), '3 people here');
+    assert.equal(talkingTitle([], 1), 'Just you');
   });
 });

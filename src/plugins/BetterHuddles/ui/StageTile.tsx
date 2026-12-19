@@ -57,12 +57,15 @@ interface NamePillProps {
   speaking: boolean;
   muted: boolean;
   screenShare: boolean;
+  /** "Invited" or "Joining soon" for someone who hasn't joined yet. */
+  invite: string;
 }
 
 /** "▮▮▮ Sofia Egan (they/them)"; bars animate while they talk. */
-function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProps) {
+function NamePill({ name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
   let indicator: React.ReactNode = null;
-  if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
+  if (invite) indicator = <Icon name="user-plus" size={14} />;
+  else if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
   else if (muted)
     indicator = (
       <span className="sbh-pill-muted" aria-label="Muted">
@@ -83,36 +86,20 @@ function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProp
       {indicator}
       <strong>{screenShare ? `${name}'s screen` : name}</strong>
       {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
+      {invite && <span className="sbh-pill-invite">{invite}</span>}
     </span>
   );
 }
 
-/** On your own tile: send your shader instead of your camera (works with the camera off too). */
-function ShaderToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
-  const label = active ? 'Stop your video effect' : 'Send your video effect';
-  return (
-    <button
-      type="button"
-      className={active ? 'sbh-corner-button sbh-corner-button--active' : 'sbh-corner-button'}
-      onClick={onToggle}
-      aria-pressed={active}
-      title={label}
-      aria-label={label}
-    >
-      <Icon name="sparkles" size={14} />
-    </button>
-  );
-}
-
-/** On your own tile, shown while you hover it: opens the video-effect editor. */
+/** On your own tile, shown while you hover it: opens the video effects editor. */
 function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       className="sbh-corner-button sbh-corner-button--on-hover"
       onClick={onClick}
-      title="Edit your video effect"
-      aria-label="Edit your video effect"
+      title="Edit video effects"
+      aria-label="Edit video effects"
     >
       <Icon name="settings" size={14} />
     </button>
@@ -128,9 +115,9 @@ export interface StageTileProps {
   handRaised: boolean;
   /** This tile is you (your camera, effect or photo). */
   isYou: boolean;
-  shaderOn: boolean;
+  /** Your own camera shows mirrored, like a mirror; not with an effect. */
+  mirrorOwn: boolean;
   onRatio: (aspectRatio: number) => void;
-  onToggleShader: () => void;
   onOpenSettings: () => void;
   compactShare: boolean;
   onToggleCompact: () => void;
@@ -146,9 +133,8 @@ export function StageTile({
   muted,
   handRaised,
   isYou,
-  shaderOn,
+  mirrorOwn,
   onRatio,
-  onToggleShader,
   onOpenSettings,
   compactShare,
   onToggleCompact,
@@ -164,11 +150,12 @@ export function StageTile({
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
   const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
   const talking = speaking && !isScreenShare;
+  const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
     media = (
-      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && !shaderOn} fit="contain" onRatio={onRatio} />
+      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} fit="contain" onRatio={onRatio} />
     );
   } else if (photoUrl && failedPhoto !== photoUrl) {
     media = (
@@ -199,7 +186,7 @@ export function StageTile({
 
   return (
     <figure
-      className={talking ? 'sbh-tile sbh-tile--speaking' : 'sbh-tile'}
+      className={`sbh-tile${talking ? ' sbh-tile--speaking' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
       {media}
@@ -231,7 +218,6 @@ export function StageTile({
       {isYou && !isScreenShare && (
         <div className="sbh-corner">
           <SettingsButton onClick={onOpenSettings} />
-          <ShaderToggle active={shaderOn} onToggle={onToggleShader} />
         </div>
       )}
       <figcaption className="sbh-caption">
@@ -246,6 +232,7 @@ export function StageTile({
           speaking={talking}
           muted={muted && !isScreenShare}
           screenShare={isScreenShare}
+          invite={invite}
         />
       </figcaption>
     </figure>

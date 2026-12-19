@@ -1,47 +1,66 @@
-import type { VideoTile } from './mediaSession.ts';
+import type { PendingInvitee, InviteStatus } from '../huddleInvite.ts';
+import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 /**
- * What the huddle window shows: one tile per participant (their camera, or
+ * What the huddle window shows: one tile per attendee, so someone on two
+ * devices shows twice as in Slack (their camera, or
  * their profile photo when it's off) plus a tile per screen share, laid out
  * at the biggest size that fits the window. Pure, so the layout is testable.
  */
 
 export type StageEntry =
-  | { kind: 'video'; key: string; tile: VideoTile; userId: string | null }
-  | { kind: 'photo'; key: string; userId: string };
+  | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
+  | { kind: 'photo'; key: string; userId: string; attendeeId: string }
+  | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus };
 
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
 
 /**
- * Screen shares first, then each participant (camera if on, else photo), then
- * any camera Chime couldn't match to a participant so no video is ever dropped.
+ * Screen shares first, then everyone with their camera on, then any camera Chime
+ * couldn't match to an attendee (so no video is ever dropped), then photos, then
+ * anyone invited who hasn't joined yet. You're last of the cameras or the photos.
  */
 export function buildStageEntries(
   tiles: VideoTile[],
-  participantIds: string[],
-  localUserId: string,
-  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string> } = {},
+  attendees: CallAttendee[],
+  local: CallAttendee | null,
+  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string>; invitees?: readonly PendingInvitee[] } = {},
 ): StageEntry[] {
-  const people =
-    participantIds.includes(localUserId) || !localUserId ? [...participantIds] : [...participantIds, localUserId];
+  const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
+  if (local) people.push(local);
   const cameras = tiles.filter((tile) => !tile.isContent);
-  const shares: StageEntry[] = tiles
-    .filter((tile) => tile.isContent)
-    .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
-  const placed = new Set<number>();
-  const participants = people.map((userId): StageEntry => {
-    const camera = cameras.find((tile) => tile.userId === userId && !placed.has(tile.tileId));
-    if (!camera) return { kind: 'photo', key: `photo-${userId}`, userId };
-    placed.add(camera.tileId);
-    return { kind: 'video', key: `tile-${camera.tileId}`, tile: camera, userId };
+  const videoEntry = (tile: VideoTile): Extract<StageEntry, { kind: 'video' }> => ({
+    kind: 'video',
+    key: `tile-${tile.tileId}`,
+    tile,
+    userId: tile.userId,
+    attendeeId: tile.attendeeId ?? null,
   });
-  const unmatched: StageEntry[] = cameras
-    .filter((tile) => !placed.has(tile.tileId))
-    .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
-  const visibleParticipants = participants.filter(
-    (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
+  const shares = tiles.filter((tile) => tile.isContent).map(videoEntry);
+  const placed = new Set<number>();
+  const owns = (tile: VideoTile, attendee: CallAttendee) =>
+    tile.attendeeId ? tile.attendeeId === attendee.attendeeId : tile.userId === attendee.userId;
+  const participants = people.map((attendee): StageEntry => {
+    const camera = cameras.find((tile) => owns(tile, attendee) && !placed.has(tile.tileId));
+    if (!camera) return { kind: 'photo', key: `photo-${attendee.attendeeId}`, ...attendee };
+    placed.add(camera.tileId);
+    return { ...videoEntry(camera), userId: attendee.userId, attendeeId: attendee.attendeeId };
+  });
+  const unmatched = cameras.filter((tile) => !placed.has(tile.tileId)).map(videoEntry);
+  const withVideo = participants.filter((entry) => entry.kind === 'video');
+  const photos = participants.filter(
+    (entry) => entry.kind !== 'video' && (!options.hideNonVideo || options.raisedHands?.has(entry.userId)),
   );
-  return [...shares, ...visibleParticipants, ...unmatched];
+  const invited = options.hideNonVideo
+    ? []
+    : (options.invitees ?? []).map(({ userId, status }): StageEntry => ({
+        kind: 'invited',
+        key: `invited-${userId}`,
+        userId,
+        attendeeId: null,
+        status,
+      }));
+  return [...shares, ...withVideo, ...unmatched, ...photos, ...invited];
 }
 
 export const PARTICIPANT_ASPECT_RATIO = 1;
@@ -60,7 +79,19 @@ export function stripTileSize(ratios: number[], length: number, limit: number, g
   return Math.min(limit, Math.max(96, fit));
 }
 
-export function fitGrid(aspectRatios: number[], width: number, height: number, gap: number): TileRect[] {
+/** People's tiles stop growing at this height, so one person alone isn't a wall-sized photo. */
+export const MAX_PARTICIPANT_TILE_HEIGHT = 480;
+/** ...and stop shrinking at this one; past it the grid grows taller than the stage and scrolls. */
+export const MIN_PARTICIPANT_TILE_HEIGHT = 160;
+
+/** Tiles at the biggest size that fits, within the limits; rows start at the top when even the smallest overflows. */
+export function fitGrid(
+  aspectRatios: number[],
+  width: number,
+  height: number,
+  gap: number,
+  { maxTileHeight = Infinity, minTileHeight = 0 }: { maxTileHeight?: number; minTileHeight?: number } = {},
+): TileRect[] {
   if (!aspectRatios.length || width <= 0 || height <= 0) return [];
   function pack(tileHeight: number) {
     const widths = aspectRatios.map((ratio) => Math.floor(tileHeight * ratio));
@@ -80,22 +111,26 @@ export function fitGrid(aspectRatios: number[], width: number, height: number, g
     return { widths, plans, rows: plans.at(-1)!.rows };
   }
   let low = 0;
-  let high = Math.floor(height) + 1;
+  let high = Math.floor(Math.min(height, maxTileHeight)) + 1;
   while (high - low > 1) {
     const candidate = Math.floor((low + high) / 2);
     const { rows } = pack(candidate);
     if (rows * candidate + (rows - 1) * gap <= height) low = candidate;
     else high = candidate;
   }
+  // Never so tall that one tile is wider than the stage.
+  const floor = Math.min(minTileHeight, maxTileHeight, Math.floor(width / Math.max(...aspectRatios)));
+  if (low < floor) low = floor;
   if (!low) return [];
   const { widths, plans, rows } = pack(low);
+  const top = Math.max(0, height - (rows * low + (rows - 1) * gap)) / 2;
   const rects: TileRect[] = Array(aspectRatios.length);
   let end = widths.length;
   for (let row = rows - 1; row >= 0; row--) {
     const start = plans[end].start;
     const rowWidth = widths.slice(start, end).reduce((sum, value) => sum + value, 0) + (end - start - 1) * gap;
     let x = Math.floor((width - rowWidth) / 2);
-    const y = Math.floor((height - (rows * low + (rows - 1) * gap)) / 2 + row * (low + gap));
+    const y = Math.floor(top + row * (low + gap));
     for (let index = start; index < end; index++) {
       rects[index] = { x, y, width: widths[index], height: low };
       x += widths[index] + gap;

@@ -1,9 +1,9 @@
 import { HUDDLE_TOPIC_MAX_LENGTH } from '../huddleTopic.ts';
 import { useCallState, useHuddleUi } from './context.ts';
-import { ControlButton } from './Controls.tsx';
+import type { DialogHandle } from './dialogs.ts';
 import { Icon } from './icons.tsx';
 
-export function HuddleTopic() {
+export function HuddleTopic({ handle }: { handle: React.Ref<DialogHandle> }) {
   const { call, loadTopic, setTopic } = useHuddleUi();
   const state = useCallState();
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -66,23 +66,23 @@ export function HuddleTopic() {
     }
   };
 
+  React.useImperativeHandle(handle, () => ({
+    open: () => {
+      const latest = call.state.get();
+      if (latest.status !== 'connected' || !latest.roomId) return;
+      roomId.current = latest.roomId;
+      edited.current = false;
+      setCurrent('');
+      setTopicText('');
+      setError('');
+      setOpen(true);
+      dialog.current?.showModal();
+      input.current?.focus();
+    },
+  }));
+
   return (
     <>
-      <ControlButton
-        label="Huddle topic"
-        icon="pencil"
-        disabled={state.status !== 'connected' || !state.roomId}
-        onClick={() => {
-          roomId.current = call.state.get().roomId;
-          edited.current = false;
-          setCurrent('');
-          setTopicText('');
-          setError('');
-          setOpen(true);
-          dialog.current?.showModal();
-          input.current?.focus();
-        }}
-      />
       <dialog ref={dialog} className="sbh-topic" aria-labelledby={`${id}-title`} onClose={() => setOpen(false)}>
         <form
           onSubmit={(event) => {

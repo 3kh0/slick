@@ -55,3 +55,33 @@ export async function completeInviteSearch(value: unknown): Promise<InviteMember
   const complete = pending ? await pending : [];
   return inviteSearchResults([...value, ...(Array.isArray(complete) ? complete : [])]);
 }
+
+export type InviteStatus = 'invited' | 'joining-soon';
+
+export interface PendingInvitee {
+  userId: string;
+  status: InviteStatus;
+}
+
+/** Who's been invited to a huddle and hasn't joined, from Slack's own state, as one key like `U1:invited,U2:joining-soon`. */
+export function pendingInviteeKey(state: any, roomId: string): string {
+  const pending = roomId ? state?.allCalls?.byId?.[roomId]?.pendingUsers : undefined;
+  if (!pending || typeof pending !== 'object') return '';
+  return Object.entries(pending)
+    .filter(([userId, status]) => /^[UW][A-Z0-9]+$/.test(userId) && typeof status === 'string' && status)
+    .map(([userId, status]) => `${userId}:${status === 'joining_soon' ? 'joining-soon' : 'invited'}`)
+    .join(',');
+}
+
+/** The invitees in a `pendingInviteeKey`, leaving out anyone already in the call. */
+export function parsePendingInvitees(key: string, present: Iterable<string>): PendingInvitee[] {
+  if (!key) return [];
+  const here = new Set(present);
+  return key
+    .split(',')
+    .map((part): PendingInvitee => {
+      const [userId, status] = part.split(':');
+      return { userId, status: status === 'joining-soon' ? 'joining-soon' : 'invited' };
+    })
+    .filter((invitee) => !here.has(invitee.userId));
+}

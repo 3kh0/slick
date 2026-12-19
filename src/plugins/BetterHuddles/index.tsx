@@ -1,31 +1,78 @@
 import { SlickPlugin } from '$slick';
-import { createHuddleCall, type HuddleCall } from './huddleCall.ts';
+import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
+import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
+import { createBackgroundLibrary } from './media/backgroundImages.ts';
+import { videoPlan } from './media/videoEffects.ts';
 import { createMediaSession } from './media/mediaSession.ts';
+import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { readPreviewSelection, type PreviewSelection } from './preview.ts';
+import { huddleParticipantKey, pickAnchor, routeChannelId } from './prejoin.ts';
 import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddleThread.ts';
 import {
+  createSlackScope,
   createSlackThread,
   isChildWindowProvider,
   isClipboardHandler,
   isModalContainer,
   isThreadPane,
   isWindowContext,
+  type SlackScopeParts,
   type SlackThreadProps,
 } from './slackThread.tsx';
-import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
+import { inviteHuddleMember, completeInviteSearch, parsePendingInvitees, pendingInviteeKey } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
-import { closePreparedWindows, TAKEN_OVER_THUNKS, takeOverRequest, withoutPreview } from './takeOver.ts';
+import {
+  MULTI_DEVICE_THUNK,
+  STOP_THUNK,
+  TOGGLE_THUNKS,
+  multiDeviceRequest,
+  TAKEN_OVER_THUNKS,
+  takeOverRequest,
+  thunkRequest,
+  withoutPreview,
+  type TakeOverRequest,
+} from './takeOver.ts';
 import { CallApp } from './ui/CallWindow.tsx';
+import {
+  isActiveCall,
+  isHuddleShortcut,
+  layoutAfterLeaving,
+  layoutForPlacement,
+  placementForLayout,
+  PLACEMENT_AFTER_CLOSE,
+  railTabState,
+  type CallSurface,
+  type InlineLayout,
+  type LayoutSetting,
+  type RailTabState,
+} from './ui/callNavigation.ts';
+import { RailTabTitle } from './ui/RailTab.tsx';
+import { HUDDLE_TAB_ID, isRailTabs, withHuddleTab, type RailTab } from './ui/railTabs.ts';
+import { SidebarDock } from './ui/SidebarDock.tsx';
 import { conversationLabel, memberDisplayName } from './ui/callText.ts';
-import { huddleUiContext, type HuddleUiServices } from './ui/context.ts';
+import { huddleUiContext, type HuddleUiServices, type ProfileHover, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
+import { createPipWindow } from './ui/pipWindow.ts';
+import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
+import { PIP_FRAME_PREFIX } from './ui/windowRect.ts';
+import { transcriptFileName, transcriptText } from './transcript.ts';
+import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
 
+// Slack's Huddle button in a conversation's header (with its "More call options" half).
+const HEADER_BUTTON = '.p-huddle_channel_header_button__container';
+// Slack's switch-huddle or thread confirmation can sit between the click and startHuddle.
+const SKIP_PREVIEW_MS = 60_000;
+// Buttons that start or join a huddle; right-clicking one shows the preview even when it's skipped.
+const JOIN_BUTTONS =
+  '[data-qa="huddle_channel_header_button__start_button"], [data-qa="huddle_msg_join_button"], .p-huddles_active_tile__button';
+const FIBER_HOPS = 30;
+
+type PrejoinSession = { channelId: string; otherDevice: boolean; close: () => void };
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
 type ReactDomClient = { createRoot: (container: Element) => ReactRoot };
 
@@ -48,10 +95,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Moving the call UI must not restart its media session.
   static readonly liveSettings = [
     'layout',
+    'noiseSuppression',
     'skipPreview',
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
+    'showInvitedTiles',
     'compactControls',
     'autoHideControls',
     ...meta.buttonKeys,
@@ -62,8 +111,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private host: HTMLElement | null = null;
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
-  private preview: PreviewSelection | null = null;
-  private previewWindow: Window | null = null;
+  private reactDom: ReactDomClient | null = null;
+  private prejoin: PrejoinSession | null = null;
+  // The last press, so the popover can open under the Huddle button that was clicked.
+  private lastPointer: { target: EventTarget | null; focus: Element | null; time: number } | null = null;
+  // Picked from the popover's menu for the huddle that's starting.
+  private huddleLayout: LayoutSetting | null = null;
+  private skipPreviewFor: { channelId: string; time: number } | null = null;
+  private previewFor: string | null = null;
+  private otherDeviceFor: { channelId: string; time: number } | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
   private readonly toolbar = createValueStore({
@@ -73,11 +129,36 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
-  private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
+  private readonly showInvitedTiles = createValueStore(false);
+  private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
+  private readonly layoutSetting = createValueStore<LayoutSetting>('separate');
+  private readonly inlineLayout = createValueStore<InlineLayout>('page');
+  // Which window the call is in right now (not the setting).
+  private readonly callSurface = createValueStore<CallSurface>('slack');
+  private readonly pipWindow = createPipWindow({
+    storage: localStorage,
+    float:
+      this.api.loader === 'electron'
+        ? (frameName, bounds, minimum, resizable) =>
+            this.api.main.call<boolean>('fitPip', frameName, bounds, minimum, resizable)
+        : undefined,
+  });
+  private readonly railTab = createValueStore<RailTabState>('hidden');
+  // Your background images, from plugin storage; they never leave this machine.
+  private readonly backgrounds = createBackgroundLibrary(this.api.storage);
+  // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
+  private slackUi: HuddleUiServices | null = null;
+  private unsubscribers: (() => void)[] = [];
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
+  private readonly sidebar = createValueStore<SidebarPage | null>(null);
+  // Every huddle's transcript, kept in plugin storage on this machine.
+  private readonly transcripts = createTranscriptStore();
+  // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
+  private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
   private slackThread: React.ComponentType<SlackThreadProps> | null = null;
+  private profileHover: ProfileHover | null = null;
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
@@ -87,74 +168,75 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
-    this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
+    this.layoutSetting.set(this.config.layout);
     const teams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
     const call = createHuddleCall({
       teams,
       createMedia: createMediaSession,
       preferences: loadPreferences(localStorage),
+      backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
+      onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });
     this.call = call;
-    const documents = new Set<Document>([document]);
-    this.api.onDocument((doc) => {
-      documents.add(doc);
-      doc.defaultView?.addEventListener('pagehide', () => documents.delete(doc), { once: true });
+    this.recordTranscript(call);
+    this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
+    void this.forgetSavedTranscripts();
+    this.backgrounds
+      .load()
+      .catch((error) => console.warn('[slick] [Better Huddles] your background images could not be read:', error));
+    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    void call.setNoiseSuppression(this.noiseSuppression.get());
+    this.watchPlacement(call);
+    this.patchSlackChrome();
+    this.patchJoinedState(call);
+    document.addEventListener('contextmenu', (event) => this.previewOnRightClick(event), {
+      capture: true,
+      signal: this.api.signal,
     });
-    this.api.patchComponent<{ channelId: string; onHuddleJoin: () => void }>(
-      'HuddleInviteWindowWithPreviewContent',
-      (Original) => (props) => (
-        <Original
-          {...props}
-          onHuddleJoin={() => {
-            const doc = [...documents].find(
-              (candidate) =>
-                !candidate.defaultView?.closed && candidate.defaultView?.name.includes(`huddle_${props.channelId}`),
-            );
-            const getDevices = this.api.getExport<() => unknown>(
-              (value: any) => typeof value === 'function' && value.name === 'getPrioritizedDeviceLists',
-            );
-            this.preview = readPreviewSelection(props.channelId, doc, getDevices?.());
-            this.previewWindow = doc?.defaultView ?? null;
-            props.onHuddleJoin();
-          }}
-        />
-      ),
+    window.addEventListener(
+      'pointerdown',
+      (event) => (this.lastPointer = { target: event.target, focus: document.activeElement, time: performance.now() }),
+      { capture: true, signal: this.api.signal },
     );
 
     this.api.redux.patchThunk('startHuddleWithConfirmation', (original) => (...args: unknown[]) => {
       const [request, ...rest] = args;
-      return original(this.config.skipPreview && this.presentation ? withoutPreview(request) : request, ...rest);
+      const asked = takeOverRequest(request);
+      const forced = asked && this.previewFor === asked.channelId;
+      this.previewFor = null;
+      const skip = this.config.skipPreview && this.presentation && !forced ? asked : null;
+      // Slack then calls startHuddle without the flag, so remember which huddle skips the popover.
+      this.skipPreviewFor = skip && { channelId: skip.channelId, time: performance.now() };
+      return original(skip ? withoutPreview(request) : request, ...rest);
+    });
+
+    this.api.redux.patchThunk(MULTI_DEVICE_THUNK, (original) => (...args: unknown[]) => {
+      const thunk = original(...args);
+      const request = multiDeviceRequest(args);
+      if (!request || !this.presentation || !this.reactDom || typeof thunk !== 'function') return thunk;
+      return new Proxy(thunk, {
+        apply: () => {
+          this.otherDeviceFor = { channelId: request.channelId, time: performance.now() };
+          request.onConfirm({ isMultiDevice: true, overrideJoinPreview: false });
+          return Promise.resolve();
+        },
+      });
     });
 
     for (const name of TAKEN_OVER_THUNKS) {
       this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
         const thunk = original(...args);
-        const request = takeOverRequest(args[0]);
+        const request = thunkRequest(name, args);
         // Until the window can render (or for huddles we can't join), Slack keeps its own huddle.
-        if (!request || !this.presentation || typeof thunk !== 'function') return thunk;
+        if (!request || !this.presentation || !this.reactDom || typeof thunk !== 'function') return thunk;
         // A proxy keeps whatever metadata Slack hangs on the thunk while replacing what it does.
         return new Proxy(thunk, {
           apply: () => {
-            const fromPreview = (args[0] as { fromJoinPreview?: boolean })?.fromJoinPreview === true;
-            const preview = fromPreview && this.preview?.channelId === request.channelId ? this.preview : null;
-            this.preview = null;
-            if (preview) this.previewWindow?.close();
-            this.previewWindow = null;
-            if (preview)
-              call.setAudioPreferences({
-                audioInputId: preview.audioInputId,
-                audioOutputId: preview.audioOutputId,
-              });
-            closePreparedWindows(args[0]);
-            this.presentation?.show(this.config.layout === 'separate');
-            void call.join(request.channelId, {
-              muted: preview?.muted ?? (request.muted || this.mutedByDefault()),
-              cameraOn: preview?.cameraOn,
-              cameraInputId: preview?.cameraInputId,
-            });
+            this.offerHuddle(request);
             return Promise.resolve();
           },
         });
@@ -190,21 +272,30 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
-    if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
-    if (changed.includes('layout') && this.call && this.call.state.get().status !== 'idle')
-      this.presentation?.show(this.config.layout === 'separate');
+    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    if (changed.includes('noiseSuppression'))
+      this.call
+        ?.setNoiseSuppression(this.noiseSuppression.get())
+        .catch((error) => console.warn('[slick] [Better Huddles] switching noise suppression failed:', error));
+    this.layoutSetting.set(this.config.layout);
   }
 
   async stop() {
-    this.preview = null;
-    this.previewWindow = null;
+    for (const unsubscribe of this.unsubscribers) unsubscribe();
+    this.unsubscribers = [];
+    this.slackUi = null;
+    this.railTab.set('hidden');
+    this.prejoin?.close();
+    this.huddleLayout = null;
     this.unsubscribeCall?.();
     this.unsubscribeCall = null;
     this.presentation?.dispose();
     this.presentation = null;
     this.thread.set(null);
+    this.sidebar.set(null);
     const call = this.call;
     this.call = null;
     try {
@@ -216,6 +307,340 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.root = null;
     this.host?.remove();
     this.host = null;
+  }
+
+  /** Transcripts used to be saved per huddle; they're only kept for the session now. */
+  private async forgetSavedTranscripts() {
+    const keys = await this.api.storage.keys().catch(() => [] as string[]);
+    await Promise.all(keys.filter((key) => key.startsWith('transcript:')).map((key) => this.api.storage.delete(key)));
+  }
+
+  /** Writes what happens in each huddle into its transcript, and keeps it transcribed while the Captions page is open. */
+  private recordTranscript(call: HuddleCall) {
+    let previous: CallState = call.state.get();
+    let pageWants = false;
+    const syncPage = () => {
+      const wants = this.sidebar.get() === 'captions' && call.state.get().status === 'connected';
+      if (wants === pageWants) return;
+      pageWants = wants;
+      if (wants) this.transcriptionError.set('');
+      call.setTranscriptionWanted('page', wants).catch((error) => {
+        if (wants) this.transcriptionError.set((error as Error).message);
+        console.warn('[slick] [Better Huddles] transcription for the Captions page failed:', error);
+      });
+    };
+    let captionsOn = false;
+    let captionsTimer: ReturnType<typeof setTimeout> | undefined;
+    let captionsChangedAt = 0;
+    const announceCaptions = () => {
+      captionsTimer = undefined;
+      const state = call.state.get();
+      const change = captionsChange(captionsOn, state);
+      if (!change) return;
+      captionsOn = state.transcribing;
+      this.transcripts.addEvents(state.roomId, [change], captionsChangedAt);
+    };
+    const onCall = () => {
+      const next = call.state.get();
+      if (next === previous) return;
+      const joined =
+        next.status === 'connected' && (previous.status !== 'connected' || previous.roomId !== next.roomId);
+      if (joined && next.roomId) {
+        this.transcripts.start(next.roomId, next.channelId);
+        captionsOn = false;
+      }
+      const events = callEvents(previous, next, Date.now());
+      if (events.length) this.transcripts.addEvents(next.roomId || previous.roomId, events);
+      if (next.status === 'connected' && next.transcribing !== previous.transcribing && !captionsTimer) {
+        captionsChangedAt = Date.now();
+        captionsTimer = setTimeout(announceCaptions, CAPTIONS_SETTLE_MS);
+      }
+      previous = next;
+      syncPage();
+    };
+    this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage), () =>
+      clearTimeout(captionsTimer),
+    );
+  }
+
+  private placement() {
+    return {
+      status: this.call?.state.get().status ?? 'idle',
+      surface: this.callSurface.get(),
+      inlineLayout: this.inlineLayout.get(),
+    } as const;
+  }
+
+  private watchPlacement(call: HuddleCall) {
+    const update = () => {
+      const next = railTabState(this.placement());
+      if (next !== this.railTab.get()) this.railTab.set(next);
+    };
+    for (const store of [call.state, this.callSurface, this.inlineLayout])
+      this.unsubscribers.push(store.subscribe(update));
+    update();
+  }
+
+  /** A starting huddle goes where the popover's menu or "Open huddles as" says. */
+  private showForLayout() {
+    const { surface, inlineLayout } = placementForLayout(this.huddleLayout ?? this.config.layout);
+    this.inlineLayout.set(inlineLayout);
+    this.presentation?.show(surface);
+  }
+
+  /** The full call over Slack's content area, or its own window (popped out or picture in picture) brought forward. */
+  private openCall = () => {
+    if (!this.call || !isActiveCall(this.call.state.get().status)) return;
+    const surface = this.callSurface.get();
+    if (surface !== 'slack') return this.presentation?.show(surface);
+    this.inlineLayout.set('page');
+    this.presentation?.show('slack');
+  };
+
+  /** From the call's own buttons: the next huddle opens where this one goes. */
+  private moveCall = (surface: CallSurface) => {
+    const from = this.callSurface.get();
+    const inlineLayout: InlineLayout = surface === 'slack' ? 'page' : this.inlineLayout.get();
+    this.inlineLayout.set(inlineLayout);
+    this.presentation?.show(surface);
+    // Asked for the call in Slack: bring Slack forward too (closing a window on its own never does).
+    if (surface === 'slack' && from !== 'slack') window.focus();
+    void this.api.settings.set('layout', layoutForPlacement({ surface, inlineLayout }));
+  };
+
+  /** Another rail tab or conversation was picked: the full call steps aside for the sidebar card. */
+  private leaveCall = () => {
+    const next = layoutAfterLeaving(this.placement());
+    if (next !== this.inlineLayout.get()) this.inlineLayout.set(next);
+  };
+
+  /**
+   * Slack's own client isn't in the huddle, so it says "Joined on another device".
+   * Its buttons are told otherwise for the huddle we're in, and their Leave hangs up ours.
+   */
+  private patchJoinedState(call: HuddleCall) {
+    const joinedChannel = () => {
+      const { status, channelId } = call.state.get();
+      return isActiveCall(status) ? channelId : '';
+    };
+    const useJoinedChannel = () => React.useSyncExternalStore(call.state.subscribe, joinedChannel);
+    const leave = (event: React.SyntheticEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void call.leave();
+    };
+
+    // Hands the channel header's Huddle button (a render function, not a component) what it shows.
+    this.api.patchComponent<{ channel?: { id?: string }; children: (trigger: object) => React.ReactNode }>(
+      'HuddleTrigger',
+      (Original) => (props) => {
+        const joined = useJoinedChannel();
+        if (!joined || props.channel?.id !== joined || typeof props.children !== 'function')
+          return <Original {...props} />;
+        const render = props.children;
+        return (
+          <Original {...props}>{(trigger: object) => render({ ...trigger, isUserOnAnotherDevice: false })}</Original>
+        );
+      },
+    );
+    // Its Leave only stops Slack's own huddle, so clicks on it are taken first.
+    this.api.patchComponent<{ channel?: { id?: string }; isUserInHuddle?: boolean; isUserOnAnotherDevice?: boolean }>(
+      'LiveHuddleButton',
+      (Original) => (props) => {
+        const joined = useJoinedChannel();
+        if (!joined || props.channel?.id !== joined) return <Original {...props} />;
+        return (
+          <span style={{ display: 'contents' }} onClickCapture={leave}>
+            <Original {...props} isUserInHuddle isUserOnAnotherDevice={false} />
+          </span>
+        );
+      },
+    );
+    for (const name of [STOP_THUNK, ...TOGGLE_THUNKS]) {
+      this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
+        const thunk = original(...args);
+        if (!joinedChannel() || typeof thunk !== 'function') return thunk;
+        return new Proxy(thunk, { apply: () => call.leave() });
+      });
+    }
+  }
+
+  /** The Huddle rail tab, the sidebar card, and Control-H. */
+  private patchSlackChrome() {
+    const { openCall, leaveCall, railTab } = this;
+    this.api.patchComponent<{ tabs: RailTab[]; currentTabId?: string }>('Tabs', (Original) => (props) => {
+      const state = React.useSyncExternalStore(railTab.subscribe, railTab.get);
+      const rail = isRailTabs(props.tabs);
+      const slackTab = props.currentTabId;
+      const previous = React.useRef(slackTab);
+      React.useEffect(() => {
+        if (!rail || previous.current === slackTab) return;
+        previous.current = slackTab;
+        leaveCall();
+      }, [rail, slackTab]);
+      const services = this.slackUi;
+      if (!rail || state === 'hidden' || !services) return <Original {...props} />;
+      const Provider = huddleUiContext().Provider;
+      const huddleTab: RailTab & Record<string, unknown> = {
+        id: HUDDLE_TAB_ID,
+        title: (
+          <Provider value={services}>
+            <RailTabTitle />
+          </Provider>
+        ),
+        'aria-label': 'Huddle',
+        'data-qa': 'tab_rail_slick_huddle_button',
+        className: 'p-tab_rail__button',
+        onClick: openCall,
+      };
+      return (
+        <Original
+          {...props}
+          tabs={withHuddleTab(props.tabs, huddleTab, state, leaveCall)}
+          currentTabId={state === 'selected' ? HUDDLE_TAB_ID : props.currentTabId}
+        />
+      );
+    });
+    // Slack's own huddle card renders here (inside a container that's hidden without a Slack huddle).
+    this.api.patchComponent('HuddleWorkspace', (Original) => (props) => {
+      const services = this.slackUi;
+      if (!services) return <Original {...props} />;
+      const Provider = huddleUiContext().Provider;
+      return (
+        <>
+          <Original {...props} />
+          <Provider value={services}>
+            <SidebarDock />
+          </Provider>
+        </>
+      );
+    });
+    // Rendered with the conversation on screen, so jumping elsewhere (Command-K…) also tucks the call away.
+    this.api.patchComponent<{ primaryView?: string }>('XWSHuddleSidebarFooter', (Original) => (props) => {
+      const previous = React.useRef(props.primaryView);
+      React.useEffect(() => {
+        if (previous.current === props.primaryView) return;
+        previous.current = props.primaryView;
+        leaveCall();
+      }, [props.primaryView]);
+      return <Original {...props} />;
+    });
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (!isHuddleShortcut(event) || !this.call || !isActiveCall(this.call.state.get().status)) return;
+        // Control-H deletes backwards in macOS text fields; during a huddle it opens the call instead.
+        event.preventDefault();
+        event.stopPropagation();
+        openCall();
+      },
+      { capture: true, signal: this.api.signal },
+    );
+  }
+
+  /** The pre-join popover, under the Huddle button that was clicked, or centered. */
+  private offerHuddle({ channelId, muted }: TakeOverRequest) {
+    const { call, reactDom } = this;
+    if (!call || !reactDom) return;
+    const current = call.state.get();
+    const fresh = (noted: { channelId: string; time: number } | null) =>
+      noted?.channelId === channelId && performance.now() - noted.time < SKIP_PREVIEW_MS;
+    const skip = fresh(this.skipPreviewFor);
+    const otherDevice = fresh(this.otherDeviceFor);
+    this.skipPreviewFor = null;
+    this.otherDeviceFor = null;
+    if (isActiveCall(current.status) && current.channelId === channelId) return this.openCall();
+    if (skip) {
+      this.prejoin?.close();
+      this.huddleLayout = null;
+      this.showForLayout();
+      void call.join(channelId, { muted: muted || this.mutedByDefault(), multiDevice: otherDevice });
+      return;
+    }
+    const open = this.prejoin;
+    open?.close();
+    // A second press of the same Huddle button closes it.
+    if (open?.channelId === channelId) return;
+
+    const recent = this.lastPointer && performance.now() - this.lastPointer.time < 2000 ? this.lastPointer : null;
+    const clicked = recent?.target instanceof Element ? recent.target.closest(HEADER_BUTTON) : null;
+    const headerButton =
+      [...document.querySelectorAll(HEADER_BUTTON)].find((button) => button.getBoundingClientRect().width > 0) ?? null;
+    const anchor = pickAnchor({ clicked, headerButton, viewChannelId: routeChannelId(location.pathname), channelId });
+    // A click on the Huddle button moved focus onto it; Escape goes back to where it was before.
+    const restoreFocus = clicked && recent ? recent.focus : document.activeElement;
+
+    const { members, channels, redux } = this.api;
+    const selfId = members.getCurrentMemberId() ?? '';
+    const host = document.createElement('div');
+    host.className = 'sbh-prejoin-host';
+    document.body.append(host);
+    const root = reactDom.createRoot(host);
+    const session: PrejoinSession = {
+      channelId,
+      otherDevice,
+      close: () => {
+        if (this.prejoin !== session) return;
+        this.prejoin = null;
+        root.unmount();
+        host.remove();
+      },
+    };
+    this.prejoin = session;
+    const preferences = call.preferences.get();
+    root.render(
+      <PrejoinPopover
+        conversation={conversationLabel(channels.getCachedChannel(channelId), (userId) => {
+          const member = members.getCachedMember(userId);
+          return member ? memberDisplayName(member) : undefined;
+        })}
+        selfId={selfId}
+        muted={muted || this.mutedByDefault()}
+        otherDevice={otherDevice}
+        defaultLayout={this.config.layout as LayoutSetting}
+        audioInputId={preferences.audioInputId}
+        audioOutputId={preferences.audioOutputId}
+        videoInputId={preferences.videoInputId}
+        videoPlan={(videoInputId) =>
+          videoPlan({ ...call.preferences.get(), videoInputId }, this.backgrounds.images.get())
+        }
+        useParticipants={() => {
+          const key = redux.useReduxState((state) => huddleParticipantKey(state, channelId, selfId)) ?? '';
+          return React.useMemo(() => (key ? key.split(',') : []), [key]);
+        }}
+        useMember={members.useMember}
+        onOpenProfile={(userId) => {
+          session.close();
+          this.openProfile(userId);
+        }}
+        anchor={anchor}
+        onStart={(choice) => this.startFromPrejoin(session, choice)}
+        onCancel={(refocus) => {
+          session.close();
+          if (refocus && restoreFocus instanceof HTMLElement && restoreFocus.isConnected) restoreFocus.focus();
+        }}
+      />,
+    );
+  }
+
+  /** Runs inside the Start click, so a new window or picture in picture can open. */
+  private startFromPrejoin(session: PrejoinSession, choice: PrejoinChoice) {
+    const call = this.call;
+    if (!call || this.prejoin !== session) return;
+    // Unmounting stops the preview's microphone and camera before the call opens them.
+    session.close();
+    call.setDevicePreferences({
+      audioInputId: choice.audioInputId,
+      audioOutputId: choice.audioOutputId,
+      videoInputId: choice.videoInputId,
+    });
+    this.huddleLayout = choice.layout;
+    this.showForLayout();
+    void call.join(session.channelId, {
+      muted: choice.muted,
+      cameraOn: choice.cameraOn,
+      multiDevice: !choice.switchDevice && session.otherDevice,
+    });
   }
 
   private mutedByDefault(): boolean {
@@ -234,30 +659,37 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private async mountWindow() {
     const reactDom = await this.api.waitForExport<ReactDomClient>(isReactDomClient);
+    this.reactDom = reactDom;
     if (!document.body)
       await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
     if (!this.api.isActive() || !this.call) return;
     const call = this.call;
     this.presentation = createCallPresentation({
       document,
-      open: () =>
-        window.open(
-          'about:blank',
-          `slick-huddle-${routeTeamId(location.pathname)}`,
-          'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
-        ),
-      mount: (doc, detached) => {
+      open: (surface) =>
+        surface === 'pip'
+          ? this.pipWindow.open(window, `${PIP_FRAME_PREFIX}${routeTeamId(location.pathname)}`)
+          : window.open(
+              'about:blank',
+              `slick-huddle-${routeTeamId(location.pathname)}`,
+              'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
+            ),
+      mount: (doc, surface) => {
+        const detached = surface !== 'slack';
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const host = doc.createElement('div');
         host.className = 'sbh-host';
         // Slack's react-modal hides this from screen readers while a menu or dialog is open in the window.
         if (detached) host.dataset.reactroot = '';
-        host.dataset.macDesktop = String(this.api.loader === 'electron' && navigator.platform.startsWith('Mac'));
+        const macDesktop = this.api.loader === 'electron' && navigator.platform.startsWith('Mac');
+        host.dataset.macDesktop = String(surface === 'popout' && macDesktop);
+        // The desktop half makes this window transparent on macOS, so the card's corners can be round.
+        if (surface === 'pip' && macDesktop) doc.documentElement.classList.add('sbh-pip-document');
         doc.body.append(host);
         const root = reactDom.createRoot(host);
         const Provider = huddleUiContext().Provider;
         root.render(
-          <Provider value={this.services(call, doc, detached)}>
+          <Provider value={this.services(call, doc, surface)}>
             <CallApp />
           </Provider>,
         );
@@ -271,51 +703,125 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           this.host = null;
         };
       },
-      onClose: () => void call.leave(),
-      onBlocked: () =>
-        console.warn('[slick] [Better Huddles] Allow pop-ups to open the huddle separately; showing it inside Slack.'),
+      // Closing the window never leaves the huddle, and never pulls Slack forward.
+      onClose: () => this.inlineLayout.set(PLACEMENT_AFTER_CLOSE.inlineLayout),
+      onBlocked: () => {
+        this.inlineLayout.set('page');
+        console.warn(
+          '[slick] [Better Huddles] Allow pop-ups to open the huddle in its own window; showing it inside Slack.',
+        );
+      },
+      onSurfaceChange: (surface) => this.callSurface.set(surface),
     });
-    this.presentation.show(false);
+    this.slackUi = this.services(call, document, 'slack');
+    this.presentation.show('slack');
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get().status;
     this.unsubscribeCall = call.state.subscribe(() => {
       const { status, roomId } = call.state.get();
       const thread = this.thread.get();
       if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
-      if (status === 'idle') this.presentation?.show(false);
-      else if (previous === 'idle') this.presentation?.show(this.config.layout === 'separate');
+      const page = this.sidebar.get();
+      if (page && (status !== 'connected' || (page === 'chat' && !this.thread.get()))) this.sidebar.set(null);
+      if (status === 'idle') this.presentation?.show('slack');
+      else if (previous === 'idle') {
+        this.showForLayout();
+        this.huddleLayout = null;
+      }
+      // The failure notice and its log don't fit the card.
+      else if (status === 'failed' && this.callSurface.get() === 'pip') {
+        this.inlineLayout.set('page');
+        this.presentation?.show('slack');
+      }
       previous = status;
     });
+  }
+
+  /** What Slack's own components need to render outside Slack's React tree. */
+  private slackScopeParts(): SlackScopeParts | null {
+    const Provider = this.api.getExport<any>(isChildWindowProvider);
+    const Modals = this.api.getExport<any>(isModalContainer);
+    const Clipboard = this.api.getExport<any>(isClipboardHandler);
+    const WindowContext = this.api.getExport<any>(isWindowContext);
+    if (!Provider || !Modals || !WindowContext) return null;
+    return {
+      Provider,
+      Modals,
+      Clipboard,
+      WindowContext,
+      teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
+    };
   }
 
   /** Slack's thread pane, once its chunk has loaded; until then threads open in Slack itself. */
   private findSlackThread() {
     if (this.slackThread) return this.slackThread;
-    const Provider = this.api.getExport<any>(isChildWindowProvider);
+    const parts = this.slackScopeParts();
     const Thread = this.api.getExport<any>(isThreadPane(this.api.getValueSource));
-    const Modals = this.api.getExport<any>(isModalContainer);
-    const Clipboard = this.api.getExport<any>(isClipboardHandler);
-    const WindowContext = this.api.getExport<any>(isWindowContext);
-    if (!Provider || !Thread || !Modals || !WindowContext) return null;
-    this.slackThread = createSlackThread({
-      Provider,
-      Thread,
-      Modals,
-      Clipboard,
-      WindowContext,
-      teamId: () => this.api.redux.getRawState()?.selfTeamIds?.teamId,
-    });
+    if (!parts || !Thread) return null;
+    this.slackThread = createSlackThread({ ...parts, Thread });
     return this.slackThread;
   }
 
-  private services(call: HuddleCall, doc: Document, detached: boolean): HuddleUiServices {
+  /** With the preview skipped, right-clicking a Huddle or Join button still shows it. */
+  private previewOnRightClick(event: MouseEvent) {
+    if (!this.config.skipPreview || !this.presentation) return;
+    const button = event.target instanceof Element ? event.target.closest(JOIN_BUTTONS) : null;
+    const channelId = button && this.channelOf(button);
+    if (!channelId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.previewFor = channelId;
+    this.api.redux
+      .dispatchThunk('startHuddleWithConfirmation', { channelId, entryPoint: 'channel_header_huddle_button' })
+      .catch((error: unknown) => console.warn('[slick] [Better Huddles] showing the huddle preview failed:', error));
+  }
+
+  private channelOf(element: Element): string | null {
+    let fiber = this.api.getFiberFromNode(element);
+    for (let hops = 0; fiber && hops < FIBER_HOPS; hops++, fiber = fiber.return) {
+      const props = fiber.memoizedProps as { channelId?: unknown; channel?: { id?: unknown } } | null;
+      const id = props?.channelId ?? props?.channel?.id;
+      if (typeof id === 'string' && id) return id;
+    }
+    return null;
+  }
+
+  /** Slack's hover card for people, as its messages show it. */
+  private findProfileHover() {
+    if (this.profileHover) return this.profileHover;
+    const parts = this.slackScopeParts();
+    const Trigger = this.api.getComponent<{ memberId: string; children: React.ReactNode }>('ProfileHoverTrigger');
+    if (!parts || !Trigger) return null;
+    this.profileHover = { Scope: createSlackScope(parts), Trigger };
+    return this.profileHover;
+  }
+
+  /** Slack's own window, brought forward even from the call's window or picture in picture. */
+  private openProfile(userId: string) {
+    this.api.redux
+      .dispatchThunk('openProfile', { memberId: userId })
+      .catch((error: unknown) => console.warn('[slick] [Better Huddles] opening a profile failed:', error));
+  }
+
+  private focusSlack() {
+    if (this.api.loader !== 'electron') return window.focus();
+    this.api.main.call('focusSlack').catch(() => window.focus());
+  }
+
+  private services(call: HuddleCall, doc: Document, surface: CallSurface): HuddleUiServices {
     const { members, channels } = this.api;
+    const nameOf = (userId: string) => {
+      const member = members.getCachedMember(userId);
+      return member ? memberDisplayName(member) : undefined;
+    };
     // rooms.join's token first, so room calls don't start with a team_is_restricted refusal
     const roomTeams = () =>
       preferTeam(candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname)), call.joinedTeam());
     const showThreadInSlack = async ({ channelId, threadTs }: ThreadTarget) => {
       await this.api.redux.dispatchThunk('showThread', { channelId, threadTs });
-      window.focus();
+      this.leaveCall();
+      this.focusSlack();
     };
     const fetchRoom = async (roomId: string) =>
       (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
@@ -323,15 +829,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
         this.inlineLayout.set(layout);
-        this.presentation?.show(false);
+        this.presentation?.show('slack');
         void this.api.settings.set('layout', layout);
       },
+      useCallSurface: () => React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get),
+      openCall: this.openCall,
       document: doc,
-      detached,
-      moveCall: (separate) => {
-        if (!separate) this.inlineLayout.set('page');
-        this.presentation?.show(separate);
-        void this.api.settings.set('layout', separate ? 'separate' : 'page');
+      surface,
+      moveCall: this.moveCall,
+      fitPip: (view, expanded) => this.pipWindow.fit(view, expanded),
+      rememberPip: (view, expanded) => this.pipWindow.remember(view, expanded),
+      useLayoutSetting: () => React.useSyncExternalStore(this.layoutSetting.subscribe, this.layoutSetting.get),
+      setLayoutSetting: (layout) => {
+        void this.api.settings.set('layout', layout);
       },
       call,
       searchInviteMembers: async (query, channelId) => {
@@ -378,11 +888,27 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           userId,
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
-      toggleThread: async () => {
+      useInvitees: () => {
+        const { roomId, participants, localUserId } = React.useSyncExternalStore(call.state.subscribe, call.state.get);
+        const key = this.api.redux.useReduxState((state) => pendingInviteeKey(state, roomId)) ?? '';
+        return React.useMemo(
+          () => parsePendingInvitees(key, [...participants, localUserId]),
+          [key, participants, localUserId],
+        );
+      },
+      useSidebar: () => React.useSyncExternalStore(this.sidebar.subscribe, this.sidebar.get),
+      showSidebar: async (page) => {
+        if (page !== 'chat') {
+          this.thread.update((thread) => thread && { ...thread, open: false });
+          this.sidebar.set(page);
+          return;
+        }
         const known = this.thread.get();
         if (known) {
           this.focusThreadComposer = !known.open;
-          return this.thread.set({ ...known, open: !known.open });
+          this.thread.set({ ...known, open: true });
+          this.sidebar.set('chat');
+          return;
         }
         const found = await findHuddleThread({
           getCall: call.state.get,
@@ -393,8 +919,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         if (!this.findSlackThread()) return showThreadInSlack(found);
         this.focusThreadComposer = true;
         this.thread.set({ ...found, open: true, seenReplies: null });
+        this.sidebar.set('chat');
       },
-      closeThread: () => this.thread.update((thread) => thread && { ...thread, open: false }),
       markThreadSeen: (replies) =>
         this.thread.update((thread) =>
           thread && thread.seenReplies !== replies ? { ...thread, seenReplies: replies } : thread,
@@ -411,22 +937,62 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       showThreadInSlack,
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
       getSlackThread: () => this.findSlackThread(),
+      getProfileHover: () => this.findProfileHover(),
       loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
       setTopic: async (roomId, topic) => {
-        await setHuddleTopic({
+        const renamed = await setHuddleTopic({
           getCall: call.state.get,
           roomId,
           topic,
           rename: (args) =>
             callWithFallback(roomTeams(), 'screenhero.rooms.rename', { room: args.roomId, room_name: args.topic }),
         });
+        this.transcripts.addEvents(roomId, [
+          { type: 'topic-changed', userId: call.state.get().localUserId, detail: renamed },
+        ]);
+      },
+      useTranscript: () => React.useSyncExternalStore(this.transcripts.current.subscribe, this.transcripts.current.get),
+      useTranscriptionError: () =>
+        React.useSyncExternalStore(this.transcriptionError.subscribe, this.transcriptionError.get),
+      downloadTranscript: async () => {
+        const transcript = this.transcripts.current.get();
+        if (!transcript) return;
+        const view = doc.defaultView ?? window;
+        const channel = channels.getCachedChannel(transcript.channelId);
+        const label = conversationLabel(channel, nameOf);
+        const conversation = label === 'Huddle' ? '' : label;
+        const text = transcriptText(transcript.entries, {
+          title: !conversation ? 'Huddle' : `Huddle ${channel?.is_im ? 'with' : 'in'} ${conversation}`,
+          nameOf: (userId) => nameOf(userId) ?? userId,
+          time: (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          date: (ms) =>
+            new Date(ms).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+          exportedAt: Date.now(),
+        });
+        const fileName = transcriptFileName(conversation, transcript.startedAt);
+        // Slack's desktop app drops downloads it didn't start itself.
+        if (this.api.loader === 'electron') {
+          const file = await this.api.main.call<string>('saveTranscript', fileName, text);
+          return {
+            name: file.split(/[\\/]/).pop() ?? fileName,
+            show: () => this.api.main.call('showTranscript', file),
+          };
+        }
+        const url = view.URL.createObjectURL(new view.Blob([text], { type: 'text/plain;charset=utf-8' }));
+        const link = Object.assign(doc.createElement('a'), { href: url, download: fileName });
+        doc.body.append(link);
+        link.click();
+        link.remove();
+        view.setTimeout(() => view.URL.revokeObjectURL(url), 60_000);
+        return { name: fileName, show: null };
       },
       useMember: members.useMember,
-      conversationLabel: (channelId) =>
-        conversationLabel(channels.getCachedChannel(channelId), (userId) => {
-          const member = members.getCachedMember(userId);
-          return member ? memberDisplayName(member) : undefined;
-        }),
+      showProfile: (userId) => {
+        this.openProfile(userId);
+        this.leaveCall();
+        this.focusSlack();
+      },
+      conversationLabel: (channelId) => conversationLabel(channels.getCachedChannel(channelId), nameOf),
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {
         void this.api.settings.set('participantSide', side);
@@ -439,6 +1005,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
       setHideNonVideo: (hide) => {
         void this.api.settings.set('hideNonVideo', hide);
+      },
+      useShowInvitedTiles: () => React.useSyncExternalStore(this.showInvitedTiles.subscribe, this.showInvitedTiles.get),
+      setShowInvitedTiles: (show) => {
+        void this.api.settings.set('showInvitedTiles', show);
+      },
+      useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
+      useBackgroundImages: () =>
+        React.useSyncExternalStore(this.backgrounds.images.subscribe, this.backgrounds.images.get),
+      addBackgroundImage: async (file) => (await this.backgrounds.add(file)).id,
+      removeBackgroundImage: (id) => this.backgrounds.remove(id),
+      setNoiseSuppression: (mode) => {
+        if (mode !== 'off') call.setDevicePreferences({ noiseSuppressionOn: mode });
+        void this.api.settings.set('noiseSuppression', mode);
       },
     };
   }

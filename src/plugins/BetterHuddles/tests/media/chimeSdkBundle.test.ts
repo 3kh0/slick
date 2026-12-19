@@ -33,10 +33,14 @@ async function bundledExports(specifier: string, sandbox: Record<string, unknown
 }
 
 const CLASSES = [
+  'BackgroundBlurVideoFrameProcessor',
+  'BackgroundReplacementVideoFrameProcessor',
+  'CanvasVideoFrameBuffer',
   'DefaultBrowserBehavior',
   'DefaultDeviceController',
   'DefaultEventController',
   'NoOpEventReporter',
+  'NoOpLogger',
   'DefaultMeetingSession',
   'MeetingSessionConfiguration',
   'VideoCodecCapability',
@@ -44,6 +48,8 @@ const CLASSES = [
   'VideoPreferences',
   'VideoPriorityBasedPolicy',
   'VideoPriorityBasedPolicyConfig',
+  'Versioning',
+  'VoiceFocusDeviceTransformer',
 ];
 
 describe('chimeSdk bundle', () => {

@@ -5,20 +5,51 @@ import type { ToolbarButton } from '../meta.ts';
 import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
-import type { InviteMember } from '../huddleInvite.ts';
+import type { InviteMember, PendingInvitee } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
-import type { SlackThreadProps } from '../slackThread.tsx';
+import type { SlackScopeProps, SlackThreadProps } from '../slackThread.tsx';
+
+export interface ProfileHover {
+  Scope: React.ComponentType<SlackScopeProps>;
+  Trigger: React.ComponentType<{ memberId: string; position?: string; children: React.ReactNode }>;
+}
+import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
+import type { NoiseSuppression } from '../media/voiceFocus.ts';
+import type { BackgroundImage } from '../media/videoEffects.ts';
+import type { Transcript } from '../transcriptStore.ts';
+
+export type SidebarPage = 'chat' | 'people' | 'captions';
+
+export interface SavedTranscript {
+  name: string;
+  show: (() => Promise<unknown>) | null;
+}
 
 export interface HuddleUiServices {
-  useInlineLayout: () => 'page' | 'window' | 'minimized';
-  setInlineLayout: (layout: 'page' | 'window' | 'minimized') => void;
+  useInlineLayout: () => InlineLayout;
+  /** Shows the call in Slack's window, full or tucked into the sidebar card. */
+  setInlineLayout: (layout: InlineLayout) => void;
   document: Document;
-  detached: boolean;
-  moveCall: (detached: boolean) => void;
+  /** Where this UI renders. */
+  surface: CallSurface;
+  /** Where the call is right now (a hook; the sidebar card uses it while the call is in another window). */
+  useCallSurface: () => CallSurface;
+  /** Shows the full call: inside Slack's content area, or by bringing its own window forward. */
+  openCall: () => void;
+  /** Moves the call to another surface and opens the next huddle there too. */
+  moveCall: (surface: CallSurface) => void;
+  /** Picture in picture: sizes its window for the card, or for the card with video above it. */
+  fitPip: (view: Window, expanded: boolean) => void;
+  /** Picture in picture: remembers where its window is, and its expanded size. */
+  rememberPip: (view: Window, expanded: boolean) => void;
+  /** The "Open huddles as" setting (a hook). */
+  useLayoutSetting: () => LayoutSetting;
+  setLayoutSetting: (layout: LayoutSetting) => void;
   call: HuddleCall;
-  /** Shows or hides the huddle thread: beside the call, or in Slack when it can't be embedded. */
-  toggleThread: () => Promise<void>;
-  closeThread: () => void;
+  /** Which sidebar page is open beside the stage (a hook). */
+  useSidebar: () => SidebarPage | null;
+  /** Opens a sidebar page, or closes the sidebar. Chat opens in Slack when the thread can't be embedded. */
+  showSidebar: (page: SidebarPage | null) => Promise<void>;
   markThreadSeen: (replies: number) => void;
   /** True once after the pane is opened from the toolbar, so its composer takes focus. */
   takeThreadFocus: () => boolean;
@@ -28,12 +59,24 @@ export interface HuddleUiServices {
   useReplyCount: (thread: ThreadTarget | null) => number | undefined;
   /** Slack's own thread pane, once Slick has found it. */
   getSlackThread: () => React.ComponentType<SlackThreadProps> | null;
+  /** Slack's profile hover card for a name or photo, and the scope it needs; null until Slick has found them. */
+  getProfileHover: () => ProfileHover | null;
   searchInviteMembers: (query: string, channelId: string) => Promise<InviteMember[]>;
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;
   inviteMember: (roomId: string, userId: string) => Promise<void>;
+  /** People invited to the huddle you're in who haven't joined yet, from Slack (a hook). */
+  useInvitees: () => PendingInvitee[];
   loadTopic: (roomId: string) => Promise<string>;
   setTopic: (roomId: string, topic: string) => Promise<void>;
+  /** The transcript of the huddle you're in (a hook). */
+  useTranscript: () => Transcript | null;
+  /** Why Slack wouldn't transcribe for the Captions page; '' otherwise (a hook). */
+  useTranscriptionError: () => string;
+  /** Saves the whole transcript as a .txt file in Downloads; `show` reveals it, where Slick can. */
+  downloadTranscript: () => Promise<SavedTranscript | undefined>;
+  /** Opens someone's profile in Slack, the way clicking a message's sender does. */
+  showProfile: (userId: string) => void;
   /** Slick's `members.useMember` (a hook: same call order every render). */
   useMember: (userId: string) => SlackMember | undefined;
   /** "#general" / a DM partner's name for a conversation id. */
@@ -46,6 +89,16 @@ export interface HuddleUiServices {
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;
+  useShowInvitedTiles: () => boolean;
+  setShowInvitedTiles: (show: boolean) => void;
+  /** The noise suppression setting, live (a hook). */
+  useNoiseSuppression: () => NoiseSuppression;
+  setNoiseSuppression: (mode: NoiseSuppression) => void;
+  /** Your background images (a hook). */
+  useBackgroundImages: () => readonly BackgroundImage[];
+  /** Downscales and keeps an image; rejects with a message for you. Resolves to its id. */
+  addBackgroundImage: (file: Blob) => Promise<string>;
+  removeBackgroundImage: (id: string) => Promise<void>;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.
@@ -70,4 +123,11 @@ export function useCallState(): CallState {
 export function usePreferences(): CallPreferences {
   const { call } = useHuddleUi();
   return React.useSyncExternalStore(call.preferences.subscribe, call.preferences.get);
+}
+
+/** Your own camera shows mirrored, unless an effect draws it. */
+export function useMirrorOwnVideo(): boolean {
+  const { call } = useHuddleUi();
+  usePreferences();
+  return call.videoPlan().effect === null;
 }

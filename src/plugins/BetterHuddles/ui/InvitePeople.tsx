@@ -1,7 +1,7 @@
 import type { InviteMember } from '../huddleInvite.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
-import { ControlButton } from './Controls.tsx';
+import type { DialogHandle } from './dialogs.ts';
 import { Icon } from './icons.tsx';
 
 function Avatar({ member }: { member: InviteMember }) {
@@ -24,7 +24,7 @@ function CurrentParticipant({ userId }: { userId: string }) {
   return <Avatar member={{ id: userId, name: memberDisplayName(member), avatarUrl: memberPhotoUrl(member) }} />;
 }
 
-export function InvitePeople() {
+export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
   const { call, searchInviteMembers, inviteMember, inviteDescription, copyHuddleLink } = useHuddleUi();
   const state = useCallState();
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -141,23 +141,23 @@ export function InvitePeople() {
     }
   };
 
+  React.useImperativeHandle(handle, () => ({
+    open: () => {
+      const latest = call.state.get();
+      if (latest.status !== 'connected' || !latest.roomId) return;
+      roomId.current = latest.roomId;
+      setQuery('');
+      setSelected([]);
+      setError('');
+      setNotice('');
+      setOpen(true);
+      dialog.current?.showModal();
+      search.current?.focus();
+    },
+  }));
+
   return (
     <>
-      <ControlButton
-        label="Add people"
-        icon="user-plus"
-        disabled={sending || state.status !== 'connected' || !state.roomId}
-        onClick={() => {
-          roomId.current = call.state.get().roomId;
-          setQuery('');
-          setSelected([]);
-          setError('');
-          setNotice('');
-          setOpen(true);
-          dialog.current?.showModal();
-          search.current?.focus();
-        }}
-      />
       <dialog
         ref={dialog}
         className="sbh-invite"

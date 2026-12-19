@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_CALL, type CallState } from '../huddleCall.ts';
-import { completeInviteSearch, inviteHuddleMember, inviteSearchResults } from '../huddleInvite.ts';
+import {
+  completeInviteSearch,
+  inviteHuddleMember,
+  inviteSearchResults,
+  parsePendingInvitees,
+  pendingInviteeKey,
+} from '../huddleInvite.ts';
 
 test('invite search accepts people, removes duplicates and excludes deactivated accounts and bots', () => {
   const person = { type: 'member', item: { id: 'U123', profile: { display_name: 'Test Person' } } };
@@ -109,4 +115,22 @@ test('combines local suggestions and Slack’s deferred remote results without d
     { id: 'U2', name: 'Remote' },
   ]);
   assert.deepEqual(await completeInviteSearch(undefined), []);
+});
+
+test('pending invitees come from the huddle Slack has stored, minus anyone already in the call', () => {
+  const state = {
+    allCalls: {
+      byId: { R1: { pendingUsers: { U2: 'pending', U3: 'joining_soon', U4: 'pending', bad: 'pending', U5: '' } } },
+    },
+  };
+  const key = pendingInviteeKey(state, 'R1');
+  assert.equal(key, 'U2:invited,U3:joining-soon,U4:invited');
+  assert.deepEqual(parsePendingInvitees(key, ['U4', 'U1']), [
+    { userId: 'U2', status: 'invited' },
+    { userId: 'U3', status: 'joining-soon' },
+  ]);
+  assert.equal(pendingInviteeKey(state, 'R9'), '');
+  assert.equal(pendingInviteeKey(state, ''), '');
+  assert.equal(pendingInviteeKey({ allCalls: { byId: { R1: {} } } }, 'R1'), '');
+  assert.deepEqual(parsePendingInvitees('', []), []);
 });

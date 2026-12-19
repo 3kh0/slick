@@ -1,4 +1,16 @@
 import type { SlackChannel, SlackMember } from '$slick';
+import type { CallState } from '../huddleCall.ts';
+import type { CallAttendee } from '../media/mediaSession.ts';
+
+/** Everyone connected, each device separately, with you included even before Chime lists you. */
+export function callAttendees({
+  attendees,
+  localAttendeeId,
+  localUserId,
+}: Pick<CallState, 'attendees' | 'localAttendeeId' | 'localUserId'>): CallAttendee[] {
+  if (!localUserId || attendees.some((attendee) => attendee.attendeeId === localAttendeeId)) return attendees;
+  return [...attendees, { attendeeId: localAttendeeId, userId: localUserId }];
+}
 
 /** "3 min", "1 h 5 min": how long you've been in the huddle. */
 export function formatHuddleDuration(seconds: number): string {
@@ -67,4 +79,22 @@ export function avatarHue(seed: string): number {
 /** The first two letters, upper-cased, shown when someone has no usable photo. */
 export function avatarInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
+}
+
+/** "4:07", "1:02:09": the card's ticking timer. */
+export function formatElapsed(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return hours ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
+}
+
+/** "Mia is talking", "Mia and Sam are talking", "Mia and 2 others are talking"; the head count while it's quiet. */
+export function talkingTitle(speakerNames: string[], participantCount: number): string {
+  const [first, second] = speakerNames;
+  if (!first) return participantCount > 1 ? `${peopleCountLabel(participantCount)} here` : 'Just you';
+  if (speakerNames.length === 1) return first === 'You' ? 'You are talking' : `${first} is talking`;
+  if (speakerNames.length === 2) return `${first} and ${second === 'You' ? 'you' : second} are talking`;
+  return `${first} and ${speakerNames.length - 1} others are talking`;
 }

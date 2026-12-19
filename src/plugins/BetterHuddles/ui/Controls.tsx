@@ -1,13 +1,34 @@
-// Mute, camera, screen share, captions, full screen, topic and leave, for the huddle you're in.
+// The call controls under the stage and the sidebar tabs beside them.
 
 import { buttonKeys, type ToolbarButton } from '../meta.ts';
-import { useCallState, useHuddleUi } from './context.ts';
+import { playTestTone } from '../media/audioDevices.ts';
+import {
+  effectChoices,
+  findEffect,
+  MAX_BACKGROUND_IMAGES,
+  selectedVideoInput,
+  videoInputChoices,
+} from '../media/videoEffects.ts';
+import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
+import { useAudioDevices, useMediaDevices, type AudioChoice } from './AudioSettings.tsx';
+import { callAttendees } from './callText.ts';
+import { useCallState, useHuddleUi, usePreferences, type SidebarPage } from './context.ts';
+import type { CallDialogs } from './dialogs.ts';
+import { Dropdown } from './Dropdown.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { HuddleTopic } from './HuddleTopic.tsx';
-import { InvitePeople } from './InvitePeople.tsx';
+import { Menu, MenuItem, usePopover } from './Menu.tsx';
 import { useThreadUnread } from './ThreadPane.tsx';
+import {
+  backgroundBlocker,
+  backgroundFailure,
+  BackgroundTiles,
+  EffectPicker,
+  PreviewVideo,
+  usePreviewStream,
+} from './VideoSettings.tsx';
 
-type Tone = 'default' | 'active' | 'warning' | 'danger';
+type Tone = 'default' | 'active' | 'off' | 'danger';
+type ControlError = (prefix: string, error: unknown) => void;
 
 interface ControlButtonProps {
   label: string;
@@ -18,12 +39,14 @@ interface ControlButtonProps {
   disabled?: boolean;
   /** A count, or `true` for a dot. */
   badge?: number | boolean;
+  /** `count` is a neutral tally (people here) rather than something new to look at. */
+  badgeKind?: 'alert' | 'count';
 }
 
-function Badge({ value }: { value: number | boolean }) {
+function Badge({ value, kind }: { value: number | boolean; kind: 'alert' | 'count' }) {
   if (!value) return null;
   return (
-    <span className="sbh-control-badge" aria-hidden="true">
+    <span className={`sbh-control-badge sbh-control-badge--${kind}`} aria-hidden="true">
       {typeof value === 'number' ? (value > 9 ? '9+' : value) : ''}
     </span>
   );
@@ -38,6 +61,7 @@ export function ControlButton({
   tone = 'default',
   disabled = false,
   badge = false,
+  badgeKind = 'alert',
 }: ControlButtonProps) {
   return (
     <button
@@ -49,46 +73,433 @@ export function ControlButton({
       aria-label={label}
       title={label}
     >
-      <Icon name={icon} size={22} />
-      <Badge value={badge} />
+      <Icon name={icon} size={20} />
+      <Badge value={badge} kind={badgeKind} />
     </button>
   );
 }
 
-function MuteButton() {
+/** Everything a toolbar button needs, so it can render as a button or as a More options item. */
+interface ControlSpec {
+  label: string;
+  icon: IconName;
+  onClick: () => void;
+  pressed?: boolean;
+  tone?: Tone;
+  disabled?: boolean;
+}
+
+function useControlSpecs(onControlError: ControlError, dialogs: CallDialogs): Record<ToolbarButton, ControlSpec> {
   const { call } = useHuddleUi();
   const state = useCallState();
+  const connected = state.status === 'connected';
+  const inRoom = connected && !!state.roomId;
+  const run = (prefix: string, control: () => Promise<void> | void) => () => {
+    try {
+      void Promise.resolve(control()).catch((error) => onControlError(prefix, error));
+    } catch (error) {
+      onControlError(prefix, error);
+    }
+  };
+  const raised = state.raisedHands.has(state.localUserId);
+  return {
+    pinMic: {
+      label: state.muted ? 'Unmute microphone' : 'Mute microphone',
+      icon: state.muted ? 'mic-off' : 'mic',
+      pressed: state.muted,
+      tone: state.muted ? 'off' : 'default',
+      disabled: !connected,
+      onClick: call.toggleMute,
+    },
+    pinCamera: {
+      label: state.cameraOn ? 'Turn camera off' : 'Turn camera on',
+      icon: state.cameraOn ? 'video' : 'video-off',
+      pressed: state.cameraOn,
+      tone: state.cameraOn ? 'active' : 'default',
+      disabled: !connected,
+      onClick: run("Couldn't change the camera", call.toggleCamera),
+    },
+    pinShare: {
+      label: state.screenSharing ? 'Stop sharing your screen' : 'Share your screen',
+      icon: state.screenSharing ? 'screen-share-off' : 'screen-share',
+      pressed: state.screenSharing,
+      tone: state.screenSharing ? 'active' : 'default',
+      disabled: !connected,
+      onClick: run("Couldn't change screen sharing", call.toggleScreenShare),
+    },
+    pinCaptions: {
+      label: state.captionsOn ? 'Turn off captions' : 'Turn on captions',
+      icon: 'captions',
+      pressed: state.captionsOn,
+      tone: state.captionsOn ? 'active' : 'default',
+      disabled: !connected,
+      onClick: run("Couldn't turn on captions", call.toggleCaptions),
+    },
+    pinHand: {
+      label: raised ? 'Lower hand' : 'Raise hand',
+      icon: 'hand',
+      pressed: raised,
+      tone: raised ? 'active' : 'default',
+      disabled: !connected,
+      onClick: run("Couldn't change your raised hand", call.toggleHand),
+    },
+    pinTopic: { label: 'Huddle topic', icon: 'pencil', disabled: !inRoom, onClick: dialogs.topic },
+    pinInvite: { label: 'Add people', icon: 'user-plus', disabled: !inRoom, onClick: dialogs.invite },
+    pinSettings: { label: 'Huddle settings', icon: 'settings', onClick: () => dialogs.settings() },
+  };
+}
+
+interface SplitControlProps {
+  menuLabel: string;
+  tone: Tone;
+  disabled?: boolean;
+  menuClassName?: string;
+  menu: (close: () => void) => React.ReactNode;
+  children: React.ReactNode;
+}
+
+/** A control with a chevron beside it that opens a menu of its options. */
+function SplitControl({ menuLabel, tone, disabled, menuClassName, menu, children }: SplitControlProps) {
+  const { open, setOpen, ref } = usePopover();
+  const toggle = React.useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
   return (
-    <ControlButton
-      label={state.muted ? 'Unmute microphone' : 'Mute microphone'}
-      icon={state.muted ? 'mic-off' : 'mic'}
-      pressed={state.muted}
-      tone={state.muted ? 'default' : 'warning'}
-      disabled={state.status !== 'connected'}
-      onClick={call.toggleMute}
+    <div ref={ref} className={`sbh-split sbh-split--${tone}`}>
+      <button
+        ref={toggle}
+        type="button"
+        className="sbh-split-toggle"
+        aria-label={menuLabel}
+        title={menuLabel}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="chevron-up" size={16} />
+      </button>
+      {children}
+      {open && (
+        <Menu label={menuLabel} onClose={close} align="start" className={menuClassName}>
+          {menu(close)}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+const METER_BARS = 5;
+
+/** A microphone level as bars; `watch` starts reading it (0..1) and returns a function that stops. */
+export function LevelBars({ watch }: { watch: ((onLevel: (level: number) => void) => () => void) | null }) {
+  const [bars, setBars] = React.useState(0);
+  React.useEffect(() => {
+    if (!watch) return;
+    const stop = watch((level) => setBars(Math.round(level * METER_BARS)));
+    return () => {
+      stop();
+      setBars(0);
+    };
+  }, [watch]);
+  return (
+    <span className="sbh-level" aria-hidden="true">
+      {Array.from({ length: METER_BARS }, (_, index) => (
+        <i key={index} className={index < bars ? 'sbh-level-on' : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** Your microphone's live level, muted or not, so you can check it hears you. */
+function InputLevel() {
+  const { call } = useHuddleUi();
+  const connected = useCallState().status === 'connected';
+  return <LevelBars watch={connected ? call.watchInputLevel : null} />;
+}
+
+function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
+  const [playing, setPlaying] = React.useState(false);
+  const test = async () => {
+    setPlaying(true);
+    try {
+      await playTestTone(sinkId);
+    } catch (error) {
+      onControlError("Couldn't play the test sound", error);
+    } finally {
+      setPlaying(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="sbh-menu-mini-button"
+      tabIndex={-1}
+      disabled={playing}
+      aria-label="Play a test sound"
+      onClick={() => void test()}
+    >
+      Test
+    </button>
+  );
+}
+
+interface DevicePickerProps {
+  label: string;
+  icon: IconName;
+  choices: AudioChoice[];
+  selected: string;
+  disabled: boolean;
+  onChoose: (deviceId: string) => void;
+  /** Reachable with Tab, outside a menu. */
+  tabbable?: boolean;
+  /** Shown before the chevron, such as a level meter. */
+  adornment?: React.ReactNode;
+}
+
+/** One row showing the current device; it opens a dropdown of the devices. */
+export function DevicePicker({
+  label,
+  icon,
+  choices,
+  selected,
+  disabled,
+  onChoose,
+  tabbable,
+  adornment,
+}: DevicePickerProps) {
+  return (
+    <Dropdown
+      label={label}
+      icon={icon}
+      options={choices.map((choice) => ({ value: choice.deviceId, label: choice.label }))}
+      selected={selected}
+      disabled={disabled}
+      onChoose={onChoose}
+      tabbable={tabbable}
+      adornment={adornment}
     />
   );
 }
 
-function HandButton({ onControlError }: Pick<ControlsProps, 'onControlError'>) {
-  const { call } = useHuddleUi();
+function NoiseSuppressionSwitch() {
+  const { useNoiseSuppression, setNoiseSuppression } = useHuddleUi();
   const state = useCallState();
-  const raised = state.raisedHands.has(state.localUserId);
+  const preferences = usePreferences();
+  const mode = useNoiseSuppression();
+  const on = mode !== 'off';
+  const fellBack = state.status === 'connected' && state.audioProcessing.fallback !== '';
+  const detail = !on ? 'Off' : mode === 'voiceFocus' && !fellBack ? 'Voice Focus' : 'Browser';
   return (
-    <ControlButton
-      label={raised ? 'Lower hand' : 'Raise hand'}
-      icon="hand"
-      pressed={raised}
-      tone={raised ? 'active' : 'default'}
-      disabled={state.status !== 'connected'}
-      onClick={() => {
-        try {
-          call.toggleHand();
-        } catch (error) {
-          onControlError("Couldn't change your raised hand", error);
-        }
-      }}
-    />
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      className="sbh-menu-item sbh-menu-switch"
+      tabIndex={-1}
+      onClick={() => setNoiseSuppression(toggledNoiseSuppression(mode, preferences.noiseSuppressionOn))}
+      title={fellBack ? "Voice Focus isn't available here, so the browser's noise suppression is used." : undefined}
+    >
+      <span className="sbh-menu-label">
+        Noise suppression <span className="sbh-menu-detail">{detail}</span>
+      </span>
+      <span className="sbh-switch" aria-hidden="true" />
+    </button>
+  );
+}
+
+function MicControl({
+  spec,
+  onControlError,
+  dialogs,
+}: {
+  spec: ControlSpec;
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}) {
+  const { options, choose } = useAudioDevices(onControlError);
+  const picker = (kind: 'audioinput' | 'audiooutput', label: string, icon: IconName) => {
+    const { choices, selected, disabled } = options(kind);
+    return (
+      <DevicePicker
+        label={label}
+        icon={icon}
+        choices={choices}
+        selected={selected}
+        disabled={disabled}
+        onChoose={(deviceId) => void choose(kind, deviceId)}
+      />
+    );
+  };
+  return (
+    <SplitControl
+      menuLabel="Audio options"
+      menuClassName="sbh-menu--audio"
+      tone={spec.tone ?? 'default'}
+      menu={(close) => (
+        <>
+          <div className="sbh-menu-section">
+            <div className="sbh-menu-section-label">
+              <span>Microphone</span>
+              <InputLevel />
+            </div>
+            {picker('audioinput', 'Microphone', 'mic')}
+          </div>
+          <div className="sbh-menu-section">
+            <div className="sbh-menu-section-label">
+              <span>Speaker</span>
+              <SpeakerTest sinkId={options('audiooutput').selected} onControlError={onControlError} />
+            </div>
+            {picker('audiooutput', 'Speaker', 'volume')}
+          </div>
+          <div className="sbh-menu-section">
+            <NoiseSuppressionSwitch />
+            <MenuItem
+              label="Huddle settings"
+              icon="settings"
+              onSelect={() => {
+                close();
+                dialogs.settings();
+              }}
+            />
+          </div>
+        </>
+      )}
+    >
+      <ControlButton {...spec} />
+    </SplitControl>
+  );
+}
+
+/** The camera menu's body; mounted only while the menu is open, so its preview runs only then. */
+function CameraMenu({
+  close,
+  onControlError,
+  dialogs,
+}: {
+  close: () => void;
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}) {
+  const { call, useBackgroundImages, addBackgroundImage, removeBackgroundImage } = useHuddleUi();
+  const state = useCallState();
+  const preferences = usePreferences();
+  const images = useBackgroundImages();
+  const [busy, setBusy] = React.useState(false);
+  const effects = effectChoices(preferences.effects);
+  const effect = findEffect(preferences.effects, preferences.effectId);
+  const plan = call.videoPlan();
+  const localTile = state.tiles.find((tile) => tile.isLocal && !tile.isContent);
+  const live = (state.cameraOn && localTile && call.tileStream(localTile.tileId)) || null;
+  const preview = usePreviewStream(plan, live);
+  const devices = useMediaDevices(onControlError, preview.stream);
+  const cameras = videoInputChoices(devices);
+  const camera = selectedVideoInput(cameras, preferences.videoInputId);
+  const blocker = backgroundBlocker(effect);
+  const note = blocker || backgroundFailure(preview.error);
+
+  const change = async (prefix: string, apply: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await apply();
+    } catch (error) {
+      onControlError(prefix, error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="sbh-camera-preview">
+        <PreviewVideo stream={preview.stream} mirrored={!plan.effect} className="sbh-camera-preview-video" />
+        {preview.error && !preview.stream && <p className="sbh-camera-preview-error">{preview.error.message}</p>}
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Camera</span>
+        </div>
+        <DevicePicker
+          label="Camera"
+          icon="video"
+          choices={cameras}
+          selected={camera}
+          disabled={busy}
+          onChoose={(deviceId) => void change("Couldn't switch cameras", () => call.selectVideoInput(deviceId))}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Background</span>
+          {note && <span className="sbh-menu-section-note">{note}</span>}
+        </div>
+        <BackgroundTiles
+          images={images}
+          selected={blocker ? 'none' : preferences.background}
+          disabled={busy || !!blocker}
+          canAdd={images.length < MAX_BACKGROUND_IMAGES}
+          onChoose={(background) =>
+            void change("Couldn't change your background", () => call.setBackground(background))
+          }
+          onAdd={(file) =>
+            void change("Couldn't add that background", async () => {
+              const id = await addBackgroundImage(file);
+              await call.setBackground(id);
+            })
+          }
+          onRemove={(id) => void change("Couldn't remove that background", () => removeBackgroundImage(id))}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Effect</span>
+        </div>
+        <EffectPicker
+          choices={effects}
+          selected={effect?.id ?? null}
+          disabled={busy}
+          onChoose={(effectId) => void change("Couldn't switch your video effect", () => call.setEffect(effectId))}
+          onEdit={() => {
+            close();
+            dialogs.settings('video');
+          }}
+        />
+      </div>
+      <div className="sbh-menu-section">
+        <MenuItem
+          label="Huddle settings"
+          icon="settings"
+          onSelect={() => {
+            close();
+            dialogs.settings();
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+function CameraControl({
+  spec,
+  onControlError,
+  dialogs,
+}: {
+  spec: ControlSpec;
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}) {
+  return (
+    <SplitControl
+      menuLabel="Video options"
+      menuClassName="sbh-menu--audio sbh-menu--camera"
+      tone={spec.tone ?? 'default'}
+      menu={(close) => <CameraMenu close={close} onControlError={onControlError} dialogs={dialogs} />}
+    >
+      <ControlButton {...spec} />
+    </SplitControl>
   );
 }
 
@@ -97,180 +508,127 @@ function LeaveButton() {
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
 }
 
-function ThreadButton({
-  onControlError,
-  onShowThread,
-}: Pick<ControlsProps, 'onControlError'> & { onShowThread?: () => void }) {
-  const { toggleThread, useThread } = useHuddleUi();
+function MoreMenu({ specs, keys }: { specs: Record<ToolbarButton, ControlSpec>; keys: ToolbarButton[] }) {
+  const { open, setOpen, ref } = usePopover();
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  return (
+    <div ref={ref} className="sbh-menu-anchor">
+      <button
+        ref={trigger}
+        type="button"
+        className="sbh-control sbh-control--default"
+        title="More options"
+        aria-label="More options"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="ellipsis" size={20} />
+      </button>
+      {open && (
+        <Menu label="More options" onClose={close}>
+          {keys.map((key) => {
+            const spec = specs[key];
+            return (
+              <MenuItem
+                key={key}
+                label={spec.label}
+                icon={spec.icon}
+                disabled={spec.disabled}
+                onSelect={() => {
+                  close();
+                  spec.onClick();
+                }}
+              />
+            );
+          })}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+interface ControlsProps {
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}
+
+export function Controls({ onControlError, dialogs }: ControlsProps) {
+  const { useToolbar } = useHuddleUi();
+  const { compactControls, pinned } = useToolbar();
+  const specs = useControlSpecs(onControlError, dialogs);
+  const primary = compactControls ? pinned : buttonKeys;
+  const secondary = buttonKeys.filter((key) => !primary.includes(key));
+
+  const render = (key: ToolbarButton) => {
+    if (key === 'pinMic')
+      return <MicControl key={key} spec={specs[key]} onControlError={onControlError} dialogs={dialogs} />;
+    if (key === 'pinCamera')
+      return <CameraControl key={key} spec={specs[key]} onControlError={onControlError} dialogs={dialogs} />;
+    return <ControlButton key={key} {...specs[key]} />;
+  };
+
+  return (
+    <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
+      {primary.map(render)}
+      {secondary.length > 0 && <MoreMenu specs={specs} keys={secondary} />}
+      <LeaveButton />
+    </div>
+  );
+}
+
+/** Chat, People and Captions: which page the sidebar shows. */
+export function SidebarTabs({ onControlError }: { onControlError: ControlError }) {
+  const { useSidebar, showSidebar } = useHuddleUi();
   const state = useCallState();
-  const open = !!useThread()?.open;
+  const page = useSidebar();
   const unread = useThreadUnread();
   const [opening, setOpening] = React.useState(false);
-  const toggle = async () => {
+  const connected = state.status === 'connected';
+  const show = async (next: SidebarPage) => {
     setOpening(true);
     try {
-      if (!open) onShowThread?.();
-      await toggleThread();
+      await showSidebar(page === next ? null : next);
     } catch (error) {
-      onControlError("Couldn't open the huddle thread", error);
+      onControlError(next === 'chat' ? "Couldn't open the huddle thread" : "Couldn't open the sidebar", error);
     } finally {
       setOpening(false);
     }
   };
   const newReplies = unread === 1 ? '1 new reply' : `${unread} new replies`;
   return (
-    <ControlButton
-      label={open ? 'Hide huddle thread' : unread ? `Show huddle thread (${newReplies})` : 'Show huddle thread'}
-      icon="message-square"
-      pressed={open}
-      tone={open ? 'active' : 'default'}
-      badge={unread}
-      disabled={opening || state.status !== 'connected' || !state.roomId}
-      onClick={() => void toggle()}
-    />
-  );
-}
-
-export function CompactControls({
-  onControlError,
-  onShowThread,
-}: Pick<ControlsProps, 'onControlError'> & { onShowThread: () => void }) {
-  return (
-    <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
-      <MuteButton />
-      <HandButton onControlError={onControlError} />
-      <InvitePeople />
-      <ThreadButton onControlError={onControlError} onShowThread={onShowThread} />
-      <HuddleTopic />
-      <LeaveButton />
-    </div>
-  );
-}
-
-interface ControlsProps {
-  onControlError: (prefix: string, error: unknown) => void;
-  fullscreen: boolean;
-  onToggleFullscreen: () => void;
-  onToggleSettings: () => void;
-}
-
-export function Controls({ onControlError, fullscreen, onToggleFullscreen, onToggleSettings }: ControlsProps) {
-  const { call, useToolbar } = useHuddleUi();
-  const { compactControls, pinned } = useToolbar();
-  const primary = compactControls ? pinned : buttonKeys;
-  const secondary = buttonKeys.filter((key) => !primary.includes(key));
-  const hasMore = secondary.length > 0;
-  const threadUnread = useThreadUnread();
-  const [more, setMore] = React.useState(false);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  const groupId = React.useId();
-  React.useEffect(() => {
-    const button = trigger.current;
-    if (!hasMore) setMore(false);
-    if (!more || !button) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!button.parentElement?.contains(event.target as Node)) setMore(false);
-    };
-    button.ownerDocument.addEventListener('pointerdown', dismiss, true);
-    return () => button.ownerDocument.removeEventListener('pointerdown', dismiss, true);
-  }, [more, hasMore]);
-  const state = useCallState();
-  const connected = state.status === 'connected';
-  const run = (prefix: string, control: () => Promise<void>) => () =>
-    control().catch((error) => onControlError(prefix, error));
-
-  const buttons: Record<ToolbarButton, React.ReactNode> = {
-    pinMic: <MuteButton />,
-    pinCamera: (
+    <div className="sbh-controls sbh-sidebar-tabs" role="toolbar" aria-label="Sidebar">
       <ControlButton
-        label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'}
-        icon={state.cameraOn ? 'video' : 'video-off'}
-        pressed={state.cameraOn}
-        tone={state.cameraOn ? 'active' : 'default'}
+        label={page === 'chat' ? 'Hide chat' : unread ? `Show chat (${newReplies})` : 'Show chat'}
+        icon="message-square"
+        pressed={page === 'chat'}
+        tone={page === 'chat' ? 'active' : 'default'}
+        badge={unread}
+        disabled={opening || !connected || !state.roomId}
+        onClick={() => void show('chat')}
+      />
+      <ControlButton
+        label={page === 'people' ? 'Hide people' : 'Show people'}
+        icon="users"
+        pressed={page === 'people'}
+        tone={page === 'people' ? 'active' : 'default'}
+        badge={connected ? callAttendees(state).length : false}
+        badgeKind="count"
         disabled={!connected}
-        onClick={run("Couldn't change the camera", call.toggleCamera)}
+        onClick={() => void show('people')}
       />
-    ),
-    pinShare: (
       <ControlButton
-        label={state.screenSharing ? 'Stop sharing your screen' : 'Share your screen'}
-        icon={state.screenSharing ? 'screen-share-off' : 'screen-share'}
-        pressed={state.screenSharing}
-        tone={state.screenSharing ? 'active' : 'default'}
+        label={page === 'captions' ? 'Hide caption history' : 'Show caption history'}
+        icon="scroll-text"
+        pressed={page === 'captions'}
+        tone={page === 'captions' ? 'active' : 'default'}
         disabled={!connected}
-        onClick={run("Couldn't change screen sharing", call.toggleScreenShare)}
+        onClick={() => void show('captions')}
       />
-    ),
-    pinCaptions: (
-      <ControlButton
-        label={state.captionsOn ? 'Turn off captions' : 'Turn on captions'}
-        icon="captions"
-        pressed={state.captionsOn}
-        tone={state.captionsOn ? 'active' : 'default'}
-        disabled={!connected}
-        onClick={run("Couldn't turn on captions", call.toggleCaptions)}
-      />
-    ),
-    pinHand: <HandButton onControlError={onControlError} />,
-    pinFullscreen: (
-      <ControlButton
-        label={fullscreen ? 'Exit full screen' : 'Full screen'}
-        icon={fullscreen ? 'minimize' : 'maximize'}
-        pressed={fullscreen}
-        onClick={onToggleFullscreen}
-      />
-    ),
-    pinSettings: <ControlButton label="Huddle settings" icon="settings" onClick={onToggleSettings} />,
-    pinThread: <ThreadButton onControlError={onControlError} />,
-    pinTopic: <HuddleTopic />,
-    pinInvite: <InvitePeople />,
-  };
-  const renderButton = (key: ToolbarButton) => <React.Fragment key={key}>{buttons[key]}</React.Fragment>;
-
-  return (
-    <div
-      className="sbh-controls"
-      role="toolbar"
-      aria-label="Huddle controls"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && more && !event.defaultPrevented && !(event.target as Element).closest('dialog')) {
-          event.stopPropagation();
-          setMore(false);
-          trigger.current?.focus();
-        }
-      }}
-    >
-      {primary.map(renderButton)}
-      {hasMore && (
-        <button
-          type="button"
-          className="sbh-control"
-          title="More options"
-          aria-label="More options"
-          ref={trigger}
-          aria-expanded={more}
-          aria-controls={groupId}
-          onClick={() => setMore(!more)}
-        >
-          <Icon name="ellipsis" size={22} />
-          <Badge value={!more && secondary.includes('pinThread') && threadUnread > 0} />
-        </button>
-      )}
-      <div
-        id={groupId}
-        className={more ? 'sbh-more' : 'sbh-more-closed'}
-        role="group"
-        aria-label="Additional controls"
-        onClick={(event) => {
-          if (hasMore && (event.target as Element).closest('button.sbh-control')) {
-            setMore(false);
-            trigger.current?.focus();
-          }
-        }}
-      >
-        {secondary.map(renderButton)}
-      </div>
-      <LeaveButton />
     </div>
   );
 }

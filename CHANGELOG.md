@@ -8,6 +8,16 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles has a new call layout: a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
+- BetterHuddles adds a Huddle tab to Slack's rail (Control-H), a mini huddle card at the bottom of the sidebar, and a picture-in-picture window that floats above other apps.
+- BetterHuddles uses Slack's noise suppression (Voice Focus), and its microphone menu has a level meter, a speaker test and a noise suppression switch.
+- BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
+- BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
+- BetterHuddles has a searchable caption history in the call's sidebar that keeps everything said since you joined and can be downloaded as a text file.
+- BetterHuddles shows the huddle preview when you right-click the Huddle or Join button, even with Skip huddle preview on.
+- BetterHuddles lists people who've been invited to the huddle under People, and can show them as tiles until they join.
+- BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
+- BetterHuddles shows people with their camera on before people without.
 - AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
 
 ### Fixed

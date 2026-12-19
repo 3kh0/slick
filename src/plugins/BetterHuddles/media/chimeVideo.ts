@@ -13,10 +13,13 @@ import {
   videoPreferencesFor,
   type TargetDisplaySizeLevel,
 } from './videoQuality.ts';
-import { startShaderStream, type ShaderVideoSource } from './shaderVideo.ts';
+import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
+import { startVideoPipeline, type VideoPipeline } from './shaderVideo.ts';
+import { samePlan, type VideoPlan } from './videoEffects.ts';
 import {
   createTileTracker,
   mediaDeviceError,
+  sharerAttendeeId,
   slackUserIdFromExternalId,
   tileHasVideo,
   videoCapabilities,
@@ -34,7 +37,7 @@ import {
 
 export type ChimeVideoControls = Pick<
   MediaSession,
-  'setCamera' | 'setShader' | 'setScreenShare' | 'bindTile' | 'unbindTile' | 'setVideoDisplayHeight'
+  'setCamera' | 'setVideoPlan' | 'setScreenShare' | 'bindTile' | 'unbindTile' | 'tileStream' | 'setVideoDisplayHeight'
 > & {
   stop: () => Promise<void>;
 };
@@ -101,9 +104,15 @@ function tileOwner(state: VideoTileState, localUserId: string): string | null {
   return slackUserIdFromExternalId(state.boundExternalUserId ?? undefined);
 }
 
+function tileAttendee(state: VideoTileState, localAttendeeId: string): string | null {
+  if (state.localTile) return localAttendeeId || null;
+  return state.boundAttendeeId ? sharerAttendeeId(state.boundAttendeeId) : null;
+}
+
 /** Mirrors Chime's tile events into the tracker (tiles without a stream, e.g. a stopped camera, are hidden). */
 function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) {
   const tracker = createTileTracker(options.callbacks.onTilesChanged);
+  const localAttendeeId = String(options.credentials.attendee.AttendeeId ?? '');
   audioVideo.addObserver({
     videoTileDidUpdate: (state) => {
       if (state.tileId === null) return;
@@ -111,6 +120,7 @@ function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) 
       tracker.upsert({
         tileId: state.tileId,
         userId: tileOwner(state, options.localUserId),
+        attendeeId: tileAttendee(state, localAttendeeId),
         isLocal: state.localTile,
         isContent: state.isContent,
       });
@@ -120,18 +130,13 @@ function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) 
   return tracker;
 }
 
-/** What Chime is sending as your video; compared so an unchanged input isn't restarted. */
-interface VideoInput {
-  /** The shader's source, or null for the plain camera. */
-  shader: string | null;
-}
-
 /** `cameraConstraints` comes from the browser's uplink plan (videoQuality.ts `uplinkVideoPlan`). */
 export function createChimeVideoControls(
   audioVideo: AudioVideoFacade,
   options: MediaSessionOptions,
   downlinkPolicy: VideoPriorityBasedPolicy,
   cameraConstraints: MediaTrackConstraints,
+  logger: ChimeLogger,
 ): ChimeVideoControls {
   const tracker = watchTiles(audioVideo, options);
   const setVideoDisplayHeight = steerDownlink(audioVideo, downlinkPolicy);
@@ -140,12 +145,13 @@ export function createChimeVideoControls(
   if (!capabilities.canReceive)
     console.warn("Slack's Chime attendee can't receive video (Capabilities.Video), so others' cameras won't show.");
   let cameraOn = false;
-  let shaderSource: string | null = null;
+  let plan = options.videoPlan;
   let sharing = false;
   let stopped = false;
-  // What's being sent right now (null = no video), and the shader drawing it, if any.
-  let sending: VideoInput | null = null;
-  let runningShader: ShaderVideoSource | null = null;
+  // What's being sent right now (null = no video), and the pipeline drawing it.
+  let sending: { plan: VideoPlan; pipeline: VideoPipeline } | null = null;
+  // One change at a time, so a slow camera can't land after a newer choice.
+  let queue: Promise<unknown> = Promise.resolve();
 
   const contentObserver: ContentShareObserver = {
     contentShareDidStop: () => {
@@ -156,61 +162,58 @@ export function createChimeVideoControls(
   };
   audioVideo.addContentShareObserver(contentObserver);
 
-  /** Video goes out while the camera or a shader is on; a shader replaces the camera. */
-  function wantedInput(): VideoInput | null {
-    if (!cameraOn && shaderSource === null) return null;
-    return { shader: shaderSource };
-  }
-
   async function stopSending(): Promise<void> {
+    const pipeline = sending?.pipeline;
     sending = null;
     audioVideo.stopLocalVideoTile();
     await audioVideo.stopVideoInput();
-    runningShader?.stop();
-    runningShader = null;
+    pipeline?.stop();
   }
 
-  /** Starts or swaps Chime's video input to match `wantedInput()`; on failure the old input keeps going. */
+  /** Starts, changes or stops Chime's video input to match the camera switch and plan; on failure the old input keeps going. */
   async function applyVideoInput(): Promise<void> {
     if (stopped) return;
-    const wanted = wantedInput();
-    const unchanged = wanted === null ? sending === null : sending !== null && sending.shader === wanted.shader;
-    if (unchanged) return;
-    if (!wanted) return stopSending();
-    if (!capabilities.canSend) throw new Error("Slack didn't allow this huddle session to send video.");
-    const nextShader = wanted.shader === null ? null : await startShaderStream(wanted.shader, cameraConstraints);
-    if (stopped) {
-      nextShader?.stop();
+    if (!cameraOn) return sending ? stopSending() : undefined;
+    if (sending && samePlan(sending.plan, plan)) return;
+    if (sending && (await sending.pipeline.update(plan))) {
+      sending = { ...sending, plan };
       return;
     }
+    if (!capabilities.canSend) throw new Error("Slack didn't allow this huddle session to send video.");
+    const next = await startVideoPipeline(plan, cameraConstraints, logger);
+    if (stopped) return next.stop();
     try {
-      await audioVideo.startVideoInput(nextShader ? nextShader.stream : cameraConstraints);
+      await audioVideo.startVideoInput(next.stream);
       if (stopped) {
         await audioVideo.stopVideoInput();
-        nextShader?.stop();
+        next.stop();
         return;
       }
     } catch (error) {
-      nextShader?.stop();
+      next.stop();
       throw mediaDeviceError('camera', error);
     }
-    // Chime already stopped the old input's track; this stops the old shader's animation and camera.
-    runningShader?.stop();
-    runningShader = nextShader;
-    const wasSending = sending !== null;
-    sending = wanted;
-    if (!wasSending) audioVideo.startLocalVideoTile();
+    // Chime already stopped the old input's track; this stops the old pipeline's drawing and camera.
+    const previous = sending;
+    sending = { plan, pipeline: next };
+    previous?.pipeline.stop();
+    if (!previous) audioVideo.startLocalVideoTile();
   }
 
   /** Changes one wish, applies it, and puts the wish back if the video couldn't follow. */
-  async function changeInput(change: () => () => void): Promise<void> {
-    const undo = change();
-    try {
-      await applyVideoInput();
-    } catch (error) {
-      undo();
-      throw error;
-    }
+  function changeInput(change: () => () => void): Promise<void> {
+    const run = async () => {
+      const undo = change();
+      try {
+        await applyVideoInput();
+      } catch (error) {
+        undo();
+        throw error;
+      }
+    };
+    const result = queue.then(run, run);
+    queue = result.catch(() => {});
+    return result;
   }
 
   const setCamera = (enabled: boolean) =>
@@ -220,11 +223,11 @@ export function createChimeVideoControls(
       return () => (cameraOn = previous);
     });
 
-  const setShader = (source: string | null) =>
+  const setVideoPlan = (next: VideoPlan) =>
     changeInput(() => {
-      const previous = shaderSource;
-      shaderSource = source;
-      return () => (shaderSource = previous);
+      const previous = plan;
+      plan = next;
+      return () => (plan = previous);
     });
 
   async function setScreenShare(enabled: boolean): Promise<void> {
@@ -249,10 +252,11 @@ export function createChimeVideoControls(
 
   return {
     setCamera,
-    setShader,
+    setVideoPlan,
     setScreenShare,
     bindTile: (tileId, element) => audioVideo.bindVideoElement(tileId, element),
     unbindTile: (tileId) => audioVideo.unbindVideoElement(tileId, false),
+    tileStream: (tileId) => audioVideo.getVideoTile(tileId)?.state().boundVideoStream ?? null,
     setVideoDisplayHeight,
     async stop() {
       if (stopped) return;

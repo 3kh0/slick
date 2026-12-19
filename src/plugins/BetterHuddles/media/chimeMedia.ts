@@ -6,17 +6,20 @@ import {
   MeetingSessionConfiguration,
   MeetingSessionStatusCode,
   NoOpEventReporter,
+  Versioning,
   VideoPriorityBasedPolicy,
+  VoiceFocusDeviceTransformer,
   VideoCodecCapability,
   VideoPriorityBasedPolicyConfig,
   type AudioVideoFacade,
   type AudioVideoObserver,
   type MeetingSessionStatus,
 } from './chimeSdk.ts';
-import { transcriptResultFrom } from '../captions.ts';
+import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
+import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
@@ -72,13 +75,13 @@ function watchSpeakers(
       removeAttendee(attendeeId);
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
       userByAttendee.delete(attendeeId);
-      tracker.remove(userId);
+      tracker.remove(attendeeId);
       return;
     }
     if (userByAttendee.has(attendeeId)) return;
     userByAttendee.set(attendeeId, userId);
     audioVideo.realtimeSubscribeToVolumeIndicator(attendeeId, (_id, volume, muted) =>
-      tracker.update(userId, volume, muted),
+      tracker.update(attendeeId, volume, muted),
     );
   });
 }
@@ -131,10 +134,11 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const browser = new DefaultBrowserBehavior();
   const uplink = uplinkVideoPlan(browserFamily(browser.hasChromiumWebRTC(), browser.name()));
   configuration.enableSimulcastForUnifiedPlanChromiumBasedBrowsers = uplink.simulcast;
+  // Web Audio carries the mic through Voice Focus, and keeps mute on its output across mic swaps.
   const session = new DefaultMeetingSession(
     configuration,
     logger,
-    new DefaultDeviceController(logger),
+    new DefaultDeviceController(logger, { enableWebAudio: true }),
     eventController,
   );
   const audioVideo = session.audioVideo;
@@ -147,10 +151,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.setVideoCodecSendPreferences?.(codecs);
     audioVideo.setContentShareVideoCodecPreferences?.(codecs);
   }
-  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, {
-    ...uplink.capture,
-    ...(options.cameraInputId ? { deviceId: { exact: options.cameraInputId } } : {}),
-  });
+  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, uplink.capture, logger);
 
   const hands = createHandRaiseControls(audioVideo, {
     roomId: options.roomId,
@@ -158,10 +159,21 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
   });
   let stopped = false;
-  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped);
+  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
+    noiseSuppression: options.noiseSuppression,
+    voiceFocus: createVoiceFocus({
+      Transformer: VoiceFocusDeviceTransformer,
+      sdkVersion: Versioning.sdkVersion,
+      logger,
+    }),
+    onProcessing: options.callbacks.onAudioProcessing,
+    log: options.log,
+  });
   const onTranscriptEvent = (event: unknown) => {
-    if (event && typeof event === 'object' && 'type' in event) {
-      logger.info(`transcription ${String(event.type)}`);
+    const status = transcriptionStatusFrom(event);
+    if (status) {
+      logger.info(`transcription ${status.state}${status.languageCode ? ` (${status.languageCode})` : ''}`);
+      options.callbacks.onTranscriptionStatus(status);
       return;
     }
     const result = transcriptResultFrom(event, ({ attendeeId, externalUserId }) =>
@@ -178,6 +190,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
     audioVideo.stop();
     await audioVideo.stopAudioInput();
+    await audio.stop();
+    DefaultDeviceController.closeAudioContext();
     audioVideo.unbindAudioElement();
   }
 
@@ -191,6 +205,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       logger.warn(message),
     );
     watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
+    audioVideo.addObserver({
+      audioVideoDidStartConnecting: (reconnecting) => reconnecting && options.callbacks.onReconnecting(true),
+      audioVideoDidStart: () => options.callbacks.onReconnecting(false),
+    });
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
       void stop();
@@ -209,14 +227,18 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
 
   return {
-    ...audio,
+    setAudioInput: audio.setAudioInput,
+    setAudioOutput: audio.setAudioOutput,
+    setNoiseSuppression: audio.setNoiseSuppression,
+    watchInputLevel: audio.watchInputLevel,
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setCamera: video.setCamera,
-    setShader: video.setShader,
+    setVideoPlan: video.setVideoPlan,
     setScreenShare: video.setScreenShare,
     bindTile: video.bindTile,
     unbindTile: video.unbindTile,
+    tileStream: video.tileStream,
     setVideoDisplayHeight: video.setVideoDisplayHeight,
     stop,
   };

@@ -1,108 +1,114 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  clampWindowRect,
-  defaultWindowRect,
-  MIN_WINDOW_SIZE,
-  moveWindowRect,
-  parseWindowRect,
-  resizeWindowFromEdge,
+  expandedPipSize,
+  initialPipRect,
+  isPipFrameName,
+  isWindowRect,
+  parsePipMemory,
+  PIP_CARD_SIZE,
+  PIP_MIN_EXPANDED,
+  pipShowsGrid,
+  resizePipRect,
 } from '../../ui/windowRect.ts';
 
-const viewport = { width: 1440, height: 900 };
+const area = { left: 0, top: 25, width: 1440, height: 875 };
 
-describe('defaultWindowRect', () => {
-  it('opens in the bottom-right corner, inside the page', () => {
-    const rect = defaultWindowRect(viewport);
-    assert.equal(rect.left + rect.width, viewport.width - 24);
-    assert.equal(rect.top + rect.height, viewport.height - 24);
-  });
-
-  it('never goes below the minimum size on a small page', () => {
-    const rect = defaultWindowRect({ width: 400, height: 300 });
-    assert.ok(rect.width >= MIN_WINDOW_SIZE.width && rect.height >= MIN_WINDOW_SIZE.height);
-  });
-});
-
-describe('moveWindowRect', () => {
-  it('moves by the pointer delta', () => {
-    const moved = moveWindowRect({ left: 100, top: 100, width: 400, height: 300 }, 50, -20, viewport);
-    assert.deepEqual(moved, { left: 150, top: 80, width: 400, height: 300 });
-  });
-
-  it('keeps the header on screen so the window can be grabbed again', () => {
-    const offRight = moveWindowRect({ left: 100, top: 100, width: 400, height: 300 }, 5000, 5000, viewport);
-    assert.ok(offRight.left <= viewport.width - 48 && offRight.top <= viewport.height - 48);
-    const offTop = moveWindowRect({ left: 100, top: 100, width: 400, height: 300 }, -5000, -5000, viewport);
-    assert.equal(offTop.top, 0);
-    assert.ok(offTop.left + offTop.width >= 48);
-  });
-});
-
-describe('resizeWindowFromEdge', () => {
-  const rect = { left: 400, top: 300, width: 400, height: 300 };
-
-  it('grows from the bottom-right corner but not past the page or under the minimum', () => {
-    const grown = resizeWindowFromEdge({ left: 0, top: 0, width: 400, height: 300 }, 'se', 5000, 5000, viewport);
-    assert.equal(grown.width, viewport.width);
-    assert.equal(grown.height, viewport.height);
-    const shrunk = resizeWindowFromEdge({ left: 0, top: 0, width: 400, height: 300 }, 'se', -5000, -5000, viewport);
-    assert.deepEqual([shrunk.width, shrunk.height], [MIN_WINDOW_SIZE.width, MIN_WINDOW_SIZE.height]);
-  });
-
-  it('dragging the left or top edge keeps the opposite edge where it was', () => {
-    const wider = resizeWindowFromEdge(rect, 'w', -100, 0, viewport);
-    assert.deepEqual(wider, { left: 300, top: 300, width: 500, height: 300 });
-    const taller = resizeWindowFromEdge(rect, 'n', 0, -50, viewport);
-    assert.deepEqual(taller, { left: 400, top: 250, width: 400, height: 350 });
-  });
-
-  it('a side only changes its own axis', () => {
-    assert.deepEqual(resizeWindowFromEdge(rect, 'e', 40, 999, viewport), { ...rect, width: 440 });
-    assert.deepEqual(resizeWindowFromEdge(rect, 's', 999, 40, viewport), { ...rect, height: 340 });
-  });
-
-  it('a corner changes both axes', () => {
-    assert.deepEqual(resizeWindowFromEdge(rect, 'nw', -10, -20, viewport), {
-      left: 390,
-      top: 280,
-      width: 410,
-      height: 320,
+describe('initialPipRect', () => {
+  it('opens the card in the bottom-right corner of the screen', () => {
+    assert.deepEqual(initialPipRect(null, area), {
+      left: 1440 - PIP_CARD_SIZE.width - 16,
+      top: 900 - PIP_CARD_SIZE.height - 16,
+      ...PIP_CARD_SIZE,
     });
   });
 
-  it('shrinking from the left stops at the minimum width without moving the right edge', () => {
-    const shrunk = resizeWindowFromEdge(rect, 'w', 5000, 0, viewport);
-    assert.equal(shrunk.width, MIN_WINDOW_SIZE.width);
-    assert.equal(shrunk.left + shrunk.width, rect.left + rect.width);
-  });
-
-  it('stops at the page edge', () => {
-    const toTop = resizeWindowFromEdge(rect, 'n', 0, -5000, viewport);
-    assert.equal(toTop.top, 0);
-    assert.equal(toTop.top + toTop.height, rect.top + rect.height);
-    const toRight = resizeWindowFromEdge(rect, 'e', 5000, 0, viewport);
-    assert.equal(toRight.left + toRight.width, viewport.width);
+  it('opens where the card was last time, its bottom edge in the same place', () => {
+    const memory = { left: 200, bottom: 700, width: 600, height: 400 };
+    assert.deepEqual(initialPipRect(memory, area), { left: 200, top: 700 - PIP_CARD_SIZE.height, ...PIP_CARD_SIZE });
   });
 });
 
-describe('parseWindowRect', () => {
-  it('restores a saved rect, clamped to the current page', () => {
-    assert.deepEqual(parseWindowRect({ left: 10, top: 20, width: 500, height: 400 }, viewport), {
-      left: 10,
-      top: 20,
-      width: 500,
-      height: 400,
+describe('resizePipRect', () => {
+  const card = { left: 900, top: 800, ...PIP_CARD_SIZE };
+
+  it('expands upwards, keeping the card where it is', () => {
+    assert.deepEqual(resizePipRect(card, { width: 480, height: 360 }, area), {
+      left: 900,
+      top: 864 - 360,
+      width: 480,
+      height: 360,
     });
-    assert.deepEqual(
-      parseWindowRect({ left: 10, top: 20, width: 9000, height: 400 }, viewport),
-      clampWindowRect({ left: 10, top: 20, width: 9000, height: 400 }, viewport),
-    );
   });
 
-  it('falls back to the default for missing or malformed data', () => {
-    for (const saved of [null, 'x', { left: 1 }, { left: 'a', top: 0, width: 1, height: 1 }]) {
-      assert.deepEqual(parseWindowRect(saved, viewport), defaultWindowRect(viewport));
-    }
+  it('collapses back onto the same bottom-left corner', () => {
+    const expanded = resizePipRect(card, { width: 480, height: 360 }, area);
+    assert.deepEqual(resizePipRect(expanded, PIP_CARD_SIZE, area), card);
+  });
+
+  it('stays on screen', () => {
+    assert.deepEqual(resizePipRect({ left: 1300, top: 40, ...PIP_CARD_SIZE }, { width: 480, height: 360 }, area), {
+      left: 1440 - 480,
+      top: 25,
+      width: 480,
+      height: 360,
+    });
+    assert.deepEqual(resizePipRect(card, { width: 3000, height: 2000 }, area), {
+      left: 0,
+      top: 25,
+      width: 1440,
+      height: 875,
+    });
+  });
+
+  it('works on a screen left of or above the main one', () => {
+    const left = { left: -1920, top: -200, width: 1920, height: 1080 };
+    assert.deepEqual(resizePipRect({ left: -500, top: 700, ...PIP_CARD_SIZE }, PIP_CARD_SIZE, left), {
+      left: -500,
+      top: 700,
+      ...PIP_CARD_SIZE,
+    });
+  });
+});
+
+describe('expandedPipSize', () => {
+  it('defaults, and never goes below the expanded minimum', () => {
+    assert.deepEqual(expandedPipSize(null), { width: 480, height: 360 });
+    assert.deepEqual(expandedPipSize({ left: 0, bottom: 0, width: 700, height: 500 }), { width: 700, height: 500 });
+    assert.deepEqual(expandedPipSize({ left: 0, bottom: 0, width: 100, height: 64 }), PIP_MIN_EXPANDED);
+  });
+});
+
+describe('parsePipMemory', () => {
+  it('keeps only complete, numeric memories', () => {
+    assert.deepEqual(parsePipMemory({ left: 1, bottom: 2, width: 3, height: 4 }), {
+      left: 1,
+      bottom: 2,
+      width: 3,
+      height: 4,
+    });
+    assert.equal(parsePipMemory({ left: 1, bottom: 2, width: 3 }), null);
+    assert.equal(parsePipMemory({ left: '1', bottom: 2, width: 3, height: 4 }), null);
+    assert.equal(parsePipMemory(null), null);
+  });
+});
+
+describe('pipShowsGrid', () => {
+  it('shows everyone only once the window is big enough', () => {
+    assert.equal(pipShowsGrid({ width: 640, height: 420 }), true);
+    assert.equal(pipShowsGrid({ width: 639, height: 600 }), false);
+    assert.equal(pipShowsGrid({ width: 800, height: 419 }), false);
+  });
+});
+
+describe("the desktop half's argument checks", () => {
+  it('only accepts picture-in-picture window names and real rects', () => {
+    assert.equal(isPipFrameName('slick-huddle-pip-T123'), true);
+    assert.equal(isPipFrameName('slick-huddle-T123'), false);
+    assert.equal(isPipFrameName(42), false);
+    assert.equal(isWindowRect({ left: -10, top: 0, width: 380, height: 64 }), true);
+    assert.equal(isWindowRect({ left: 0, top: 0, width: 0, height: 64 }), false);
+    assert.equal(isWindowRect({ left: Number.NaN, top: 0, width: 380, height: 64 }), false);
+    assert.equal(isWindowRect(null), false);
   });
 });
