@@ -26,6 +26,7 @@ import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import {
   MULTI_DEVICE_THUNK,
+  STOP_THUNK,
   multiDeviceRequest,
   TAKEN_OVER_THUNKS,
   takeOverRequest,
@@ -182,6 +183,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
     this.patchSlackChrome();
+    this.patchJoinedState(call);
     window.addEventListener(
       'pointerdown',
       (event) => (this.lastPointer = { target: event.target, focus: document.activeElement, time: performance.now() }),
@@ -394,6 +396,57 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const next = layoutAfterLeaving(this.placement());
     if (next !== this.inlineLayout.get()) this.inlineLayout.set(next);
   };
+
+  /**
+   * Slack's own client isn't in the huddle, so it says "Joined on another device".
+   * Its buttons are told otherwise for the huddle we're in, and their Leave hangs up ours.
+   */
+  private patchJoinedState(call: HuddleCall) {
+    const joinedChannel = () => {
+      const { status, channelId } = call.state.get();
+      return isActiveCall(status) ? channelId : '';
+    };
+    const useJoinedChannel = () => React.useSyncExternalStore(call.state.subscribe, joinedChannel);
+    const leave = (event: React.SyntheticEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void call.leave();
+    };
+
+    // Hands the channel header's Huddle button (a render function, not a component) what it shows.
+    this.api.patchComponent<{ channel?: { id?: string }; children: (trigger: object) => React.ReactNode }>(
+      'HuddleTrigger',
+      (Original) => (props) => {
+        const joined = useJoinedChannel();
+        if (!joined || props.channel?.id !== joined || typeof props.children !== 'function')
+          return <Original {...props} />;
+        const render = props.children;
+        return (
+          <Original {...props}>{(trigger: object) => render({ ...trigger, isUserOnAnotherDevice: false })}</Original>
+        );
+      },
+    );
+    // Its Leave only stops Slack's own huddle, so clicks on it are taken first.
+    this.api.patchComponent<{ channel?: { id?: string }; isUserInHuddle?: boolean; isUserOnAnotherDevice?: boolean }>(
+      'LiveHuddleButton',
+      (Original) => (props) => {
+        const joined = useJoinedChannel();
+        if (!joined || props.channel?.id !== joined) return <Original {...props} />;
+        return (
+          <span style={{ display: 'contents' }} onClickCapture={leave}>
+            <Original {...props} isUserInHuddle isUserOnAnotherDevice={false} />
+          </span>
+        );
+      },
+    );
+    this.api.redux.patchThunk(STOP_THUNK, (original) => (...args: unknown[]) => {
+      const thunk = original(...args);
+      if (!joinedChannel() || typeof thunk !== 'function') return thunk;
+      return new Proxy(thunk, {
+        apply: () => call.leave(),
+      });
+    });
+  }
 
   /** The Huddle rail tab, the sidebar card, and Control-H. */
   private patchSlackChrome() {

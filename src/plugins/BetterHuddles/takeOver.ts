@@ -5,6 +5,8 @@ export const JOIN_THUNK = 'startHuddle';
 export const TAKEN_OVER_THUNKS = [PREVIEW_THUNK, JOIN_THUNK] as const;
 // "You're in this huddle on a different device": the popover asks instead.
 export const MULTI_DEVICE_THUNK = 'openHuddleMultiDeviceModalThunk';
+// What Slack's Leave buttons dispatch.
+export const STOP_THUNK = 'stopHuddle';
 
 export interface TakeOverRequest {
   channelId: string;
