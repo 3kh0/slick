@@ -78,7 +78,16 @@ export function stripTileSize(ratios: number[], length: number, limit: number, g
   return Math.min(limit, Math.max(96, fit));
 }
 
-export function fitGrid(aspectRatios: number[], width: number, height: number, gap: number): TileRect[] {
+/** People's tiles stop growing at this height, so one person alone isn't a wall-sized photo. */
+export const MAX_PARTICIPANT_TILE_HEIGHT = 480;
+
+export function fitGrid(
+  aspectRatios: number[],
+  width: number,
+  height: number,
+  gap: number,
+  maxTileHeight = Infinity,
+): TileRect[] {
   if (!aspectRatios.length || width <= 0 || height <= 0) return [];
   function pack(tileHeight: number) {
     const widths = aspectRatios.map((ratio) => Math.floor(tileHeight * ratio));
@@ -98,7 +107,7 @@ export function fitGrid(aspectRatios: number[], width: number, height: number, g
     return { widths, plans, rows: plans.at(-1)!.rows };
   }
   let low = 0;
-  let high = Math.floor(height) + 1;
+  let high = Math.floor(Math.min(height, maxTileHeight)) + 1;
   while (high - low > 1) {
     const candidate = Math.floor((low + high) / 2);
     const { rows } = pack(candidate);

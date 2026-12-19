@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   fitGrid,
+  MAX_PARTICIPANT_TILE_HEIGHT,
   stageSections,
   stripTileSize,
   tileTextScale,
@@ -113,6 +114,22 @@ describe('stage tiling', () => {
     assert.equal(new Set(rects.map((rect) => rect.y)).size, 2);
     const lastRow = rects.filter((rect) => rect.y === rects.at(-1)!.y);
     assert.ok(Math.abs(lastRow[0].x - (1600 - lastRow.at(-1)!.x - lastRow.at(-1)!.width)) <= 1);
+  });
+
+  it('stops tiles growing past the cap and keeps them centered', () => {
+    const [alone] = fitGrid([1], 1600, 900, 12, MAX_PARTICIPANT_TILE_HEIGHT);
+    assert.deepEqual(alone, { x: 560, y: 210, width: 480, height: 480 });
+    const pair = fitGrid([1, 16 / 9], 1600, 900, 12, MAX_PARTICIPANT_TILE_HEIGHT);
+    assert.deepEqual(
+      pair.map((rect) => [rect.width, rect.height]),
+      [
+        [480, 480],
+        [853, 480],
+      ],
+    );
+    assert.equal(pair[0].y, pair[1].y);
+    assert.equal(fitGrid([1], 1600, 900, 12)[0].height, 900);
+    assert.equal(fitGrid(Array(9).fill(1), 1600, 900, 12, MAX_PARTICIPANT_TILE_HEIGHT)[0].height, 310);
   });
 
   it('returns no tiles without usable space', () => {

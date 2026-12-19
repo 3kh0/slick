@@ -2,6 +2,7 @@ import {
   buildStageEntries,
   DEFAULT_VIDEO_ASPECT_RATIO,
   fitGrid,
+  MAX_PARTICIPANT_TILE_HEIGHT,
   PARTICIPANT_ASPECT_RATIO,
   stageSections,
   stripTileSize,
@@ -112,7 +113,15 @@ export function Stage({ onToggleSettings }: StageProps) {
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
   const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
-  const rects = fitGrid(main.map(ratioOf), mainWidth - 1, mainHeight - 1, TILE_GAP);
+  // Screen shares keep filling the stage so they stay readable.
+  const hasShare = main.some((entry) => entry.kind === 'video' && entry.tile.isContent);
+  const rects = fitGrid(
+    main.map(ratioOf),
+    mainWidth - 1,
+    mainHeight - 1,
+    TILE_GAP,
+    hasShare ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
+  );
   const sidebarSize = (entry: StageEntry) =>
     stacked
       ? { width: Math.floor(stripSize * ratioOf(entry)), height: stripSize }
