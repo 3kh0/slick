@@ -78,6 +78,12 @@ export const settings = {
     description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
     default: false,
   },
+  showInvitedTiles: {
+    type: 'boolean',
+    label: 'Show invited people as tiles',
+    description: "People invited to the huddle who haven't joined yet appear on the stage, faded, until they join.",
+    default: false,
+  },
   compactControls: {
     type: 'boolean',
     label: 'Compact huddle controls',

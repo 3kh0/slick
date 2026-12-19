@@ -61,10 +61,13 @@ interface StageProps {
 }
 
 export function Stage({ onToggleSettings }: StageProps) {
-  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo } = useHuddleUi();
+  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowInvitedTiles, useInvitees } =
+    useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
   const hideNonVideo = useHideNonVideo();
+  const showInvited = useShowInvitedTiles();
+  const invitees = useInvitees();
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
   const state = useCallState();
@@ -78,7 +81,11 @@ export function Stage({ onToggleSettings }: StageProps) {
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
   const entries =
     state.status === 'connected'
-      ? buildStageEntries(state.tiles, state.attendees, local, { hideNonVideo, raisedHands: state.raisedHands })
+      ? buildStageEntries(state.tiles, state.attendees, local, {
+          hideNonVideo,
+          raisedHands: state.raisedHands,
+          invitees: showInvited ? invitees : [],
+        })
       : [];
   const { expanded, main, sidebar } = stageSections(entries, expandedKey, compactKeys);
   React.useEffect(() => {

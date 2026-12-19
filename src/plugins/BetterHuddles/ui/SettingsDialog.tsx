@@ -102,10 +102,12 @@ function OpenAsField() {
 // Stays mounted while closed, so unsaved shader edits survive closing it.
 export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
+  const { useShowInvitedTiles, setShowInvitedTiles } = useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
   const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
   const hideNonVideo = useHideNonVideo();
+  const showInvitedTiles = useShowInvitedTiles();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const video = React.useRef<HTMLElement>(null);
   const id = React.useId();
@@ -162,6 +164,12 @@ export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) 
             hint="Raised hands and screen shares stay visible."
             checked={hideNonVideo}
             onChange={setHideNonVideo}
+          />
+          <Toggle
+            label="Show invited people as tiles"
+            hint="Faded until they join. They're always listed under People."
+            checked={showInvitedTiles}
+            onChange={setShowInvitedTiles}
           />
           <Toggle
             label="Auto-hide controls after three seconds"

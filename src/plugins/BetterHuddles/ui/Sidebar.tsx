@@ -1,3 +1,4 @@
+import type { PendingInvitee } from '../huddleInvite.ts';
 import type { CallAttendee } from '../media/mediaSession.ts';
 import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { CaptionsPage } from './CaptionsPage.tsx';
@@ -46,10 +47,31 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
   );
 }
 
+/** Someone invited who hasn't joined yet. */
+function Invitee({ invitee: { userId, status } }: { invitee: PendingInvitee }) {
+  const { useMember } = useHuddleUi();
+  const member = useMember(userId);
+  const name = memberDisplayName(member);
+  const pronouns = memberPronouns(member);
+  return (
+    <li className="sbh-person sbh-person--invited">
+      <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
+      <span className="sbh-person-name">
+        <strong>{name}</strong>
+        {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
+      </span>
+      <span className="sbh-person-status sbh-person-invite">
+        {status === 'joining-soon' ? 'Joining soon' : 'Invited'}
+      </span>
+    </li>
+  );
+}
+
 function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
-  const { showSidebar } = useHuddleUi();
+  const { showSidebar, useInvitees } = useHuddleUi();
   const state = useCallState();
   const people = callAttendees(state);
+  const invitees = useInvitees();
   return (
     <div className="sbh-people" role="region" aria-label="People">
       <header className="sbh-sidebar-header">
@@ -75,11 +97,23 @@ function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
         <Icon name="user-plus" size={16} />
         Add people
       </button>
-      <ul className="sbh-people-list">
-        {people.map((attendee) => (
-          <Person key={attendee.attendeeId} attendee={attendee} />
-        ))}
-      </ul>
+      <div className="sbh-people-scroll">
+        <ul className="sbh-people-list">
+          {people.map((attendee) => (
+            <Person key={attendee.attendeeId} attendee={attendee} />
+          ))}
+        </ul>
+        {invitees.length > 0 && (
+          <>
+            <h3 className="sbh-people-heading">Invited</h3>
+            <ul className="sbh-people-list" aria-label="Invited">
+              {invitees.map((invitee) => (
+                <Invitee key={invitee.userId} invitee={invitee} />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   type SlackScopeParts,
   type SlackThreadProps,
 } from './slackThread.tsx';
-import { inviteHuddleMember, completeInviteSearch } from './huddleInvite.ts';
+import { inviteHuddleMember, completeInviteSearch, parsePendingInvitees, pendingInviteeKey } from './huddleInvite.ts';
 import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import {
@@ -100,6 +100,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
+    'showInvitedTiles',
     'compactControls',
     'autoHideControls',
     ...meta.buttonKeys,
@@ -128,6 +129,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
+  private readonly showInvitedTiles = createValueStore(false);
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
   private readonly layoutSetting = createValueStore<LayoutSetting>('separate');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
@@ -166,6 +168,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.layoutSetting.set(this.config.layout);
@@ -269,6 +272,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
@@ -884,6 +888,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           userId,
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
+      useInvitees: () => {
+        const { roomId, participants, localUserId } = React.useSyncExternalStore(call.state.subscribe, call.state.get);
+        const key = this.api.redux.useReduxState((state) => pendingInviteeKey(state, roomId)) ?? '';
+        return React.useMemo(
+          () => parsePendingInvitees(key, [...participants, localUserId]),
+          [key, participants, localUserId],
+        );
+      },
       useSidebar: () => React.useSyncExternalStore(this.sidebar.subscribe, this.sidebar.get),
       showSidebar: async (page) => {
         if (page !== 'chat') {
@@ -993,6 +1005,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
       setHideNonVideo: (hide) => {
         void this.api.settings.set('hideNonVideo', hide);
+      },
+      useShowInvitedTiles: () => React.useSyncExternalStore(this.showInvitedTiles.subscribe, this.showInvitedTiles.get),
+      setShowInvitedTiles: (show) => {
+        void this.api.settings.set('showInvitedTiles', show);
       },
       useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
       useBackgroundImages: () =>

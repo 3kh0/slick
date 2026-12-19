@@ -102,6 +102,20 @@ describe('buildStageEntries', () => {
     expect(buildStageEntries([], people, ME, options)).toEqual([]);
   });
 
+  it('shows invited people last, and not while non-video participants are hidden', () => {
+    const invitees = [{ userId: 'U7', status: 'joining-soon' as const }];
+    const entries = buildStageEntries([camera(5, null)], attendees('U2'), ME, { invitees });
+    expect(entries.map((entry) => entry.key)).toEqual(['photo-a-U2', 'photo-a-U1', 'tile-5', 'invited-U7']);
+    expect(entries.at(-1)).toEqual({
+      kind: 'invited',
+      key: 'invited-U7',
+      userId: 'U7',
+      attendeeId: null,
+      status: 'joining-soon',
+    });
+    expect(buildStageEntries([], attendees('U2'), ME, { invitees, hideNonVideo: true })).toEqual([]);
+  });
+
   it('keeps screen shares in the main stage with no sidebar when all photos are hidden', () => {
     const tiles = [share(7, 'U2'), { ...share(8, 'U1'), isLocal: true }];
     const entries = buildStageEntries(tiles, attendees('U2'), ME, { hideNonVideo: true });

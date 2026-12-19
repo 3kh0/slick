@@ -57,12 +57,15 @@ interface NamePillProps {
   speaking: boolean;
   muted: boolean;
   screenShare: boolean;
+  /** "Invited" or "Joining soon" for someone who hasn't joined yet. */
+  invite: string;
 }
 
 /** "▮▮▮ Sofia Egan (they/them)"; bars animate while they talk. */
-function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProps) {
+function NamePill({ name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
   let indicator: React.ReactNode = null;
-  if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
+  if (invite) indicator = <Icon name="user-plus" size={14} />;
+  else if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
   else if (muted)
     indicator = (
       <span className="sbh-pill-muted" aria-label="Muted">
@@ -83,6 +86,7 @@ function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProp
       {indicator}
       <strong>{screenShare ? `${name}'s screen` : name}</strong>
       {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
+      {invite && <span className="sbh-pill-invite">{invite}</span>}
     </span>
   );
 }
@@ -146,6 +150,7 @@ export function StageTile({
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
   const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
   const talking = speaking && !isScreenShare;
+  const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
@@ -181,7 +186,7 @@ export function StageTile({
 
   return (
     <figure
-      className={talking ? 'sbh-tile sbh-tile--speaking' : 'sbh-tile'}
+      className={`sbh-tile${talking ? ' sbh-tile--speaking' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
       {media}
@@ -227,6 +232,7 @@ export function StageTile({
           speaking={talking}
           muted={muted && !isScreenShare}
           screenShare={isScreenShare}
+          invite={invite}
         />
       </figcaption>
     </figure>

@@ -1,3 +1,4 @@
+import type { PendingInvitee, InviteStatus } from '../huddleInvite.ts';
 import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 /**
@@ -9,24 +10,26 @@ import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 export type StageEntry =
   | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
-  | { kind: 'photo'; key: string; userId: string; attendeeId: string };
+  | { kind: 'photo'; key: string; userId: string; attendeeId: string }
+  | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus };
 
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
 
 /**
  * Screen shares first, then each attendee (camera if on, else photo), you
- * last, then any camera Chime couldn't match to an attendee so no video is ever dropped.
+ * last, then any camera Chime couldn't match to an attendee so no video is ever dropped,
+ * then anyone invited who hasn't joined yet.
  */
 export function buildStageEntries(
   tiles: VideoTile[],
   attendees: CallAttendee[],
   local: CallAttendee | null,
-  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string> } = {},
+  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string>; invitees?: readonly PendingInvitee[] } = {},
 ): StageEntry[] {
   const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
   if (local) people.push(local);
   const cameras = tiles.filter((tile) => !tile.isContent);
-  const videoEntry = (tile: VideoTile): StageEntry => ({
+  const videoEntry = (tile: VideoTile): Extract<StageEntry, { kind: 'video' }> => ({
     kind: 'video',
     key: `tile-${tile.tileId}`,
     tile,
@@ -47,7 +50,16 @@ export function buildStageEntries(
   const visibleParticipants = participants.filter(
     (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
   );
-  return [...shares, ...visibleParticipants, ...unmatched];
+  const invited = options.hideNonVideo
+    ? []
+    : (options.invitees ?? []).map(({ userId, status }): StageEntry => ({
+        kind: 'invited',
+        key: `invited-${userId}`,
+        userId,
+        attendeeId: null,
+        status,
+      }));
+  return [...shares, ...visibleParticipants, ...unmatched, ...invited];
 }
 
 export const PARTICIPANT_ASPECT_RATIO = 1;

@@ -5,7 +5,7 @@ import type { ToolbarButton } from '../meta.ts';
 import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
-import type { InviteMember } from '../huddleInvite.ts';
+import type { InviteMember, PendingInvitee } from '../huddleInvite.ts';
 import type { HuddleThread, ThreadTarget } from '../huddleThread.ts';
 import type { SlackScopeProps, SlackThreadProps } from '../slackThread.tsx';
 
@@ -65,6 +65,8 @@ export interface HuddleUiServices {
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;
   inviteMember: (roomId: string, userId: string) => Promise<void>;
+  /** People invited to the huddle you're in who haven't joined yet, from Slack (a hook). */
+  useInvitees: () => PendingInvitee[];
   loadTopic: (roomId: string) => Promise<string>;
   setTopic: (roomId: string, topic: string) => Promise<void>;
   /** The transcript of the huddle you're in (a hook). */
@@ -87,6 +89,8 @@ export interface HuddleUiServices {
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;
+  useShowInvitedTiles: () => boolean;
+  setShowInvitedTiles: (show: boolean) => void;
   /** The noise suppression setting, live (a hook). */
   useNoiseSuppression: () => NoiseSuppression;
   setNoiseSuppression: (mode: NoiseSuppression) => void;

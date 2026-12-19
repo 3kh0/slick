@@ -325,6 +325,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-pill strong, .sbh-pill-pronouns { overflow: hidden; text-overflow: ellipsis; }
 .sbh-pill strong { font-weight: 700; }
 .sbh-pill-pronouns { flex-shrink: 1000; }
+.sbh-pill-invite { flex: none; opacity: 0.7; }
+.sbh-tile--invited > .sbh-photo, .sbh-tile--invited > .sbh-initial { opacity: 0.4; }
 .sbh-pill-muted { display: grid; color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .sbh-bars i {
@@ -711,7 +713,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-sidebar-count { margin-left: 4px; font-weight: 400; opacity: 0.6; }
 .sbh-people-invite { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 16px 8px; }
 .sbh-people-invite:disabled { cursor: default; opacity: 0.45; }
-.sbh-people-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0 8px 12px; overflow-y: auto; list-style: none; }
+.sbh-people-scroll { flex: 1 1 auto; min-height: 0; padding: 0 8px 12px; overflow-y: auto; }
+.sbh-people-list { margin: 0; padding: 0; list-style: none; }
 .sbh-person { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; }
 .sbh-person:hover { background: var(--sbh-control-bg); }
 .sbh-person-avatar {
@@ -736,6 +739,9 @@ export const CALL_WINDOW_CSS = `
 .sbh-person-status { display: inline-flex; flex: none; align-items: center; gap: 8px; opacity: 0.8; }
 .sbh-person-muted { color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-person-hand { color: var(--sbh-success); }
+.sbh-person--invited .sbh-person-avatar, .sbh-person--invited .sbh-person-name { opacity: 0.6; }
+.sbh-person-invite { font-size: 13px; opacity: 0.7; }
+.sbh-people-heading { margin: 16px 10px 4px; font-size: 13px; font-weight: 700; opacity: 0.7; }
 .sbh-captions { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .sbh-captions-actions { display: inline-flex; gap: 2px; }
 .sbh-captions-actions .sbh-icon-button:disabled { cursor: default; opacity: 0.4; background: transparent; }
