@@ -16,9 +16,9 @@ export type StageEntry =
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
 
 /**
- * Screen shares first, then each attendee (camera if on, else photo), you
- * last, then any camera Chime couldn't match to an attendee so no video is ever dropped,
- * then anyone invited who hasn't joined yet.
+ * Screen shares first, then everyone with their camera on, then any camera Chime
+ * couldn't match to an attendee (so no video is ever dropped), then photos, then
+ * anyone invited who hasn't joined yet. You're last of the cameras or the photos.
  */
 export function buildStageEntries(
   tiles: VideoTile[],
@@ -47,8 +47,9 @@ export function buildStageEntries(
     return { ...videoEntry(camera), userId: attendee.userId, attendeeId: attendee.attendeeId };
   });
   const unmatched = cameras.filter((tile) => !placed.has(tile.tileId)).map(videoEntry);
-  const visibleParticipants = participants.filter(
-    (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
+  const withVideo = participants.filter((entry) => entry.kind === 'video');
+  const photos = participants.filter(
+    (entry) => entry.kind !== 'video' && (!options.hideNonVideo || options.raisedHands?.has(entry.userId)),
   );
   const invited = options.hideNonVideo
     ? []
@@ -59,7 +60,7 @@ export function buildStageEntries(
         attendeeId: null,
         status,
       }));
-  return [...shares, ...visibleParticipants, ...unmatched, ...invited];
+  return [...shares, ...withVideo, ...unmatched, ...photos, ...invited];
 }
 
 export const PARTICIPANT_ASPECT_RATIO = 1;

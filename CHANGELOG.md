@@ -17,6 +17,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles shows the huddle preview when you right-click the Huddle or Join button, even with Skip huddle preview on.
 - BetterHuddles lists people who've been invited to the huddle under People, and can show them as tiles until they join.
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
+- BetterHuddles shows people with their camera on before people without.
 - AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
 
 ### Fixed

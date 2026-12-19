@@ -642,7 +642,8 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-window > .sbh-header { grid-area: 1 / 1 / 2 / -1; }
 /* The stage runs under the controls, which fade it out; its tiles stay clear of them until it scrolls. */
-.sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; }
+/* Isolated, so tile rings and captions can't stack over the controls. */
+.sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; isolation: isolate; }
 .sbh-window > .sbh-footer {
   grid-area: 3 / 1 / 4 / -1;
   background: linear-gradient(to bottom, transparent, var(--sbh-stage-bg) 65%);

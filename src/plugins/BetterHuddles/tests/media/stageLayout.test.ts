@@ -23,6 +23,16 @@ describe('buildStageEntries', () => {
     ]);
   });
 
+  it('puts everyone with their camera on before photos, you last of each', () => {
+    const entries = buildStageEntries([camera(4, 'U4'), camera(9, 'U1', true)], attendees('U2', 'U3', 'U4'), ME);
+    expect(entries.map((entry) => entry.key)).toEqual(['tile-4', 'tile-9', 'photo-a-U2', 'photo-a-U3']);
+    expect(buildStageEntries([camera(3, 'U3')], attendees('U2', 'U3'), ME).map((entry) => entry.key)).toEqual([
+      'tile-3',
+      'photo-a-U2',
+      'photo-a-U1',
+    ]);
+  });
+
   it('shows someone on two devices twice, each with its own camera', () => {
     const twoDevices = [
       { attendeeId: 'laptop', userId: 'U2' },
@@ -30,8 +40,8 @@ describe('buildStageEntries', () => {
     ];
     const entries = buildStageEntries([camera(3, 'U2', false, 'phone')], twoDevices, ME);
     expect(entries.map((entry) => [entry.key, entry.attendeeId])).toEqual([
-      ['photo-laptop', 'laptop'],
       ['tile-3', 'phone'],
+      ['photo-laptop', 'laptop'],
       ['photo-a-U1', 'a-U1'],
     ]);
   });
@@ -47,7 +57,7 @@ describe('buildStageEntries', () => {
 
   it("never drops a camera Chime couldn't match to an attendee", () => {
     const entries = buildStageEntries([camera(5, null), camera(6, 'U9')], attendees('U1'), ME);
-    expect(entries.map((entry) => entry.key)).toEqual(['photo-a-U1', 'tile-5', 'tile-6']);
+    expect(entries.map((entry) => entry.key)).toEqual(['tile-5', 'tile-6', 'photo-a-U1']);
   });
 
   it('keeps default entries unchanged with empty options or hiding disabled', () => {
@@ -105,7 +115,7 @@ describe('buildStageEntries', () => {
   it('shows invited people last, and not while non-video participants are hidden', () => {
     const invitees = [{ userId: 'U7', status: 'joining-soon' as const }];
     const entries = buildStageEntries([camera(5, null)], attendees('U2'), ME, { invitees });
-    expect(entries.map((entry) => entry.key)).toEqual(['photo-a-U2', 'photo-a-U1', 'tile-5', 'invited-U7']);
+    expect(entries.map((entry) => entry.key)).toEqual(['tile-5', 'photo-a-U2', 'photo-a-U1', 'invited-U7']);
     expect(entries.at(-1)).toEqual({
       kind: 'invited',
       key: 'invited-U7',
