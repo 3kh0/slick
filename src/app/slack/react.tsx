@@ -101,11 +101,13 @@ const MISSING_MS = 30_000;
  * cost nothing.
  */
 export function lazyComponent<P extends {}>(
-  name: string,
+  names: string | readonly string[],
   filter?: Filter,
   { eager = false }: { eager?: boolean } = {},
 ): React.ComponentType<P> {
-  const match = componentFilter(name, filter);
+  const matchers = (typeof names === 'string' ? [names] : names).map((name) => componentFilter(name, filter));
+  const match: Filter = (exp) => matchers.some((matches) => matches(exp));
+  const name = typeof names === 'string' ? names : names[0];
   const component = new Store<React.ComponentType<P> | undefined>(undefined);
   let looked = false;
 

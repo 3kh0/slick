@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
+- FocusProfiles shows your profiles in its menu again instead of "MenuItem unavailable".
 
 ## Build 173
 
