@@ -308,6 +308,17 @@ test("eager lazy components resolve before rendering and carry Slack's component
   assert.equal(Lazy({}).type, TaggedItem);
 });
 
+test('lazy components take the first of several names Slack has shipped', async () => {
+  const { react, load } = fixture();
+  const Lazy = react.lazyComponent(['NewName', 'OldName']);
+  assert.equal(Lazy({}), null);
+  function OldName() {}
+  load({ OldName });
+  await Promise.resolve();
+  assert.equal(Lazy({}).type, OldName);
+  assert.equal(Lazy.displayName, 'Lazy(NewName)');
+});
+
 test('lazy components recover when their module arrives after the missing-component timeout', async () => {
   const { react, load, timers, errors } = fixture();
   const Lazy = react.lazyComponent('LateComponent');
