@@ -7,6 +7,8 @@ export const TAKEN_OVER_THUNKS = [PREVIEW_THUNK, JOIN_THUNK] as const;
 export const MULTI_DEVICE_THUNK = 'openHuddleMultiDeviceModalThunk';
 // What Slack's Leave buttons dispatch.
 export const STOP_THUNK = 'stopHuddle';
+// Command-Shift-H; Slack's own huddle leaves on it, so ours does too.
+export const TOGGLE_THUNKS = ['toggleHuddleInCurrentView', 'toggleHuddleInHighlightedChannel'] as const;
 
 export interface TakeOverRequest {
   channelId: string;

@@ -13,7 +13,7 @@ import { SettingsDialog, type SettingsHandle } from './SettingsDialog.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Stage } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
-import { isSidebarShortcut } from './callNavigation.ts';
+import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { useFullscreen } from './useFullscreen.ts';
 import { pipShowsGrid } from './windowRect.ts';
 
@@ -298,6 +298,23 @@ function useSidebarShortcut(view: Window, enabled: boolean, report: (prefix: str
   }, [view, enabled]);
 }
 
+/** In the call's own windows; in Slack's, Slack's handling of the shortcut leaves (see patchJoinedState). */
+function useLeaveShortcut(view: Window) {
+  const { call, surface } = useHuddleUi();
+  React.useEffect(() => {
+    if (surface === 'slack') return;
+    const mac = view.navigator.platform.startsWith('Mac');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || !isLeaveShortcut(event, mac)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void call.leave();
+    };
+    view.addEventListener('keydown', onKeyDown, true);
+    return () => view.removeEventListener('keydown', onKeyDown, true);
+  }, [view, surface, call]);
+}
+
 function useCallDialogsMarkup(report: (prefix: string, error: unknown) => void) {
   const state = useCallState();
   const { dialogs, invite, topic, settings } = useCallDialogs();
@@ -326,6 +343,7 @@ function PipWindow() {
   const { onPointerDown, wasDragged } = useWindowDrag(view, () => rememberPip(view, expandedRef.current));
   const { report } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup(report);
+  useLeaveShortcut(view);
 
   React.useLayoutEffect(() => fitPip(view, expanded), [view, expanded, fitPip]);
   React.useEffect(() => {
@@ -371,6 +389,7 @@ function FullWindow() {
   const { notice, report } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup(report);
   useSidebarShortcut(view, state.status === 'connected', report);
+  useLeaveShortcut(view);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   // In Slack's window the call covers its content area; its own window it fills.
   const bounds = useWorkspaceBounds(view, surface === 'slack' && !fullscreen);

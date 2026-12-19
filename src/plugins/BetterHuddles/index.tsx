@@ -27,6 +27,7 @@ import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, rou
 import {
   MULTI_DEVICE_THUNK,
   STOP_THUNK,
+  TOGGLE_THUNKS,
   multiDeviceRequest,
   TAKEN_OVER_THUNKS,
   takeOverRequest,
@@ -439,13 +440,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         );
       },
     );
-    this.api.redux.patchThunk(STOP_THUNK, (original) => (...args: unknown[]) => {
-      const thunk = original(...args);
-      if (!joinedChannel() || typeof thunk !== 'function') return thunk;
-      return new Proxy(thunk, {
-        apply: () => call.leave(),
+    for (const name of [STOP_THUNK, ...TOGGLE_THUNKS]) {
+      this.api.redux.patchThunk(name, (original) => (...args: unknown[]) => {
+        const thunk = original(...args);
+        if (!joinedChannel() || typeof thunk !== 'function') return thunk;
+        return new Proxy(thunk, { apply: () => call.leave() });
       });
-    });
+    }
   }
 
   /** The Huddle rail tab, the sidebar card, and Control-H. */

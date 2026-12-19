@@ -68,6 +68,16 @@ export function isHuddleShortcut(event: ShortcutEvent): boolean {
   return event.code === 'KeyH' || event.key.toLowerCase() === 'h';
 }
 
+/** Slack's join/leave shortcut: Command-Shift-H on a Mac, Control-Alt-Shift-H elsewhere. */
+export function isLeaveShortcut(event: ShortcutEvent, mac: boolean): boolean {
+  if (
+    !event.shiftKey ||
+    (mac ? !event.metaKey || event.ctrlKey || event.altKey : !event.ctrlKey || !event.altKey || event.metaKey)
+  )
+    return false;
+  return event.code === 'KeyH' || event.key.toLowerCase() === 'h';
+}
+
 /** Command-. on a Mac, Control-. elsewhere. */
 export function isSidebarShortcut(event: ShortcutEvent, mac: boolean): boolean {
   if (event.altKey || event.shiftKey || event.ctrlKey === mac || event.metaKey !== mac) return false;

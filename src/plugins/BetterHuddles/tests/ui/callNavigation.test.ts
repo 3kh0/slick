@@ -4,6 +4,7 @@ import { coerceSetting } from '../../../../shared/settings.ts';
 import { settings } from '../../meta.ts';
 import {
   isHuddleShortcut,
+  isLeaveShortcut,
   isSidebarShortcut,
   layoutAfterLeaving,
   layoutForPlacement,
@@ -153,5 +154,29 @@ describe('isSidebarShortcut', () => {
   it('is Control-. elsewhere', () => {
     assert.equal(isSidebarShortcut(key({ metaKey: false, ctrlKey: true }), false), true);
     assert.equal(isSidebarShortcut(key(), false), false);
+  });
+});
+
+describe('isLeaveShortcut', () => {
+  const key = (change: Partial<Parameters<typeof isLeaveShortcut>[0]> = {}) => ({
+    key: 'H',
+    code: 'KeyH',
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: true,
+    ...change,
+  });
+
+  it('is Command-Shift-H on a Mac', () => {
+    assert.equal(isLeaveShortcut(key({ metaKey: true }), true), true);
+    assert.equal(isLeaveShortcut(key({ metaKey: true, altKey: true }), true), false);
+    assert.equal(isLeaveShortcut(key({ ctrlKey: true, altKey: true }), true), false);
+  });
+
+  it('is Control-Alt-Shift-H elsewhere', () => {
+    assert.equal(isLeaveShortcut(key({ ctrlKey: true, altKey: true }), false), true);
+    assert.equal(isLeaveShortcut(key({ ctrlKey: true }), false), false);
+    assert.equal(isLeaveShortcut(key({ metaKey: true }), false), false);
   });
 });
