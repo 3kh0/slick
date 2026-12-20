@@ -19,6 +19,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
 - BetterHuddles shows people with their camera on before people without.
 
+### Fixed
+
+- PrivateChannelMapper names private channel mentions in messages again.
+
 ## Build 175
 
 ### New

@@ -1,2 +1,5 @@
 // Slack renamed these; plugins keep patching the old name on every build.
-export const RENAMED_COMPONENTS: ReadonlyMap<string, string> = new Map([['MenuFromTemplateInner', 'MenuFromTemplate']]);
+export const RENAMED_COMPONENTS: ReadonlyMap<string, string> = new Map([
+  ['MenuFromTemplateInner', 'MenuFromTemplate'],
+  ['BaseMrkdwnChannelComponent', 'BaseMrkdwnChannel'],
+]);
