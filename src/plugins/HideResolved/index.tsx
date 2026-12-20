@@ -42,25 +42,42 @@ export default class HideResolved extends SlickPlugin<typeof meta.settings> {
   private filtered = new WeakMap<object, Filtered>();
   private hiddenBy = new WeakMap<object, number>();
   private listeners = new Set<() => void>();
+  private removePatch: (() => void) | null = null;
+
+  private syncPatch(refreshExisting = false) {
+    const want = this.config.active === true;
+    if (want !== !!this.removePatch) {
+      if (want) {
+        this.removePatch = this.api.redux.patchState((state) => {
+          if (!state.channelHistory) return state;
+          return {
+            ...state,
+            channelHistory: this.api.redux.mapEntries<History>(state.channelHistory, (key, history) =>
+              history && !key.includes('-') ? this.filter(state, key, history).history : history,
+            ),
+          };
+        });
+      } else {
+        const remove = this.removePatch;
+        this.removePatch = null;
+        remove?.();
+      }
+      return;
+    }
+    if (refreshExisting && want) this.api.redux.refresh();
+  }
 
   start() {
     this.load();
-    this.api.redux.patchState((state) => {
-      if (!state.channelHistory) return state;
-      return {
-        ...state,
-        channelHistory: this.api.redux.mapEntries<History>(state.channelHistory, (key, history) =>
-          history && !key.includes('-') ? this.filter(state, key, history).history : history,
-        ),
-      };
-    });
+    this.syncPatch();
     this.patchHeader();
     this.installButton();
   }
 
   onSettingsChange() {
     this.load();
-    this.refresh();
+    this.version++;
+    this.syncPatch(true);
     for (const listener of this.listeners) listener();
   }
 
