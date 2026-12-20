@@ -25,11 +25,12 @@ describe('call preferences', () => {
     assert.deepEqual(loadPreferences(storage), preferences);
     assert.deepEqual(parsePreferences({ audioInputId: {}, audioOutputId: 'x'.repeat(257) }), DEFAULT_PREFERENCES);
   });
-  it('round-trips shader code through storage', () => {
+  it('round-trips shader code and noise suppression through storage', () => {
     const storage = memoryStorage();
-    const preferences = { shaderSource: 'my shader' };
+    const preferences = { shaderSource: 'my shader', noiseSuppression: false };
     savePreferences(storage, preferences);
     assert.deepEqual(loadPreferences(storage), preferences);
+    assert.equal(parsePreferences({ noiseSuppression: 'yes' }).noiseSuppression, true);
   });
 
   it('starts from the defaults when nothing (or garbage) is saved', () => {

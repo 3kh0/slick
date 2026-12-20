@@ -44,6 +44,7 @@ const CLASSES = [
   'VideoPreferences',
   'VideoPriorityBasedPolicy',
   'VideoPriorityBasedPolicyConfig',
+  'VoiceFocusDeviceTransformer',
 ];
 
 describe('chimeSdk bundle', () => {

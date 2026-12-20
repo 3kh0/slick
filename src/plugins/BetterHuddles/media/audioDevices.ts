@@ -1,37 +1,78 @@
-import type { AudioVideoFacade } from './chimeSdk.ts';
+import type { AudioTransformDevice, AudioVideoFacade } from './chimeSdk.ts';
 import { mediaDeviceError } from './mediaSession.ts';
+
+export interface NoiseSuppressor {
+  prepare: () => Promise<boolean>;
+  wrap: (stream: MediaStream) => Promise<AudioTransformDevice | undefined>;
+  stop: () => Promise<void>;
+}
+
+const NO_SUPPRESSOR: NoiseSuppressor = {
+  prepare: async () => false,
+  wrap: async () => undefined,
+  stop: async () => {},
+};
+
+export interface AudioDeviceOptions {
+  capture?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  noiseSuppression?: boolean;
+  suppressor?: NoiseSuppressor;
+}
 
 export function createAudioDeviceControls(
   audioVideo: AudioVideoFacade,
   output: HTMLAudioElement,
   isStopped: () => boolean,
-  capture = (constraints: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(constraints),
+  options: AudioDeviceOptions = {},
 ) {
+  const capture =
+    options.capture ?? ((constraints: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(constraints));
+  const suppressor = options.suppressor ?? NO_SUPPRESSOR;
+  let noiseSuppression = options.noiseSuppression ?? true;
+  let currentDeviceId = 'default';
+
+  async function applyAudioInput(deviceId: string, suppress: boolean): Promise<void> {
+    if (isStopped()) return;
+    let stream: MediaStream | undefined;
+    try {
+      const useVoiceFocus = suppress && (await suppressor.prepare());
+      if (isStopped()) return;
+      stream = await capture({
+        audio: {
+          ...(deviceId === 'default' ? {} : { deviceId: { exact: deviceId } }),
+          echoCancellation: true,
+          // Disable browser NS when Voice Focus handles it to avoid double-processing.
+          noiseSuppression: suppress && !useVoiceFocus,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      if (isStopped()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      if (audioVideo.realtimeIsLocalAudioMuted()) for (const track of stream.getAudioTracks()) track.enabled = false;
+      const device = useVoiceFocus ? ((await suppressor.wrap(stream)) ?? stream) : stream;
+      if (isStopped()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      await audioVideo.startAudioInput(device);
+      if (isStopped()) await audioVideo.stopAudioInput();
+    } catch (error) {
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      throw mediaDeviceError('microphone', error);
+    }
+  }
+
   return {
     async setAudioInput(deviceId: string) {
-      if (isStopped()) return;
-      let stream: MediaStream | undefined;
-      try {
-        stream = await capture({
-          audio: {
-            ...(deviceId === 'default' ? {} : { deviceId: { exact: deviceId } }),
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: false,
-        });
-        if (isStopped()) {
-          for (const track of stream.getTracks()) track.stop();
-          return;
-        }
-        if (audioVideo.realtimeIsLocalAudioMuted()) for (const track of stream.getAudioTracks()) track.enabled = false;
-        await audioVideo.startAudioInput(stream);
-        if (isStopped()) await audioVideo.stopAudioInput();
-      } catch (error) {
-        for (const track of stream?.getTracks() ?? []) track.stop();
-        throw mediaDeviceError('microphone', error);
-      }
+      await applyAudioInput(deviceId, noiseSuppression);
+      currentDeviceId = deviceId;
+    },
+    async setNoiseSuppression(enabled: boolean) {
+      await applyAudioInput(currentDeviceId, enabled);
+      noiseSuppression = enabled;
     },
     async setAudioOutput(deviceId: string) {
       if (isStopped()) return;
@@ -46,6 +87,7 @@ export function createAudioDeviceControls(
       await output.setSinkId(deviceId === 'default' ? '' : deviceId);
       await audioVideo.chooseAudioOutput(deviceId === 'default' ? null : deviceId);
     },
+    stop: () => suppressor.stop(),
   };
 }
 

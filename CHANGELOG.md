@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles now uses Amazon Voice Focus for noise suppression, with a toggle under Audio in huddle settings.
 - DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
 
 ### Fixed
