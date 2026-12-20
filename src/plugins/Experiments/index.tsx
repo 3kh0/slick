@@ -53,17 +53,32 @@ export default class Experiments extends SlickPlugin<typeof meta.settings> {
   overrides!: { get(): Overrides; set(value: Overrides): void; use(): Overrides };
   /** What Slack booted with; anything else may need a reload to show. */
   private booted = '{}';
+  private removePatch: (() => void) | null = null;
+
+  private syncPatch(refreshExisting = false) {
+    const want = Object.keys(this.overrides.get()).length > 0;
+    if (want !== !!this.removePatch) {
+      if (want) {
+        this.removePatch = this.api.redux.patchSlice<Assignment>(
+          'experiments',
+          (name, assignment) => applyOverride(assignment, this.overrides.get()[name]),
+          () => Object.keys(this.overrides.get()),
+        );
+      } else {
+        const remove = this.removePatch;
+        this.removePatch = null;
+        remove?.();
+      }
+      return;
+    }
+    if (refreshExisting && want) this.api.redux.refresh();
+  }
 
   async start() {
     const stored = sanitizeOverrides(await this.api.storage.get<unknown>(STORAGE_KEY, {}));
     this.overrides = new this.api.Store<Overrides>(stored);
     this.booted = JSON.stringify(stored);
-
-    this.api.redux.patchSlice<Assignment>(
-      'experiments',
-      (name, assignment) => applyOverride(assignment, this.overrides.get()[name]),
-      () => Object.keys(this.overrides.get()),
-    );
+    this.syncPatch();
 
     const render = () => <ExperimentsPanel plugin={this} />;
     this.api.settings.addTab({ label: 'Experiments', icon: <FlaskIcon />, render });
@@ -95,7 +110,7 @@ export default class Experiments extends SlickPlugin<typeof meta.settings> {
   private save(next: Overrides) {
     this.overrides.set(next);
     // Slice patches memoize on the patch version.
-    this.api.redux.refresh();
+    this.syncPatch(true);
     void this.api.storage.set(STORAGE_KEY, next).then((saved) => saved || this.log('could not save overrides'));
   }
 
