@@ -1,31 +1,52 @@
 import { toMrkDwn } from './mrkdwn.ts';
 
-export const validNames = [
-  "context"
-]
+export const validNames = {
+  context: [],
+  collapse: ["subtitle", "contents"],
+  expand: ["subtitle", "contents"],
+}
 
 function parseChangeBlocks(blocks, type) {
-  switch (type[0].toLowerCase()) {
+  const nam = type.toLowerCase()
+  switch (nam) {
     case "context":
       return [{ type: "context", elements: [{
-        type: "mrkdwn", text: toMrkDwn(blocks)
+        type: "mrkdwn", text: toMrkDwn(blocks['']??[])
       }]}]
+    case "expand":
+    case "collapse":
+      return [{ type: "container",
+        rich_text_title: { type: "rich_text", elements:
+          (blocks['']??[]).filter(item => item.type === "rich_text").flatMap(item => item.elements)
+        }, child_blocks: blocks['contents']??[],
+        is_collapsible: true, default_collapsed: nam == "collapse"
+      }]
     default:
-      return blocks
+      return blocks['']??[]
   }
 }
 
 export function parseSendBlocks(blocks, fenceRe) {
   var end = []
+  var buildout = {}
   var out = []
   var fenced = ""
-  function finish() {
-    if (out.length) {
-      const spl = fenced.split(/[ \t]+/).filter(Boolean)
-      if (spl.length) end.push(...parseChangeBlocks(out, spl))
-      else end.push(...out)
-      out = []
+  let key = ''
+  function finish(next) {
+    const isSub = next && next[0] === '+'
+    if (fenced) {
+      if (out.length) (buildout[key] ??= []).push(...out)
+      if (isSub) key = next.slice(1)
+      else {
+        end.push(...parseChangeBlocks(buildout, fenced))
+        buildout = {}
+        key = ''
+      }
+    } else {
+      end.push(...out)
     }
+    out = []
+    if (!isSub) fenced = next
   }
   for (const it of blocks) {
     if (it.type !== "rich_text") out.push(it)
@@ -57,8 +78,7 @@ export function parseSendBlocks(blocks, fenceRe) {
                 if (parts.length) {
                   subsubfinish()
                   subfinish()
-                  finish()
-                  fenced = parts.shift()
+                  finish(parts.shift().trim())
                 }
               }
             }
@@ -69,9 +89,9 @@ export function parseSendBlocks(blocks, fenceRe) {
       subfinish()
     }
   }
-  finish()
+  finish("")
   // if (!end.some(it=>it.type === "rich_text" || it.type === "context")) {
-  // end.unshift({ type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "\u200B" }] }] })
+  //   end.unshift({ type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "\u200B" }] }] })
   // }
   return end
 }

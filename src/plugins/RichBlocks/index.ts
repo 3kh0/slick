@@ -1,7 +1,7 @@
 import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
 import { parseSendBlocks } from './parse.ts';
-import { CSS, markFences } from './editor.ts';
+import { CSS, markFences, unmarkFences } from './editor.ts';
 
 const EDITOR = ".ql-editor";
 
@@ -36,8 +36,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     for (const { off } of this.editors.values()) off();
     this.editors.clear();
     cancelAnimationFrame(this.raf);
-    for (const doc of this.docs)
-      doc.querySelectorAll("[data-my-fence]").forEach((el) => el.removeAttribute("data-my-fence"));
+    for (const doc of this.docs) unmarkFences(doc)
     this.docs.clear();
   }
 
