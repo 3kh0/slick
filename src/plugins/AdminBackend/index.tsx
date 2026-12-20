@@ -36,21 +36,26 @@ export default class AdminBackend extends SlickPlugin<typeof meta.settings> {
       const memberId = React.useContext(this.MemberIdContext);
       const template = props.template;
       if (!memberId || !Array.isArray(template)) return <Original {...props} />;
-      if (template.some((item) => item?.key?.startsWith(KEY_PREFIX))) return <Original {...props} />;
 
-      const tools = meta.TOOLS.filter((tool) => this.config[tool.id] !== false);
-      if (!tools.length) return <Original {...props} />;
-
-      const next: MenuTemplateItem[] = [
-        ...template,
-        { key: `${KEY_PREFIX}separator`, type: 'separator' },
-        ...tools.map((tool) => ({
-          key: `${KEY_PREFIX}${tool.id}`,
-          label: tool.label,
-          click: () => void this.open(tool.id, memberId),
-        })),
-      ];
-      return <Original {...props} template={next} />;
+      const tools = template.some((item) => item?.key?.startsWith(KEY_PREFIX))
+        ? []
+        : meta.TOOLS.filter((tool) => this.config[tool.id] !== false);
+      const next: MenuTemplateItem[] = tools.length
+        ? [
+            ...template,
+            { key: `${KEY_PREFIX}separator`, type: 'separator' },
+            ...tools.map((tool) => ({
+              key: `${KEY_PREFIX}${tool.id}`,
+              label: tool.label,
+              click: () => void this.open(tool.id, memberId),
+            })),
+          ]
+        : template;
+      return (
+        <this.MemberIdContext.Provider value={null}>
+          <Original {...props} template={next} />
+        </this.MemberIdContext.Provider>
+      );
     });
   }
 
