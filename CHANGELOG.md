@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- PrivateChannelMapper names private channel mentions in messages again.
+
 ## Build 175
 
 ### New
