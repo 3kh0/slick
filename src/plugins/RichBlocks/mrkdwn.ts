@@ -36,7 +36,7 @@ function blockToMrkDwn(block) {
     case "rich_text":
       return (block.elements || []).map(richTextElementToMrkDwn).filter(Boolean).join("\n");
 
-    default:
+    default: // TODO: Convert back to fences
       return ""; // non-text block
   }
 }
