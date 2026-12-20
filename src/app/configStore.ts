@@ -230,6 +230,12 @@ export class ConfigStore {
     return run;
   }
 
+  setGloballyEnabled(enabled: boolean) {
+    return this.update((config) => {
+      config.enabled = enabled;
+    });
+  }
+
   setPluginSetting(id: string, key: string, value: unknown) {
     return this.update((config) => {
       config.plugins ??= {};
