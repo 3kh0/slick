@@ -12,7 +12,7 @@ type YouTubeProps = {
 };
 type Toggle = { on: boolean; toggle: () => void };
 type Title = { wrap: boolean; toggle: Toggle | null };
-type Prefs = { replace: Replace; byDefault: boolean; button: boolean; wrap: boolean };
+type Prefs = { replace: Replace; byDefault: boolean; button: boolean; wrap: boolean; formatTitles: boolean };
 
 const FOUND_TTL_MS = 6 * 60 * 60 * 1000;
 const MISSING_TTL_MS = 30 * 60 * 1000;
@@ -26,14 +26,20 @@ export default class DeArrow extends SlickPlugin<typeof meta.settings> {
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly liveSettings = ['replace', 'dearrowByDefault', 'showButton', 'wrapTitles'];
+  static readonly liveSettings = ['replace', 'dearrowByDefault', 'showButton', 'wrapTitles', 'formatTitles'];
 
   private readonly Title = React.createContext<Title | null>(null);
   private readonly active = new this.api.Store(false);
-  private readonly prefs = new this.api.Store<Prefs>({ replace: 'all', byDefault: true, button: true, wrap: false });
+  private readonly prefs = new this.api.Store<Prefs>({
+    replace: 'all',
+    byDefault: true,
+    button: true,
+    wrap: false,
+    formatTitles: true,
+  });
   private readonly flipped = new this.api.Store<ReadonlySet<string>>(new Set());
   private readonly brandings = this.api.Cache<Branding | null>(
-    'branding',
+    'branding-v4',
     (branding) => (branding ? FOUND_TTL_MS : MISSING_TTL_MS),
     500,
   );
@@ -109,36 +115,43 @@ export default class DeArrow extends SlickPlugin<typeof meta.settings> {
       }
     `);
 
-    this.api.patchComponent<YouTubeProps>('MessageAttachmentYouTube', (Original) => (props) => {
-      const active = this.active.use();
-      const prefs = this.prefs.use();
-      const flipped = this.flipped.use();
-      const videoId = active ? videoIdOf(props.fromUrl ?? props.originalUrl ?? props.titleLink) : null;
-      const branding = this.useBranding(videoId);
-      const key = `${props.messageTs}:${videoId}`;
-      const swap = videoId ? replacements(videoId, branding, prefs.replace) : NO_SWAP;
-      const on = prefs.byDefault !== flipped.has(key);
-      const canSwap = !!(swap.title || swap.thumbUrl);
-      const showButton = canSwap && prefs.button;
-      const title = React.useMemo(() => {
-        if (!videoId || (!showButton && !prefs.wrap)) return null;
-        const toggle = () => {
-          const next = new Set(this.flipped.get());
-          if (!next.delete(key)) next.add(key);
-          this.flipped.set(next);
-        };
-        return { wrap: prefs.wrap, toggle: showButton ? { on, toggle } : null };
-      }, [videoId, showButton, prefs.wrap, on, key]);
-      return (
-        <this.Title.Provider value={title}>
-          <Original
-            {...props}
-            title={(on && swap.title) || props.title}
-            thumbUrl={(on && swap.thumbUrl) || props.thumbUrl}
-          />
-        </this.Title.Provider>
-      );
-    });
+    const patchYouTube = (componentName: string) => {
+      this.api.patchComponent<YouTubeProps>(componentName, (Original) => (props) => {
+        const active = this.active.use();
+        const prefs = this.prefs.use();
+        const flipped = this.flipped.use();
+        const videoId = active ? videoIdOf(props.fromUrl ?? props.originalUrl ?? props.titleLink) : null;
+        const branding = this.useBranding(videoId);
+        const key = `${props.messageTs}:${videoId}`;
+        const swap = videoId
+          ? replacements(branding, prefs.replace, props.thumbUrl, props.title, prefs.formatTitles)
+          : NO_SWAP;
+        const on = prefs.byDefault !== flipped.has(key);
+        const canSwap = !!(swap.title || swap.thumbUrl);
+        const showButton = canSwap && prefs.button;
+        const title = React.useMemo(() => {
+          if (!videoId || (!showButton && !prefs.wrap)) return null;
+          const toggle = () => {
+            const next = new Set(this.flipped.get());
+            if (!next.delete(key)) next.add(key);
+            this.flipped.set(next);
+          };
+          return { wrap: prefs.wrap, toggle: showButton ? { on, toggle } : null };
+        }, [videoId, showButton, prefs.wrap, on, key]);
+        return (
+          <this.Title.Provider value={title}>
+            <Original
+              {...props}
+              title={(on && swap.title) || props.title}
+              thumbUrl={(on && swap.thumbUrl) || props.thumbUrl}
+            />
+          </this.Title.Provider>
+        );
+      });
+    };
+
+    patchYouTube('MessageAttachmentYouTube');
+    patchYouTube('MessageAttachmentDefaultHoverCard');
 
     this.api.patchComponent('AttachmentTitle', (Original) => (props) => {
       const title = React.useContext(this.Title);
@@ -171,6 +184,7 @@ export default class DeArrow extends SlickPlugin<typeof meta.settings> {
       byDefault: this.config.dearrowByDefault !== false,
       button: this.config.showButton !== false,
       wrap: this.config.wrapTitles === true,
+      formatTitles: this.config.formatTitles !== false,
     });
   }
 }

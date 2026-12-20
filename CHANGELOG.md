@@ -6,6 +6,14 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
+
+### Fixed
+
+- DeArrow now replaces thumbnails with DeArrow's frame preview or a YouTube video frame when a video has no crowdsourced thumbnail submission.
+
 ## Build 174
 
 ### New
