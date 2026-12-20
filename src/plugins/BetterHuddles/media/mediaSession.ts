@@ -12,12 +12,25 @@ export interface ChimeCredentials {
   attendee: Record<string, unknown>;
 }
 
+export type ConnectionHealth = 'good' | 'poor' | 'bad' | 'reconnecting';
+
+export interface PingSample {
+  at: number;
+  ms: number;
+}
+
 export interface MediaCallbacks {
   /** Slack user ids currently talking (including you). */
   onSpeaking: (userIds: Set<string>) => void;
+  /** Primary active speaker chosen by Chime's smoothed active-speaker policy, or null when quiet. */
+  onActiveSpeaker: (userId: string | null) => void;
   /** Slack user ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (userIds: Set<string>) => void;
   onRaisedHandsChanged: (userIds: Set<string>) => void;
+  /** Local connection / signal quality, including active reconnects. */
+  onConnectionHealth: (health: ConnectionHealth) => void;
+  /** Latest WebRTC round-trip time in milliseconds, reported about once a second. */
+  onPing: (ms: number) => void;
   /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
   onEnded: (reason: string) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
@@ -115,6 +128,49 @@ export function createSpeakingTracker(
     remove(userId: string): void {
       setSpeaking(userId, false);
       setMuted(userId, false);
+    },
+  };
+}
+
+/**
+ * Combines Chime's local signal strength (0..1), connection-quality observer
+ * callbacks and reconnect state into a single indicator, reporting only changes.
+ */
+export function createConnectionHealthTracker(onChange: (health: ConnectionHealth) => void) {
+  let reconnecting = false;
+  let localSignal = 1;
+  let network: 'good' | 'poor' | 'bad' = 'good';
+  let pingMs: number | null = null;
+  let last: ConnectionHealth = 'good';
+
+  const emit = () => {
+    let next: ConnectionHealth = 'good';
+    if (reconnecting) next = 'reconnecting';
+    else if (localSignal <= 0 || network === 'bad' || (pingMs !== null && pingMs >= 500)) next = 'bad';
+    else if (localSignal < 1 || network === 'poor' || (pingMs !== null && pingMs >= 250)) next = 'poor';
+    if (next !== last) {
+      last = next;
+      onChange(next);
+    }
+  };
+
+  return {
+    setReconnecting(value: boolean): void {
+      reconnecting = value;
+      if (!value) network = 'good';
+      emit();
+    },
+    setLocalSignal(strength: number): void {
+      localSignal = strength;
+      emit();
+    },
+    setNetwork(state: 'good' | 'poor' | 'bad'): void {
+      network = state;
+      emit();
+    },
+    setPing(ms: number): void {
+      pingMs = ms;
+      emit();
     },
   };
 }

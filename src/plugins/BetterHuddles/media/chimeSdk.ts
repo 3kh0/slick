@@ -10,6 +10,8 @@
 
 import { cjsDefault } from './cjsDefault.ts';
 
+import AudioProfileModule from 'amazon-chime-sdk-js/build/audioprofile/AudioProfile.js';
+import DefaultActiveSpeakerPolicyModule from 'amazon-chime-sdk-js/build/activespeakerpolicy/DefaultActiveSpeakerPolicy.js';
 import DefaultBrowserBehaviorModule from 'amazon-chime-sdk-js/build/browserbehavior/DefaultBrowserBehavior.js';
 import DefaultDeviceControllerModule from 'amazon-chime-sdk-js/build/devicecontroller/DefaultDeviceController.js';
 import DefaultEventControllerModule from 'amazon-chime-sdk-js/build/eventcontroller/DefaultEventController.js';
@@ -23,6 +25,10 @@ import VideoPriorityBasedPolicyModule from 'amazon-chime-sdk-js/build/videodownl
 import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicyConfig.js';
 import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
+export const AudioProfile = cjsDefault(AudioProfileModule);
+export type AudioProfile = AudioProfileModule;
+export const DefaultActiveSpeakerPolicy = cjsDefault(DefaultActiveSpeakerPolicyModule);
+export type DefaultActiveSpeakerPolicy = DefaultActiveSpeakerPolicyModule;
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);
 export type DefaultBrowserBehavior = DefaultBrowserBehaviorModule;
 export const DefaultDeviceController = cjsDefault(DefaultDeviceControllerModule);
