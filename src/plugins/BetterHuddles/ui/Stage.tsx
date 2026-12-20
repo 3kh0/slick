@@ -114,6 +114,7 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
       width={width}
       height={height}
       speaking={Boolean(entry.userId && state.speaking.has(entry.userId))}
+      activeSpeaker={Boolean(entry.userId && state.activeSpeaker === entry.userId)}
       muted={isMuted(entry.userId)}
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
       isYou={entry.userId === state.localUserId}

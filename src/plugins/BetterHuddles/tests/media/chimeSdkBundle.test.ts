@@ -33,6 +33,8 @@ async function bundledExports(specifier: string, sandbox: Record<string, unknown
 }
 
 const CLASSES = [
+  'AudioProfile',
+  'DefaultActiveSpeakerPolicy',
   'DefaultBrowserBehavior',
   'DefaultDeviceController',
   'DefaultEventController',

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import { expect, mockFn, itEach } from '../expect.ts';
 import {
+  createConnectionHealthTracker,
   createSpeakingTracker,
   createTileTracker,
   mediaDeviceError,
@@ -142,5 +143,45 @@ describe('createSpeakingTracker muted state', () => {
     const tracker = createSpeakingTracker(onSpeaking);
     tracker.update('U1', 0.9, true);
     expect(onSpeaking).not.toHaveBeenCalled();
+  });
+});
+
+describe('createConnectionHealthTracker', () => {
+  it('combines signal strength, network state and reconnects, reporting only changes', () => {
+    const onChange = mockFn();
+    const tracker = createConnectionHealthTracker(onChange);
+
+    tracker.setLocalSignal(1);
+    expect(onChange).not.toHaveBeenCalled();
+
+    tracker.setLocalSignal(0.5);
+    expect(onChange).toHaveBeenLastCalledWith('poor');
+
+    tracker.setNetwork('poor');
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    tracker.setLocalSignal(0);
+    expect(onChange).toHaveBeenLastCalledWith('bad');
+
+    tracker.setReconnecting(true);
+    expect(onChange).toHaveBeenLastCalledWith('reconnecting');
+
+    tracker.setLocalSignal(1);
+    expect(onChange).toHaveBeenLastCalledWith('reconnecting');
+
+    tracker.setReconnecting(false);
+    expect(onChange).toHaveBeenLastCalledWith('good');
+
+    tracker.setNetwork('bad');
+    expect(onChange).toHaveBeenLastCalledWith('bad');
+    tracker.setNetwork('good');
+    expect(onChange).toHaveBeenLastCalledWith('good');
+
+    tracker.setPing(280);
+    expect(onChange).toHaveBeenLastCalledWith('poor');
+    tracker.setPing(550);
+    expect(onChange).toHaveBeenLastCalledWith('bad');
+    tracker.setPing(60);
+    expect(onChange).toHaveBeenLastCalledWith('good');
   });
 });

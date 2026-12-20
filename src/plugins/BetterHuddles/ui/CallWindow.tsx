@@ -1,4 +1,5 @@
 import type { CallLog } from '../callLog.ts';
+import type { ConnectionHealth, PingSample } from '../media/mediaSession.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import { Captions } from './Captions.tsx';
 import { formatHuddleDuration, peopleCountLabel } from './callText.ts';
@@ -149,11 +150,100 @@ function CallFailure({ message, log, onClose }: { message: string; log: CallLog;
   );
 }
 
+const SIGNAL_LABEL: Record<ConnectionHealth, string> = {
+  good: 'Good connection',
+  poor: 'Weak connection',
+  bad: 'Poor connection',
+  reconnecting: 'Reconnecting…',
+};
+
+function PingGraph({ samples, health }: { samples: PingSample[]; health: ConnectionHealth }) {
+  const width = 220;
+  const height = 64;
+  const padTop = 6;
+  const padBottom = 6;
+  const plotHeight = height - padTop - padBottom;
+  const peak = samples.reduce((max, sample) => Math.max(max, sample.ms), 0);
+  const scaleMax = Math.max(40, Math.ceil(peak / 20) * 20);
+  const mid = Math.round(scaleMax / 2);
+  const yOf = (ms: number) => padTop + plotHeight * (1 - Math.min(ms, scaleMax) / scaleMax);
+  const points =
+    samples.length >= 2
+      ? samples
+          .map((sample, index) => `${((index / (samples.length - 1)) * width).toFixed(1)},${yOf(sample.ms).toFixed(1)}`)
+          .join(' ')
+      : samples.length === 1
+        ? `0,${yOf(samples[0].ms).toFixed(1)} ${width},${yOf(samples[0].ms).toFixed(1)}`
+        : '';
+
+  return (
+    <div className="sbh-ping-graph">
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" y1={padTop} x2={width} y2={padTop} className="sbh-ping-grid" />
+        <line x1="0" y1={padTop + plotHeight / 2} x2={width} y2={padTop + plotHeight / 2} className="sbh-ping-grid" />
+        <line x1="0" y1={padTop + plotHeight} x2={width} y2={padTop + plotHeight} className="sbh-ping-grid" />
+        {points && <polyline points={points} className={`sbh-ping-line sbh-ping-line--${health}`} />}
+      </svg>
+      <span className="sbh-ping-axis sbh-ping-axis--top">{scaleMax}</span>
+      <span className="sbh-ping-axis sbh-ping-axis--mid">{mid}</span>
+      <span className="sbh-ping-axis sbh-ping-axis--bot">0</span>
+    </div>
+  );
+}
+
+function SignalIndicator({
+  health,
+  region,
+  samples,
+}: {
+  health: ConnectionHealth;
+  region: string;
+  samples: PingSample[];
+}) {
+  const label = SIGNAL_LABEL[health];
+  const last = samples.length ? samples[samples.length - 1].ms : null;
+  const average = samples.length
+    ? Math.round(samples.reduce((sum, sample) => sum + sample.ms, 0) / samples.length)
+    : null;
+  const ariaLabel = last !== null ? `${label}, ${last} ms ping` : label;
+
+  return (
+    <span className="sbh-signal-wrap" tabIndex={0} aria-label={ariaLabel}>
+      <span className={`sbh-signal sbh-signal--${health}`} aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <div className="sbh-signal-popover" role="tooltip">
+        <PingGraph samples={samples} health={health} />
+        <div className="sbh-signal-title">
+          <strong>{region || label}</strong>
+          {region && <span className={`sbh-signal-status sbh-signal-status--${health}`}>{label}</span>}
+        </div>
+        <div className="sbh-signal-stats">
+          <div>
+            Average ping: <strong>{average !== null ? `${average} ms` : '—'}</strong>
+          </div>
+          <div>
+            Last ping: <strong>{last !== null ? `${last} ms` : '—'}</strong>
+          </div>
+        </div>
+        <p className="sbh-signal-note">
+          {health === 'reconnecting'
+            ? 'Connection dropped — trying to reconnect…'
+            : 'You may notice delayed audio at 250 ms or higher.'}
+        </p>
+      </div>
+    </span>
+  );
+}
+
 function useCallMeta(): string {
   const state = useCallState();
   const now = useNow(DURATION_TICK_MS, state.status === 'connected');
   if (state.status === 'failed') return 'Not connected';
   if (state.status !== 'connected') return 'Connecting…';
+  if (state.connectionHealth === 'reconnecting') return 'Reconnecting…';
   return `${peopleCountLabel(state.participants.length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
 }
 
@@ -189,6 +279,9 @@ function WindowHeader({ children, onPointerDown }: WindowHeaderProps) {
         <span className="sbh-where-name">{conversationLabel(state.channelId)}</span>
       </span>
       <span className="sbh-header-end">
+        {state.status === 'connected' && (
+          <SignalIndicator health={state.connectionHealth} region={state.mediaRegion} samples={state.pingHistory} />
+        )}
         <span className="sbh-meta">{useCallMeta()}</span>
         {children}
       </span>

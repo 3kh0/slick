@@ -124,6 +124,7 @@ export interface StageTileProps {
   width: number;
   height: number;
   speaking: boolean;
+  activeSpeaker: boolean;
   muted: boolean;
   handRaised: boolean;
   /** This tile is you (your camera, effect or photo). */
@@ -143,6 +144,7 @@ export function StageTile({
   width,
   height,
   speaking,
+  activeSpeaker,
   muted,
   handRaised,
   isYou,
@@ -164,6 +166,7 @@ export function StageTile({
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
   const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
   const talking = speaking && !isScreenShare;
+  const active = activeSpeaker && !isScreenShare;
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
@@ -199,7 +202,7 @@ export function StageTile({
 
   return (
     <figure
-      className={talking ? 'sbh-tile sbh-tile--speaking' : 'sbh-tile'}
+      className={`sbh-tile${talking || active ? ' sbh-tile--speaking' : ''}${active ? ' sbh-tile--active-speaker' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
       {media}

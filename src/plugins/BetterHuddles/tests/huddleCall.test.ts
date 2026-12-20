@@ -273,6 +273,33 @@ describe('huddleCall in a call', () => {
     assert.equal(mediaOptions().noiseSuppression, false);
   });
 
+  it('tracks active speaker, connection health and ping history, resetting on leave', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    assert.equal(call.state.get().activeSpeaker, null);
+    assert.equal(call.state.get().connectionHealth, 'good');
+    assert.deepEqual(call.state.get().pingHistory, []);
+
+    callbacks().onActiveSpeaker('U2');
+    callbacks().onConnectionHealth('poor');
+    callbacks().onPing(80);
+    callbacks().onPing(120);
+    assert.equal(call.state.get().activeSpeaker, 'U2');
+    assert.equal(call.state.get().connectionHealth, 'poor');
+    assert.deepEqual(
+      call.state.get().pingHistory.map((sample) => sample.ms),
+      [80, 120],
+    );
+
+    callbacks().onConnectionHealth('bad');
+    assert.equal(call.state.get().connectionHealth, 'bad');
+
+    await call.leave();
+    assert.equal(call.state.get().activeSpeaker, null);
+    assert.equal(call.state.get().connectionHealth, 'good');
+    assert.deepEqual(call.state.get().pingHistory, []);
+  });
+
   it('does not save a device selection that failed', async () => {
     const { call, medias } = setup();
     await call.join('C1');
