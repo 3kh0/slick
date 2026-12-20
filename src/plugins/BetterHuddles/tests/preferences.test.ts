@@ -7,6 +7,7 @@ import {
   MAX_SHADER_LENGTH,
   parsePreferences,
   savePreferences,
+  takeOldNoiseSuppressionOff,
 } from '../preferences.ts';
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -83,6 +84,19 @@ describe('call preferences', () => {
       loadPreferences(memoryStorage({ 'slick-better-huddles:preferences': '{nope' })),
       DEFAULT_PREFERENCES,
     );
+  });
+
+  it("carries over Build 175's noise suppression switch once, then forgets it", () => {
+    const key = 'slick-better-huddles:preferences';
+    const off = memoryStorage({ [key]: JSON.stringify({ audioInputId: 'mic', noiseSuppression: false }) });
+    assert.equal(takeOldNoiseSuppressionOff(off), true);
+    assert.deepEqual(JSON.parse(off.getItem(key) ?? ''), { audioInputId: 'mic' });
+    assert.equal(takeOldNoiseSuppressionOff(off), false);
+    const on = memoryStorage({ [key]: JSON.stringify({ noiseSuppression: true }) });
+    assert.equal(takeOldNoiseSuppressionOff(on), false);
+    assert.deepEqual(JSON.parse(on.getItem(key) ?? ''), {});
+    assert.equal(takeOldNoiseSuppressionOff(memoryStorage()), false);
+    assert.equal(takeOldNoiseSuppressionOff(memoryStorage({ [key]: '{nope' })), false);
   });
 
   it('a storage that refuses writes only warns', () => {

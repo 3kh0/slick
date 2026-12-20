@@ -7,7 +7,7 @@ import { videoPlan } from './media/videoEffects.ts';
 import { createMediaSession } from './media/mediaSession.ts';
 import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
-import { loadPreferences, savePreferences } from './preferences.ts';
+import { loadPreferences, savePreferences, takeOldNoiseSuppressionOff } from './preferences.ts';
 import { huddleParticipantKey, pickAnchor, routeChannelId } from './prejoin.ts';
 import { findHuddleThread, type HuddleThread, type ThreadTarget } from './huddleThread.ts';
 import {
@@ -188,6 +188,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.backgrounds
       .load()
       .catch((error) => console.warn('[slick] [Better Huddles] your background images could not be read:', error));
+    if (
+      takeOldNoiseSuppressionOff(localStorage) &&
+      parseNoiseSuppression(this.config.noiseSuppression) === 'voiceFocus'
+    )
+      void this.api.settings.set('noiseSuppression', 'off');
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);

@@ -93,6 +93,19 @@ export function loadPreferences(storage: Pick<Storage, 'getItem'>): CallPreferen
   }
 }
 
+/** Build 175 kept noise suppression as an on/off switch here. Removes it, and says whether it was off. */
+export function takeOldNoiseSuppressionOff(storage: Pick<Storage, 'getItem' | 'setItem'>): boolean {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object' || !('noiseSuppression' in saved)) return false;
+    const { noiseSuppression, ...rest } = saved as Record<string, unknown>;
+    storage.setItem(STORAGE_KEY, JSON.stringify(rest));
+    return noiseSuppression === false;
+  } catch {
+    return false;
+  }
+}
+
 export function savePreferences(storage: Pick<Storage, 'setItem'>, preferences: CallPreferences): void {
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(preferences));
