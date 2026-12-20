@@ -34,6 +34,17 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
     }
   };
 
+  const toggleNoiseSuppression = async (enabled: boolean) => {
+    setBusy(true);
+    try {
+      await call.setNoiseSuppression(enabled);
+    } catch (error) {
+      onControlError("Couldn't change noise suppression", error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const select = (kind: 'audioinput' | 'audiooutput', label: string, selected = 'default') => {
     const choices = devices.filter((device) => device.kind === kind && device.deviceId !== 'default');
     const available = choices.some((device) => device.deviceId === selected);
@@ -66,6 +77,18 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
       <div className="sbh-audio-devices">
         {select('audioinput', 'Microphone', preferences.audioInputId)}
         {select('audiooutput', 'Speaker', preferences.audioOutputId)}
+        <label className="sbh-audio-device">
+          <span>
+            <input
+              type="checkbox"
+              checked={preferences.noiseSuppression}
+              disabled={busy}
+              onChange={(event) => void toggleNoiseSuppression(event.currentTarget.checked)}
+            />{' '}
+            Noise suppression
+          </span>
+          <span className="sbh-hint">Reduces background noise using Amazon Voice Focus.</span>
+        </label>
       </div>
     </section>
   );

@@ -185,6 +185,7 @@ export function createHuddleCall({
     return createMedia({
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
+      noiseSuppression: preferences.get().noiseSuppression,
       cameraInputId,
       credentials,
       roomId,
@@ -383,6 +384,13 @@ export function createHuddleCall({
       updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
   }
 
+  async function setNoiseSuppression(enabled: boolean): Promise<void> {
+    const session = media;
+    const thisAttempt = attempt;
+    if (state.get().status === 'connected' && session) await session.setNoiseSuppression(enabled);
+    if (thisAttempt === attempt) updatePreferences({ noiseSuppression: enabled });
+  }
+
   /** Shader on↔off. Throws ShaderCompileError (or a camera error, for shaders that read it). */
   async function toggleShader(): Promise<void> {
     const current = state.get();
@@ -417,6 +425,7 @@ export function createHuddleCall({
     },
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
+    setNoiseSuppression,
     setAudioPreferences: (devices: Pick<CallPreferences, 'audioInputId' | 'audioOutputId'>) =>
       updatePreferences(devices),
     toggleCaptions,

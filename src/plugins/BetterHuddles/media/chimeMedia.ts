@@ -9,14 +9,17 @@ import {
   VideoPriorityBasedPolicy,
   VideoCodecCapability,
   VideoPriorityBasedPolicyConfig,
+  VoiceFocusDeviceTransformer,
   type AudioVideoFacade,
   type AudioVideoObserver,
+  type Logger,
   type MeetingSessionStatus,
+  type VoiceFocusTransformDevice,
 } from './chimeSdk.ts';
 import { transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createHandRaiseControls } from './handRaise.ts';
-import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
+import { createAudioDeviceControls, restoreAudioOutput, type NoiseSuppressor } from './audioDevices.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
@@ -116,6 +119,73 @@ function toCodecCapability(codec: SendCodec): VideoCodecCapability {
   return codec === 'vp8' ? VideoCodecCapability.vp8() : VideoCodecCapability.h264ConstrainedBaselineProfile();
 }
 
+function createVoiceFocusSuppressor(logger: Logger, isStopped: () => boolean): NoiseSuppressor {
+  let transformerPromise: Promise<VoiceFocusDeviceTransformer | null> | null = null;
+  let transformDevice: VoiceFocusTransformDevice | null = null;
+  let stopped = false;
+
+  async function ensureTransformer(): Promise<VoiceFocusDeviceTransformer | null> {
+    if (stopped || isStopped()) return null;
+    if (!transformerPromise) {
+      transformerPromise = (async () => {
+        try {
+          if (!(await VoiceFocusDeviceTransformer.isSupported(undefined, { logger }))) {
+            logger.info('Amazon Voice Focus is not supported in this browser; using browser noise suppression.');
+            return null;
+          }
+          const transformer = await VoiceFocusDeviceTransformer.create({}, { logger });
+          if (stopped || isStopped()) {
+            await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
+            return null;
+          }
+          if (!transformer.isSupported()) {
+            logger.info('Amazon Voice Focus is unsupported on this device; using browser noise suppression.');
+            await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
+            return null;
+          }
+          logger.info('Amazon Voice Focus noise suppression ready.');
+          return transformer;
+        } catch (error) {
+          logger.warn(`Amazon Voice Focus unavailable, falling back to browser noise suppression: ${String(error)}`);
+          return null;
+        }
+      })();
+    }
+    return transformerPromise;
+  }
+
+  return {
+    async prepare() {
+      return Boolean(await ensureTransformer());
+    },
+    async wrap(stream) {
+      const transformer = await ensureTransformer();
+      if (!transformer || stopped || isStopped()) return undefined;
+      transformDevice = transformDevice
+        ? await transformDevice.chooseNewInnerDevice(stream)
+        : ((await transformer.createTransformDevice(stream, {
+            agc: { useVoiceFocusAGC: false, useBuiltInAGC: true },
+          })) ?? null);
+      if (stopped || isStopped()) {
+        await transformDevice?.stop().catch(() => {});
+        transformDevice = null;
+        return undefined;
+      }
+      return transformDevice ?? undefined;
+    },
+    async stop() {
+      stopped = true;
+      const device = transformDevice;
+      transformDevice = null;
+      await device?.stop().catch(() => {});
+      const pending = transformerPromise;
+      transformerPromise = null;
+      const transformer = await pending?.catch(() => null);
+      if (transformer) await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
+    },
+  };
+}
+
 export async function createChimeMediaSession(options: MediaSessionOptions): Promise<MediaSession> {
   const logger = createRecordingLogger(options.log ?? (() => {}));
   const configuration = new MeetingSessionConfiguration(
@@ -134,7 +204,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const session = new DefaultMeetingSession(
     configuration,
     logger,
-    new DefaultDeviceController(logger),
+    new DefaultDeviceController(logger, { enableWebAudio: true }),
     eventController,
   );
   const audioVideo = session.audioVideo;
@@ -158,7 +228,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
   });
   let stopped = false;
-  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped);
+  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
+    noiseSuppression: options.noiseSuppression ?? true,
+    suppressor: createVoiceFocusSuppressor(logger, () => stopped),
+  });
   const onTranscriptEvent = (event: unknown) => {
     if (event && typeof event === 'object' && 'type' in event) {
       logger.info(`transcription ${String(event.type)}`);
@@ -178,6 +251,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
     audioVideo.stop();
     await audioVideo.stopAudioInput();
+    await audio.stop();
     audioVideo.unbindAudioElement();
   }
 
@@ -209,7 +283,9 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
 
   return {
-    ...audio,
+    setAudioInput: audio.setAudioInput,
+    setAudioOutput: audio.setAudioOutput,
+    setNoiseSuppression: audio.setNoiseSuppression,
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setCamera: video.setCamera,

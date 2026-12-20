@@ -6,19 +6,26 @@ export interface CallPreferences {
   shaderSource: string;
   audioInputId?: string;
   audioOutputId?: string;
+  noiseSuppression: boolean;
 }
 
 const STORAGE_KEY = 'slick-better-huddles:preferences';
 // Generous for hand-written GLSL, small enough that a corrupt value can't bloat the page.
 export const MAX_SHADER_LENGTH = 20_000;
 
-export const DEFAULT_PREFERENCES: CallPreferences = { shaderSource: DEFAULT_SHADER_SOURCE };
+export const DEFAULT_PREFERENCES: CallPreferences = {
+  shaderSource: DEFAULT_SHADER_SOURCE,
+  noiseSuppression: true,
+};
 
 export function parsePreferences(saved: unknown): CallPreferences {
   const record = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
   const shader = record.shaderSource;
   const validShader = typeof shader === 'string' && shader.trim() !== '' && shader.length <= MAX_SHADER_LENGTH;
-  const preferences: CallPreferences = { shaderSource: validShader ? shader : DEFAULT_SHADER_SOURCE };
+  const preferences: CallPreferences = {
+    shaderSource: validShader ? shader : DEFAULT_SHADER_SOURCE,
+    noiseSuppression: typeof record.noiseSuppression === 'boolean' ? record.noiseSuppression : true,
+  };
   for (const key of ['audioInputId', 'audioOutputId'] as const) {
     if (typeof record[key] === 'string' && record[key].length > 0 && record[key].length <= 256)
       preferences[key] = record[key];

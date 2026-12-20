@@ -45,6 +45,7 @@ export interface MediaSession {
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
+  setNoiseSuppression: (enabled: boolean) => Promise<void>;
   /** Turns your camera on/off; rejects with a user-readable error (e.g. permission denied). */
   setCamera: (enabled: boolean) => Promise<void>;
   /**
@@ -64,6 +65,7 @@ export interface MediaSession {
 export interface MediaSessionOptions {
   audioInputId?: string;
   audioOutputId?: string;
+  noiseSuppression?: boolean;
   cameraInputId?: string;
   credentials: ChimeCredentials;
   roomId: string;

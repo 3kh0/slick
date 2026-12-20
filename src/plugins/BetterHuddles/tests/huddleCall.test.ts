@@ -16,6 +16,7 @@ const JOINED = {
 interface FakeMedia extends MediaSession {
   inputs: string[];
   outputs: string[];
+  noiseSuppression: boolean[];
   muted: boolean[];
   camera: boolean[];
   shaders: (string | null)[];
@@ -78,6 +79,7 @@ function setup({
       const media: FakeMedia = {
         inputs: [],
         outputs: [],
+        noiseSuppression: [],
         muted: [],
         camera: [],
         shaders: [],
@@ -86,6 +88,7 @@ function setup({
         setMuted: (muted) => void media.muted.push(muted),
         setAudioInput: async (id) => void media.inputs.push(id),
         setAudioOutput: async (id) => void media.outputs.push(id),
+        setNoiseSuppression: async (enabled) => void media.noiseSuppression.push(enabled),
         setCamera: async (enabled) => {
           if (cameraError) throw cameraError;
           media.camera.push(enabled);
@@ -256,6 +259,18 @@ describe('huddleCall in a call', () => {
     await call.join('C1', { muted: true });
     assert.equal(mediaOptions().audioInputId, 'macbook');
     assert.equal(mediaOptions().audioOutputId, 'earbuds');
+  });
+
+  it('toggles noise suppression live and remembers it for the next call', async () => {
+    const { call, medias, mediaOptions } = setup();
+    await call.join('C1');
+    assert.equal(mediaOptions().noiseSuppression, true);
+    await call.setNoiseSuppression(false);
+    assert.deepEqual(medias[0].noiseSuppression, [false]);
+    assert.equal(call.preferences.get().noiseSuppression, false);
+    await call.leave();
+    await call.join('C1');
+    assert.equal(mediaOptions().noiseSuppression, false);
   });
 
   it('does not save a device selection that failed', async () => {
