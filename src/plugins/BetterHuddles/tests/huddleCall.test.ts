@@ -305,6 +305,48 @@ describe('huddleCall in a call', () => {
     assert.equal(mediaOptions().audioOutputId, 'earbuds');
   });
 
+  it('tracks the active speaker, connection health, region and pings, resetting on leave', async () => {
+    const joinResult = JSON.parse(JSON.stringify(JOINED));
+    joinResult.call.free_willy.meeting.MediaRegion = 'us-east-2';
+    const { call, callbacks } = setup({ joinResult });
+    await call.join('C1');
+    assert.equal(call.state.get().activeSpeaker, null);
+    assert.equal(call.state.get().connectionHealth, 'good');
+    assert.equal(call.state.get().mediaRegion, 'us-east-2');
+    assert.deepEqual(call.pings.get(), []);
+
+    const states: unknown[] = [];
+    const unsubscribe = call.state.subscribe(() => states.push(call.state.get()));
+    callbacks().onPing(80);
+    callbacks().onPing(120);
+    assert.deepEqual(
+      call.pings.get().map((sample) => sample.ms),
+      [80, 120],
+    );
+    assert.equal(states.length, 0, 'pings stay out of the call state');
+    unsubscribe();
+
+    callbacks().onActiveSpeaker('a2');
+    callbacks().onConnectionHealth('poor');
+    assert.equal(call.state.get().activeSpeaker, 'a2');
+    assert.equal(call.state.get().connectionHealth, 'poor');
+
+    await call.leave();
+    assert.equal(call.state.get().activeSpeaker, null);
+    assert.equal(call.state.get().connectionHealth, 'good');
+    assert.equal(call.state.get().mediaRegion, '');
+    assert.deepEqual(call.pings.get(), []);
+  });
+
+  it('keeps the last 40 pings', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    for (let ms = 1; ms <= 45; ms++) callbacks().onPing(ms);
+    assert.equal(call.pings.get().length, 40);
+    assert.equal(call.pings.get()[0].ms, 6);
+    assert.equal(call.pings.get().at(-1)?.ms, 45);
+  });
+
   it('does not save a device selection that failed', async () => {
     const { call, medias } = setup();
     await call.join('C1');

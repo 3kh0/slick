@@ -48,7 +48,61 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
   private activities = new WeakMap<object, { messages: unknown; result: Data }>();
   private activitySources = new WeakMap<object, Data>();
   private fetchedThreads = new Map<string, unknown>();
+  private removeReduxPatches: (() => void)[] = [];
   private readonly ProfileContext = React.createContext<string | null>(null);
+
+  private syncReduxPatches(refreshExisting = false) {
+    const want = this.blocked.size > 0;
+    if (want && !this.removeReduxPatches.length) {
+      this.removeReduxPatches = [
+        this.api.redux.patchSlice('messages', (_channel, bucket) => {
+          if (!bucket || !this.blocked.size) return bucket;
+          let threads: Map<string, Data[]> | undefined;
+          return this.api.redux.mapEntries<SlackMessage>(bucket, (ts, message) => {
+            if (!message || !hasBlockedReplies(message, this.blocked)) return message && this.filtered(message);
+            const replies = (threads ??= threadReplies(bucket)).get(ts);
+            return replies ? filterMessage(message, this.blocked, replies) : this.filtered(message);
+          });
+        }),
+        this.api.redux.patchSlice('reactions', (_key, reactions) =>
+          Array.isArray(reactions) && this.blocked.size ? filterReactions(reactions, this.blocked) : reactions,
+        ),
+        this.api.redux.patchState((state) => {
+          if (!state.typing || !this.blocked.size) return state;
+          let typing = this.typers.get(state.typing);
+          if (!typing) {
+            typing = filterTyping<Data>(state.typing, this.blocked);
+            this.typers.set(state.typing, typing);
+          }
+          return typing === state.typing ? state : { ...state, typing };
+        }),
+        // Collapse virtual rows via history; retain messages for reducers and pagination.
+        this.api.redux.patchState((state) => {
+          if (!this.blocked.size || !state.channelHistory) return state;
+          return {
+            ...state,
+            channelHistory: this.api.redux.mapEntries(state.channelHistory, (key, history) => {
+              if (!history) return history;
+              const bucket = state.messages?.[key.split('-')[0]];
+              const cached = this.histories.get(history);
+              if (cached && cached.messages === bucket) return cached.result;
+              const result = filterHistory(history, bucket, this.blocked);
+              this.histories.set(history, { messages: bucket, result });
+              return result;
+            }),
+          };
+        }),
+      ];
+      return;
+    }
+    if (!want && this.removeReduxPatches.length) {
+      const removals = this.removeReduxPatches;
+      this.removeReduxPatches = [];
+      for (const remove of removals) remove();
+      return;
+    }
+    if (refreshExisting) this.api.redux.refresh();
+  }
 
   private syncBlocked = () => {
     const state = this.api.redux.getRawState();
@@ -67,7 +121,7 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
     this.histories = new WeakMap();
     this.typers = new WeakMap();
     this.activities = new WeakMap();
-    this.api.redux.refresh();
+    this.syncReduxPatches(true);
     this.dmReader?.schedule();
   };
 
@@ -98,44 +152,7 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
     this.storePoll = setInterval(() => this.watchStore(), 500);
     this.api.signal.addEventListener('abort', () => this.stop(), { once: true });
 
-    this.api.redux.patchSlice('messages', (_channel, bucket) => {
-      if (!bucket || !this.blocked.size) return bucket;
-      let threads: Map<string, Data[]> | undefined;
-      return this.api.redux.mapEntries<SlackMessage>(bucket, (ts, message) => {
-        if (!message || !hasBlockedReplies(message, this.blocked)) return message && this.filtered(message);
-        const replies = (threads ??= threadReplies(bucket)).get(ts);
-        return replies ? filterMessage(message, this.blocked, replies) : this.filtered(message);
-      });
-    });
-    this.api.redux.patchSlice('reactions', (_key, reactions) =>
-      Array.isArray(reactions) && this.blocked.size ? filterReactions(reactions, this.blocked) : reactions,
-    );
-    this.api.redux.patchState((state) => {
-      if (!state.typing || !this.blocked.size) return state;
-      let typing = this.typers.get(state.typing);
-      if (!typing) {
-        typing = filterTyping<Data>(state.typing, this.blocked);
-        this.typers.set(state.typing, typing);
-      }
-      return typing === state.typing ? state : { ...state, typing };
-    });
-
-    // Collapse virtual rows via history; retain messages for reducers and pagination.
-    this.api.redux.patchState((state) => {
-      if (!this.blocked.size || !state.channelHistory) return state;
-      return {
-        ...state,
-        channelHistory: this.api.redux.mapEntries(state.channelHistory, (key, history) => {
-          if (!history) return history;
-          const bucket = state.messages?.[key.split('-')[0]];
-          const cached = this.histories.get(history);
-          if (cached && cached.messages === bucket) return cached.result;
-          const result = filterHistory(history, bucket, this.blocked);
-          this.histories.set(history, { messages: bucket, result });
-          return result;
-        }),
-      };
-    });
+    this.syncReduxPatches();
     this.patchRows();
     this.patchReactions();
     this.patchOtherSurfaces();
@@ -149,6 +166,7 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
     this.syncBlocked();
   }
   stop() {
+    this.removeReduxPatches = [];
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     if (this.storePoll) clearInterval(this.storePoll);

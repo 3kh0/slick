@@ -20,9 +20,20 @@ export interface CallAttendee {
   userId: string;
 }
 
+/** How well your connection to the call is doing; reconnecting is reported separately. */
+export type ConnectionHealth = 'good' | 'poor' | 'bad';
+
+/** One ping (WebRTC round-trip time) reading. */
+export interface PingSample {
+  at: number;
+  ms: number;
+}
+
 export interface MediaCallbacks {
   /** Attendee ids currently talking (including yours). */
   onSpeaking: (attendeeIds: Set<string>) => void;
+  /** The attendee Chime's active-speaker detection says has the floor, or null when it's quiet. */
+  onActiveSpeaker: (attendeeId: string | null) => void;
   /** Attendee ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (attendeeIds: Set<string>) => void;
   onRaisedHandsChanged: (userIds: Set<string>) => void;
@@ -40,6 +51,9 @@ export interface MediaCallbacks {
   onTranscriptionStatus: (status: TranscriptionStatus) => void;
   /** The connection dropped and Chime is getting it back (true), or got it back (false). */
   onReconnecting: (reconnecting: boolean) => void;
+  onConnectionHealth: (health: ConnectionHealth) => void;
+  /** Your latest ping in milliseconds, about once a second. */
+  onPing: (ms: number) => void;
   /** Which noise suppression your microphone is running through, after any change. */
   onAudioProcessing: (processing: AudioProcessing) => void;
 }
@@ -137,6 +151,43 @@ export function createSpeakingTracker(
     remove(attendeeId: string): void {
       setSpeaking(attendeeId, false);
       setMuted(attendeeId, false);
+    },
+  };
+}
+
+// Audio starts to lag noticeably from about here.
+export const POOR_PING_MS = 250;
+const BAD_PING_MS = 500;
+
+/**
+ * Rates your connection from Chime's local signal strength (0..1), its
+ * connection-quality callbacks and the latest ping, reporting only changes.
+ */
+export function createConnectionHealthTracker(onChange: (health: ConnectionHealth) => void) {
+  let localSignal = 1;
+  let network: ConnectionHealth = 'good';
+  let pingMs: number | null = null;
+  let last: ConnectionHealth = 'good';
+  const report = () => {
+    let next: ConnectionHealth = 'good';
+    if (localSignal <= 0 || network === 'bad' || (pingMs !== null && pingMs >= BAD_PING_MS)) next = 'bad';
+    else if (localSignal < 1 || network === 'poor' || (pingMs !== null && pingMs >= POOR_PING_MS)) next = 'poor';
+    if (next === last) return;
+    last = next;
+    onChange(next);
+  };
+  return {
+    setLocalSignal(strength: number): void {
+      localSignal = strength;
+      report();
+    },
+    setNetwork(state: ConnectionHealth): void {
+      network = state;
+      report();
+    },
+    setPing(ms: number): void {
+      pingMs = ms;
+      report();
     },
   };
 }

@@ -10,6 +10,7 @@ import { HuddleTopic } from './HuddleTopic.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { InvitePeople } from './InvitePeople.tsx';
 import { SettingsDialog, type SettingsHandle } from './SettingsDialog.tsx';
+import { SignalIndicator } from './SignalIndicator.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Stage } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
@@ -167,6 +168,7 @@ function useCallMeta(): string {
   const now = useNow(DURATION_TICK_MS, state.status === 'connected');
   if (state.status === 'failed') return 'Not connected';
   if (state.status !== 'connected') return 'Connecting…';
+  if (state.reconnecting) return 'Reconnecting…';
   return `${peopleCountLabel(callAttendees(state).length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
 }
 
@@ -221,7 +223,10 @@ function WindowHeader({ children }: { children?: React.ReactNode }) {
         <span className="sbh-where-name">{conversationLabel(state.channelId)}</span>
         <span className="sbh-meta">{useCallMeta()}</span>
       </span>
-      <span className="sbh-header-end">{children}</span>
+      <span className="sbh-header-end">
+        {state.status === 'connected' && <SignalIndicator />}
+        {children}
+      </span>
     </header>
   );
 }

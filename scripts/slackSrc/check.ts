@@ -56,13 +56,15 @@ export function scanReferences(source: string, file: string): Scan {
     const ternary = /^[^,()]*\?\s*(['"][\w$]+['"]\s*:\s*['"][\w$]+['"])/.exec(rest);
     const names = literal
       ? [literal[2]]
-      : matcher
-        ? [matcher[1]]
-        : ternary
-          ? strings(ternary[1])
-          : variable
-            ? variableNames(source, variable[1], m.index)
-            : [];
+      : rest.startsWith('[')
+        ? arrayNames(source, rest)
+        : matcher
+          ? [matcher[1]]
+          : ternary
+            ? strings(ternary[1])
+            : variable
+              ? variableNames(source, variable[1], m.index)
+              : [];
     for (const name of names) scan.refs.push({ kind, name, file, line });
     if (!names.length) scan.unresolved.push({ kind, file, line });
   }

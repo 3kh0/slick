@@ -7,8 +7,10 @@
 import type {
   CallAttendee,
   ChimeCredentials,
+  ConnectionHealth,
   MediaSession,
   MediaSessionFactory,
+  PingSample,
   VideoTile,
 } from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
@@ -48,6 +50,8 @@ export interface CallState {
   speaking: Set<string>;
   /** Attendee ids currently talking. */
   speakingAttendees: Set<string>;
+  /** The attendee who has the floor, from Chime's smoothed active-speaker detection; null when it's quiet. */
+  activeSpeaker: string | null;
   /** Attendee ids with their microphone muted (from Chime; may lag a moment). */
   mutedAttendees: Set<string>;
   raisedHands: Set<string>;
@@ -82,6 +86,10 @@ export interface CallState {
   transcriptionFailure: string;
   /** Chime lost the connection and is getting it back. */
   reconnecting: boolean;
+  /** How well your connection is doing, apart from reconnects. */
+  connectionHealth: ConnectionHealth;
+  /** The Chime media region the huddle runs in, like `us-east-2`; '' until connected. */
+  mediaRegion: string;
   /** Why joining failed, or why the call ended on its own; shown in the call window. */
   message: string;
   /** The noise suppression your microphone is running through. */
@@ -102,6 +110,7 @@ export const IDLE_CALL: CallState = {
   muted: false,
   speaking: new Set(),
   speakingAttendees: new Set(),
+  activeSpeaker: null,
   mutedAttendees: new Set(),
   raisedHands: new Set(),
   participants: [],
@@ -120,6 +129,8 @@ export const IDLE_CALL: CallState = {
   captionLanguage: '',
   transcriptionFailure: '',
   reconnecting: false,
+  connectionHealth: 'good',
+  mediaRegion: '',
   message: '',
   audioProcessing: NO_AUDIO_PROCESSING,
   multiDevice: false,
@@ -200,6 +211,9 @@ type LeaveReason = 'user_initiated' | 'unload';
 
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
 
+// About 40 seconds of ping, one reading a second.
+const MAX_PING_SAMPLES = 40;
+
 export function createHuddleCall({
   teams,
   createMedia,
@@ -214,6 +228,8 @@ export function createHuddleCall({
 }: HuddleCallDeps) {
   const state = createValueStore<CallState>(IDLE_CALL);
   const preferences = createValueStore<CallPreferences>(initialPreferences);
+  // Out of `state`: a new reading every second would re-render everything that reads the call.
+  const pings = createValueStore<PingSample[]>([]);
   let media: MediaSession | null = null;
   let joinedRoom: JoinedRoom | null = null;
   // The room whose transcription you asked Slack for and haven't released yet.
@@ -284,6 +300,7 @@ export function createHuddleCall({
             speakingAttendees,
             speaking: usersOf(current.attendees, speakingAttendees),
           })),
+        onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
         onTilesChanged: (tiles) => patch({ tiles }),
@@ -309,6 +326,9 @@ export function createHuddleCall({
         },
         onTranscriptionStatus: (status) => isCurrent() && state.update((current) => withStatus(current, status)),
         onReconnecting: (reconnecting) => patch({ reconnecting }),
+        onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
+        onPing: (ms) =>
+          isCurrent() && pings.update((samples) => [...samples.slice(1 - MAX_PING_SAMPLES), { at: Date.now(), ms }]),
         onEnded: (reason) => {
           if (!isCurrent()) return;
           log.add('warn', `call ended by Chime: ${reason}`);
@@ -344,6 +364,7 @@ export function createHuddleCall({
       `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
     );
     state.set({ ...IDLE_CALL, status: 'joining', channelId, multiDevice });
+    pings.set([]);
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
     let room: JoinedRoom | null = null;
     try {
@@ -385,8 +406,16 @@ export function createHuddleCall({
       joinedRoom = room;
       if (muted) session.setMuted(true);
       log.add('info', 'audio connected');
+      const mediaRegion = typeof credentials.meeting.MediaRegion === 'string' ? credentials.meeting.MediaRegion : '';
       // update, not set: tiles and participants may have arrived while connecting.
-      state.update((connecting) => ({ ...connecting, status: 'connected', roomId, muted, connectedAt: Date.now() }));
+      state.update((connecting) => ({
+        ...connecting,
+        status: 'connected',
+        roomId,
+        mediaRegion,
+        muted,
+        connectedAt: Date.now(),
+      }));
       // The setting may have changed while audio was connecting.
       if (noiseSuppression !== startedWith)
         session
@@ -435,6 +464,7 @@ export function createHuddleCall({
     joinedRoom = null;
     transcriptionReasons.clear();
     state.set(IDLE_CALL);
+    pings.set([]);
     try {
       await session?.stop();
     } catch (error) {
@@ -601,6 +631,8 @@ export function createHuddleCall({
 
   return {
     state,
+    /** Your recent pings, oldest first. */
+    pings,
     /** Devices and video choices, kept across calls. */
     preferences,
     /** This attempt's log, for the call window's "Copy logs". */

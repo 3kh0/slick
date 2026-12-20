@@ -36,4 +36,10 @@ export const settings = {
     description: 'Show the whole title of a YouTube video over several lines instead of cutting it off.',
     default: false,
   },
+  formatTitles: {
+    type: 'boolean',
+    label: 'Clean up ALL CAPS titles',
+    description: 'Lowercase shouty all-caps titles when a video has no crowdsourced title.',
+    default: true,
+  },
 } as const satisfies SettingsSchema;

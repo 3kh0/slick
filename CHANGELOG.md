@@ -18,11 +18,32 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles lists people who've been invited to the huddle under People, and can show them as tiles until they join.
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
 - BetterHuddles shows people with their camera on before people without.
+
+## Build 175
+
+### New
+
+- Slick settings now let you pause all plugins for troubleshooting, inspect runtime patch errors, and retry failed plugins in one click.
+- BetterHuddles now uses Amazon Voice Focus for noise suppression, enables fullband audio redundancy, highlights the active speaker, and shows connection details.
+- DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
+
+### Fixed
+
+- DeArrow now replaces thumbnails with DeArrow's frame preview or a YouTube video frame when a video has no crowdsourced thumbnail submission.
+- DeArrow thumbnails are no longer stretched to 4:3 when replacing YouTube's default thumbnail.
+
+## Build 174
+
+### New
+
 - AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
 
 ### Fixed
 
+- Catppuccin and other built-in themes no longer tint the active sidebar rail button or darken the thread panel background.
+- Canvas text in the "i hate myself" theme is now black instead of light gray.
 - AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
+- FocusProfiles shows your profiles in its menu again instead of "MenuItem unavailable".
 
 ## Build 173
 

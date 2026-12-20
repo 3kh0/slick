@@ -163,6 +163,135 @@ export const CALL_WINDOW_CSS = `
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.sbh-signal-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  margin: -4px 6px -4px -4px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+.sbh-signal-wrap:focus-visible { outline: 2px solid var(--sbh-speaking-ring); outline-offset: 1px; }
+.sbh-signal {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.sbh-signal i {
+  display: block;
+  width: 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.sbh-signal i:nth-child(1) { height: 4px; }
+.sbh-signal i:nth-child(2) { height: 8px; }
+.sbh-signal i:nth-child(3) { height: 12px; }
+.sbh-signal--good i { background: #2bac76; opacity: 1; }
+.sbh-signal--poor i:nth-child(1),
+.sbh-signal--poor i:nth-child(2) { background: #e8912d; opacity: 1; }
+.sbh-signal--bad i:nth-child(1) { background: #e01e5a; opacity: 1; }
+.sbh-signal--reconnecting i:nth-child(1) {
+  background: #e01e5a;
+  opacity: 1;
+  animation: sbh-signal-pulse 1s ease-in-out infinite;
+}
+@keyframes sbh-signal-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@media (prefers-reduced-motion: reduce) { .sbh-signal--reconnecting i:nth-child(1) { animation: none; } }
+.sbh-signal-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 248px;
+  padding: 12px;
+  border: 1px solid var(--sbh-panel-border);
+  border-radius: 12px;
+  background: var(--sbh-panel-bg);
+  color: var(--sbh-control-text);
+  box-shadow: 0 12px 32px #0006;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.sbh-signal-wrap:hover .sbh-signal-popover,
+.sbh-signal-wrap:focus-within .sbh-signal-popover {
+  display: flex;
+}
+.sbh-ping-graph {
+  position: relative;
+  height: 64px;
+  border-radius: 6px;
+  background: var(--sbh-log-bg);
+  overflow: hidden;
+}
+.sbh-ping-graph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sbh-ping-grid {
+  stroke: currentColor;
+  stroke-opacity: 0.12;
+  stroke-width: 1;
+}
+.sbh-ping-line {
+  fill: none;
+  stroke: #2bac76;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.sbh-ping-line--poor { stroke: #e8912d; }
+.sbh-ping-line--bad,
+.sbh-ping-line--reconnecting { stroke: #e01e5a; }
+.sbh-ping-axis {
+  position: absolute;
+  right: 5px;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.sbh-ping-axis--top { top: 4px; }
+.sbh-ping-axis--mid { top: 50%; transform: translateY(-50%); }
+.sbh-ping-axis--bot { bottom: 4px; }
+.sbh-signal-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.sbh-signal-status { font-size: 11px; font-weight: 600; }
+.sbh-signal-status--good { color: #2bac76; }
+.sbh-signal-status--poor { color: #e8912d; }
+.sbh-signal-status--bad,
+.sbh-signal-status--reconnecting { color: #e01e5a; }
+.sbh-signal-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.sbh-signal-note {
+  margin: 0;
+  font-size: 11px;
+  opacity: 0.65;
+}
 .sbh-icon-button {
   display: grid;
   place-items: center;
@@ -243,6 +372,12 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-tile--speaking::after {
   box-shadow: inset 0 0 0 3px var(--sbh-speaking-ring), inset 0 0 18px 2px var(--sbh-speaking-glow);
+}
+.sbh-tile--active-speaker::after {
+  box-shadow:
+    inset 0 0 0 4px var(--sbh-speaking-ring),
+    inset 0 0 18px 4px var(--sbh-speaking-glow),
+    inset 0 0 56px 16px var(--sbh-speaking-glow);
 }
 /* Icons in the pill and corner scale with the tile too. */
 .sbh-pill svg, .sbh-corner-button svg, .sbh-hand-badge svg {

@@ -152,6 +152,12 @@ export function Stage({ onToggleSettings }: StageProps) {
     entry.attendeeId
       ? state.speakingAttendees.has(entry.attendeeId)
       : Boolean(entry.userId && state.speaking.has(entry.userId));
+  const isActiveSpeaker = (entry: StageEntry) =>
+    entry.attendeeId
+      ? entry.attendeeId === state.activeSpeaker
+      : state.attendees.some(
+          (attendee) => attendee.attendeeId === state.activeSpeaker && attendee.userId === entry.userId,
+        );
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
       key={entry.key}
@@ -159,6 +165,7 @@ export function Stage({ onToggleSettings }: StageProps) {
       width={width}
       height={height}
       speaking={isSpeaking(entry)}
+      activeSpeaker={isActiveSpeaker(entry)}
       muted={isMuted(entry)}
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
       isYou={isLocal(entry)}

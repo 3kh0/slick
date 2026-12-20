@@ -111,6 +111,8 @@ export interface StageTileProps {
   width: number;
   height: number;
   speaking: boolean;
+  /** Chime's active-speaker detection says this tile has the floor. */
+  activeSpeaker: boolean;
   muted: boolean;
   handRaised: boolean;
   /** This tile is you (your camera, effect or photo). */
@@ -130,6 +132,7 @@ export function StageTile({
   width,
   height,
   speaking,
+  activeSpeaker,
   muted,
   handRaised,
   isYou,
@@ -150,6 +153,7 @@ export function StageTile({
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
   const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
   const talking = speaking && !isScreenShare;
+  const hasFloor = activeSpeaker && !isScreenShare;
   const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
   let media: React.ReactNode;
@@ -186,7 +190,7 @@ export function StageTile({
 
   return (
     <figure
-      className={`sbh-tile${talking ? ' sbh-tile--speaking' : ''}${invite ? ' sbh-tile--invited' : ''}`}
+      className={`sbh-tile${talking || hasFloor ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
       {media}

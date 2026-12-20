@@ -1,4 +1,6 @@
 import {
+  AudioProfile,
+  DefaultActiveSpeakerPolicy,
   DefaultBrowserBehavior,
   DefaultDeviceController,
   DefaultEventController,
@@ -24,8 +26,10 @@ import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
 import {
+  createConnectionHealthTracker,
   createParticipantTracker,
   createSpeakingTracker,
+  sharerAttendeeId,
   slackUserIdFromExternalId,
   type MediaSession,
   type MediaSessionOptions,
@@ -57,16 +61,30 @@ function describeStatus(status: MeetingSessionStatus): string {
  * Maps Chime attendees to Slack users as they come and go, feeding their
  * volume into the speaking tracker. Our own attendee id is known up front, so
  * your indicator works even if Slack's ExternalUserId format can't be parsed.
+ * Returns a function that stops the active-speaker detection.
  */
 function watchSpeakers(
   audioVideo: AudioVideoFacade,
   options: MediaSessionOptions,
   localAttendeeId: string,
   removeAttendee: (attendeeId: string) => void,
-): void {
+): () => void {
   const tracker = createSpeakingTracker(options.callbacks.onSpeaking, options.callbacks.onMutedChanged);
   const participants = createParticipantTracker(options.callbacks.onParticipantsChanged);
   const userByAttendee = new Map<string, string>();
+  let activeSpeaker: string | null = null;
+  const reportActiveSpeaker = (attendeeId: string | null) => {
+    if (attendeeId === activeSpeaker) return;
+    activeSpeaker = attendeeId;
+    options.callbacks.onActiveSpeaker(attendeeId);
+  };
+  // Chime ranks everyone it has heard lately; only the top one is shown.
+  const onActiveSpeakers = (attendeeIds: string[]) =>
+    reportActiveSpeaker(
+      attendeeIds.find((attendeeId) => sharerAttendeeId(attendeeId) === attendeeId && userByAttendee.has(attendeeId)) ??
+        null,
+    );
+  audioVideo.subscribeToActiveSpeakerDetector(new DefaultActiveSpeakerPolicy(), onActiveSpeakers);
   audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present, externalUserId) => {
     const userId = attendeeId === localAttendeeId ? options.localUserId : slackUserIdFromExternalId(externalUserId);
     if (!userId) return;
@@ -76,6 +94,7 @@ function watchSpeakers(
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
       userByAttendee.delete(attendeeId);
       tracker.remove(attendeeId);
+      if (attendeeId === activeSpeaker) reportActiveSpeaker(null);
       return;
     }
     if (userByAttendee.has(attendeeId)) return;
@@ -84,6 +103,7 @@ function watchSpeakers(
       tracker.update(attendeeId, volume, muted),
     );
   });
+  return () => audioVideo.unsubscribeFromActiveSpeakerDetector(onActiveSpeakers);
 }
 
 /** Resolves when Chime reports audio started; rejects if it stops first or takes too long. */
@@ -145,6 +165,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const localAttendeeId = configuration.credentials?.attendeeId ?? '';
   const speakerOutput = new Audio();
   speakerOutput.autoplay = true;
+  audioVideo.setAudioProfile(AudioProfile.fullbandSpeechMono(true));
+  audioVideo.setContentAudioProfile(new AudioProfile(null, true));
   // Before start(), so tiles for people already sharing video aren't missed.
   if (uplink.codecs) {
     const codecs = uplink.codecs.map(toCodecCapability);
@@ -158,6 +180,40 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     localUserId: options.localUserId,
     onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
   });
+  const health = createConnectionHealthTracker(options.callbacks.onConnectionHealth);
+  const onLocalSignal = (strength: number) => health.setLocalSignal(strength);
+  const onFatalError = (error: Error) => logger.error(`Chime realtime fatal error: ${error.message}`);
+  const connectionObserver: AudioVideoObserver = {
+    audioVideoDidStartConnecting: (reconnecting) => {
+      if (!reconnecting) return;
+      logger.warn('Huddle connection interrupted, reconnecting…');
+      options.callbacks.onReconnecting(true);
+    },
+    audioVideoDidStart: () => {
+      health.setNetwork('good');
+      options.callbacks.onReconnecting(false);
+    },
+    connectionDidBecomeGood: () => health.setNetwork('good'),
+    connectionDidBecomePoor: () => {
+      logger.warn('Huddle connection became poor.');
+      health.setNetwork('poor');
+    },
+    connectionDidSuggestStopVideo: () => {
+      logger.warn('Huddle connection is severely degraded (Chime suggested stopping video).');
+      health.setNetwork('bad');
+    },
+    metricsDidReceive: (report) => {
+      const metrics = report.getObservableMetrics();
+      const raw = Number.isFinite(metrics.currentRoundTripTimeMs)
+        ? metrics.currentRoundTripTimeMs
+        : metrics.audioUpstreamRoundTripTimeMs;
+      if (!Number.isFinite(raw) || raw < 0) return;
+      const ms = Math.round(raw);
+      health.setPing(ms);
+      options.callbacks.onPing(ms);
+    },
+  };
+  let stopSpeakers: (() => void) | null = null;
   let stopped = false;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
     noiseSuppression: options.noiseSuppression,
@@ -185,6 +241,11 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (stopped) return;
     stopped = true;
     hands.stop();
+    stopSpeakers?.();
+    stopSpeakers = null;
+    audioVideo.removeObserver(connectionObserver);
+    audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
+    audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
     // Video teardown failing (e.g. a camera that already vanished) mustn't leave the call's audio running.
     await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
@@ -204,11 +265,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
       logger.warn(message),
     );
-    watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
-    audioVideo.addObserver({
-      audioVideoDidStartConnecting: (reconnecting) => reconnecting && options.callbacks.onReconnecting(true),
-      audioVideoDidStart: () => options.callbacks.onReconnecting(false),
-    });
+    stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
+    audioVideo.addObserver(connectionObserver);
+    audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
+    audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
     const started = waitForStart(audioVideo, (reason) => {
       void stop();

@@ -283,7 +283,7 @@ export const elementsReady = (async () => {
     Popover: lazyComponent<PopoverProps>('PopoverWithWindow'),
     Menu: lazyComponent<MenuProps>('withLogger(withWindow(Menu))'),
     // A Menu checks its rows' markers before they render, so these resolve up front.
-    MenuItem: lazyComponent<MenuItemProps>('MenuItem', undefined, { eager: true }),
+    MenuItem: lazyComponent<MenuItemProps>(['wrapMenuItem(MenuItem)', 'MenuItem'], undefined, { eager: true }),
     MenuItemHeader: lazyComponent<MenuItemHeaderProps>('MenuItemHeaderComponent', undefined, { eager: true }),
     MenuSeparator: lazyComponent<MenuSeparatorProps>('MenuSeparatorComponent', undefined, { eager: true }),
   };

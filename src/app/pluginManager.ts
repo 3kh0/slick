@@ -75,6 +75,20 @@ const loadAPIs = createAPILoader({
 
 const PLUGIN_ID = /^[A-Za-z0-9_.-]{1,100}$/;
 const LIFECYCLE_TIMEOUT_MS = 5_000;
+const WAIT_WARNING_MS = 30_000;
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  return String(error);
+}
+
+type HealthHooks = {
+  onRuntimeError: (message: string) => void;
+  onStaleComponent: (name: string, stale: boolean) => void;
+};
 
 function withTimeout<T>(id: string, phase: string, operation: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -178,11 +192,42 @@ function createScopedAPI(
   blob: BlobStore,
   channel: PluginChannel,
   config: ConfigStore,
+  health: HealthHooks,
 ) {
   const tracked =
     <A extends unknown[]>(fn: (...args: A) => () => void) =>
     (...args: A) =>
       scope.track(fn(...args));
+
+  const trackWait = <T>(name: string, promise: Promise<T>): Promise<T> => {
+    if (!promise || typeof promise.then !== 'function') return promise;
+    let settled = false;
+    let marked = false;
+    const timer = setTimeout(() => {
+      if (settled || scope.signal.aborted) return;
+      marked = true;
+      health.onStaleComponent(name, true);
+    }, WAIT_WARNING_MS);
+    scope.track(() => {
+      settled = true;
+      clearTimeout(timer);
+      if (marked) health.onStaleComponent(name, false);
+    });
+    return promise.then(
+      (value) => {
+        settled = true;
+        clearTimeout(timer);
+        if (marked) health.onStaleComponent(name, false);
+        return value;
+      },
+      (error) => {
+        settled = true;
+        clearTimeout(timer);
+        if (marked) health.onStaleComponent(name, false);
+        throw error;
+      },
+    );
+  };
 
   const storage = new ScopedStorage(blob);
   const workspaceId = currentWorkspaceId();
@@ -200,9 +245,11 @@ function createScopedAPI(
     getByProps: base.getByProps,
     waitForExport: base.waitForExport,
     getComponent: base.getComponent,
-    waitForComponent: base.waitForComponent,
+    waitForComponent: ((name, filter) =>
+      trackWait(name, base.waitForComponent(name, filter))) as typeof base.waitForComponent,
     getRenderedComponent: base.getRenderedComponent,
-    waitForRenderedComponent: base.waitForRenderedComponent,
+    waitForRenderedComponent: ((name) =>
+      trackWait(name, base.waitForRenderedComponent(name))) as typeof base.waitForRenderedComponent,
     getComponentSource: base.getComponentSource,
     getValueSource: base.getValueSource,
     findModuleId: base.findModuleId,
@@ -250,7 +297,18 @@ function createScopedAPI(
     isActive: () =>
       !scope.signal.aborted && config.isActive(id) && (!!appWideReason(id) || currentWorkspaceId() === workspaceId),
 
-    patchComponent: tracked(base.patchComponent) as typeof base.patchComponent,
+    patchComponent: ((matcher, replacement) =>
+      scope.track(
+        base.patchComponent(matcher, (Original) => {
+          try {
+            return replacement(Original);
+          } catch (error) {
+            const label = typeof matcher === 'string' ? matcher : (matcher.displayName ?? 'component');
+            health.onRuntimeError(`Component patch for "${label}" failed: ${errorMessage(error)}`);
+            throw error;
+          }
+        }),
+      )) as typeof base.patchComponent,
     patchExport: tracked(base.patchExport),
 
     get redux() {
@@ -331,6 +389,8 @@ type Entry = {
   settings: PluginSettings;
   running: boolean;
   startError: string | null;
+  runtimeError: string | null;
+  staleComponents: Set<string>;
   workspaceId: string | null;
   user: boolean;
 };
@@ -420,6 +480,8 @@ export class PluginManager {
       settings: this.config.settingsFor(id),
       running: false,
       startError: null,
+      runtimeError: null,
+      staleComponents: new Set(),
       workspaceId: null,
       user,
     });
@@ -438,6 +500,8 @@ export class PluginManager {
       if (this.config.isActive(id)) await this.start(id, entry);
       else {
         entry.startError = null;
+        entry.runtimeError = null;
+        entry.staleComponents.clear();
         this.notifyStatus();
       }
     });
@@ -621,6 +685,19 @@ export class PluginManager {
     }
   }
 
+  async retry(id: string): Promise<void> {
+    const entry = this.plugins.get(id);
+    if (!entry) return;
+    await this.exclusive(id, async () => {
+      if (entry.instance) await this.stop(id, entry);
+      entry.startError = null;
+      entry.runtimeError = null;
+      entry.staleComponents.clear();
+      if (this.config.isActive(id)) await this.start(id, entry);
+      else this.notifyStatus();
+    });
+  }
+
   async reconcile(): Promise<void> {
     // Cancel resources immediately, even if an async lifecycle call is queued.
     for (const [id, entry] of this.plugins) {
@@ -681,8 +758,14 @@ export class PluginManager {
     Object.assign(entry.instance['config' as keyof SlickPlugin] as object, next);
     try {
       await withTimeout(id, 'onSettingsChange', Promise.resolve(entry.instance.onSettingsChange(settingChanges)));
+      if (entry.runtimeError) {
+        entry.runtimeError = null;
+        this.notifyStatus();
+      }
       console.log(`[slick] ${id} applied live settings: ${settingChanges.join(', ')}`);
     } catch (error) {
+      entry.runtimeError = error instanceof Error ? error.message : String(error);
+      this.notifyStatus();
       console.error(`[slick] ${id} onSettingsChange failed:`, error);
     }
   }
@@ -691,6 +774,8 @@ export class PluginManager {
     const workspaceId = currentWorkspaceId();
     entry.workspaceId = workspaceId;
     entry.startError = null;
+    entry.runtimeError = null;
+    entry.staleComponents.clear();
     entry.running = false;
     this.notifyStatus();
 
@@ -704,6 +789,20 @@ export class PluginManager {
     }
     if (!this.config.isActive(id) || workspaceId !== currentWorkspaceId()) return;
     const scope = createScope();
+    const health: HealthHooks = {
+      onRuntimeError: (message) => {
+        if (entry.scope !== scope) return;
+        entry.runtimeError = message;
+        this.notifyStatus();
+      },
+      onStaleComponent: (name, stale) => {
+        if (entry.scope !== scope) return;
+        const had = entry.staleComponents.has(name);
+        if (stale) entry.staleComponents.add(name);
+        else entry.staleComponents.delete(name);
+        if (had !== stale) this.notifyStatus();
+      },
+    };
     const api = createScopedAPI(
       base,
       id,
@@ -711,6 +810,7 @@ export class PluginManager {
       this.bridge.blobStore(`plugin:${id}`),
       this.bridge.plugin(id),
       this.config,
+      health,
     );
 
     let instance: SlickPlugin;
@@ -751,6 +851,8 @@ export class PluginManager {
     entry.instance = null;
     entry.scope = null;
     entry.running = false;
+    entry.runtimeError = null;
+    entry.staleComponents.clear();
     scope?.dispose();
 
     if (instance) {
@@ -780,6 +882,8 @@ export class PluginManager {
       workspaceAllowed: this.config.isAllowedInWorkspace(id),
       appWideReason: appWideReason(id),
       startError: entry.startError,
+      runtimeError: entry.runtimeError,
+      staleComponents: [...entry.staleComponents],
       user: entry.user,
       source: this.sources.get(id) ?? null,
     }));

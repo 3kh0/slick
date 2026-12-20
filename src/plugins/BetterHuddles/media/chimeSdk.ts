@@ -10,9 +10,11 @@
 
 import { cjsDefault } from './cjsDefault.ts';
 
+import AudioProfileModule from 'amazon-chime-sdk-js/build/audioprofile/AudioProfile.js';
 import BackgroundBlurVideoFrameProcessorModule from 'amazon-chime-sdk-js/build/backgroundblurprocessor/BackgroundBlurVideoFrameProcessor.js';
 import BackgroundReplacementVideoFrameProcessorModule from 'amazon-chime-sdk-js/build/backgroundreplacementprocessor/BackgroundReplacementVideoFrameProcessor.js';
 import CanvasVideoFrameBufferModule from 'amazon-chime-sdk-js/build/videoframeprocessor/CanvasVideoFrameBuffer.js';
+import DefaultActiveSpeakerPolicyModule from 'amazon-chime-sdk-js/build/activespeakerpolicy/DefaultActiveSpeakerPolicy.js';
 import DefaultBrowserBehaviorModule from 'amazon-chime-sdk-js/build/browserbehavior/DefaultBrowserBehavior.js';
 import DefaultDeviceControllerModule from 'amazon-chime-sdk-js/build/devicecontroller/DefaultDeviceController.js';
 import DefaultEventControllerModule from 'amazon-chime-sdk-js/build/eventcontroller/DefaultEventController.js';
@@ -28,10 +30,14 @@ import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/vide
 import VersioningModule from 'amazon-chime-sdk-js/build/versioning/Versioning.js';
 import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
+export const AudioProfile = cjsDefault(AudioProfileModule);
+export type AudioProfile = AudioProfileModule;
 export const BackgroundBlurVideoFrameProcessor = cjsDefault(BackgroundBlurVideoFrameProcessorModule);
 export const BackgroundReplacementVideoFrameProcessor = cjsDefault(BackgroundReplacementVideoFrameProcessorModule);
 export const CanvasVideoFrameBuffer = cjsDefault(CanvasVideoFrameBufferModule);
 export type CanvasVideoFrameBuffer = CanvasVideoFrameBufferModule;
+export const DefaultActiveSpeakerPolicy = cjsDefault(DefaultActiveSpeakerPolicyModule);
+export type DefaultActiveSpeakerPolicy = DefaultActiveSpeakerPolicyModule;
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);
 export type DefaultBrowserBehavior = DefaultBrowserBehaviorModule;
 export const DefaultDeviceController = cjsDefault(DefaultDeviceControllerModule);

@@ -145,6 +145,13 @@
     "--dt_color-theme-base-inv-imp": "#ff69b4",
     "--dt_color-theme-content-inv-imp": "#fff1a8",
     "--dt_color-theme-content-inv-imp-sec": "#fff1a8",
+    "--quipBackgroundInverse": "0,0,0",
+    "--quipUiTextPrimary": "0,0,0",
+    "--quipUiTextSecondary": "51,51,51",
+    "--quipUserTextPrimary": "0,0,0",
+    "--quipUserTextSecondary": "0,0,0",
+    "--quipUserTextDisabled": "51,51,51",
+    "--quipSlackCompletedChecklistItemColor": "51,51,51",
     "--font-family-default": "\"Papyrus\", \"Comic Sans MS\", \"Chalkboard SE\", fantasy",
     "--font-family-lato": "\"Papyrus\", \"Comic Sans MS\", \"Chalkboard SE\", fantasy"
   },
