@@ -20,6 +20,8 @@ export type ReportPlugin = {
   enabled: boolean;
   user: boolean;
   startError: string | null;
+  runtimeError?: string | null;
+  staleComponents?: string[];
   settings: SettingsSchema;
   values: Record<string, unknown>;
 };
@@ -110,6 +112,9 @@ export function buildReport(kind: ReportKind, env: ReportEnvironment, plugins: R
   const enabled = builtins.filter((plugin) => plugin.enabled);
   const failed = plugins.filter((plugin) => plugin.enabled && plugin.startError);
   const failedUsers = failed.filter((plugin) => plugin.user).length;
+  const runtimeFailed = plugins.filter((plugin) => plugin.enabled && plugin.runtimeError);
+  const runtimeFailedUsers = runtimeFailed.filter((plugin) => plugin.user).length;
+  const stale = plugins.filter((plugin) => plugin.enabled && (plugin.staleComponents?.length ?? 0) > 0);
 
   const pluginLine = `${enabled.length} of ${builtins.length} on${users.length ? `, ${plural(users.length, 'user plugin')}` : ''}`;
   const lines = [
@@ -127,12 +132,27 @@ export function buildReport(kind: ReportKind, env: ReportEnvironment, plugins: R
     const names = failed.filter((plugin) => !plugin.user).map((plugin) => plugin.id);
     if (failedUsers) names.push(plural(failedUsers, 'user plugin'));
     if (names.length) lines.push(`- Failed to start: ${names.join(', ')}`);
+    const runtimeNames = runtimeFailed.filter((plugin) => !plugin.user).map((plugin) => plugin.id);
+    if (runtimeFailedUsers) runtimeNames.push(plural(runtimeFailedUsers, 'user plugin'));
+    if (runtimeNames.length) lines.push(`- Patch errors: ${runtimeNames.join(', ')}`);
   } else {
     lines.push(`- Slick paused: ${env.paused ? 'yes' : 'no'} · Safe mode: ${env.safeMode ? 'yes' : 'no'}`);
     if (failed.length) {
       lines.push('', 'Failed to start:');
       for (const plugin of failed) {
         lines.push(`- ${plugin.user ? 'A user plugin' : plugin.id}: ${redact(plugin.startError ?? '')}`);
+      }
+    }
+    if (runtimeFailed.length) {
+      lines.push('', 'Patch errors:');
+      for (const plugin of runtimeFailed) {
+        lines.push(`- ${plugin.user ? 'A user plugin' : plugin.id}: ${redact(plugin.runtimeError ?? '')}`);
+      }
+    }
+    if (stale.length) {
+      lines.push('', 'Waiting for components:');
+      for (const plugin of stale) {
+        lines.push(`- ${plugin.user ? 'A user plugin' : plugin.id}: ${plugin.staleComponents!.join(', ')}`);
       }
     }
   }
@@ -238,6 +258,8 @@ export function collectPlugins(manager: PluginManager, config: ConfigStore): Rep
     enabled: info.enabled,
     user: info.user,
     startError: info.startError,
+    runtimeError: info.runtimeError,
+    staleComponents: info.staleComponents,
     settings: info.settings ?? {},
     values: config.settingsFor(info.id),
   }));
