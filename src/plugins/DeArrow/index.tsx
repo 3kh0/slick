@@ -1,5 +1,5 @@
 import { SlickPlugin } from '$slick';
-import { replacements, videoIdOf, type Branding, type Replace } from './branding.ts';
+import { replacements, thumbDimensions, videoIdOf, type Branding, type Replace } from './branding.ts';
 import * as meta from './meta.ts';
 
 type YouTubeProps = {
@@ -7,6 +7,10 @@ type YouTubeProps = {
   title?: string;
   titleLink?: string;
   thumbUrl?: string;
+  thumbWidth?: number;
+  thumbHeight?: number;
+  videoHtmlWidth?: number;
+  videoHtmlHeight?: number;
   fromUrl?: string;
   originalUrl?: string;
 };
@@ -138,12 +142,16 @@ export default class DeArrow extends SlickPlugin<typeof meta.settings> {
           };
           return { wrap: prefs.wrap, toggle: showButton ? { on, toggle } : null };
         }, [videoId, showButton, prefs.wrap, on, key]);
+        const nextThumb = on && swap.thumbUrl ? swap.thumbUrl : undefined;
+        const dims = thumbDimensions(nextThumb, props.videoHtmlWidth, props.videoHtmlHeight);
         return (
           <this.Title.Provider value={title}>
             <Original
               {...props}
               title={(on && swap.title) || props.title}
-              thumbUrl={(on && swap.thumbUrl) || props.thumbUrl}
+              thumbUrl={nextThumb ?? props.thumbUrl}
+              thumbWidth={dims?.thumbWidth ?? props.thumbWidth}
+              thumbHeight={dims?.thumbHeight ?? props.thumbHeight}
             />
           </this.Title.Provider>
         );

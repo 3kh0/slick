@@ -15,6 +15,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - DeArrow now replaces thumbnails with DeArrow's frame preview or a YouTube video frame when a video has no crowdsourced thumbnail submission.
+- DeArrow thumbnails are no longer stretched to 4:3 when replacing YouTube's default thumbnail.
 
 ## Build 174
 

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanShoutyTitle, parseBranding, replacements, videoIdOf, youtubeFrameUrls } from './branding.ts';
+import {
+  cleanShoutyTitle,
+  parseBranding,
+  replacements,
+  thumbDimensions,
+  videoIdOf,
+  youtubeFrameUrls,
+} from './branding.ts';
 
 test('videoIdOf reads every YouTube link shape', () => {
   assert.equal(videoIdOf('https://www.youtube.com/watch?v=5_Fayfx2NUM'), '5_Fayfx2NUM');
@@ -128,4 +135,32 @@ test('replacements follow the Replace and formatTitles settings', () => {
     thumbUrl: undefined,
   });
   assert.deepEqual(replacements(null, 'all'), { title: undefined, thumbUrl: undefined });
+});
+
+test('thumbDimensions matches swapped thumbnail aspect ratio', () => {
+  assert.equal(thumbDimensions(undefined, 400, 225), undefined);
+  assert.deepEqual(thumbDimensions('https://i.ytimg.com/vi/5_Fayfx2NUM/hq2.jpg', 400, 225), {
+    thumbWidth: 480,
+    thumbHeight: 360,
+  });
+  assert.deepEqual(thumbDimensions('https://i.ytimg.com/vi/5_Fayfx2NUM/maxres2.jpg', 400, 300), {
+    thumbWidth: 640,
+    thumbHeight: 360,
+  });
+  assert.deepEqual(
+    thumbDimensions('https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=5_Fayfx2NUM&time=1.5', 400, 225),
+    { thumbWidth: 640, thumbHeight: 360 },
+  );
+  assert.deepEqual(
+    thumbDimensions('https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=5_Fayfx2NUM', 400, 300),
+    { thumbWidth: 640, thumbHeight: 480 },
+  );
+  assert.deepEqual(
+    thumbDimensions('https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=5_Fayfx2NUM', 225, 400),
+    { thumbWidth: 360, thumbHeight: 640 },
+  );
+  assert.deepEqual(thumbDimensions('https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=5_Fayfx2NUM'), {
+    thumbWidth: 640,
+    thumbHeight: 360,
+  });
 });
