@@ -6,6 +6,7 @@ import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callTex
 import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+import { CallBackdrop } from './CallAppearance.tsx';
 import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
@@ -344,6 +345,7 @@ function PipWindow() {
     >
       {expanded && (
         <div className="sbh-pip-media">
+          <CallBackdrop />
           {pipShowsGrid(size) ? (
             <Stage onToggleSettings={() => dialogs.settings('Effects')} />
           ) : (
@@ -455,6 +457,7 @@ function FullWindow() {
         {state.status !== 'failed' && <WindowButtons fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />}
       </WindowHeader>
       <div className="sbh-body">
+        <CallBackdrop />
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (

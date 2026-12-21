@@ -3,6 +3,7 @@
 import type { CallLog } from '../callLog.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs, DialogHandle } from './dialogs.ts';
+import { AppearanceDialog } from './CallAppearance.tsx';
 import { HuddleTopic } from './HuddleTopic.tsx';
 import { InvitePeople } from './InvitePeople.tsx';
 
@@ -29,26 +30,32 @@ export function useNotice(log: CallLog) {
 
 /** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */
 function useCallDialogs() {
+  const theme = React.useRef<DialogHandle>(null);
+  const reaction = React.useRef<DialogHandle>(null);
   const invite = React.useRef<DialogHandle>(null);
   const topic = React.useRef<DialogHandle>(null);
   const { openSettings } = useHuddleUi();
   const dialogs = React.useMemo<CallDialogs>(
     () => ({
+      reaction: () => reaction.current?.open(),
+      theme: () => theme.current?.open(),
       invite: () => invite.current?.open(),
       topic: () => topic.current?.open(),
       settings: openSettings,
     }),
     [openSettings],
   );
-  return { dialogs, invite, topic };
+  return { dialogs, invite, topic, theme, reaction };
 }
 
 export function useCallDialogsMarkup() {
   const state = useCallState();
-  const { dialogs, invite, topic } = useCallDialogs();
+  const { dialogs, invite, topic, theme, reaction } = useCallDialogs();
   const markup = state.status !== 'failed' && (
     <>
       <InvitePeople handle={invite} />
+      <AppearanceDialog handle={theme} mode="theme" />
+      <AppearanceDialog handle={reaction} mode="reaction" />
       <HuddleTopic handle={topic} />
     </>
   );

@@ -64,6 +64,34 @@ export const CALL_WINDOW_CSS = `
 .sbh-invite-copy { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 6px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .sbh-invite .sbh-invite-send, .sbh-topic .sbh-invite-send { background: var(--dt_color-base-inv-hgl-1, #007a5a); color: #fff; }
 .sbh-invite button:disabled, .sbh-topic button:disabled { opacity: .5; cursor: default; }
+.sbh-appearance { padding: 10px 16px 16px; }
+.sbh-appearance .sbh-sidebar-header { padding: 6px 0 12px; }
+.sbh-reaction { width: fit-content; max-width: calc(100vw - 12px); }
+.sbh-quick, .sbh-themes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.sbh-quick { grid-template-columns: repeat(4,1fr); font-size: 24px; }
+.sbh-quick button, .sbh-themes button { color: inherit; background: var(--sbh-control-bg); padding: 6px; border-radius: 8px; overflow: hidden; cursor: pointer; border: 2px solid transparent; }
+.sbh-themes button { min-height: 75px; font-size: 13px; }
+.sbh-themes img { width: 100%; height: 64px; display: block; object-fit: cover; margin-bottom: 4px; border-radius: 4px; }
+.sbh-quick button:hover, .sbh-themes button:hover { background: var(--sbh-control-hover); }
+.sbh-themes button[aria-pressed=true] { border-color: var(--sbh-success); }
+.sbh-backdrop-image, .sbh-bursts { position: absolute; pointer-events: none; inset: 0; width: 100%; height: 100%; }
+.sbh-backdrop-image { object-fit: cover; z-index: -1; }
+.sbh-pip-media { isolation: isolate; }
+.sbh-bursts { z-index: 5; overflow: hidden; }
+.sbh-burst { position: absolute; display: flex; align-items:center; flex-direction: column; gap: 6px; bottom: 28%; transform: translateX(-50%); }
+.sbh-burst > img { max-width: 130px; max-height: 108px; border-radius: 12px; }
+.sbh-burst > span:last-child { background: #101118cc; color: white; padding: 3px 9px; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 16px; font-size: 13px; }
+@media (prefers-reduced-motion:no-preference) {
+  .sbh-rise { animation: sbh-rise 3s ease-out both; }
+}
+@keyframes sbh-rise {
+  0% { bottom: 9%; opacity: 0; transform: translateX(-50%) rotate(0); }
+  16.67% { opacity: 1; }
+  32% { transform: translateX(-50%) rotate(5deg); }
+  64% { transform: translateX(-50%) rotate(-13deg); }
+  83.33% { opacity: 1; }
+  100% { bottom: 61%; opacity: 0; transform: translateX(-50%) rotate(0); }
+}
 .sbh-topic-input {
   display: block; box-sizing: border-box; width: 100%; margin-top: 16px; padding: 10px;
   border: 1px solid var(--dt_color-otl-pry, #888); border-radius: 6px; background: transparent; color: inherit; font: inherit;

@@ -1,6 +1,7 @@
 // What the call window needs from the plugin, handed down once instead of
 // threading props through every tile.
 
+import type { Burst, PickerProps, Theme } from './CallAppearance.tsx';
 import type { HuddleSettings, ToolbarButton } from '../meta.ts';
 import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
@@ -76,6 +77,13 @@ export interface HuddleUiServices {
   /** The thread's live reply count from Slack's store (a hook). */
   useReplyCount: (thread: ThreadTarget | null) => number | undefined;
   /** Slack's own thread pane, once Slick has found it. */
+  getPicker: () => React.ComponentType<PickerProps> | null;
+  useBursts: () => Burst[];
+  renderEmoji: (value: string) => React.ReactNode;
+  useThemes: () => Theme[] | undefined;
+  useThemeId: (roomId: string) => string;
+  loadThemes: (roomId: string) => Promise<void>;
+  chooseTheme: (roomId: string, id: string) => Promise<void>;
   useCallNotice: () => string;
   canMute: (id: string) => boolean;
   useNotesId: (channelId: string) => string | undefined;

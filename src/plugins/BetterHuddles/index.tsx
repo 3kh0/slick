@@ -35,6 +35,8 @@ import {
   withoutPreview,
   type TakeOverRequest,
 } from './takeOver.ts';
+import type { Burst, PickerProps } from './ui/CallAppearance.tsx';
+import type { Reaction } from './media/peer.ts';
 import { HuddleSettingsPanel } from './ui/SettingsDialog.tsx';
 import { Icon } from './ui/icons.tsx';
 import type { SettingsPage } from './ui/context.ts';
@@ -88,7 +90,7 @@ const isReactDomClient = (exp: any): exp is ReactDomClient => {
 };
 
 export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['redux', 'members', 'channels'] as const;
+  static readonly requiredAPIs = ['redux', 'members', 'channels', 'elements'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -182,6 +184,89 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
   private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
+  private bursts = createValueStore<Burst[]>([]);
+  private burstId = 0;
+  private burstTimers = new Set<ReturnType<typeof setTimeout>>();
+  private clearReactions() {
+    this.burstTimers.forEach((timer) => clearTimeout(timer));
+    this.burstTimers.clear();
+    this.bursts.set([]);
+  }
+  private gifAllowed?: (state: unknown) => boolean;
+  private allowGifs() {
+    this.gifAllowed ??= this.api.getExport<(state: unknown) => boolean>(
+      (e) =>
+        typeof e === 'function' &&
+        String(e).includes('allow_native_gif_picker') &&
+        !String(e).includes('seen_gif_picker_admin_cta'),
+    );
+    const state = this.api.redux.getRawState();
+    const channelId = this.call?.state.get().channelId;
+    return (
+      !!channelId &&
+      !!state?.channels?.[channelId] &&
+      !state.channels[channelId].is_ext_shared &&
+      !!this.gifAllowed?.(state)
+    );
+  }
+  private react = (userId: string, reaction: Reaction) => {
+    if (!this.config.showReactions || (reaction.kind === 'gif' && (!this.config.showGifs || !this.allowGifs()))) return;
+    const id = ++this.burstId;
+    const name = memberDisplayName(this.api.members.getCachedMember(userId)).split(' ')[0];
+    const item = { ...reaction, name, id, position: 17 + ((id * 41) % 66) };
+    this.bursts.update((items) => [...items.slice(-9), item]);
+    const timer = setTimeout(() => {
+      this.bursts.update((items) => items.filter((burst) => burst.id !== id));
+      this.burstTimers.delete(timer);
+    }, 3000);
+    this.burstTimers.add(timer);
+    if (reaction.kind === 'emoji')
+      void this.api.redux
+        .dispatchThunk('playSoundOnReaction', { emoji: reaction.value, isEffect: false })
+        .catch(() => {});
+  };
+  private findPicker = (): React.ComponentType<PickerProps> | null => {
+    const parts = this.slackScopeParts();
+    if (!parts) return null;
+    const Scope = createSlackScope(parts);
+    const Combined = this.api.getExport<any>(
+      (e) =>
+        e?.displayName === 'withKeyboardFocusContext(Component)' &&
+        this.api.getValueSource(e).includes('p-emoji_and_gif_pickers_container'),
+    );
+    const Emoji = this.api.getExport<any>((e) => e?.displayName === 'Connect(auto-metrics(EmojiPicker))');
+    const allowed = this.allowGifs();
+    if (!Emoji && !Combined) return null;
+    return function Picker({ view, send, close, gifs }) {
+      const onEmoji = (_: unknown, value: string) => send({ kind: 'emoji', value });
+      const props = {
+        onClosed: close,
+        hideAddEmojiButton: true,
+        enableSkinTonePicker: true,
+        showHandyReactions: true,
+        onSkinToneChanged: () => {},
+      };
+      return (
+        <Scope view={view}>
+          {allowed && gifs && Combined ? (
+            <Combined
+              {...props}
+              onEmojiSelected={onEmoji}
+              onGifSelected={(_: unknown, gif: { originalGifUrl: string }) =>
+                send({ kind: 'gif', value: gif.originalGifUrl })
+              }
+            />
+          ) : (
+            <Emoji {...props} onSelected={onEmoji} isHuddlesEmojiPicker />
+          )}
+        </Scope>
+      );
+    };
+  };
+  private loadThemes = async (roomId: string) => {
+    if (!roomId || !this.config.showThemes || roomId !== this.call?.state.get().roomId) return;
+    await this.api.redux.dispatchThunk('maybeFetchBackgrounds', { huddleId: roomId });
+  };
   private callNotice = createValueStore('');
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private notify(text: string) {
@@ -234,6 +319,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
       allowMute: (userId) => this.config.allowMute && this.canMute(userId),
+      onReaction: this.react,
       onMutedBy: (userId) => {
         const member = this.api.members.getCachedMember(userId);
         this.notify((this.config.showMuter && member ? memberDisplayName(member) : 'Someone') + ' muted you.');
@@ -396,6 +482,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   onSettingsChange(changed: string[]) {
     this.syncShortcut(this.call?.state.get().status === 'connected');
     this.huddleSettings.set({ ...this.config });
+    if (changed.includes('showThemes') && this.config.showThemes)
+      void this.loadThemes(this.call?.state.get().roomId ?? '').catch(() => {});
+    if (changed.includes('showReactions') || changed.includes('showGifs')) this.clearReactions();
     if (changed.includes('videoStats')) this.call?.setVideoStats(this.config.videoStats);
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
@@ -408,6 +497,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   async stop() {
     this.notify('');
+    this.clearReactions();
     this.syncShortcut(false);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
@@ -483,8 +573,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
                 ? 'UserLeft'
                 : '';
       if (cue) void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
-      if (next.status !== previous.status) this.notify('');
+      if (next.status !== previous.status) {
+        this.notify('');
+        this.clearReactions();
+      }
       if (joined && next.roomId) {
+        void this.loadThemes(next.roomId).catch(() => {});
         this.transcripts.start(next.roomId, next.channelId);
         if (this.config.captionsOnJoin && !next.captionsOn)
           void Promise.resolve()
@@ -1026,7 +1120,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       useHasTopic: () => {
         const roomId = React.useSyncExternalStore(call.state.subscribe, call.state.get).roomId;
-        return this.api.redux.useReduxState((s) => !!s.huddlesCanvas?.byHuddleId?.[roomId]?.name) ?? false;
+        return this.api.redux.useReduxState((s) => !!s.allCalls?.byId?.[roomId]?.name) ?? false;
       },
       setPins: async (keys, card) => {
         if (card) {
@@ -1130,6 +1224,27 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         ),
       showThreadInSlack,
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
+      getPicker: this.findPicker,
+      useBursts: () => React.useSyncExternalStore(this.bursts.subscribe, this.bursts.get),
+      renderEmoji: (value) => {
+        const [name, tone] = value.split('::skin-tone-');
+        const Emoji = this.api.elements.Emoji;
+        return (
+          <Emoji
+            element={{ type: 'emoji', name, ...(tone ? { skin_tone: Number(tone) } : {}) }}
+            emojiSize="xlarge"
+            isEmojiTooltipHidden
+          />
+        );
+      },
+      loadThemes: this.loadThemes,
+      useThemes: () => this.api.redux.useReduxState((state) => state.huddlesCanvas?.backgrounds),
+      useThemeId: (room) =>
+        this.api.redux.useReduxState((state) => state.huddlesCanvas?.byHuddleId?.[room]?.backgroundId) ?? '',
+      chooseTheme: async (roomId, backgroundId) => {
+        if (!this.config.showThemes || roomId !== call.state.get().roomId || !roomId) return;
+        await this.api.redux.dispatchThunk('sendBackground', { huddleId: roomId, backgroundId });
+      },
       canMute: this.canMute,
       useCallNotice: () => {
         const text = React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get);

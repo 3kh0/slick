@@ -157,6 +157,7 @@ export function useControlSpecs(
       disabled: !connected,
       onClick: run("Couldn't switch audio only", call.toggleAudioOnly),
     },
+    pinReact: { label: 'Send a reaction', icon: 'smile', disabled: !inRoom, onClick: dialogs.reaction },
     pinNotes: {
       label: 'Take meeting notes',
       icon: 'notes',
@@ -584,6 +585,7 @@ interface MoreMenuProps extends ControlsProps {
 
 export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onOpen }: MoreMenuProps) {
   const [picker, setPicker] = React.useState<ToolbarButton | null>(null);
+  const { showThemes } = useHuddleUi().useSettings();
   const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
   const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
 
@@ -669,6 +671,17 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
                   </div>
                 );
               })}
+              {showThemes && (
+                <MenuItem
+                  label="Choose a theme"
+                  icon="palette"
+                  disabled={specs.pinReact.disabled}
+                  onSelect={() => {
+                    close();
+                    dialogs.theme();
+                  }}
+                />
+              )}
             </>
           )}
         </Menu>

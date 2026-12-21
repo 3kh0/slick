@@ -21,6 +21,7 @@ export const toolbarButtons = {
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
   pinAudioOnly: pin('Audio only'),
+  pinReact: pin('Reactions'),
   pinNotes: pin('Meeting notes'),
   pinThread: pin('Open thread'),
   pinChannel: pin('Go to channel'),
@@ -43,7 +44,9 @@ export function cardButtons(saved: string) {
 }
 export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactControls', boolean>>) {
   return config.compactControls === false
-    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink', 'pinNotes', 'pinAudioOnly'].includes(key))
+    ? buttonKeys.filter(
+        (key) => !['pinThread', 'pinChannel', 'pinLink', 'pinNotes', 'pinAudioOnly', 'pinReact'].includes(key),
+      )
     : pinnedButtons(config);
 }
 export const muteKeys = [
@@ -53,6 +56,10 @@ export const muteKeys = [
 ] as const;
 
 export const settings = {
+  showThemes: pin('Show shared huddle themes', true),
+  showReactions: pin('Show reactions', true),
+  animateReactions: pin('Animate reactions', true),
+  showGifs: pin('Show GIFs from GIPHY', true),
   allowMute: pin('Allow other participants to mute me', true),
   showMuter: pin('Show who muted me'),
   autoLeave: pin('Leave the huddle when my computer locks'),

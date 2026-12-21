@@ -4,6 +4,12 @@
 type IconElement = ['path', { d: string }] | ['rect' | 'circle', Record<string, string>];
 
 const ICONS = {
+  palette: [
+    [
+      'path',
+      { d: 'M12 22a10 10 0 1 1 10-10c0 3-2 5-5 5h-2a2 2 0 0 0-2 3c1 1 0 2-1 2ZM7 10h.01M10 6h.01M15 7h.01M18 11h.01' },
+    ],
+  ],
   notes: [['path', { d: 'M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9zM14 2v7h7M8 13h8M8 17h5' }]],
   hash: [['path', { d: 'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17' }]],
   back: [['path', { d: 'M20 12H4m7-7-7 7 7 7' }]],
