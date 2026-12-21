@@ -17,7 +17,7 @@ import {
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
 import type { CallDialogs } from './dialogs.ts';
-import { cameraOf, miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
+import { miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
 
@@ -128,19 +128,20 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-/** The collapsed card's picture of who it features: their camera when it's on, otherwise their photo. */
+/** The collapsed card's picture: your own camera while it's on, otherwise whoever the card features. */
 function CardFace({ userId, speaking }: { userId: string | null; speaking: boolean }) {
   const state = useCallState();
   const mirrorOwn = useMirrorOwnVideo();
-  const camera = cameraOf(state.tiles, userId, state.localUserId);
+  const camera = state.tiles.find((tile) => tile.isLocal && !tile.isContent);
   if (!camera) return <Avatar userId={userId} size={32} speaking={speaking} />;
+  const talking = state.speaking.has(state.localUserId);
   return (
     <span
-      className={speaking ? 'sbh-avatar sbh-avatar--speaking' : 'sbh-avatar'}
+      className={talking ? 'sbh-avatar sbh-avatar--speaking' : 'sbh-avatar'}
       style={{ width: 32, height: 32 }}
       aria-hidden="true"
     >
-      <StreamVideo tile={camera} mirrored={camera.isLocal && mirrorOwn} />
+      <StreamVideo tile={camera} mirrored={mirrorOwn} />
     </span>
   );
 }

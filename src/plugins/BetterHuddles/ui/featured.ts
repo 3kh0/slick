@@ -1,6 +1,5 @@
 // Who the huddle card puts forward: the person talking, and who its small video view shows.
 
-import type { VideoTile } from '../media/mediaSession.ts';
 import type { StageEntry } from '../media/stageLayout.ts';
 
 /** Everyone talking right now, other people first (in call order), you last. */
@@ -50,11 +49,4 @@ export function miniView(entries: StageEntry[], lastSpeaker: string | null): Min
   for (const entry of people) if (shown.size < MINI_VIEW_SLOTS - 1) shown.add(entry);
   const cells = people.filter((entry) => shown.has(entry));
   return { kind: 'people', cells, more: people.length - cells.length };
-}
-
-/** Someone's camera, if it's on; yours from this device over another of your devices. */
-export function cameraOf(tiles: VideoTile[], userId: string | null, localUserId: string): VideoTile | undefined {
-  if (!userId) return undefined;
-  const cameras = tiles.filter((tile) => !tile.isContent && tile.userId === userId);
-  return (userId === localUserId && cameras.find((tile) => tile.isLocal)) || cameras[0];
 }

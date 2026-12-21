@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StageEntry } from '../../media/stageLayout.ts';
-import { cameraOf, miniView, nextFeaturedSpeaker, orderSpeakers } from '../../ui/featured.ts';
+import { miniView, nextFeaturedSpeaker, orderSpeakers } from '../../ui/featured.ts';
 
 const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}) => ({
   tileId,
@@ -91,20 +91,5 @@ describe('miniView', () => {
     assert.deepEqual(keys(miniView(cameras, 'd')), ['tile-a', 'tile-d', 'tile-me', 2]);
     const photos = [camera('a'), camera('b'), camera('c'), photo('d'), photo('me')];
     assert.deepEqual(keys(miniView(photos, null)), ['tile-a', 'tile-b', 'tile-c', 2]);
-  });
-});
-
-describe('cameraOf', () => {
-  const tiles = [tile(1, 'a', { isContent: true }), tile(2, 'me'), tile(3, 'me', { isLocal: true }), tile(4, 'b')];
-
-  it("finds someone's camera, not their screen share", () => {
-    assert.equal(cameraOf(tiles, 'b', 'me')?.tileId, 4);
-    assert.equal(cameraOf(tiles, 'a', 'me'), undefined);
-    assert.equal(cameraOf(tiles, null, 'me'), undefined);
-  });
-
-  it("prefers this device's camera for you", () => {
-    assert.equal(cameraOf(tiles, 'me', 'me')?.tileId, 3);
-    assert.equal(cameraOf(tiles.slice(0, 2), 'me', 'me')?.tileId, 2);
   });
 });
