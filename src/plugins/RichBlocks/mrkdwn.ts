@@ -4,7 +4,8 @@ export function toPlain(blocks) {
   return blocks
     .map(blockToPlain)
     .filter((s) => s && s.trim().length > 0)
-    .join("\n\n");
+    .join("\n\n")
+    .trim().replace(/\n/g, "");
 }
 
 function blockToPlain(block) {
@@ -124,35 +125,37 @@ function inlineElementToMrkDwn(el) {
   switch (el.type) {
     case "text":
       return applyStyle(el.text || "", el.style);
-
     case "link": {
       const label = el.text ? applyStyle(el.text, el.style) : null;
       return label ? `<${el.url}|${label}>` : `<${el.url}>`;
     }
-
     case "user":
       return applyStyle(`<@${el.user_id}>`, el.style);
-
     case "usergroup":
       return applyStyle(`<!subteam^${el.usergroup_id}>`, el.style);
-
     case "channel":
       return applyStyle(`<#${el.channel_id}>`, el.style);
-
     case "broadcast":
       return `<!${el.range}>`;
-
     case "emoji":
       return `:${el.name}:`;
-
     default:
       return ""; // e.g. date, color: ignored for now
   }
 }
 
 function plainText(el) {
-  if (el.type === "text") return el.text || "";
-  if (el.type === "link") return el.url || "";
+  switch (el.type) {
+    case "text": return el.text || "";
+    case "emoji": return `:${el.name}:`;
+    case "link": return el.url || "";
+    case "user": return '@'+el.user_id;
+    case "usergroup": return '@'+el.usergroup_id;
+    case "broadcast": return '@'+el.range;
+    case "channel": return '#'+el.channel_id
+    default:
+      return "";
+  }
   return "";
 }
 

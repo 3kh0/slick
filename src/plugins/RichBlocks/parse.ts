@@ -6,6 +6,7 @@ export const validNames = {
   expand: ["subtitle", "contents"],
   client: ["desktop", "ios", "android"],
   card: ["title", "subtitle", "image", "subtext"],
+  button: ["url", "hover", "style", "whitelist"],
 }
 export const descriptions = {
   "": "Close the fence block",
@@ -24,8 +25,13 @@ export const descriptions = {
   "+title": "The title of the card",
   "+image": "The URL of an image to display",
   "+subtext": "Text shown below the body",
+  button: "A clickable button linking to a url",
+  "+url": "The URL the button will go to",
+  "+hover": "Text on hover if url is not set",
+  "+style": "Change the style to `primary` or `danger`",
+  "+whitelist": "User mentions who are able to see the button. Not private!",
 }
-export const groupable = ["card"]
+export const groupable = ["card", "button"]
 
 
 function parseChangeBlocks(blocks, type) {
@@ -59,11 +65,29 @@ function parseChangeBlocks(blocks, type) {
       if (blocks['']?.length) card['body'] = { type: "mrkdwn", text: toMrkDwn(blocks['']) || EMPTY }
       if (blocks['title']) card['title'] = { type: "mrkdwn", text: toMrkDwn(blocks['title']??[]) || EMPTY }
       if (blocks['subtitle']) card['subtitle'] = { type: "mrkdwn", text: toMrkDwn(blocks['subtitle']??[]) || EMPTY }
-      if (blocks['image']?.length) card['hero_image'] = { type: "image", image_url: toPlain(blocks['image']).trim().replace(/\n/g, ""), alt_text: "An image" }
+      if (blocks['image']?.length) card['hero_image'] = { type: "image", image_url: toPlain(blocks['image']??[]), alt_text: "An image" }
       if (!card['body'] && !card['hero_image'] && !card['title'] && !card['actions']) card['body'] = { type: "plain_text", text: EMPTY }
 
       if (blocks['subtext']) card['subtext'] = { type: "mrkdwn", text: toMrkDwn(blocks['subtext']??[]) || EMPTY }
       return [card]
+    case "button":
+      const btn = { type: "button",
+        text: { type: "plain_text", text: toPlain(blocks['']??[]) || EMPTY },
+      }
+      if (blocks['url']?.length) btn['url'] = toPlain(blocks['url']??[])
+      else {
+        btn['disabled'] = true
+        const hovertxt = toPlain(blocks['hover']??[])
+        if (hovertxt) {
+          btn['url'] = "https://example.com" // It needs a url, but it's disabled anyways, so who cares
+          btn['disabled_reason'] = { type: "plain_text", text: hovertxt }
+        }
+      }
+      const style = toPlain(blocks['style']??[])
+      if (style === "primary" || style === "danger") btn['style'] = style
+      const uids = toPlain(blocks['whitelist']??[]).match(/(?<=@)U[A-Z0-9]+/g)
+      if (uids.length) btn['visible_to_user_ids'] = uids
+      return [{ type: "actions", elements: [btn] }]
     default:
       return blocks['']??[]
   }
@@ -74,6 +98,8 @@ function groupBlocks(group, type) {
   switch (type.toLowerCase()) {
     case "card":
       return [{ type: "carousel", elements: flat() }]
+    case "button":
+      return [{ type: "actions", elements: group.flatMap(blocks => parseChangeBlocks(blocks, type)[0].elements[0]) }]
     default:
       return flat()
   }
