@@ -28,7 +28,7 @@
     "test:userscript": "node --experimental-strip-types --test \"src/userscript/**/*.test.ts\""
   },
   "dependencies": {
-    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.5.0",
     "amazon-chime-sdk-js": "^3.33.0",
     "diff": "^9.0.0",
