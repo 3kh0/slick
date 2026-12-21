@@ -57,11 +57,23 @@ const MONACO_TYPES: Record<string, string> = {
 
 const notFound = () => new Response('Not found', { status: 404 });
 
+const PRECONNECT_ORIGINS = [
+  { url: 'https://app.slack.com', numSockets: 2 },
+  { url: 'https://a.slack-edge.com', numSockets: 2 },
+  { url: 'https://wss-primary.slack.com', numSockets: 1 },
+] as const;
+
 /**
  * `dirs` are searched in order: Slick's own resources (captured before patch.ts
  * spoofs `resourcesPath`) when packaged, next to main.js in dev.
  */
 export function setupSession(dirs: string[], preloadPath?: string) {
+  for (const origin of PRECONNECT_ORIGINS) {
+    try {
+      session.defaultSession.preconnect(origin);
+    } catch {}
+  }
+
   const candidates = dirs.map((dir) => path.join(dir, 'slick.js'));
   bundleCandidates = candidates;
   cachedAppUrl = null;
