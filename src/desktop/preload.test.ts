@@ -21,8 +21,6 @@ type Opts = {
   executeRejects?: boolean;
   earlyCode?: string;
   deferredDom?: boolean;
-  hidden?: boolean;
-  paint?: 'now' | 'manual';
 };
 
 type ScriptEl = {
@@ -45,8 +43,6 @@ function fixture(o: Opts = {}) {
   let exposed: { claim(): SlickBridge | null } | undefined;
   let disconnected = false;
   let trigger: (() => void) | undefined;
-  let paint: (() => void) | undefined;
-  let paintTimeout: (() => void) | undefined;
   let head = o.deferredDom ? null : { appendChild: (el: ScriptEl) => void scripts.push(el) };
   let done!: () => void;
   let fail!: (e: unknown) => void;
@@ -121,17 +117,6 @@ function fixture(o: Opts = {}) {
       removeItem: (k: string) => rec.delete(k),
       setItem: (k: string, v: string) => rec.set(k, v),
     },
-    setTimeout: (run: () => void) => ((paintTimeout = run), 1),
-    clearTimeout() {},
-    PerformanceObserver: class {
-      constructor(cb: () => void) {
-        paint = cb;
-      }
-      observe() {
-        if (o.paint !== 'manual') paint!();
-      }
-      disconnect() {}
-    },
     MutationObserver: class {
       constructor(cb: () => void) {
         trigger = cb;
@@ -142,7 +127,6 @@ function fixture(o: Opts = {}) {
       }
     },
     document: {
-      hidden: o.hidden ?? false,
       get head() {
         return head;
       },
@@ -177,8 +161,6 @@ function fixture(o: Opts = {}) {
     signInHooked: () => signInHooked,
     exposed: () => exposed,
     disconnected: () => disconnected,
-    paint: () => paint!(),
-    paintTimeout: () => paintTimeout!(),
     mountHead() {
       head = { appendChild: (el: ScriptEl) => void scripts.push(el) };
       trigger?.();
@@ -317,19 +299,4 @@ test('non-client slack.com pages install the cookie sign-in button only', () => 
   assert.equal(f.signInHooked(), 1);
   assert.equal(f.exposed(), undefined);
   assert.equal(f.executed.length, 0);
-});
-
-test('the runtime script waits for first paint, or a timeout, and attaches once', async () => {
-  for (const release of ['paint', 'paintTimeout'] as const) {
-    const f = fixture({ paint: 'manual' });
-    await f.ready;
-    assert.equal(f.scripts.length, 0);
-    f[release]();
-    f.paint();
-    f.paintTimeout();
-    assert.equal(f.scripts.length, 1);
-  }
-  const hidden = fixture({ paint: 'manual', hidden: true });
-  await hidden.ready;
-  assert.equal(hidden.scripts.length, 1);
 });

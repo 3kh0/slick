@@ -30,27 +30,6 @@ function attachRuntimeScript(appUrl: string, onFail: () => void): void {
   mo.observe(document, { childList: true, subtree: true });
 }
 
-const PAINT_WAIT_MS = 1_000;
-
-/** slick.js is large; running it before Slack's first paint only delays that paint. */
-function afterFirstPaint(run: () => void): void {
-  if (document.hidden) {
-    run();
-    return;
-  }
-  let done = false;
-  const go = () => {
-    if (done) return;
-    done = true;
-    observer.disconnect();
-    clearTimeout(timer);
-    run();
-  };
-  const observer = new PerformanceObserver(go);
-  const timer = setTimeout(go, PAINT_WAIT_MS);
-  observer.observe({ type: 'paint', buffered: true });
-}
-
 function runClientPreload() {
   const pending = ipcRenderer.sendSync('slick:account-handoff');
   if (pending) {
@@ -240,7 +219,7 @@ function runClientPreload() {
 
   void Promise.resolve(webFrame.executeJavaScript(earlyCode)).then(
     () => {
-      afterFirstPaint(() => attachRuntimeScript(appUrl, failRuntime));
+      attachRuntimeScript(appUrl, failRuntime);
       accountDiagnostic('preload.ready');
     },
     (err: unknown) => {
