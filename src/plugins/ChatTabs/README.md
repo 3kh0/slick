@@ -1,6 +1,6 @@
 # Chat Tabs
 
-Enable **Chat Tabs** in Slick’s plugin settings. Visited channels, DMs and threads stay in a tab strip above the main conversation pane. The **+** button beside Slack’s search bar opens a picker with recent places first, matching channel icons and DM avatars, and keyboard search; opening a chat from Slack’s sidebar adds it too.
+Enable **Chat Tabs** in Slick’s plugin settings. Visited channels, DMs and threads stay in a full-width tab strip under the search bar, so it stays in place whether or not the sidebar is showing. Set **Tab bar position** to **Above the chat** to keep it inside the conversation pane instead. The **+** button beside Slack’s search bar opens a picker with recent places first, matching channel icons and DM avatars, and keyboard search; opening a chat from Slack’s sidebar adds it too.
 
 For browser-style tabs, set **Opening a chat from Slack** to **Replaces the current tab**. Clicking a chat in the sidebar, a link or a search result then opens it in the selected tab instead of adding one; a chat that already has a tab just selects that tab. New tabs come only from the **+** picker, **Open in new Slick tab**, and middle- or Cmd/Ctrl-clicks on sidebar chats.
 

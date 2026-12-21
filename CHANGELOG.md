@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+- ChatTabs now shows tabs in a full-width bar that stays in place as you switch views; set Tab bar position to Above the chat for the old layout.
 
 ### Fixed
 
