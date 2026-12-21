@@ -113,6 +113,7 @@ export class SendHooks {
         { channelId, threadTs, channel: this.api.channels.getCachedChannel(channelId) },
         key,
         this.mac,
+        event.key,
       )
     )
       return;

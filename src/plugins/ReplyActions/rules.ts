@@ -49,9 +49,25 @@ export function resolveKey(key: string, mac: boolean) {
   return key === DEFAULT_KEY ? (mac ? 'Alt+Meta+Enter' : 'Ctrl+Alt+Enter') : key;
 }
 
-export function conflict(key: string, mac: boolean) {
+const editingKeys = new Set(['A', 'C', 'X', 'V', 'Z', 'Y', 'F', 'B', 'I', 'U', 'K']);
+const shiftedEditingKeys = new Set(['V', 'Z', 'X', 'C', '7', '8', '9']);
+const reservedKeys = new Map([
+  ['Meta', editingKeys],
+  ['Ctrl', editingKeys],
+  ['Shift+Meta', shiftedEditingKeys],
+  ['Ctrl+Shift', shiftedEditingKeys],
+  ['Alt+Shift+Meta', new Set(['V'])],
+]);
+
+export function conflict(key: string, mac: boolean, eventKey?: string) {
+  if (!key) return;
   if (key === (mac ? 'Meta+Enter' : 'Ctrl+Enter')) return 'Choose Normal send to use Slack’s send shortcut.';
   if (key === (mac ? 'Shift+Meta+Enter' : 'Ctrl+Shift+Enter')) return 'Slack uses this shortcut to create a snippet.';
+  const split = key.lastIndexOf('+');
+  const reserved = reservedKeys.get(key.slice(0, split));
+  // The recorder stores physical keys, but paste can move with the keyboard layout.
+  if (reserved && (reserved.has(key.slice(split + 1)) || (eventKey && reserved.has(eventKey.toUpperCase()))))
+    return 'This shortcut is reserved for editing. Choose another shortcut.';
 }
 
 export function actionNames(rule: Rule) {
@@ -119,8 +135,8 @@ function matchesPlace(where: string, id: string, channel?: SlackChannel) {
 }
 
 export type Target = { channelId: string; threadTs?: string; channel?: SlackChannel };
-export function match(rules: Rule[], target: Target, key: string, mac: boolean) {
-  if (conflict(key, mac)) return;
+export function match(rules: Rule[], target: Target, key: string, mac: boolean, eventKey?: string) {
+  if (conflict(key, mac, eventKey)) return;
   return rules.find(
     (r) =>
       r.enabled &&

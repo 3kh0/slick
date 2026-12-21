@@ -18,7 +18,7 @@ export function ShortcutField({
   recording: boolean;
   setRecording: (recording: boolean) => void;
   onChange: (combo: string | null) => void;
-  conflict: (combo: string) => string | undefined;
+  conflict: (combo: string, event: KeyboardEvent) => string | undefined;
   mac: boolean;
   Tooltip: SlickAPI['elements']['Tooltip'];
   className: string;
@@ -60,7 +60,7 @@ export function ShortcutField({
               setHint(`Hold ${mac ? '⌃, ⌥ or ⌘' : 'Ctrl, Alt or Win'} with a key`);
             return;
           }
-          const problem = conflict(combo);
+          const problem = conflict(combo, event.nativeEvent);
           if (problem) return setHint(problem);
           onChange(combo);
           stop();

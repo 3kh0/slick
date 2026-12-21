@@ -169,7 +169,7 @@ function RuleEditor({
                 shortcut={draft.key}
                 title="Record shortcut"
                 className="ra-record"
-                conflict={(key) => conflict(key, mac)}
+                conflict={(key, event) => conflict(key, mac, event.key)}
                 onChange={(key) => update({ key: key ?? '' })}
               />
             </div>

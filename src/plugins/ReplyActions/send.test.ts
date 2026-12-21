@@ -148,6 +148,42 @@ test('navigation cannot follow the user into another view and failures do not dr
   assert.equal(notifications.length, 1);
 });
 
+test('paste reaches the composer even if a shortcut was saved on another keyboard layout', () => {
+  const input = {
+    getInputRef: () => ({ container: { contains: () => true } }),
+    isSendingDisabled: () => false,
+    cancelPendingDraftUpdates: () => assert.fail('Paste must not cancel draft updates'),
+    sendOrConfirmScheduledSend: () => assert.fail('Paste must not send'),
+    props: { ...origin, wasRecentlyOnline: true, sendMessage: () => {} },
+  };
+  const api = {
+    getFiberFromNode: () => ({ stateNode: input }),
+    channels: { getCachedChannel: () => ({}) },
+  } as unknown as SlickAPI;
+  for (const mac of [true, false]) {
+    const rules = ['V', 'J'].map((key) => ({ ...defaultRule, key: (mac ? 'Meta+' : 'Ctrl+') + key }));
+    const hooks = new SendHooks(
+      api,
+      () => rules,
+      mac,
+      () => {},
+    );
+    const doc = new EventTarget();
+    Object.assign(doc, { closest: () => doc });
+    hooks.listen(doc as Document);
+    for (const code of ['KeyV', 'KeyJ']) {
+      const event = Object.assign(new Event('keydown', { cancelable: true }), {
+        key: 'v',
+        code,
+        metaKey: mac,
+        ctrlKey: !mac,
+        getModifierState: () => false,
+      });
+      assert.equal(doc.dispatchEvent(event), true);
+    }
+  }
+});
+
 test('a shortcut survives async checks, waits for success and never leaks into the next send', async (t) => {
   const { ctx, calls } = fixture();
   let patch: any, keydown: any;

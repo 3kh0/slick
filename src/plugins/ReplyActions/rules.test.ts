@@ -49,6 +49,26 @@ test('only ReplyActions accepts Enter, and recorded Control and Command are lite
   assert.equal(conflict('Ctrl+Enter', true), undefined);
 });
 
+test('editing shortcuts cannot be recorded or matched by a previously saved rule', () => {
+  for (const [isMac, mod, shifted] of [
+    [true, 'Meta', 'Shift+Meta'],
+    [false, 'Ctrl', 'Ctrl+Shift'],
+  ] as const) {
+    const keys = ['A', 'C', 'V', 'X', 'Y', 'Z', 'B', 'I', 'U', 'K', 'F'].map((key) => mod + '+' + key);
+    keys.push(shifted + '+V', shifted + '+Z');
+    if (isMac) keys.push('Alt+Shift+Meta+V');
+    for (const key of keys) {
+      const rules = readRules(JSON.stringify([{ ...defaultRule, key }, automatic]));
+      assert.ok(conflict(key, isMac), key);
+      assert.equal(match(rules, reply, key, isMac), undefined, key);
+      assert.deepEqual(match(rules, reply, '', isMac), automatic);
+    }
+  }
+  assert.equal(conflict('Meta+J', true), undefined);
+  assert.ok(conflict('Meta+J', true, 'v'));
+  assert.equal(conflict('Ctrl+Meta+Enter', true), undefined);
+});
+
 test('a malformed setting never enables a broader send rule', () => {
   assert.deepEqual(readRules('oops'), []);
   assert.deepEqual(
