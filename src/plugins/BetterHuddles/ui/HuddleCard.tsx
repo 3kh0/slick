@@ -23,6 +23,7 @@ import { useElementSize } from './useElementSize.ts';
 
 const STREAM_CHECK_MS = 1_000;
 const MINI_GAP = 4;
+const SELF_VIEW_HOLD_MS = 1_500;
 
 function useNow(intervalMs: number, active: boolean): number {
   const [now, setNow] = React.useState(Date.now);
@@ -128,20 +129,32 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-/** The collapsed card's picture: your own camera while it's on, otherwise whoever the card features. */
+/** True while `on`, and for `ms` after it goes off. */
+function useHeld(on: boolean, ms: number): boolean {
+  const [held, setHeld] = React.useState(on);
+  React.useEffect(() => {
+    if (on) return setHeld(true);
+    const timer = setTimeout(() => setHeld(false), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return on || held;
+}
+
+/** Who the collapsed card features; while that's you talking with your camera on, your camera fades in over your photo. */
 function CardFace({ userId, speaking }: { userId: string | null; speaking: boolean }) {
   const state = useCallState();
   const mirrorOwn = useMirrorOwnVideo();
   const camera = state.tiles.find((tile) => tile.isLocal && !tile.isContent);
-  if (!camera) return <Avatar userId={userId} size={32} speaking={speaking} />;
-  const talking = state.speaking.has(state.localUserId);
+  // Held through the pauses between words, so it doesn't flicker.
+  const showCamera = useHeld(Boolean(camera) && speaking && userId === state.localUserId, SELF_VIEW_HOLD_MS);
   return (
-    <span
-      className={talking ? 'sbh-avatar sbh-avatar--speaking' : 'sbh-avatar'}
-      style={{ width: 32, height: 32 }}
-      aria-hidden="true"
-    >
-      <StreamVideo tile={camera} mirrored={mirrorOwn} />
+    <span className="sbh-card-face">
+      <Avatar userId={userId} size={32} speaking={speaking} />
+      {camera && (
+        <span className={showCamera ? 'sbh-card-face-video sbh-card-face-video--shown' : 'sbh-card-face-video'}>
+          <StreamVideo tile={camera} mirrored={mirrorOwn} />
+        </span>
+      )}
     </span>
   );
 }
