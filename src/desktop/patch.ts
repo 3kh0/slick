@@ -13,7 +13,8 @@ import { relabelAppMenu } from './menuLabels.ts';
 import { popupOptions } from './popupOptions.ts';
 import { claimFlatpakScheme } from './flatpakHandler.ts';
 import { installSchemeMerger } from './privilegedSchemes.ts';
-import { backgroundWindowOptions, showBehind } from './background.ts';
+import { backgroundWindowOptions, inBackground, showBehind } from './background.ts';
+import { earlyShow, isMainWindow, showEarly } from './earlyShow.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 const NodeModule = cjsRequire('module') as any;
@@ -147,6 +148,11 @@ export function applyPatches(
     });
   }
 
+  // Slack's own login launches carry --startup, except on macOS.
+  const atLogin = () =>
+    process.argv.some((arg) => arg === '--startup' || arg === '-u') ||
+    (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+  let mainWindowSeen = false;
   const OrigBrowserWindow = electronCjs.BrowserWindow;
   overrides.BrowserWindow = new Proxy(OrigBrowserWindow, {
     construct(Target: any, [opts = {}]: any[]) {
@@ -159,6 +165,10 @@ export function applyPatches(
           });
       if (background.showInactive) showBehind(window);
       if (opts.transparent) return window;
+      if (!mainWindowSeen && isMainWindow(opts)) {
+        mainWindowSeen = true;
+        if (!inBackground()) showEarly(window, earlyShow(profileDir(), atLogin()));
+      }
       try {
         onWindow?.(window);
       } catch (error) {
