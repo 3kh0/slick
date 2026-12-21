@@ -175,6 +175,34 @@ test('a compiler-memoized owner drops its cached element so it renders the new p
   assert.deepEqual(slots, [Symbol.for('react.memo_cache_sentinel'), Symbol.for('react.memo_cache_sentinel')]);
 });
 
+test('an owner that caches the element deep inside other elements still drops it', async () => {
+  function Target() {}
+  let updates = 0;
+  const element = (type: unknown, props: object) => ({
+    $$typeof: Symbol.for('react.transitional.element'),
+    type,
+    props,
+  });
+  const outerBoundary = { tag: 1, stateNode: { forceUpdate: () => updates++ } } as any;
+  const owner = { tag: 0, elementType: function Owner() {}, return: outerBoundary } as any;
+  const target = { tag: 0, elementType: Target, return: owner } as any;
+  const cached = element('div', {
+    huddles: element('section', { children: element('div', { children: [element(Target, {}), 'text'] }) }),
+  });
+  const slots = [cached];
+  owner.updateQueue = { memoCache: { data: [slots], index: 0 } };
+  outerBoundary.child = owner;
+  owner.child = target;
+  const hostRoot = { tag: 3, child: outerBoundary } as any;
+  hostRoot.stateNode = { current: hostRoot };
+  const { react } = fixture({ __reactContainer$test: hostRoot });
+
+  react.patchComponent('Target', () => () => null);
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  assert.equal(updates, 1);
+  assert.deepEqual(slots, [Symbol.for('react.memo_cache_sentinel')]);
+});
+
 test('stacked replacements retain identity, original bypass and component statics while patches change', () => {
   const { react, core } = fixture();
   function Target() {}
