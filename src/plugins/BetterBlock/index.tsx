@@ -568,7 +568,11 @@ export default class BetterBlock extends SlickPlugin<typeof meta.settings> {
       const id = React.useContext(this.ProfileContext);
       this.api.redux.usePatchVersion();
       if (!id || !Array.isArray(props.template)) return <Original {...props} />;
-      return <Original {...props} template={this.insertMenuItem(id, props.template)} />;
+      return (
+        <this.ProfileContext.Provider value={null}>
+          <Original {...props} template={this.insertMenuItem(id, props.template)} />
+        </this.ProfileContext.Provider>
+      );
     });
     // Avatar context menus bypass the profile's MenuFromTemplate context.
     this.mapThunk('getMemberContextMenuTemplate', (template, [member]) =>

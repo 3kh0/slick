@@ -51,6 +51,7 @@ export const PLUGINS = [
   'PrivateChannelMapper',
   'QuickJoin',
   'QuietSpotify',
+  'ReplyActions',
   'RestrictedChannelWarning',
   'SelfCare',
   'ShowRealUser',

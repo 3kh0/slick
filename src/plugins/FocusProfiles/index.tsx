@@ -821,7 +821,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<{ template?: MenuTemplateItem[] }>('MenuFromTemplate', (Original) => (props) => {
       const member = React.useContext(this.ProfileTarget);
       if (!member || !Array.isArray(props.template)) return <Original {...props} />;
-      return <Original {...props} template={this.withProfileMenu(member, props.template)} />;
+      return (
+        <this.ProfileTarget.Provider value={null}>
+          <Original {...props} template={this.withProfileMenu(member, props.template)} />
+        </this.ProfileTarget.Provider>
+      );
     });
     // Avatar context menus bypass the profile's MenuFromTemplate context.
     const addToMember = (template: unknown, member: { id?: string } | undefined) =>

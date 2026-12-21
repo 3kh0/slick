@@ -20,10 +20,13 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
 - BetterHuddles shows people with their camera on before people without.
 - BetterHuddles has a setting to turn off the glow around the active speaker.
+- ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+- ChatTabs now shows tabs in a full-width bar that stays in place as you switch views; set Tab bar position to Above the chat for the old layout.
 
 ### Fixed
 
 - PrivateChannelMapper names private channel mentions in messages again.
+- AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
 
 ## Build 175
 

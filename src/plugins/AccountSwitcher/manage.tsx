@@ -2,7 +2,8 @@ import type { SlickAPI } from '$slick';
 import type { Store } from '../../app/store.ts';
 import type { SendAs } from './actAs.tsx';
 import { ACCOUNT_COLORS, accountColor, type AccountPrefs } from './prefs.ts';
-import { CYCLE_COMBOS, comboFromEvent, formatCombo } from './shortcut.ts';
+import { ShortcutField } from '../../app/ShortcutField.tsx';
+import { formatCombo } from '../../shared/shortcut.ts';
 import { isMac, memberName, MenuItem, Popover } from './ui.tsx';
 import type { WorkspaceAccountSummary } from './session.ts';
 
@@ -27,66 +28,6 @@ const CHECK_LABELS = { checking: 'Checking…', ok: 'Session active' };
 export function makeManageAccounts(host: ManageHost) {
   const { members } = host.api;
   const { Tooltip } = host.api.elements;
-
-  function ShortcutField({
-    accountId,
-    title,
-    recording,
-    setRecording,
-  }: {
-    accountId: string;
-    title: string;
-    recording: boolean;
-    setRecording: (recording: boolean) => void;
-  }) {
-    const prefs = host.prefs.use();
-    const shortcut = prefs[accountId]?.shortcut;
-    const [hint, setHint] = React.useState<string | null>(null);
-    const ref = React.useRef<HTMLButtonElement>(null);
-    React.useEffect(() => {
-      if (recording) ref.current?.focus();
-    }, [recording]);
-    const stop = () => {
-      setRecording(false);
-      setHint(null);
-    };
-    if (!shortcut && !recording) return null;
-    return (
-      <Tooltip tip={hint ?? (recording ? 'Esc cancels · Backspace clears' : title)} position="top">
-        <button
-          ref={ref}
-          type="button"
-          data-slick-shortcut-recorder=""
-          className="slick-manage-shortcut"
-          data-recording={recording}
-          aria-label={recording ? 'Press a shortcut' : `Shortcut ${formatCombo(shortcut!, isMac())}. Press to change`}
-          onClick={() => setRecording(true)}
-          onBlur={stop}
-          onKeyDown={(event) => {
-            if (!recording) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (event.key === 'Escape') return stop();
-            if (event.key === 'Backspace' || event.key === 'Delete') {
-              host.setShortcut(accountId, null);
-              return stop();
-            }
-            const combo = comboFromEvent(event.nativeEvent);
-            if (!combo) {
-              if (!['Control', 'Alt', 'Shift', 'Meta'].includes(event.key))
-                setHint(`Hold ${isMac() ? '⌃, ⌥ or ⌘' : 'Ctrl, Alt or Win'} with a key`);
-              return;
-            }
-            if (CYCLE_COMBOS.has(combo)) return setHint(`${formatCombo(combo, isMac())} already cycles accounts`);
-            host.setShortcut(accountId, combo);
-            stop();
-          }}
-        >
-          {recording ? 'Press keys…' : <kbd>{formatCombo(shortcut!, isMac())}</kbd>}
-        </button>
-      </Tooltip>
-    );
-  }
 
   function IconButton({
     label,
@@ -206,7 +147,16 @@ export function makeManageAccounts(host: ManageHost) {
           {canShortcut && (shortcut || recording) && (
             <span className="slick-manage-slot--key">
               <ShortcutField
-                accountId={account.userId}
+                className="slick-manage-shortcut"
+                Tooltip={Tooltip}
+                mac={isMac()}
+                shortcut={shortcut}
+                onChange={(combo) => host.setShortcut(account.userId, combo)}
+                conflict={(combo) =>
+                  ['Ctrl+Shift+]', 'Ctrl+Shift+['].includes(combo)
+                    ? `${formatCombo(combo, isMac())} already cycles accounts`
+                    : undefined
+                }
                 title={shortcutTitle}
                 recording={recording}
                 setRecording={setRecording}

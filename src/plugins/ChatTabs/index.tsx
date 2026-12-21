@@ -36,6 +36,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
   static readonly settings = meta.settings;
   static readonly liveSettings = [
     'compactMode',
+    'barPosition',
     'chatNavigation',
     'threadView',
     'autoThreadTabs',
@@ -184,6 +185,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       this.api.setStyle(`
         .slick-chat-tabs-layout { display:contents; }
         .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px); }
+        .p-client_workspace__tabpanel:has(> .slick-chat-tabs-layout[data-position=top]) { position:relative; padding-top:var(--slick-chat-tabs-height, 0px); }
         .slick-chat-tabs { position:absolute; top:0; left:0; right:0; z-index:1; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); border-bottom:1px solid var(--dt_color-otl-ter, #8885); }
         .slick-chat-tabs[hidden] { display:none; }
         .slick-chat-tabs__menu { position:fixed; inset:unset; margin:0; min-width:200px; padding:4px; border:1px solid var(--dt_color-otl-ter, #8885); border-radius:6px; background:var(--dt_color-base-pry, #fff); color:var(--dt_color-content-pry, #1d1c1d); box-shadow:0 4px 16px #0003; }
@@ -234,6 +236,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       this.api.setStyle(`
         .slick-chat-tabs-layout { display:contents !important; }
         .slick-chat-tabs-layout .p-view_contents--primary:has(> .slick-chat-tabs) { padding-top:var(--slick-chat-tabs-height, 0px) !important; }
+        .p-client_workspace__tabpanel:has(> .slick-chat-tabs-layout[data-position=top]) { position:relative !important; padding-top:var(--slick-chat-tabs-height, 0px) !important; }
         .slick-chat-tabs { position:absolute !important; top:0 !important; left:0 !important; right:0 !important; z-index:1 !important; background:var(--dt_color-base-pry, #fff) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; border-bottom:1px solid var(--dt_color-otl-ter, #8885) !important; }
         .slick-chat-tabs[hidden] { display:none !important; }
         .slick-chat-tabs__menu { position:fixed !important; inset:unset; margin:0 !important; min-width:200px !important; padding:4px !important; border:1px solid var(--dt_color-otl-ter, #8885) !important; border-radius:6px !important; background:var(--dt_color-base-pry, #fff) !important; color:var(--dt_color-content-pry, #1d1c1d) !important; box-shadow:0 4px 16px #0003 !important; }
@@ -638,17 +641,20 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       else this.headerViews.set(view.params.parentTab, view);
     }, [primary, tabs]);
 
+    const top = this.config.barPosition === 'top';
     React.useLayoutEffect(() => {
-      const layout = layoutRef.current;
-      if (!layout) return;
+      const host = top ? layoutRef.current?.parentElement : layoutRef.current;
+      if (!host) return;
       const measure = () =>
-        layout.style.setProperty('--slick-chat-tabs-height', `${barNode?.getBoundingClientRect().height ?? 0}px`);
+        host.style.setProperty('--slick-chat-tabs-height', `${barNode?.getBoundingClientRect().height ?? 0}px`);
       measure();
-      if (!barNode) return;
       const observer = new ResizeObserver(measure);
-      observer.observe(barNode);
-      return () => observer.disconnect();
-    }, [barNode]);
+      if (barNode) observer.observe(barNode);
+      return () => {
+        observer.disconnect();
+        host.style.removeProperty('--slick-chat-tabs-height');
+      };
+    }, [barNode, top]);
 
     React.useEffect(() => {
       if (!saved || saved.scope !== scope) return;
@@ -981,8 +987,9 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
       </div>
     ) : null;
     return (
-      <div className="slick-chat-tabs-layout" ref={layoutRef}>
-        <this.BarSlot.Provider value={bar}>{children}</this.BarSlot.Provider>
+      <div className="slick-chat-tabs-layout" ref={layoutRef} data-position={top ? 'top' : 'chat'}>
+        {top && bar}
+        <this.BarSlot.Provider value={top ? undefined : bar}>{children}</this.BarSlot.Provider>
         {picker && bar && (
           <div
             className="slick-chat-tabs__picker"
