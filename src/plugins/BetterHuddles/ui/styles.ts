@@ -1112,6 +1112,7 @@ export const CALL_WINDOW_CSS = `
   transition: box-shadow 0.15s ease;
 }
 .sbh-avatar img, .sbh-avatar-initials { display: grid; place-items: center; width: 100%; height: 100%; object-fit: cover; }
+.sbh-avatar .sbh-video { object-fit: cover; }
 .sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
 .sbh-card .sbh-avatar { margin: 4px; }
 .sbh-card--expanded .sbh-card-main { padding-left: 8px; }

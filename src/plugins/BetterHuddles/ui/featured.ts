@@ -1,5 +1,6 @@
 // Who the huddle card puts forward: the person talking, and who its small video view shows.
 
+import type { VideoTile } from '../media/mediaSession.ts';
 import type { StageEntry } from '../media/stageLayout.ts';
 
 /** Everyone talking right now, other people first (in call order), you last. */
@@ -30,7 +31,7 @@ const MINI_VIEW_SLOTS = 4;
 
 /**
  * Stage order (cameras first, you last of them), without anyone invited. With
- * more people than fit, the last slot goes to `lastSpeaker` when they'd be hidden.
+ * more people than fit, your camera and `lastSpeaker` keep their places.
  */
 export function miniView(entries: StageEntry[], lastSpeaker: string | null): MiniView {
   const share = entries.find(
@@ -41,8 +42,19 @@ export function miniView(entries: StageEntry[], lastSpeaker: string | null): Min
     (entry) => entry.kind !== 'invited' && !(entry.kind === 'video' && entry.tile.isContent),
   );
   if (people.length <= MINI_VIEW_SLOTS) return { kind: 'people', cells: people, more: 0 };
-  const cells = people.slice(0, MINI_VIEW_SLOTS - 1);
+  const shown = new Set<StageEntry>();
+  const yours = people.find((entry) => entry.kind === 'video' && entry.tile.isLocal);
+  if (yours) shown.add(yours);
   const speaker = lastSpeaker ? people.find((entry) => entry.attendeeId === lastSpeaker) : undefined;
-  if (speaker && !cells.includes(speaker)) cells[cells.length - 1] = speaker;
+  if (speaker) shown.add(speaker);
+  for (const entry of people) if (shown.size < MINI_VIEW_SLOTS - 1) shown.add(entry);
+  const cells = people.filter((entry) => shown.has(entry));
   return { kind: 'people', cells, more: people.length - cells.length };
+}
+
+/** Someone's camera, if it's on; yours from this device over another of your devices. */
+export function cameraOf(tiles: VideoTile[], userId: string | null, localUserId: string): VideoTile | undefined {
+  if (!userId) return undefined;
+  const cameras = tiles.filter((tile) => !tile.isContent && tile.userId === userId);
+  return (userId === localUserId && cameras.find((tile) => tile.isLocal)) || cameras[0];
 }

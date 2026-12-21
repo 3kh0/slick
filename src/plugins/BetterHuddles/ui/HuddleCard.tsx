@@ -17,7 +17,7 @@ import {
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
 import type { CallDialogs } from './dialogs.ts';
-import { miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
+import { cameraOf, miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
 
@@ -125,6 +125,23 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
       playsInline
       muted
     />
+  );
+}
+
+/** The collapsed card's picture of who it features: their camera when it's on, otherwise their photo. */
+function CardFace({ userId, speaking }: { userId: string | null; speaking: boolean }) {
+  const state = useCallState();
+  const mirrorOwn = useMirrorOwnVideo();
+  const camera = cameraOf(state.tiles, userId, state.localUserId);
+  if (!camera) return <Avatar userId={userId} size={32} speaking={speaking} />;
+  return (
+    <span
+      className={speaking ? 'sbh-avatar sbh-avatar--speaking' : 'sbh-avatar'}
+      style={{ width: 32, height: 32 }}
+      aria-hidden="true"
+    >
+      <StreamVideo tile={camera} mirrored={camera.isLocal && mirrorOwn} />
+    </span>
   );
 }
 
@@ -316,9 +333,7 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
             toggle();
           }}
         >
-          {!expanded && (
-            <Avatar userId={featured} size={32} speaking={Boolean(featured && speakers.includes(featured))} />
-          )}
+          {!expanded && <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />}
           <span className="sbh-card-text">
             {connected ? (
               <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
