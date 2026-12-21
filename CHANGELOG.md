@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+
 ### Fixed
 
 - PrivateChannelMapper names private channel mentions in messages again.

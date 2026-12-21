@@ -1,6 +1,6 @@
 import type { SlickAPI } from '$slick';
 import type { WorkspaceAccountSummary } from './session.ts';
-import { formatCombo } from './shortcut.ts';
+import { formatCombo } from '../../shared/shortcut.ts';
 import { AccountAvatar, CheckIcon, isMac, MemberAvatar, memberName, MenuItem, Popover } from './ui.tsx';
 import { altCall, formArgs, idsToRemember, routeFor, slackError, type ApiArgs } from './sendAs.ts';
 import { accountColor, type AccountPrefs } from './prefs.ts';
