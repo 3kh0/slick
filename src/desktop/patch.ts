@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { app, Menu, MenuItem, shell } from 'electron';
-import { profileDir } from './paths.js';
+import { profileDir, settingsDir } from './paths.js';
 import { trayDir, wrapTray } from './trayIcons.js';
 import { wrapMacNotifications } from './macNotificationSounds.js';
 import { relabelAppMenu } from './menuLabels.ts';
@@ -15,6 +15,7 @@ import { claimFlatpakScheme } from './flatpakHandler.ts';
 import { installSchemeMerger } from './privilegedSchemes.ts';
 import { backgroundWindowOptions, inBackground, showBehind } from './background.ts';
 import { earlyShow, isMainWindow, showEarly } from './earlyShow.ts';
+import { drawSkeleton, readSkeleton } from './skeleton.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 const NodeModule = cjsRequire('module') as any;
@@ -167,7 +168,16 @@ export function applyPatches(
       if (opts.transparent) return window;
       if (!mainWindowSeen && isMainWindow(opts)) {
         mainWindowSeen = true;
-        if (!inBackground()) showEarly(window, earlyShow(profileDir(), atLogin()));
+        const how = inBackground() ? null : earlyShow(profileDir(), atLogin());
+        const skeleton = how && readSkeleton(settingsDir());
+        if (skeleton) {
+          try {
+            drawSkeleton(window, skeleton, electronCjs.View);
+          } catch (error) {
+            console.error('[slick] could not draw the boot outline:', error);
+          }
+        }
+        showEarly(window, how);
       }
       try {
         onWindow?.(window);
