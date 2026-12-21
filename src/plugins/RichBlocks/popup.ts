@@ -4,10 +4,10 @@ const POP = "data-fence-popup"
 export const POPUP_CSS = `
 [${POP}] { position: fixed; z-index: 2147483000; min-width: 240px; max-width: 380px; padding: 4px;
   border-radius: 8px; border: 1px solid rgba(128,128,128,.4);
-  background: var(--dt_color-bg-primary, Canvas); color: var(--dt_color-content-pri, CanvasText);
+  background: var(--dt_color-bg-primary, Canvas); color: var(--dt_color-content-hgl-1);
   box-shadow: 0 4px 16px rgba(0,0,0,.28); font-size: 13px; line-height: 1.3; }
 [${POP}-row] { display: flex; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-[${POP}-row][data-active], [${POP}-row]:hover { background: rgba(18,100,163,.9); color: #fff; }
+[${POP}-row][data-active], [${POP}-row]:hover { background: var(--dt_color-theme-base-hgl-1); color: var(--dt_color-theme-content-hgl-1); }
 [${POP}-row] span { margin-left: auto; opacity: .75; text-align: right; }
 [${POP}-tip] { padding: 4px 8px; font-size: 12px; opacity: .65; }
 `;

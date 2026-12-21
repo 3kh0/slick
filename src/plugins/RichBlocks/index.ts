@@ -50,14 +50,27 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     if (this.docs.has(doc)) return;
     this.docs.add(doc);
     const opts = { capture: true, signal: this.api.signal };
+
     doc.addEventListener("focusin", (e) => {
       const ed = e.target?.closest?.(EDITOR);
       if (ed) this.watch(ed);
+      requestAnimationFrame(() => this.editors.get(ed)?.suggest());
     }, opts);
+
+    doc.addEventListener("focusout", (e) => {
+      const ed = e.target?.closest?.(EDITOR);
+      if (!ed) return;
+      const next = e.relatedTarget as Element | null;
+      if (next && ed.contains(next)) return;
+      if (next?.closest?.(".rb-popup")) return;
+      popupHide(ed);
+    }, opts);
+
     doc.addEventListener("keydown", (e) => {
       const ed = e.target?.closest?.(EDITOR);
       if (ed) popupHandleKey(e, ed);
     }, opts);
+
     doc.querySelectorAll(EDITOR).forEach((ed) => this.watch(ed));
   }
 
@@ -71,13 +84,18 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     if (!quill || this.editors.get(editor)?.quill === quill) return;
     this.editors.get(editor)?.off();
 
-    const suggest = () => popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex("i")));
-    const onChange = () => { this.refresh(editor); suggest(editor, quill); };
-    const onSel = (range) => (range ? suggest(editor, quill) : popupHide(editor));
+    const suggest = () => {
+      if (!editor.contains(editor.ownerDocument.activeElement)) {
+        popupHide(editor); return;
+      }
+      popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex("i")));
+    };
+    const onChange = () => { this.refresh(editor); suggest(); };
+    const onSel = (range) => (range ? suggest() : popupHide(editor));
     quill.on("text-change", onChange);
     quill.on("selection-change", onSel);
     this.editors.set(editor, {
-      quill,
+      quill, suggest,
       off: () => {
         quill.off("text-change", onChange);
         quill.off("selection-change", onSel);
