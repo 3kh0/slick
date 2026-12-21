@@ -216,6 +216,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   let stopSpeakers: (() => void) | null = null;
   let stopped = false;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
+    autoGain: options.autoGain,
     noiseSuppression: options.noiseSuppression,
     voiceFocus: createVoiceFocus({
       Transformer: VoiceFocusDeviceTransformer,
@@ -289,6 +290,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   return {
     setAudioInput: audio.setAudioInput,
     setAudioOutput: audio.setAudioOutput,
+    setAutoGain: audio.setAutoGain,
     setNoiseSuppression: audio.setNoiseSuppression,
     watchInputLevel: audio.watchInputLevel,
     setHandRaised: hands.setHandRaised,

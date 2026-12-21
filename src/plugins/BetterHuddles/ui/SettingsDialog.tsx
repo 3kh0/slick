@@ -6,15 +6,13 @@ import { useCallState, useHuddleUi } from './context.ts';
 import { Icon } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
 
-export interface SettingsHandle {
-  open: (section?: 'video') => void;
-}
-
-interface SettingsDialogProps {
-  handle: React.Ref<SettingsHandle>;
-  onControlError: (prefix: string, error: unknown) => void;
-}
-
+import { CameraMenu, LevelBars, SpeakerTest } from './Controls.tsx';
+import { useMicLevel } from './PrejoinPopover.tsx';
+import { CallLogPanel } from './CallLogPanel.tsx';
+import type { SettingsPage } from './context.ts';
+import { usePreferences } from './context.ts';
+import type { IconName } from './icons.tsx';
+import type { HuddleSettings } from '../meta.ts';
 function Toggle({
   label,
   hint,
@@ -73,144 +71,260 @@ function NoiseSuppressionField() {
   );
 }
 
-function OpenAsField() {
-  const { useLayoutSetting, setLayoutSetting } = useHuddleUi();
-  const layout = useLayoutSetting();
-  const id = React.useId();
+type SwitchKey = { [K in keyof HuddleSettings]: HuddleSettings[K] extends boolean ? K : never }[keyof HuddleSettings];
+function Switch({
+  option,
+  label,
+  hint,
+  invert = false,
+}: {
+  option: SwitchKey;
+  label?: string;
+  hint?: string;
+  invert?: boolean;
+}) {
+  const { useSettings, setSetting } = useHuddleUi();
+  const checked = useSettings()[option];
   return (
-    <label className="sbh-settings-field">
-      <span>{settings.layout.label}</span>
-      <select
-        className="sbh-select"
-        value={layout}
-        aria-describedby={`${id}-hint`}
-        onChange={(event) => setLayoutSetting(event.currentTarget.value as LayoutSetting)}
-      >
-        {settings.layout.options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
+    <Toggle
+      label={label ?? settings[option].label}
+      hint={hint}
+      checked={invert ? !checked : checked}
+      onChange={(v) => void setSetting(option, invert ? !v : v)}
+    />
+  );
+}
+function General({ report }: { report: (message: string, error: unknown) => void }) {
+  const { useSettings, setSetting, useMuteOnJoin, setMuteOnJoin } = useHuddleUi();
+  const cfg = useSettings();
+  const mute = useMuteOnJoin();
+  return (
+    <>
+      <h3>Where huddles open</h3>
+      <div className="sbh-modes">
+        {settings.layout.options.map(({ value, label }, i) => (
+          <button
+            type="button"
+            aria-pressed={cfg.layout === value}
+            key={value}
+            onClick={() => void setSetting('layout', value as LayoutSetting)}
+            title={label}
+          >
+            <span className={'sbh-mode sbh-mode--' + value}>
+              <span>
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+            {['In Slack', 'Minimised', 'New window', 'Picture in picture'][i]}
+          </button>
         ))}
-      </select>
-      <span id={`${id}-hint`} className="sbh-hint">
-        For the next huddle. The buttons at the top right move this one.
-      </span>
-    </label>
+      </div>
+      <Switch
+        option="skipPreview"
+        invert
+        label="Show a preview before joining"
+        hint={
+          cfg.skipPreview
+            ? 'Right-click the huddle button to preview. Incoming calls still show a preview.'
+            : 'Check your mic and camera first.'
+        }
+      />
+      <h3>When you join</h3>
+      <Toggle
+        label="Mute your microphone"
+        hint="Uses your Slack preference."
+        checked={mute}
+        onChange={(value) => void setMuteOnJoin(value).catch((err) => report('Could not update Slack', err))}
+      />
+      <Switch option="cameraOnJoin" />
+      <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />
+    </>
   );
 }
 
-// Stays mounted while closed, so unsaved shader edits survive closing it.
-export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) {
-  const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
-  const { useShowInvitedTiles, setShowInvitedTiles, useHighlightActiveSpeaker, setHighlightActiveSpeaker } =
-    useHuddleUi();
-  const { useToolbar, setToolbarOption } = useHuddleUi();
-  const { compactControls, autoHideControls, pinned } = useToolbar();
-  const participantSide = useParticipantSide();
-  const hideNonVideo = useHideNonVideo();
-  const showInvitedTiles = useShowInvitedTiles();
-  const highlightActiveSpeaker = useHighlightActiveSpeaker();
-  const dialog = React.useRef<HTMLDialogElement>(null);
-  const video = React.useRef<HTMLElement>(null);
-  const id = React.useId();
-
-  React.useImperativeHandle(handle, () => ({
-    open: (section) => {
-      if (!dialog.current?.open) dialog.current?.showModal();
-      if (section === 'video') video.current?.scrollIntoView({ block: 'start' });
-    },
-  }));
-
+function Audio({ report }: { report: (message: string, error: unknown) => void }) {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const prefs = usePreferences();
+  const [error, setError] = React.useState('');
+  const watch = useMicLevel(state.status === 'idle', prefs.audioInputId || 'default', setError);
   return (
-    <dialog
-      ref={dialog}
-      className="sbh-settings"
-      aria-labelledby={`${id}-title`}
-      // Keys typed here (shader code) mustn't reach Slack's own keyboard shortcuts.
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <header className="sbh-settings-header">
-        <h2 id={`${id}-title`}>Huddle settings</h2>
+    <>
+      <AudioSettings onControlError={report} />
+      <div className="sbh-settings-row">
+        <span>Input level</span>
+        <LevelBars watch={state.status === 'connected' ? call.watchInputLevel : watch} />
+        <SpeakerTest sinkId={prefs.audioOutputId || 'default'} onControlError={report} />
+      </div>
+      {error && <span role="alert">{error}</span>}
+      <NoiseSuppressionField />
+      <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
+    </>
+  );
+}
+function Diagnostics() {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const [test, setTest] = React.useState('');
+  const check = async () => {
+    setTest('Checking devices…');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setTest('Microphone and camera available.');
+    } catch (error) {
+      setTest((error as Error).message);
+    }
+  };
+  return (
+    <>
+      <h3>Connection</h3>
+      <p>{state.status === 'connected' ? state.connectionHealth + ' · ' + state.mediaRegion : 'No active huddle'}</p>
+      <div className="sbh-settings-row">
         <button
+          className="sbh-text-button"
           type="button"
-          className="sbh-icon-button"
-          onClick={() => dialog.current?.close()}
-          aria-label="Close settings"
-          title="Close"
+          disabled={test === 'Checking devices…'}
+          onClick={() => void check()}
         >
-          <Icon name="x" size={18} />
+          Test microphone and camera
         </button>
-      </header>
-      <div className="sbh-settings-body">
-        <section className="sbh-settings-section" aria-labelledby={`${id}-audio`}>
-          <h3 id={`${id}-audio`}>Audio</h3>
-          <AudioSettings onControlError={onControlError} />
-          <NoiseSuppressionField />
-        </section>
-        <section className="sbh-settings-section" aria-labelledby={`${id}-layout`}>
-          <h3 id={`${id}-layout`}>Layout</h3>
-          <OpenAsField />
-          <label className="sbh-settings-field">
-            <span>Participants beside screen shares</span>
-            <select
-              className="sbh-select"
-              value={participantSide}
-              onChange={(event) => setParticipantSide(event.target.value as 'left' | 'right')}
-            >
-              <option value="left">Left</option>
-              <option value="right">Right</option>
-            </select>
-          </label>
-          <Toggle
-            label="Hide non-video participants"
-            hint="Raised hands and screen shares stay visible."
-            checked={hideNonVideo}
-            onChange={setHideNonVideo}
-          />
-          <Toggle
-            label="Show invited people as tiles"
-            hint="Faded until they join. They're always listed under People."
-            checked={showInvitedTiles}
-            onChange={setShowInvitedTiles}
-          />
-          <Toggle
-            label="Highlight the active speaker"
-            hint="A glow around whoever's been talking most. Everyone who's talking still gets a ring."
-            checked={highlightActiveSpeaker}
-            onChange={setHighlightActiveSpeaker}
-          />
-          <Toggle
-            label="Auto-hide controls after three seconds"
-            hint="Move the pointer or press a key to bring them back."
-            checked={autoHideControls}
-            onChange={(checked) => setToolbarOption('autoHideControls', checked)}
-          />
-        </section>
-        <section className="sbh-settings-section" aria-labelledby={`${id}-toolbar`}>
-          <h3 id={`${id}-toolbar`}>Toolbar</h3>
-          <Toggle
-            label="Group extra controls under More options"
-            checked={compactControls}
-            onChange={(checked) => setToolbarOption('compactControls', checked)}
-          />
-          {compactControls && (
-            <div className="sbh-toolbar-options">
-              {buttonKeys.map((key) => (
-                <Toggle
-                  key={key}
-                  label={toolbarButtons[key].label}
-                  checked={pinned.includes(key)}
-                  onChange={(checked) => setToolbarOption(key, checked)}
-                />
-              ))}
-            </div>
+        <span role="status">{test}</span>
+      </div>
+      <h3>Call logs</h3>
+      <CallLogPanel log={call.log} />
+    </>
+  );
+}
+const sections: Partial<Record<SettingsPage, IconName>> = {
+  General: 'settings',
+  Audio: 'mic',
+  Video: 'video',
+  Layout: 'grid-3x3',
+  Toolbar: 'ellipsis',
+  Captions: 'captions',
+  Shortcuts: 'log-in',
+  Diagnostics: 'search',
+};
+export function HuddleSettingsPanel({
+  page,
+  navigate,
+}: {
+  page: SettingsPage;
+  navigate: (page: SettingsPage) => void;
+}) {
+  const [error, setError] = React.useState('');
+  const report = React.useCallback(
+    (prefix: string, err: unknown) => setError(prefix + ': ' + ((err as Error)?.message ?? String(err))),
+    [],
+  );
+  React.useEffect(() => setError(''), [page]);
+  const editor = page === 'Effects';
+  return (
+    <div
+      className="sbh-prefs"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') event.stopPropagation();
+      }}
+    >
+      <div className={'sbh-settings' + (editor ? ' sbh-settings--editor' : '')}>
+        {!editor && (
+          <nav aria-label="Huddle settings">
+            {(Object.keys(sections) as SettingsPage[]).map((key) => (
+              <React.Fragment key={key}>
+                {key === 'General' ? (
+                  <h3>Setup</h3>
+                ) : key === 'Layout' ? (
+                  <h3>In a huddle</h3>
+                ) : key === 'Shortcuts' ? (
+                  <hr />
+                ) : null}
+                <button type="button" aria-current={key === page} onClick={() => navigate(key)}>
+                  <Icon name={sections[key]!} size={16} />
+                  {key}
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
+        <section key={page} className="sbh-settings-body">
+          <h2>
+            {editor ? (
+              <>
+                <button type="button" className="sbh-text-button" onClick={() => navigate('Video')}>
+                  ← Video
+                </button>{' '}
+                Effect editor
+              </>
+            ) : (
+              page
+            )}
+          </h2>
+          {error && <span role="alert">{error}</span>}
+          {page === 'General' && <General report={report} />}
+          {page === 'Audio' && <Audio report={report} />}
+          {page === 'Video' && (
+            <>
+              <CameraMenu
+                panel
+                close={() => {}}
+                dialogs={{ settings: () => navigate('Effects') }}
+                onControlError={report}
+              />
+              <button type="button" className="sbh-text-button" onClick={() => navigate('Effects')}>
+                Manage effects
+              </button>
+              <Switch option="mirrorPreview" hint="Only changes what you see." />
+            </>
           )}
-        </section>
-        <section ref={video} className="sbh-settings-section" aria-labelledby={`${id}-video`}>
-          <h3 id={`${id}-video`}>Video effects</h3>
-          <ShaderEditor onControlError={onControlError} />
+          {editor && <ShaderEditor onControlError={report} />}
+          {page === 'Layout' && (
+            <>
+              <Switch option="highlightActiveSpeaker" />
+              <Switch option="showInvitedTiles" />
+              <Switch option="hideNonVideo" />
+              <Switch option="compactNoVideo" />
+              <ParticipantSide />
+            </>
+          )}
+          {page === 'Toolbar' && (
+            <>
+              <Switch option="autoHideControls" />
+              {buttonKeys.map((k) => (
+                <Switch key={k} option={k} label={toolbarButtons[k].label} />
+              ))}
+            </>
+          )}
+          {page === 'Captions' && <Switch option="captionsOnJoin" />}
+          {page === 'Shortcuts' && (
+            <>
+              <p>Show huddle · Control H</p>
+              <p>Join or leave · Ctrl/⌘ Shift H</p>
+              <p>Toggle sidebar · Ctrl/⌘ .</p>
+            </>
+          )}
+          {page === 'Diagnostics' && <Diagnostics />}
         </section>
       </div>
-    </dialog>
+    </div>
+  );
+}
+function ParticipantSide() {
+  const { useSettings, setSetting } = useHuddleUi();
+  return (
+    <label>
+      Participant strip
+      <select
+        className="sbh-select"
+        value={useSettings().participantSide}
+        onChange={(event) => void setSetting('participantSide', event.target.value === 'left' ? 'left' : 'right')}
+      >
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+    </label>
   );
 }

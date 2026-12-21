@@ -223,7 +223,7 @@ function InputLevel() {
   return <LevelBars watch={connected ? call.watchInputLevel : null} />;
 }
 
-function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
+export function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
   const [playing, setPlaying] = React.useState(false);
   const test = async () => {
     setPlaying(true);
@@ -238,9 +238,7 @@ function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlErro
   return (
     <button
       type="button"
-      role="menuitem"
       className="sbh-menu-mini-button"
-      tabIndex={-1}
       disabled={playing}
       aria-label="Play a test sound"
       onClick={() => void test()}
@@ -361,11 +359,11 @@ function MicControl({
           <div className="sbh-menu-section">
             <NoiseSuppressionSwitch />
             <MenuItem
-              label="Huddle settings"
+              label="Audio settings"
               icon="settings"
               onSelect={() => {
                 close();
-                dialogs.settings();
+                dialogs.settings('Audio');
               }}
             />
           </div>
@@ -378,19 +376,22 @@ function MicControl({
 }
 
 /** The camera menu's body; mounted only while the menu is open, so its preview runs only then. */
-function CameraMenu({
+export function CameraMenu({
+  panel = false,
   close,
   onControlError,
   dialogs,
 }: {
+  panel?: boolean;
   close: () => void;
   onControlError: ControlError;
-  dialogs: CallDialogs;
+  dialogs: Pick<CallDialogs, 'settings'>;
 }) {
   const { call, useBackgroundImages, addBackgroundImage, removeBackgroundImage } = useHuddleUi();
   const state = useCallState();
   const preferences = usePreferences();
   const images = useBackgroundImages();
+  const mirror = useHuddleUi().useSettings().mirrorPreview;
   const [busy, setBusy] = React.useState(false);
   const effects = effectChoices(preferences.effects);
   const effect = findEffect(preferences.effects, preferences.effectId);
@@ -418,7 +419,7 @@ function CameraMenu({
   return (
     <>
       <div className="sbh-camera-preview">
-        <PreviewVideo stream={preview.stream} mirrored={!plan.effect} className="sbh-camera-preview-video" />
+        <PreviewVideo stream={preview.stream} mirrored={mirror && !plan.effect} className="sbh-camera-preview-video" />
         {preview.error && !preview.stream && <p className="sbh-camera-preview-error">{preview.error.message}</p>}
       </div>
       <div className="sbh-menu-section">
@@ -427,6 +428,7 @@ function CameraMenu({
         </div>
         <DevicePicker
           label="Camera"
+          tabbable={panel}
           icon="video"
           choices={cameras}
           selected={camera}
@@ -467,20 +469,22 @@ function CameraMenu({
           onChoose={(effectId) => void change("Couldn't switch your video effect", () => call.setEffect(effectId))}
           onEdit={() => {
             close();
-            dialogs.settings('video');
+            dialogs.settings('Effects');
           }}
         />
       </div>
-      <div className="sbh-menu-section">
-        <MenuItem
-          label="Huddle settings"
-          icon="settings"
-          onSelect={() => {
-            close();
-            dialogs.settings();
-          }}
-        />
-      </div>
+      {!panel && (
+        <div className="sbh-menu-section">
+          <MenuItem
+            label="Video settings"
+            icon="settings"
+            onSelect={() => {
+              close();
+              dialogs.settings('Video');
+            }}
+          />
+        </div>
+      )}
     </>
   );
 }

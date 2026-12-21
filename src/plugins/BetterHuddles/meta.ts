@@ -9,8 +9,9 @@ export const defaultEnabled = false;
 
 const pin = (label: string, visible = false) => ({
   type: 'boolean' as const,
+  hidden: true,
   label,
-  description: 'Show on the toolbar instead of under More options.',
+
   default: visible,
 });
 
@@ -32,7 +33,12 @@ export function pinnedButtons(config: Partial<Record<ToolbarButton, boolean>>) {
 }
 
 export const settings = {
+  cameraOnJoin: pin('Turn on your camera'),
+  captionsOnJoin: pin('Turn on captions'),
+  mirrorPreview: pin('Mirror my preview', true),
+  autoGain: pin('Automatic gain control', true),
   layout: {
+    hidden: true,
     type: 'select',
     label: 'Open huddles as',
     description: "Where a huddle shows when you start or join it. Its header buttons move it while you're in it.",
@@ -45,6 +51,7 @@ export const settings = {
     ],
   },
   noiseSuppression: {
+    hidden: true,
     type: 'select',
     label: 'Noise suppression',
     description:
@@ -57,6 +64,7 @@ export const settings = {
     ],
   },
   skipPreview: {
+    hidden: true,
     type: 'boolean',
     label: 'Skip huddle preview',
     description:
@@ -64,6 +72,7 @@ export const settings = {
     default: false,
   },
   participantSide: {
+    hidden: true,
     type: 'select',
     label: 'Participants beside screen shares',
     default: 'right',
@@ -73,24 +82,28 @@ export const settings = {
     ],
   },
   hideNonVideo: {
+    hidden: true,
     type: 'boolean',
     label: 'Hide non-video participants',
     description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
     default: false,
   },
   showInvitedTiles: {
+    hidden: true,
     type: 'boolean',
     label: 'Show invited people as tiles',
     description: "People invited to the huddle who haven't joined yet appear on the stage, faded, until they join.",
-    default: false,
+    default: true,
   },
   highlightActiveSpeaker: {
+    hidden: true,
     type: 'boolean',
     label: 'Highlight the active speaker',
     description: "Adds a glow around whoever's been talking most. Everyone who's talking still gets a ring.",
     default: true,
   },
   compactControls: {
+    hidden: true,
     type: 'boolean',
     label: 'Compact huddle controls',
     description: 'Group secondary controls under More options.',
@@ -98,12 +111,14 @@ export const settings = {
   },
   ...toolbarButtons,
   autoHideControls: {
+    hidden: true,
     type: 'boolean',
     label: 'Auto-hide huddle controls',
     description: 'Hide controls after three seconds of inactivity. Move the pointer or press a key to show them.',
     default: false,
   },
   compactNoVideo: {
+    hidden: true,
     type: 'boolean',
     label: 'Compact participant strip',
     description:
@@ -111,3 +126,11 @@ export const settings = {
     default: true,
   },
 } as const satisfies SettingsSchema;
+
+export type HuddleSettings = {
+  [K in keyof typeof settings]: (typeof settings)[K] extends { type: 'boolean' }
+    ? boolean
+    : (typeof settings)[K] extends { options: readonly { value: infer T }[] }
+      ? T
+      : string;
+};

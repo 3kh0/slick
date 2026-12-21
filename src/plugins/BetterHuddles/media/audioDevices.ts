@@ -11,6 +11,7 @@ import {
 type Capture = (constraints: MediaStreamConstraints) => Promise<MediaStream>;
 
 export interface AudioDeviceOptions {
+  autoGain?: boolean;
   noiseSuppression?: NoiseSuppression;
   /** Null where Voice Focus can't be loaded at all. */
   voiceFocus?: VoiceFocus | null;
@@ -35,6 +36,7 @@ export function createAudioDeviceControls(
   isStopped: () => boolean,
   {
     noiseSuppression = 'voiceFocus',
+    autoGain = true,
     voiceFocus = null,
     onProcessing = () => {},
     log = () => {},
@@ -65,7 +67,7 @@ export function createAudioDeviceControls(
   };
 
   async function open(processingFor: NoiseSuppression): Promise<MediaStream> {
-    return capture({ audio: micConstraints(deviceId, processingFor), video: false });
+    return capture({ audio: micConstraints(deviceId, processingFor, autoGain), video: false });
   }
 
   /** Hands Chime a new input; Chime stops the stream it replaces. */
@@ -161,6 +163,15 @@ export function createAudioDeviceControls(
           deviceId = previous;
           throw mediaDeviceError('microphone', error);
         }
+      });
+    },
+    async setAutoGain(enabled: boolean) {
+      return serially(async () => {
+        if (isStopped() || enabled === autoGain) return;
+        await current
+          ?.getAudioTracks()[0]
+          ?.applyConstraints({ ...current.getAudioTracks()[0].getConstraints(), autoGainControl: enabled });
+        autoGain = enabled;
       });
     },
     async setNoiseSuppression(next: NoiseSuppression) {

@@ -33,12 +33,16 @@ export function toggledNoiseSuppression(current: NoiseSuppression, lastOn?: Nois
 }
 
 /** Microphone constraints: Chromium's own noise suppression only on the browser path; Voice Focus needs the raw signal. */
-export function micConstraints(deviceId: string, processing: NoiseSuppression): MediaTrackConstraints {
+export function micConstraints(
+  deviceId: string,
+  processing: NoiseSuppression,
+  autoGainControl = true,
+): MediaTrackConstraints {
   return {
     ...(deviceId === 'default' ? {} : { deviceId: { exact: deviceId } }),
     echoCancellation: true,
     noiseSuppression: processing === 'browser',
-    autoGainControl: true,
+    autoGainControl,
   };
 }
 

@@ -142,7 +142,7 @@ export function BackgroundTiles({
       aria-label={label}
       title={label}
       className={`sbh-bg-tile ${className}`}
-      tabIndex={-1}
+      tabIndex={0}
       disabled={disabled}
       onClick={() => selected !== id && onChoose(id)}
     >
@@ -159,7 +159,7 @@ export function BackgroundTiles({
           <button
             type="button"
             className="sbh-bg-remove"
-            tabIndex={-1}
+            tabIndex={0}
             aria-label={`Remove background image ${index + 1}`}
             title="Remove"
             onClick={() => onRemove(image.id)}
@@ -175,7 +175,7 @@ export function BackgroundTiles({
           className="sbh-bg-tile sbh-bg-tile--add"
           aria-label="Add a background image"
           title="Add an image"
-          tabIndex={-1}
+          tabIndex={0}
           disabled={disabled}
           onClick={() => file.current?.click()}
         >
@@ -213,6 +213,7 @@ export function EffectPicker({ choices, selected, disabled, onChoose, onEdit }: 
   return (
     <Dropdown
       label="Effect"
+      tabbable
       options={[
         { value: NO_EFFECT, label: 'None' },
         ...choices.map((choice) => ({

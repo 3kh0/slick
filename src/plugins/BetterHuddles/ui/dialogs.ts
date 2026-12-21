@@ -5,5 +5,5 @@ export interface DialogHandle {
 export interface CallDialogs {
   invite: () => void;
   topic: () => void;
-  settings: (section?: 'video') => void;
+  settings: (section?: import('./context.ts').SettingsPage) => void;
 }

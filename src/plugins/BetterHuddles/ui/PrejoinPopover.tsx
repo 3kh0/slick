@@ -28,6 +28,9 @@ export interface PrejoinChoice {
 }
 
 export interface PrejoinProps {
+  cameraOn?: boolean;
+  mirror?: boolean;
+  largeChannel?: boolean;
   /** "#general", or a DM partner's name. */
   conversation: string;
   selfId: string;
@@ -144,7 +147,7 @@ function Names({ ids, useMember }: { ids: string[]; useMember: PrejoinProps['use
 }
 
 /** Your microphone, open while it's on, so the meter shows it hears you. */
-function useMicLevel(on: boolean, deviceId: string, onError: (message: string) => void) {
+export function useMicLevel(on: boolean, deviceId: string, onError: (message: string) => void) {
   const [meter] = React.useState(createLevelMeter);
   React.useEffect(() => {
     if (!on) return;
@@ -168,18 +171,29 @@ function useMicLevel(on: boolean, deviceId: string, onError: (message: string) =
 }
 
 /** Your video as the huddle would get it, while the camera is on. */
-function CameraPreview({ plan, onError }: { plan: VideoPlan; onError: (error: Error) => void }) {
+function CameraPreview({
+  plan,
+  onError,
+  mirror,
+}: {
+  mirror: boolean;
+  plan: VideoPlan;
+  onError: (error: Error) => void;
+}) {
   const { stream, error } = usePreviewStream(plan, null);
   React.useEffect(() => {
     if (error) onError(error);
   }, [error, onError]);
-  return <PreviewVideo stream={stream} mirrored={!plan.effect} className="sbh-prejoin-video" />;
+  return <PreviewVideo stream={stream} mirrored={mirror && !plan.effect} className="sbh-prejoin-video" />;
 }
 
 export function PrejoinPopover({
   conversation,
   selfId,
   muted: initiallyMuted,
+  cameraOn: initialCamera = false,
+  mirror = true,
+  largeChannel = false,
   otherDevice = false,
   defaultLayout,
   audioInputId: savedInput,
@@ -197,7 +211,7 @@ export function PrejoinPopover({
   const joining = participants.length > 0;
   const action = joining ? 'Join huddle' : 'Start huddle';
   const [micOn, setMicOn] = React.useState(!initiallyMuted);
-  const [cameraOn, setCameraOn] = React.useState(false);
+  const [cameraOn, setCameraOn] = React.useState(initialCamera);
   const [switchDevice, setSwitchDevice] = React.useState(false);
   const [notice, setNotice] = React.useState('');
   const reportDevices = React.useCallback(() => setNotice("Couldn't list your devices."), []);
@@ -327,10 +341,13 @@ export function PrejoinPopover({
         {position?.kind === 'anchored' && (
           <span className="sbh-prejoin-arrow" style={{ left: position.arrowLeft }} aria-hidden="true" />
         )}
+        {!joining && largeChannel && (
+          <div className="sbh-hint">Everyone in this large channel can see and join your huddle.</div>
+        )}
         {centered && <div className="sbh-prejoin-title">Huddle in {conversation}</div>}
         <div className="sbh-prejoin-preview">
           {cameraOn ? (
-            <CameraPreview plan={plan} onError={cameraError} />
+            <CameraPreview mirror={mirror} plan={plan} onError={cameraError} />
           ) : (
             <Avatar userId={selfId} useMember={useMember} size={64} />
           )}

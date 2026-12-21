@@ -69,7 +69,7 @@ export const CALL_WINDOW_CSS = `
   border: 1px solid var(--dt_color-otl-pry, #888); border-radius: 6px; background: transparent; color: inherit; font: inherit;
 }
 .sbh-topic-input:focus { outline: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); outline-offset: 1px; }
-.sbh-window, .sbh-dock, .sbh-prejoin {
+.sbh-window, .sbh-dock, .sbh-prejoin, .sbh-prefs {
   --sbh-stage-bg: var(--dt_color-base-pry, #1a1d21);
   --sbh-tile-bg: #000000;
   --sbh-pill-bg: var(--dt_color-base-sec, #f8f8f8);
@@ -1216,25 +1216,62 @@ export const CALL_WINDOW_CSS = `
   --sbh-field-bg: var(--dt_color-base-pry, #1a1d21);
   --sbh-field-border: var(--dt_color-otl-pry, #ffffff2e);
   --sbh-error-text: var(--dt_color-content-imp, #ffd6e0);
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  box-sizing: border-box;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--sbh-panel-border);
-  border-radius: 14px;
-  background: var(--sbh-panel-bg);
-  color: var(--sbh-control-text);
-  box-shadow: 0 12px 48px #0006;
-  font: inherit;
+  box-sizing:border-box;display:grid;grid-template-columns:154px minmax(0,1fr);
+  min-height:470px;max-height:min(610px, calc(100vh - 190px));overflow:hidden;
+  border:1px solid var(--sbh-panel-border);border-radius:12px;
+  background:var(--sbh-stage-bg);color:var(--sbh-control-text);font-size:14px;line-height:1.4;
 }
-.sbh-settings[open] { display: flex; flex-direction: column; }
-.sbh-settings-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 16px 8px 24px; }
-.sbh-settings h2, .sbh-settings h3 { margin: 0; font-weight: 900; }
-.sbh-settings h2 { font-size: 20px; }
-.sbh-settings h3 { font-size: 15px; }
-.sbh-settings-body { display: flex; flex-direction: column; gap: 24px; min-height: 0; padding: 8px 24px 24px; overflow-y: auto; }
-.sbh-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sbh-prefs{container-type:inline-size;max-width:960px;margin:0 auto}
+.sbh-settings-fallback{width:min(850px,95vw);border:none;border-radius:14px;background:var(--dt_color-base-pry)}
+.sbh-settings h2,.sbh-settings h3,.sbh-settings p{margin:0}
+.sbh-settings h2{font-size:21px;line-height:1.3;font-weight:800}
+.sbh-settings h3{font-size:15px;font-weight:700}
+.sbh-settings nav{display:flex;flex-direction:column;gap:3px;overflow:auto;background:var(--sbh-panel-bg);padding:12px 8px;border-right:1px solid var(--sbh-panel-border)}
+.sbh-settings nav button,.sbh-modes button{cursor:pointer;border:0;background:none;color:inherit;font:inherit;display:flex;gap:8px;align-items:center;text-align:left;padding:8px;border-radius:7px;overflow-wrap:anywhere}
+.sbh-settings nav h3{font-size:12px;opacity:.68;margin:14px 8px 5px}
+.sbh-settings nav hr{margin:auto 8px 8px;border:0;border-top:1px solid var(--sbh-panel-border)}
+.sbh-settings nav button:hover,.sbh-modes button:hover{background:var(--sbh-control-hover)}
+.sbh-settings nav button[aria-current=true],.sbh-modes button[aria-pressed=true]{background:var(--sbh-speaking-glow);color:var(--sbh-speaking-ring);font-weight:700}
+.sbh-settings-body{display:flex;flex-direction:column;gap:15px;min-width:0;min-height:0;padding:20px;overflow:auto}
+.sbh-settings-body>*{flex-shrink:0}
+.sbh-settings-body .sbh-settings-field{max-width:none}
+.sbh-settings-body .sbh-camera-preview{width:min(100%,316px);margin:auto;aspect-ratio:16/9}
+.sbh-settings-body .sbh-menu-section+.sbh-menu-section{margin-top:0}
+.sbh-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sbh-settings-body .sbh-settings-toggle{display:flex;align-items:center;flex-direction:row-reverse;justify-content:space-between;padding:4px 0}
+.sbh-settings-body .sbh-settings-toggle input{margin:0;appearance:none;width:34px;height:20px;border:0;border-radius:12px;background:color-mix(in srgb,currentColor 35%,transparent);cursor:pointer;flex:none;padding:0}
+.sbh-settings-toggle input:checked{background:var(--sbh-success)}
+.sbh-settings-toggle input::after{display:block;content:'';background:white;width:16px;height:16px;margin:2px;border-radius:50%;box-shadow:0 1px 2px #0002}
+.sbh-settings-toggle input:checked::after{transform:translateX(14px)}
+.sbh-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.sbh-modes button{font-size:12px;padding:5px;flex-direction:column;text-align:center;line-height:1.25}
+.sbh-mode{width:100%;position:relative;border-radius:6px;aspect-ratio:1.55;background:linear-gradient(90deg,#80879966 24%,#80879924 24%);border:1px solid #8885}
+.sbh-mode span{display:grid;position:absolute;inset:12% 6% 10% 31%;padding:3px;background:var(--sbh-stage-bg);border-radius:4px;grid-template-columns:1fr 1fr;gap:2px}
+.sbh-mode--minimized span{inset:55% 52% 6% 6%}
+.sbh-mode--separate span{inset:24% -3% -3% 36%;box-shadow:0 2px 8px #0005}
+.sbh-mode--pip span{inset:52% 4% 5% 55%}
+.sbh-mode i{background:#62af92;border-radius:2px}
+.sbh-mode i:nth-child(2){background:#948ac0}
+.sbh-mode i:nth-child(3){background:#c98779}
+.sbh-mode i:last-child{background:#658fb6}
+.sbh-settings--editor{display:block;overflow:auto}
+.sbh-editor{display:grid;grid-template-columns:155px minmax(0,1fr);gap:16px}
+.sbh-editor nav{max-height:415px;border-radius:8px}
+.sbh-editor nav i{height:20px;width:20px;border-radius:5px;flex:none;background:linear-gradient(45deg,#ad70ae,#5d75c6)}
+.sbh-editor [data-effect="builtin:tunnel"]{background:repeating-conic-gradient(#ce6fa9 0 30deg,#40346d 30deg 60deg)}
+.sbh-editor [data-effect="builtin:game-boy-camera"]{background:linear-gradient(45deg,#295026,#b5d545)}
+.sbh-editor [data-effect="builtin:thermal-camera"]{background:linear-gradient(45deg,#1722c1,#f90748,#fce54e)}
+.sbh-editor .sbh-effect-fields label:first-child{display:none}
+@container (max-width:565px){
+ .sbh-settings{display:flex;flex-direction:column;max-height:none;overflow:visible}
+ .sbh-settings>nav{flex-direction:row;flex-wrap:wrap;padding:8px;border:0}
+ .sbh-settings>nav h3,.sbh-settings>nav hr,.sbh-editor nav{display:none}
+ .sbh-settings>nav button{font-size:13px;padding:6px;gap:4px}
+ .sbh-settings-body{padding:14px;overflow:visible}
+ .sbh-editor{display:block}
+ .sbh-editor .sbh-effect-fields label:first-child{display:grid}
+}
+@container (max-width:360px){.sbh-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.sbh-settings nav svg{display:none}}
 .sbh-settings-field { display: grid; gap: 4px; max-width: 260px; }
 .sbh-settings-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .sbh-settings-toggle input { margin: 3px 0 0; }

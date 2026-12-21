@@ -1,7 +1,7 @@
 // What the call window needs from the plugin, handed down once instead of
 // threading props through every tile.
 
-import type { ToolbarButton } from '../meta.ts';
+import type { HuddleSettings, ToolbarButton } from '../meta.ts';
 import type { SlackMember } from '$slick';
 import type { CallState, HuddleCall } from '../huddleCall.ts';
 import type { CallPreferences } from '../preferences.ts';
@@ -18,6 +18,16 @@ import type { NoiseSuppression } from '../media/voiceFocus.ts';
 import type { BackgroundImage } from '../media/videoEffects.ts';
 import type { Transcript } from '../transcriptStore.ts';
 
+export type SettingsPage =
+  | 'General'
+  | 'Audio'
+  | 'Video'
+  | 'Layout'
+  | 'Toolbar'
+  | 'Captions'
+  | 'Shortcuts'
+  | 'Diagnostics'
+  | 'Effects';
 export type SidebarPage = 'chat' | 'people' | 'captions';
 
 export interface SavedTranscript {
@@ -26,6 +36,13 @@ export interface SavedTranscript {
 }
 
 export interface HuddleUiServices {
+  useSettings: () => HuddleSettings;
+  setSetting: <K extends keyof HuddleSettings>(key: K, value: HuddleSettings[K]) => Promise<void>;
+  useMuteOnJoin: () => boolean;
+  setMuteOnJoin: (value: boolean) => Promise<void>;
+  openSettings: (section?: SettingsPage) => void;
+  desktop: boolean;
+  effectDrafts: Map<string, { name: string; source: string }>;
   useInlineLayout: () => InlineLayout;
   /** Shows the call in Slack's window, full or tucked into the sidebar card. */
   setInlineLayout: (layout: InlineLayout) => void;
@@ -131,5 +148,5 @@ export function usePreferences(): CallPreferences {
 export function useMirrorOwnVideo(): boolean {
   const { call } = useHuddleUi();
   usePreferences();
-  return call.videoPlan().effect === null;
+  return useHuddleUi().useSettings().mirrorPreview && call.videoPlan().effect === null;
 }

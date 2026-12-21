@@ -84,15 +84,15 @@ function editables(saved: readonly SavedEffect[]): Editable[] {
 const copyName = (effect: Editable) => (isBuiltInEffect(effect.id) ? `${effect.name} copy` : effect.name);
 
 export function ShaderEditor({ onControlError }: { onControlError: (prefix: string, error: unknown) => void }) {
-  const { call, document: uiDocument } = useHuddleUi();
+  const { call, effectDrafts, document: uiDocument } = useHuddleUi();
   const preferences = usePreferences();
   const all = editables(preferences.effects);
   const initial = all.find((effect) => effect.id === preferences.effectId) ?? all[0];
   const [editingId, setEditingId] = React.useState(initial.id);
   const editing = all.find((effect) => effect.id === editingId) ?? all[0];
   const builtIn = isBuiltInEffect(editing.id);
-  const [name, setName] = React.useState(copyName(initial));
-  const [draft, setDraft] = React.useState(initial.source);
+  const [name, setName] = React.useState(effectDrafts.get(initial.id)?.name ?? copyName(initial));
+  const [draft, setDraft] = React.useState(effectDrafts.get(initial.id)?.source ?? initial.source);
   const [errors, setErrors] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState('');
   const [saving, setSaving] = React.useState(false);
@@ -101,14 +101,11 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
 
   const open = (next: Editable) => {
     setEditingId(next.id);
-    setName(copyName(next));
-    setDraft(next.source);
+    setName(effectDrafts.get(next.id)?.name ?? copyName(next));
+    setDraft(effectDrafts.get(next.id)?.source ?? next.source);
     setErrors([]);
     setStatus('');
   };
-  const confirmDiscard = () =>
-    !dirty || !!uiDocument.defaultView?.confirm('Discard your unsaved changes to this effect?');
-
   const save = async (asNew: boolean) => {
     const problems = checkShaderSource(draft);
     setErrors(problems);
@@ -126,6 +123,7 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
         const saved = call.preferences.get().effects.find((effect) => effect.id === editing.id);
         if (saved) setName(saved.name);
       }
+      effectDrafts.delete(editing.id);
       setStatus(call.state.get().cameraOn ? 'Saved. Your video uses it now.' : 'Saved, and picked for your video.');
     } catch (error) {
       if (error instanceof ShaderCompileError) setErrors(error.lines);
@@ -139,6 +137,7 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
     if (!uiDocument.defaultView?.confirm(`Delete “${editing.name}”?`)) return;
     try {
       await call.removeEffect(editing.id);
+      effectDrafts.delete(editing.id);
       open(editables(call.preferences.get().effects)[0]);
     } catch (error) {
       onControlError("Couldn't delete the effect", error);
@@ -146,101 +145,128 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
   };
 
   return (
-    <section className="sbh-settings-section">
-      <p className="sbh-hint">
-        GLSL shaders sent as your video. Write a Shadertoy-style <code>mainImage</code>; one that calls{' '}
-        <code>camera(uv)</code> gets your camera, background applied. Pick which one your video uses from the camera
-        menu.
-      </p>
-      <div className="sbh-effect-fields">
-        <label className="sbh-settings-field">
-          <span>Effect</span>
-          <select
-            className="sbh-select"
-            value={editing.id}
-            onChange={(event) => {
-              const next = all.find((effect) => effect.id === event.currentTarget.value);
-              if (next && confirmDiscard()) open(next);
-            }}
-          >
-            {preferences.effects.length > 0 && (
-              <optgroup label="Your effects">
-                {preferences.effects.map((effect) => (
-                  <option key={effect.id} value={effect.id}>
-                    {effect.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="Built-in">
-              {all
-                .filter((effect) => isBuiltInEffect(effect.id))
-                .map((effect) => (
-                  <option key={effect.id} value={effect.id}>
-                    {effect.name}
-                  </option>
-                ))}
-            </optgroup>
-          </select>
-        </label>
-        <label className="sbh-settings-field">
-          <span>Name</span>
-          <input
-            className="sbh-select"
-            value={name}
-            maxLength={MAX_EFFECT_NAME}
-            aria-describedby={builtIn ? `${id}-copy` : undefined}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-              setStatus('');
-            }}
-          />
-        </label>
-      </div>
-      {builtIn && (
-        <p id={`${id}-copy`} className="sbh-hint">
-          Built-in effects can't be changed; saving makes a copy of your own.
+    <div className="sbh-editor">
+      <nav aria-label="Video effects">
+        <button type="button" disabled={saving} onClick={() => open(all[all.length - 1])}>
+          + New effect
+        </button>
+        {['Your effects', 'Built in'].map((group, i) => (
+          <React.Fragment key={group}>
+            <h3>{group}</h3>
+            {all
+              .filter((e) => isBuiltInEffect(e.id) === !!i && e.id !== 'builtin:blank')
+              .map((e) => (
+                <button
+                  type="button"
+                  key={e.id}
+                  disabled={saving}
+                  aria-current={editing.id === e.id}
+                  onClick={() => open(e)}
+                >
+                  <i data-effect={e.id} />
+                  {e.name}
+                  {effectDrafts.has(e.id) ? ' •' : ''}
+                </button>
+              ))}
+          </React.Fragment>
+        ))}
+      </nav>
+      <section className="sbh-settings-section">
+        <p className="sbh-hint">
+          Use <code>camera(uv)</code> to read your camera with the background applied.
         </p>
-      )}
-      <CodeEditor
-        value={draft}
-        onChange={(value) => {
-          setDraft(value);
-          setStatus('');
-        }}
-        onApply={() => void save(false)}
-      />
-      {errors.length > 0 && (
-        <pre className="sbh-code-errors" role="alert">
-          {errors.join('\n')}
-        </pre>
-      )}
-      <div className="sbh-settings-row">
-        <span className="sbh-hint" role="status">
-          {status || (dirty ? 'Unsaved changes' : '')}
-        </span>
-        <span className="sbh-effect-actions">
-          {!builtIn && (
-            <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void remove()}>
-              Delete
+        <div className="sbh-effect-fields">
+          <label className="sbh-settings-field">
+            <span>Effect</span>
+            <select
+              className="sbh-select"
+              value={editing.id}
+              onChange={(event) => {
+                const next = all.find((effect) => effect.id === event.currentTarget.value);
+                if (next) open(next);
+              }}
+            >
+              {preferences.effects.length > 0 && (
+                <optgroup label="Your effects">
+                  {preferences.effects.map((effect) => (
+                    <option key={effect.id} value={effect.id}>
+                      {effect.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Built-in">
+                {all
+                  .filter((effect) => isBuiltInEffect(effect.id))
+                  .map((effect) => (
+                    <option key={effect.id} value={effect.id}>
+                      {effect.name}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+          </label>
+          <label className="sbh-settings-field">
+            <span>Name</span>
+            <input
+              className="sbh-select"
+              value={name}
+              maxLength={MAX_EFFECT_NAME}
+              aria-describedby={builtIn ? `${id}-copy` : undefined}
+              onChange={(event) => {
+                effectDrafts.set(editing.id, { name: event.currentTarget.value, source: draft });
+                setName(event.currentTarget.value);
+                setStatus('');
+              }}
+            />
+          </label>
+        </div>
+        {builtIn && (
+          <p id={`${id}-copy`} className="sbh-hint">
+            Built-in effects can't be changed; saving makes a copy of your own.
+          </p>
+        )}
+        <CodeEditor
+          value={draft}
+          onChange={(value) => {
+            effectDrafts.set(editing.id, { name, source: value });
+            setDraft(value);
+            setStatus('');
+          }}
+          onApply={() => void save(false)}
+        />
+        {errors.length > 0 && (
+          <pre className="sbh-code-errors" role="alert">
+            {errors.join('\n')}
+          </pre>
+        )}
+        <div className="sbh-settings-row">
+          <span className="sbh-hint" role="status">
+            {status || (dirty ? 'Unsaved changes' : '')}
+          </span>
+          <span className="sbh-effect-actions">
+            {!builtIn && (
+              <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void remove()}>
+                Delete
+              </button>
+            )}
+            {!builtIn && (
+              <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void save(true)}>
+                Save as new
+              </button>
+            )}
+            <button
+              type="button"
+              className="sbh-text-button"
+              title="⌘/Ctrl+Enter"
+              disabled={saving || (!builtIn && !dirty && errors.length === 0)}
+              onClick={() => void save(false)}
+            >
+              {builtIn ? 'Save as new' : 'Save'}
             </button>
-          )}
-          {!builtIn && (
-            <button type="button" className="sbh-text-button" disabled={saving} onClick={() => void save(true)}>
-              Save as new
-            </button>
-          )}
-          <button
-            type="button"
-            className="sbh-text-button"
-            title="⌘/Ctrl+Enter"
-            disabled={saving || (!builtIn && !dirty && errors.length === 0)}
-            onClick={() => void save(false)}
-          >
-            {builtIn ? 'Save as new' : 'Save'}
-          </button>
-        </span>
-      </div>
-    </section>
+          </span>
+        </div>
+      </section>
+    </div>
   );
 }

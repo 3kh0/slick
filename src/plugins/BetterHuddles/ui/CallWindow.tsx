@@ -296,7 +296,7 @@ function PipWindow() {
   const size = useViewSize(view);
   const { onPointerDown, wasDragged } = useWindowDrag(view, () => rememberPip(view, expandedRef.current));
   const { report } = useNotice(call.log);
-  const { dialogs, markup } = useCallDialogsMarkup(report);
+  const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
   React.useLayoutEffect(() => fitPip(view, expanded), [view, expanded, fitPip]);
@@ -320,7 +320,7 @@ function PipWindow() {
       {expanded && (
         <div className="sbh-pip-media">
           {pipShowsGrid(size) ? (
-            <Stage onToggleSettings={() => dialogs.settings('video')} />
+            <Stage onToggleSettings={() => dialogs.settings('Effects')} />
           ) : (
             <MiniStage source="pip" />
           )}
@@ -364,7 +364,7 @@ function FullWindow() {
   const { autoHideControls } = useToolbar();
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
-  const { dialogs, markup } = useCallDialogsMarkup(report);
+  const { dialogs, markup } = useCallDialogsMarkup();
   useSidebarShortcut(view, state.status === 'connected', report);
   useLeaveShortcut(view);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
@@ -397,7 +397,7 @@ function FullWindow() {
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage onToggleSettings={() => dialogs.settings('video')} />
+          <Stage onToggleSettings={() => dialogs.settings('Effects')} />
         )}
         {state.status === 'connected' && state.captionsOn && <Captions />}
       </div>

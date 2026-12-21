@@ -35,6 +35,9 @@ import {
   withoutPreview,
   type TakeOverRequest,
 } from './takeOver.ts';
+import { HuddleSettingsPanel } from './ui/SettingsDialog.tsx';
+import { Icon } from './ui/icons.tsx';
+import type { SettingsPage } from './ui/context.ts';
 import { CallApp } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
@@ -93,19 +96,50 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   // Moving the call UI must not restart its media session.
-  static readonly liveSettings = [
-    'layout',
-    'noiseSuppression',
-    'skipPreview',
-    'compactNoVideo',
-    'participantSide',
-    'hideNonVideo',
-    'showInvitedTiles',
-    'highlightActiveSpeaker',
-    'compactControls',
-    'autoHideControls',
-    ...meta.buttonKeys,
-  ];
+  static readonly liveSettings = Object.keys(meta.settings);
+  private readonly huddleSettings = createValueStore<meta.HuddleSettings>({ ...this.config });
+  private readonly settingsPage = createValueStore<SettingsPage>('General');
+  private readonly effectDrafts = new Map<string, { name: string; source: string }>();
+  private openSettings = (section: SettingsPage = 'General') => {
+    this.settingsPage.set(section);
+    this.focusSlack();
+    void this.api.settings.openTab().then((opened) => {
+      if (!opened) this.settingsFallback.set(true);
+    });
+  };
+  private readonly settingsFallback = createValueStore(false);
+  private Settings = () => {
+    const ui = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
+    const page = React.useSyncExternalStore(this.settingsPage.subscribe, this.settingsPage.get);
+    const Provider = huddleUiContext().Provider;
+    return ui ? (
+      <Provider value={ui}>
+        <HuddleSettingsPanel page={page} navigate={this.settingsPage.set} />
+      </Provider>
+    ) : null;
+  };
+  private Fallback = () => {
+    const open = React.useSyncExternalStore(this.settingsFallback.subscribe, this.settingsFallback.get);
+    return open ? (
+      <dialog
+        className="sbh-settings-fallback"
+        ref={(el) => {
+          if (el && !el.open) el.showModal();
+        }}
+        onClose={() => this.settingsFallback.set(false)}
+      >
+        <button
+          type="button"
+          className="sbh-icon-button"
+          onClick={() => this.settingsFallback.set(false)}
+          aria-label="Close settings"
+        >
+          <Icon name="x" size={18} />
+        </button>
+        <this.Settings />
+      </dialog>
+    ) : null;
+  };
 
   private call: HuddleCall | null = null;
   private root: ReactRoot | null = null;
@@ -186,6 +220,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });
     this.call = call;
+    this.huddleSettings.set({ ...this.config });
+    void call.setAutoGain(this.config.autoGain);
+    this.api.settings.addTab({
+      label: 'Better Huddles',
+      icon: <Icon name="headphones" size={16} />,
+      render: () => <this.Settings />,
+    });
+    this.api.settings.panel(() => (
+      <button type="button" className="c-button c-button--outline c-button--small" onClick={() => this.openSettings()}>
+        Open huddle settings
+      </button>
+    ));
     this.recordTranscript(call);
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
     void this.forgetSavedTranscripts();
@@ -275,6 +321,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange(changed: string[]) {
+    this.huddleSettings.set({ ...this.config });
+    if (changed.includes('autoGain'))
+      this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
     this.toolbar.set({
       compactControls: this.config.compactControls !== false,
       autoHideControls: !!this.config.autoHideControls,
@@ -357,6 +406,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         next.status === 'connected' && (previous.status !== 'connected' || previous.roomId !== next.roomId);
       if (joined && next.roomId) {
         this.transcripts.start(next.roomId, next.channelId);
+        if (this.config.captionsOnJoin && !next.captionsOn)
+          void Promise.resolve()
+            .then(() => {
+              if (call.state.get().connectedAt === next.connectedAt && !call.state.get().captionsOn)
+                return call.toggleCaptions();
+            })
+            .catch((error) => this.transcriptionError.set(String(error)));
         captionsOn = false;
       }
       const events = callEvents(previous, next, Date.now());
@@ -564,7 +620,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       this.prejoin?.close();
       this.huddleLayout = null;
       this.showForLayout();
-      void call.join(channelId, { muted: muted || this.mutedByDefault(), multiDevice: otherDevice });
+      void call.join(channelId, {
+        muted: muted || this.mutedByDefault(),
+        cameraOn: this.config.cameraOnJoin,
+        multiDevice: otherDevice,
+      });
       return;
     }
     const open = this.prejoin;
@@ -605,6 +665,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           return member ? memberDisplayName(member) : undefined;
         })}
         selfId={selfId}
+        largeChannel={
+          this.api.redux.getRawState()?.membershipCounts?.[channelId]?.counts?.member_count > 150 &&
+          this.api.redux.getRawState()?.userPrefs?.huddles_show_shouty_rooster === false
+        }
+        cameraOn={this.config.cameraOnJoin}
+        mirror={this.config.mirrorPreview}
         muted={muted || this.mutedByDefault()}
         otherDevice={otherDevice}
         defaultLayout={this.config.layout as LayoutSetting}
@@ -701,6 +767,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         root.render(
           <Provider value={this.services(call, doc, surface)}>
             <CallApp />
+            <this.Fallback />
           </Provider>,
         );
         this.host = host;
@@ -836,6 +903,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const fetchRoom = async (roomId: string) =>
       (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
     return {
+      desktop: this.api.loader === 'electron',
+      effectDrafts: this.effectDrafts,
+      useSettings: () => React.useSyncExternalStore(this.huddleSettings.subscribe, this.huddleSettings.get),
+      setSetting: async (key, value) => {
+        await this.api.settings.set(key, value);
+      },
+      useMuteOnJoin: () =>
+        this.api.redux.useReduxState((state) => state.userPrefs?.huddles_mute_by_default === true) ?? false,
+      setMuteOnJoin: async (value) => {
+        await this.api.redux.dispatchThunk('setUserPrefByApi', { pref: 'huddles_mute_by_default', value });
+      },
+      openSettings: this.openSettings,
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
         this.inlineLayout.set(layout);

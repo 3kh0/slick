@@ -239,6 +239,7 @@ export function createHuddleCall({
   let transcriptionSync: Promise<void> = Promise.resolve();
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
   let attempt = 0;
+  let autoGain = true;
   let noiseSuppression: NoiseSuppression = 'voiceFocus';
   const displayHeights = new Map<string, number>();
 
@@ -286,6 +287,7 @@ export function createHuddleCall({
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
       noiseSuppression,
+      autoGain,
       videoPlan: currentPlan(),
       credentials,
       roomId,
@@ -569,6 +571,8 @@ export function createHuddleCall({
   async function selectAudioDevice(kind: 'input' | 'output', deviceId: string): Promise<void> {
     const session = media;
     const thisAttempt = attempt;
+    if (!session && state.get().status !== 'joining')
+      return updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
     if (state.get().status !== 'connected' || !session) return;
     await (kind === 'input' ? session.setAudioInput(deviceId) : session.setAudioOutput(deviceId));
     if (thisAttempt === attempt)
@@ -654,6 +658,10 @@ export function createHuddleCall({
       change: Partial<Pick<CallPreferences, 'audioInputId' | 'audioOutputId' | 'videoInputId' | 'noiseSuppressionOn'>>,
     ) => updatePreferences(change),
     setNoiseSuppression,
+    setAutoGain: (value: boolean) => {
+      autoGain = value;
+      return media?.setAutoGain?.(value);
+    },
     /** Your microphone's level (0..1) while in a call, muted or not; returns a function that stops it. */
     watchInputLevel: (onLevel: (level: number) => void) =>
       state.get().status === 'connected' && media ? media.watchInputLevel(onLevel) : () => {},

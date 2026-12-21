@@ -75,7 +75,7 @@ export function useAudioDevices(onControlError: (prefix: string, error: unknown)
     const saved = kind === 'audioinput' ? preferences.audioInputId : preferences.audioOutputId;
     const selected = selectedChoice(choices, saved);
     const supported = canChooseDevice(kind);
-    return { choices, selected, supported, disabled: busy || state.status !== 'connected' || !supported };
+    return { choices, selected, supported, disabled: busy || state.status === 'joining' || !supported };
   };
 
   return { options, choose };

@@ -76,6 +76,7 @@ export interface MediaSession {
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
   /** Switches noise suppression live; Voice Focus falls back to the browser's when it can't run. */
+  setAutoGain?: (value: boolean) => Promise<void>;
   setNoiseSuppression: (mode: NoiseSuppression) => Promise<void>;
   /** Your microphone's level (0..1), muted or not, until the returned function is called. */
   watchInputLevel: (onLevel: (level: number) => void) => () => void;
@@ -100,6 +101,7 @@ export interface MediaSession {
 export interface MediaSessionOptions {
   audioInputId?: string;
   audioOutputId?: string;
+  autoGain?: boolean;
   noiseSuppression?: NoiseSuppression;
   /** What your video is made of once the camera is turned on. */
   videoPlan: VideoPlan;
