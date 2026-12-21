@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- ReplyActions lets you send and unfollow a thread, save your message, set a reminder, or move to the next unread thread with one shortcut.
 - BetterHuddles now uses Amazon Voice Focus for noise suppression, enables fullband audio redundancy, highlights the active speaker, and shows connection details.
 - DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
 

@@ -8,7 +8,7 @@ import { SendAs } from './actAs.tsx';
 import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
 import { makeAddTokens, TOKENS_CSS, type ImportResult } from './addTokens.tsx';
 import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
-import { comboFromEvent } from './shortcut.ts';
+import { comboFromEvent } from '../../shared/shortcut.ts';
 import { AccountAvatar, MENU_CSS, memberName } from './ui.tsx';
 import {
   captureCandidate,
