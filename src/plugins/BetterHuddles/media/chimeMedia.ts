@@ -295,6 +295,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     watchInputLevel: audio.watchInputLevel,
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
+    setAudioOnly: video.setAudioOnly,
+    setVideoStats: video.setVideoStats,
     setCamera: video.setCamera,
     setVideoPlan: video.setVideoPlan,
     setScreenShare: video.setScreenShare,

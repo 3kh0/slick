@@ -66,6 +66,7 @@ export interface CallState {
   /** Date.now() when audio connected. */
   connectedAt: number;
   /** Your video is on (the camera, or an effect that draws its own picture). */
+  audioOnly: boolean;
   cameraOn: boolean;
   screenSharing: boolean;
   /** Cameras and screen shares to show (yours included), screen shares first. */
@@ -118,6 +119,7 @@ export const IDLE_CALL: CallState = {
   localAttendeeId: '',
   localUserId: '',
   connectedAt: 0,
+  audioOnly: false,
   cameraOn: false,
   screenSharing: false,
   tiles: [],
@@ -240,6 +242,9 @@ export function createHuddleCall({
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
   let attempt = 0;
   let autoGain = true;
+  let videoStats = false;
+  let videoEpoch = 0;
+  let availableTiles: VideoTile[] = [];
   let noiseSuppression: NoiseSuppression = 'voiceFocus';
   const displayHeights = new Map<string, number>();
 
@@ -305,7 +310,11 @@ export function createHuddleCall({
         onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
-        onTilesChanged: (tiles) => patch({ tiles }),
+        onTilesChanged: (tiles) => {
+          if (thisAttempt !== attempt) return;
+          availableTiles = tiles;
+          if (!state.get().audioOnly) patch({ tiles });
+        },
         onParticipantsChanged: (attendees) =>
           isCurrent() &&
           state.update((current) => ({
@@ -365,6 +374,7 @@ export function createHuddleCall({
       'info',
       `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
     );
+    availableTiles = [];
     state.set({ ...IDLE_CALL, status: 'joining', channelId, multiDevice });
     pings.set([]);
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
@@ -405,6 +415,7 @@ export function createHuddleCall({
         return;
       }
       media = session;
+      session.setVideoStats?.(videoStats);
       joinedRoom = room;
       if (muted) session.setMuted(true);
       log.add('info', 'audio connected');
@@ -425,8 +436,7 @@ export function createHuddleCall({
           .catch((error) => log.add('warn', `switching noise suppression failed: ${describeError(error)}`));
       if (cameraOn) {
         try {
-          await session.setCamera(true);
-          if (thisAttempt === attempt) state.update((latest) => ({ ...latest, cameraOn: true }));
+          await toggleVideoSource('cameraOn');
         } catch (error) {
           log.add('warn', `starting the camera failed: ${describeError(error)}`);
         }
@@ -495,10 +505,17 @@ export function createHuddleCall({
   async function toggleVideoSource(source: 'cameraOn' | 'screenSharing'): Promise<void> {
     const current = state.get();
     if (current.status !== 'connected' || !media) return;
+    if (current.audioOnly) return;
+    const epoch = videoEpoch;
     const enabled = !current[source];
     const thisAttempt = attempt;
     await (source === 'cameraOn' ? media.setCamera(enabled) : media.setScreenShare(enabled));
-    if (thisAttempt === attempt) state.update((latest) => ({ ...latest, [source]: enabled }));
+    if (thisAttempt !== attempt) return;
+    if (epoch !== videoEpoch) {
+      if (enabled) await (source === 'cameraOn' ? media.setCamera(false) : media.setScreenShare(false));
+      return;
+    }
+    state.update((latest) => ({ ...latest, [source]: enabled }));
   }
 
   /** Asks Slack to transcribe while any reason wants it and you're in the room; releases it otherwise. */
@@ -646,6 +663,33 @@ export function createHuddleCall({
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
+    setVideoStats: (enabled: boolean) => {
+      videoStats = enabled;
+      media?.setVideoStats?.(enabled);
+    },
+    async toggleAudioOnly() {
+      const current = state.get();
+      if (!media || current.status !== 'connected') return;
+      const audioOnly = !current.audioOnly;
+      const session = media;
+      const epoch = ++videoEpoch;
+      session.setAudioOnly?.(audioOnly);
+      state.update((s) => ({ ...s, audioOnly, tiles: audioOnly ? [] : availableTiles }));
+      if (!audioOnly) return;
+      const stop = async (source: 'cameraOn' | 'screenSharing') => {
+        await (source === 'cameraOn' ? session.setCamera(false) : session.setScreenShare(false));
+        if (media === session) state.update((s) => ({ ...s, [source]: false }));
+      };
+      try {
+        await Promise.all([stop('cameraOn'), stop('screenSharing')]);
+      } catch (e) {
+        if (media === session && epoch === videoEpoch) {
+          session.setAudioOnly?.(false);
+          state.update((s) => ({ ...s, audioOnly: false, tiles: availableTiles }));
+        }
+        throw e;
+      }
+    },
     toggleHand: () => {
       const current = state.get();
       if (current.status !== 'connected' || !media) return;

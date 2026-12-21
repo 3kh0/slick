@@ -122,7 +122,7 @@ export function useControlSpecs(
       icon: state.cameraOn ? 'video' : 'video-off',
       pressed: state.cameraOn,
       tone: state.cameraOn ? 'active' : 'default',
-      disabled: !connected,
+      disabled: !connected || state.audioOnly,
       onClick: run("Couldn't change the camera", call.toggleCamera),
     },
     pinShare: {
@@ -130,7 +130,7 @@ export function useControlSpecs(
       icon: state.screenSharing ? 'screen-share-off' : 'screen-share',
       pressed: state.screenSharing,
       tone: state.screenSharing ? 'active' : 'default',
-      disabled: !connected,
+      disabled: !connected || state.audioOnly,
       onClick: run("Couldn't change screen sharing", call.toggleScreenShare),
     },
     pinCaptions: {
@@ -148,6 +148,14 @@ export function useControlSpecs(
       tone: raised ? 'active' : 'default',
       disabled: !connected,
       onClick: run("Couldn't change your raised hand", call.toggleHand),
+    },
+    pinAudioOnly: {
+      label: state.audioOnly ? 'Turn off audio only' : 'Turn on audio only',
+      icon: 'headphones',
+      pressed: state.audioOnly,
+      tone: state.audioOnly ? 'active' : 'default',
+      disabled: !connected,
+      onClick: run("Couldn't switch audio only", call.toggleAudioOnly),
     },
     pinNotes: {
       label: 'Take meeting notes',

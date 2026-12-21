@@ -215,6 +215,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.call = call;
     this.huddleSettings.set({ ...this.config });
+    call.setVideoStats(this.config.videoStats);
     void call.setAutoGain(this.config.autoGain);
     this.api.settings.addTab({
       label: 'Better Huddles',
@@ -368,6 +369,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   onSettingsChange(changed: string[]) {
     this.syncShortcut(this.call?.state.get().status === 'connected');
     this.huddleSettings.set({ ...this.config });
+    if (changed.includes('videoStats')) this.call?.setVideoStats(this.config.videoStats);
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));

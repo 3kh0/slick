@@ -20,6 +20,7 @@ export const toolbarButtons = {
   pinShare: pin('Screen sharing', true),
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
+  pinAudioOnly: pin('Audio only'),
   pinNotes: pin('Meeting notes'),
   pinThread: pin('Open thread'),
   pinChannel: pin('Go to channel'),
@@ -42,7 +43,7 @@ export function cardButtons(saved: string) {
 }
 export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactControls', boolean>>) {
   return config.compactControls === false
-    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink', 'pinNotes'].includes(key))
+    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink', 'pinNotes', 'pinAudioOnly'].includes(key))
     : pinnedButtons(config);
 }
 export const muteKeys = [
@@ -79,6 +80,7 @@ export const settings = {
   cameraOnJoin: pin('Turn on your camera'),
   captionsOnJoin: pin('Turn on captions'),
   mirrorPreview: pin('Mirror my preview', true),
+  videoStats: pin('Log video statistics to the console'),
   autoGain: pin('Automatic gain control', true),
   layout: {
     hidden: true,

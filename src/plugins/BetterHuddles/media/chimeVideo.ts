@@ -37,7 +37,15 @@ import {
 
 export type ChimeVideoControls = Pick<
   MediaSession,
-  'setCamera' | 'setVideoPlan' | 'setScreenShare' | 'bindTile' | 'unbindTile' | 'tileStream' | 'setVideoDisplayHeight'
+  | 'setAudioOnly'
+  | 'setVideoStats'
+  | 'setCamera'
+  | 'setVideoPlan'
+  | 'setScreenShare'
+  | 'bindTile'
+  | 'unbindTile'
+  | 'tileStream'
+  | 'setVideoDisplayHeight'
 > & {
   stop: () => Promise<void>;
 };
@@ -51,12 +59,13 @@ const DEBUG_STORAGE_KEY = 'slick-better-huddles:debug';
  * whenever the senders or the on-screen tile size change.
  */
 function steerDownlink(audioVideo: AudioVideoFacade, policy: VideoPriorityBasedPolicy) {
+  let audioOnly = false;
   let senders: string[] = [];
   let targetSize: TargetDisplaySizeLevel = TARGET_DISPLAY_SIZE.high;
 
   function choose(): void {
     const preferences = VideoPreferences.prepare();
-    for (const spec of videoPreferencesFor(senders, targetSize))
+    for (const spec of videoPreferencesFor(audioOnly ? [] : senders, targetSize))
       preferences.add(new VideoPreference(spec.attendeeId, spec.priority, spec.targetSize));
     policy.chooseRemoteVideoSources(preferences.build());
   }
@@ -68,11 +77,18 @@ function steerDownlink(audioVideo: AudioVideoFacade, policy: VideoPriorityBasedP
     },
   });
 
-  return (cssPixels: number) => {
+  const setVideoDisplayHeight = (cssPixels: number) => {
     const next = targetSizeForHeight(cssPixels * (window.devicePixelRatio || 1));
     if (next === targetSize) return;
     targetSize = next;
     if (senders.length) choose();
+  };
+  return {
+    setVideoDisplayHeight,
+    setAudioOnly: (value: boolean) => {
+      audioOnly = value;
+      choose();
+    },
   };
 }
 
@@ -86,7 +102,6 @@ function isDebugEnabled(): boolean {
 
 /** With the debug flag on, logs a summary of incoming video every few seconds. Returns a stop function. */
 function startStatsLogging(audioVideo: AudioVideoFacade): () => void {
-  if (!isDebugEnabled()) return () => {};
   const timer = setInterval(async () => {
     try {
       const report = await audioVideo.getRTCPeerConnectionStats();
@@ -139,8 +154,12 @@ export function createChimeVideoControls(
   logger: ChimeLogger,
 ): ChimeVideoControls {
   const tracker = watchTiles(audioVideo, options);
-  const setVideoDisplayHeight = steerDownlink(audioVideo, downlinkPolicy);
-  const stopStatsLogging = startStatsLogging(audioVideo);
+  const { setVideoDisplayHeight, setAudioOnly } = steerDownlink(audioVideo, downlinkPolicy);
+  let stopStatsLogging: (() => void) | undefined;
+  function setVideoStats(value: boolean) {
+    stopStatsLogging?.();
+    stopStatsLogging = value || isDebugEnabled() ? startStatsLogging(audioVideo) : undefined;
+  }
   const capabilities = videoCapabilities(options.credentials.attendee);
   if (!capabilities.canReceive)
     console.warn("Slack's Chime attendee can't receive video (Capabilities.Video), so others' cameras won't show.");
@@ -258,10 +277,12 @@ export function createChimeVideoControls(
     unbindTile: (tileId) => audioVideo.unbindVideoElement(tileId, false),
     tileStream: (tileId) => audioVideo.getVideoTile(tileId)?.state().boundVideoStream ?? null,
     setVideoDisplayHeight,
+    setAudioOnly,
+    setVideoStats,
     async stop() {
       if (stopped) return;
       stopped = true;
-      stopStatsLogging();
+      stopStatsLogging?.();
       if (sharing) {
         sharing = false;
         audioVideo.stopContentShare();

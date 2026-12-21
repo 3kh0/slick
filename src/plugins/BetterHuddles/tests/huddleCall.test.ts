@@ -267,6 +267,23 @@ describe('huddleCall join', () => {
 });
 
 describe('huddleCall in a call', () => {
+  it('stops broadcasts in audio only and never restarts them without a click', async () => {
+    const { call, medias } = setup();
+    await call.join('C1');
+    await call.toggleCamera();
+    await call.toggleScreenShare();
+    await call.toggleAudioOnly();
+    assert.equal(call.state.get().audioOnly, true);
+    await call.toggleCamera();
+    await call.toggleScreenShare();
+    await call.toggleAudioOnly();
+    assert.deepEqual(medias[0].camera, [true, false]);
+    assert.equal(call.state.get().screenSharing, false);
+    assert.equal(call.state.get().cameraOn, false);
+    await call.toggleAudioOnly();
+    await call.leave();
+    assert.equal(call.state.get().audioOnly, false);
+  });
   it('starts audio with the noise suppression setting and switches it live', async () => {
     const { call, medias, mediaOptions, callbacks } = setup();
     await call.setNoiseSuppression('browser');

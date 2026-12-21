@@ -236,6 +236,18 @@ function Diagnostics() {
   return (
     <>
       <h3>Connection</h3>
+      {state.status === 'connected' && (
+        <Toggle
+          label="Audio only"
+          hint="Stop your camera and screen share and pause incoming video for this huddle."
+          checked={state.audioOnly}
+          onChange={() => void call.toggleAudioOnly().catch((e) => setTest((e as Error).message))}
+        />
+      )}
+      <Switch
+        option="videoStats"
+        hint="Print resolution, latency and packet loss every five seconds while connected."
+      />
       <p>{state.status === 'connected' ? state.connectionHealth + ' · ' + state.mediaRegion : 'No active huddle'}</p>
       <div className="sbh-settings-row">
         <button
@@ -377,6 +389,7 @@ const pinIcons: Record<ToolbarButton, IconName> = {
   pinCaptions: 'captions',
   pinTopic: 'pencil',
   pinInvite: 'user-plus',
+  pinAudioOnly: 'headphones',
   pinNotes: 'notes',
   pinThread: 'message-square',
   pinChannel: 'hash',
