@@ -26,8 +26,7 @@ export type Rule = {
   where: string;
   key: string;
   copy: boolean;
-  saved: boolean;
-  todo: boolean;
+  list: 'none' | 'saved' | 'todo';
   reminder: keyof typeof reminders;
   unfollow: boolean;
   navigation: keyof typeof destinations;
@@ -39,13 +38,12 @@ export const emptyRule: Rule = {
   where: 'any',
   key: '',
   copy: false,
-  saved: false,
-  todo: false,
+  list: 'none',
   reminder: 'off',
   unfollow: false,
   navigation: 'stay',
 };
-export const defaultRule: Rule = { ...emptyRule, key: DEFAULT_KEY, unfollow: true, navigation: 'close' };
+export const defaultRule: Rule = { ...emptyRule, key: DEFAULT_KEY, navigation: 'close' };
 
 export function resolveKey(key: string, mac: boolean) {
   return key === DEFAULT_KEY ? (mac ? 'Alt+Meta+Enter' : 'Ctrl+Alt+Enter') : key;
@@ -59,8 +57,8 @@ export function conflict(key: string, mac: boolean) {
 export function actionNames(rule: Rule) {
   return [
     rule.copy && 'Copy link',
-    rule.saved && 'Add to Saved',
-    rule.todo && 'Add to To-dos',
+    rule.list === 'saved' && 'Add to Saved',
+    rule.list === 'todo' && 'Add to To-dos',
     rule.reminder !== 'off' && `Reminder · ${reminders[rule.reminder]}`,
     rule.unfollow && 'Unfollow thread',
     rule.navigation !== 'stay' && destinations[rule.navigation],
@@ -73,12 +71,13 @@ export function validRule(rule: Rule) {
     Object.hasOwn(kinds, rule.kind) &&
     Object.hasOwn(destinations, rule.navigation) &&
     Object.hasOwn(reminders, rule.reminder) &&
-    [rule.enabled, rule.copy, rule.saved, rule.todo, rule.unfollow].every((v) => typeof v === 'boolean') &&
+    [rule.enabled, rule.copy, rule.unfollow].every((v) => typeof v === 'boolean') &&
+    ['none', 'saved', 'todo'].includes(rule.list) &&
     typeof rule.where === 'string' &&
     /^(?:any|dm|[CGD][A-Z0-9]+|#[^\s#]{1,100})$/.test(rule.where) &&
     (rule.key === '' || rule.key === DEFAULT_KEY || isCombo(rule.key, true)) &&
     (rule.kind === 'reply' || (!rule.unfollow && rule.navigation !== 'close' && rule.navigation !== 'next')) &&
-    (rule.reminder === 'off' || rule.todo) &&
+    (rule.reminder === 'off' || rule.list === 'todo') &&
     actionNames(rule).length > 0
   );
 }
@@ -86,7 +85,14 @@ export function validRule(rule: Rule) {
 export function readRules(value: string): Rule[] {
   try {
     const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed.filter(validRule);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((rule) => {
+        if (rule?.list !== undefined || typeof rule?.saved !== 'boolean' || typeof rule.todo !== 'boolean') return rule;
+        const { saved, todo, ...rest } = rule;
+        return { ...rest, list: todo ? 'todo' : saved ? 'saved' : 'none' };
+      })
+      .filter(validRule);
   } catch {}
   return [];
 }

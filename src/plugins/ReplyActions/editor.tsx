@@ -111,13 +111,12 @@ function RuleEditor({
     <label className="ra-check">
       <input
         type="checkbox"
-        checked={draft[id]}
-        onChange={(e) =>
-          update({
-            [id]: e.currentTarget.checked,
-            ...(id === 'todo' && !e.currentTarget.checked ? { reminder: 'off' as const } : {}),
-          })
-        }
+        checked={id === 'saved' || id === 'todo' ? draft.list === id : draft[id]}
+        onChange={(e) => {
+          const checked = e.currentTarget.checked;
+          if (id === 'saved' || id === 'todo') update({ list: checked ? id : 'none', reminder: 'off' });
+          else update({ [id]: checked });
+        }}
       />
       <SvgIcon name={fields[id][1]} size={17} />
       {fields[id][0]}
@@ -220,12 +219,6 @@ function RuleEditor({
           {check('saved')}
           {check('todo')}
         </div>
-        {draft.saved && draft.todo && (
-          <p>
-            Slack keeps a message in one list at a time. This saves the message and adds a separate to-do with a link to
-            it.
-          </p>
-        )}
         <div className="ra-pair">
           <div>
             <strong>Add a reminder</strong>
@@ -235,7 +228,9 @@ function RuleEditor({
                 : draft.reminder === 'custom'
                   ? 'Choose a time in Slack after sending.'
                   : draft.reminder === 'off'
-                    ? 'Setting a reminder adds the message to To-dos.'
+                    ? draft.list === 'saved'
+                      ? 'Setting a reminder switches from Saved to To-dos.'
+                      : 'Setting a reminder adds the message to To-dos.'
                     : 'Slack will remind you about this message.'}
             </p>
           </div>
@@ -243,7 +238,7 @@ function RuleEditor({
             label="Reminder time"
             values={{ ...reminders, tomorrow: 'Tomorrow at ' + time, monday: 'Monday at ' + time }}
             value={draft.reminder}
-            change={(reminder) => update({ reminder, todo: reminder !== 'off' || draft.todo })}
+            change={(reminder) => update({ reminder, list: reminder === 'off' ? draft.list : 'todo' })}
           />
         </div>
       </section>

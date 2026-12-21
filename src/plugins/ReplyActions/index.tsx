@@ -14,7 +14,7 @@ export default class ReplyActions extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   static readonly liveSettings = ['rules'];
-  static readonly requiredAPIs = ['redux', 'channels', 'members', 'blocks', 'elements', 'addSendCheck'] as const;
+  static readonly requiredAPIs = ['redux', 'channels', 'members', 'elements', 'addSendCheck'] as const;
   private rules!: Store<Rule[]>;
 
   start() {

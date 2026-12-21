@@ -67,6 +67,31 @@ export type SendContext = {
   notify: (message: string) => void;
 };
 
+async function waitForMessage({ api, dispatch, origin: { channelId } }: SendContext, ts: string) {
+  const ready = () => {
+    const message = api.redux.getRawState()?.messages?.[channelId]?.[ts];
+    return message && !message.isUnknown && !message.is_pending;
+  };
+  if (ready()) return;
+  // Saving before Slack replaces the optimistic timestamp can overwrite the message with a placeholder.
+  const store = api.redux.getStore();
+  if (store) {
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        unsubscribe();
+        resolve();
+      };
+      const timer = setTimeout(finish, 1500);
+      const unsubscribe = store.subscribe(() => {
+        if (ready() || !api.isActive()) finish();
+      });
+    });
+  }
+  if (!ready() && api.isActive()) await dispatch('ensureMessages', { timestamps: [{ channelId, ts }] });
+  if (!ready()) throw new Error('Sent message unavailable');
+}
+
 export async function runActions(rule: Rule, ts: string, text: string, ctx: SendContext) {
   const { api, origin, dispatch, stillHere, permalink, notify } = ctx;
   const { channelId, threadTs } = origin;
@@ -99,33 +124,17 @@ export async function runActions(rule: Rule, ts: string, text: string, ctx: Send
         }),
       ),
     );
-  if (rule.saved)
-    jobs.push(attempt('save the message', () => dispatch('addSavedMessage', { channelId, messageTs: ts })));
-  if (rule.todo)
+  if (rule.list !== 'none')
     jobs.push(
-      attempt('add the to-do', async () => {
-        const dateDue = reminderTime(rule.reminder, text, state()?.userPrefs);
-        const custom = rule.reminder === 'custom';
-        if (rule.reminder === 'text' && !dateDue) notify('No clear reminder time found. Skipped the reminder.');
-        if (!rule.saved) {
-          await dispatch('addTodoMessage', { channelId, messageTs: ts, dateDue });
-          if (custom && api.isActive()) await dispatch('openLaterCustomModal', { isMsgContext: true, channelId, ts });
-          return;
-        }
-        // A message has one todo_state. A separate linked to-do keeps it in Saved.
-        const url = await permalink();
+      attempt(rule.list === 'saved' ? 'save the message' : 'add the to-do', async () => {
+        await waitForMessage(ctx, ts);
         if (!api.isActive()) return;
-        if (custom) {
-          const initialDescription = await api.blocks.makeDelta([
-            { insert: url, attributes: { link: url } },
-            { insert: '\n' },
-          ]);
-          return dispatch('openLaterCustomModal', { isMsgContext: false, initialDescription });
-        }
-        const description = [
-          { type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'link', url }] }] },
-        ];
-        await dispatch('addStandaloneTodo', { description, dateDue });
+        if (rule.list === 'saved') return dispatch('addSavedMessage', { channelId, messageTs: ts });
+        const dateDue = reminderTime(rule.reminder, text, state()?.userPrefs);
+        if (rule.reminder === 'text' && !dateDue) notify('No clear reminder time found. Skipped the reminder.');
+        await dispatch('addTodoMessage', { channelId, messageTs: ts, dateDue });
+        if (rule.reminder === 'custom' && api.isActive())
+          await dispatch('openLaterCustomModal', { isMsgContext: true, channelId, ts });
       }),
     );
   await Promise.all(jobs);

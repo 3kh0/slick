@@ -9,7 +9,7 @@ const mac = 'Alt+Meta+Enter';
 const automatic = { ...emptyRule, copy: true };
 
 test('only the first enabled match runs and shortcut sends never fall through to normal rules', () => {
-  const specific = { ...defaultRule, where: 'C1', saved: true };
+  const specific = { ...defaultRule, where: 'C1', list: 'saved' as const };
   const rules = [automatic, specific, defaultRule];
   assert.equal(match(rules, reply, mac, true), specific);
   assert.equal(match(rules, reply, '', true), automatic);
@@ -60,11 +60,21 @@ test('a malformed setting never enables a broader send rule', () => {
         { ...automatic, where: '' },
         { ...automatic, key: 'Enter' },
         { ...automatic, reminder: 'text' },
+        { ...automatic, list: 'saved', reminder: 'tomorrow' },
+        { ...automatic, list: ['saved', 'todo'] },
         { ...defaultRule, kind: 'top' },
       ]),
     ),
     [defaultRule],
   );
+});
+
+test('old list choices load once, keeping To-dos and reminders when both were selected', () => {
+  const old = { ...automatic, list: undefined, saved: true, todo: false };
+  assert.deepEqual(readRules(JSON.stringify([old, { ...old, todo: true, reminder: '3h' }])), [
+    { ...automatic, list: 'saved' },
+    { ...automatic, list: 'todo', reminder: '3h' },
+  ]);
 });
 
 const now = new Date(2026, 11, 21, 11, 45, 0);

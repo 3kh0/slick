@@ -12,7 +12,7 @@ const channelId = 'C1',
 const origin = { channelId, threadTs, windowId: 'main' };
 const link = 'https://example.slack.com/archives/C1/p1700000000000002';
 const sent = { ok: true, ts, channel: channelId, message: { user: 'U1', ts, thread_ts: threadTs } };
-const todo = { ...emptyRule, todo: true };
+const todo: Rule = { ...emptyRule, list: 'todo' };
 
 function fixture() {
   const state = {
@@ -54,7 +54,7 @@ test('only confirmed new messages from the correct account and channel count', (
 
 test('subscription uses the parent, copy and reminder use the new message, then the matching pane closes', async () => {
   const { ctx, calls } = fixture();
-  await runActions({ ...defaultRule, copy: true, todo: true, reminder: '1h' }, ts, '', ctx);
+  await runActions({ ...defaultRule, unfollow: true, copy: true, list: 'todo', reminder: '1h' }, ts, '', ctx);
   assert.deepEqual(
     calls.map(([name]) => name),
     ['copyLink', 'updateThreadSubscription', 'addTodoMessage', 'closeFlexpane'],
@@ -66,14 +66,38 @@ test('subscription uses the parent, copy and reminder use the new message, then 
   assert.ok(calls[2][1].dateDue > Date.now() / 1000);
 });
 
-test('Saved and To-dos together produce a saved message and a single linked native to-do', async () => {
+test('Saved targets just the sent message without creating a to-do', async () => {
   const { ctx, calls } = fixture();
-  await runActions({ ...todo, saved: true, reminder: '3h' }, ts, '', ctx);
-  assert.deepEqual(calls[0], ['addSavedMessage', { channelId, messageTs: ts }]);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1][0], 'addStandaloneTodo');
-  assert.equal(calls[1][1].description[0].elements[0].elements[0].url, link);
-  assert.ok(calls[1][1].dateDue);
+  await runActions({ ...emptyRule, list: 'saved' }, ts, '', ctx);
+  assert.deepEqual(calls, [['addSavedMessage', { channelId, messageTs: ts }]]);
+});
+
+test('saving waits for the confirmed message instead of writing over a placeholder', async () => {
+  const { ctx, state, calls } = fixture();
+  let notify: (() => void) | undefined;
+  const store = {
+    getState: () => state,
+    dispatch: () => {},
+    subscribe: (listener: () => void) => {
+      notify = listener;
+      return () => {
+        notify = undefined;
+      };
+    },
+  };
+  ctx.api.redux.getStore = () => store;
+  Reflect.deleteProperty(state.messages.C1, ts);
+  const saving = runActions({ ...emptyRule, list: 'saved' }, ts, '', ctx);
+  assert.ok(notify);
+  Object.assign(state.messages.C1, { [ts]: { isUnknown: true } });
+  notify();
+  await setImmediate();
+  assert.deepEqual(calls, []);
+  state.messages.C1[ts] = sent.message;
+  notify();
+  await saving;
+  assert.equal(notify, undefined);
+  assert.deepEqual(calls, [['addSavedMessage', { channelId, messageTs: ts }]]);
 });
 
 test('skipping an ambiguous time preserves the to-do and custom opens Slack’s picker', async () => {
@@ -116,7 +140,7 @@ test('navigation cannot follow the user into another view and failures do not dr
     return dispatch(name, args);
   };
   ctx.stillHere = () => false;
-  await runActions({ ...defaultRule, saved: true }, ts, '', ctx);
+  await runActions({ ...defaultRule, unfollow: true, list: 'saved' }, ts, '', ctx);
   assert.deepEqual(
     calls.map(([name]) => name),
     ['updateThreadSubscription'],
@@ -128,10 +152,7 @@ test('a shortcut survives async checks, waits for success and never leaks into t
   const { ctx, calls } = fixture();
   let patch: any, keydown: any;
   const scope = new AbortController();
-  const rules: Rule[] = [
-    { ...defaultRule, navigation: 'stay' },
-    { ...emptyRule, saved: true },
-  ];
+  const rules: Rule[] = [defaultRule, { ...emptyRule, list: 'saved' }];
   const editor = { parentElement: {} };
   const input = {
     getInputRef: () => ({ container: { contains: () => true } }),
@@ -197,12 +218,12 @@ test('a shortcut survives async checks, waits for success and never leaks into t
   await setImmediate();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['updateThreadSubscription'],
+    ['closeFlexpane'],
   );
   await submit();
   await setImmediate();
   assert.deepEqual(
     calls.map(([name]) => name),
-    ['updateThreadSubscription', 'addSavedMessage'],
+    ['closeFlexpane', 'addSavedMessage'],
   );
 });
