@@ -10,6 +10,7 @@ export const validNames = {
 export const descriptions = {
   "": "Close the fence block",
   "+": "Close the sub-fence block",
+  "&": "Another of the last element, in a group",
   context: "Small grey text",
   collapse: "Collapsible section, starts closed",
   expand: "Collapsible section, starts open",
@@ -19,11 +20,12 @@ export const descriptions = {
   "+desktop": "Content that will only appear on desktop",
   "+ios": "Content that will only appear on IOS",
   "+android": "Content that will only appear on Android",
-  card: "A 'card'",
+  card: "Text &/or an image in a bubble layout",
   "+title": "The title of the card",
   "+image": "The URL of an image to display",
   "+subtext": "Text shown below the body",
-};
+}
+export const groupable = ["card"]
 
 
 function parseChangeBlocks(blocks, type) {
@@ -67,6 +69,16 @@ function parseChangeBlocks(blocks, type) {
   }
 }
 
+function groupBlocks(group, type) {
+  const flat = () => group.flatMap(blocks => parseChangeBlocks(blocks, type))
+  switch (type.toLowerCase()) {
+    case "card":
+      return [{ type: "carousel", elements: flat() }]
+    default:
+      return flat()
+  }
+}
+
 const EMPTY = "\u200B"
 const EMPTY_RICH_TEXT_ELMS = [{ type: "rich_text_section", elements: [{ type: "text", text: EMPTY }] }]
 function ensureNotEmpty(blocks) {
@@ -85,17 +97,29 @@ export function parseSendBlocks(blocks, fenceRe) {
   var end = []
   var buildout = {}
   var out = []
+  let group = []
   var fenced = ""
   let key = ''
   function finish(next) {
-    const isSub = next && next[0] === '+'
+    var isGroup = false
+    if (next === '&') {
+      isGroup = groupable.includes(fenced)
+      next = isGroup ? fenced : ""
+    }
+    const isSub = next[0] === '+'
     if (fenced) {
       if (out.length) (buildout[key] ??= []).push(...out)
       if (isSub) key = next.slice(1)
       else {
-        end.push(...parseChangeBlocks(buildout, fenced))
+        group.push(buildout)
         buildout = {}
         key = ''
+        if (!isGroup) {
+          end.push(...(group.length > 1
+            ? groupBlocks(group, fenced)
+            : parseChangeBlocks(group[0], fenced)))
+          group = []
+        }
       }
     } else {
       end.push(...out)
@@ -169,10 +193,12 @@ export function getSuggestions(quill, fenceRe) {
     if (!m2) continue;
     const nam = m2[1].trim().toLowerCase();
     if (!nam) fenced = null;
-    else if (nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
+    else if (nam !== '&' && nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
   }
 
-  const allowed = ['', ...(fenced !== null? ['+'] : []),
+  const allowed = ['',
+    ...(fenced !== null && groupable.includes(fenced)? ['&'] : []),
+    ...(fenced !== null? ['+'] : []),
     ...(validNames[fenced] ?? []).map(k => '+'+k),
     ...Object.keys(validNames)]
   return { remove: m[1].length, items: allowed.filter(k => k.startsWith(sofar)) }

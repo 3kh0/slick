@@ -1,4 +1,4 @@
-import { validNames } from './parse.ts'
+import { validNames, groupable } from './parse.ts'
 
 const MARK = "data-fenced";
 export const EDITOR_CSS = `
@@ -16,7 +16,10 @@ export function markFences(editor, fenceRe) {
     const m = fenceRe.exec(el.textContent);
     if (m) {
       const nam = m[1].trim().toLowerCase()
-      if (!nam) {
+      if (nam === '&') {
+        if (!fenced || !groupable.includes(fenced)) type = "error"
+        else type = "normal"
+      } else if (!nam) {
         if (!fenced) { type = "error" }
         else { fenced = null }
       } else if ((nam[0] === '+' && !fenced) || (nam[0] !== '+' && !Object.hasOwn(validNames, nam))) {
