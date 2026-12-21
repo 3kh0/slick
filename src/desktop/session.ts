@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { session } from 'electron';
 import { createAssetReader } from './assetReader.ts';
-import { EDITOR_SCHEME, editorHtml, MONACO_URL_PREFIX } from './windows/cssEditor.ts';
 
 export const SLICK_SCHEME = 'slick';
+const EDITOR_SCHEME = 'slick-editor';
+const MONACO_URL_PREFIX = '/monaco-0.58.0/vs/';
 
 /** Must be called before app is ready. */
 export function privilegedSchemes(): Electron.CustomScheme[] {
@@ -31,11 +32,15 @@ export function privilegedSchemes(): Electron.CustomScheme[] {
 }
 
 let bundleCandidates: string[] = [];
+let cachedAppUrl: string | null = null;
 
 export function appUrl(): string {
+  if (cachedAppUrl && !process.env.SLICK_HOT) return cachedAppUrl;
   for (const bundle of bundleCandidates) {
     try {
-      return `slick://app/slick.js?v=${Math.trunc(statSync(bundle).mtimeMs)}`;
+      const url = `slick://app/slick.js?v=${Math.trunc(statSync(bundle).mtimeMs)}`;
+      if (!process.env.SLICK_HOT) cachedAppUrl = url;
+      return url;
     } catch {}
   }
   return 'slick://app/slick.js';
@@ -59,6 +64,7 @@ const notFound = () => new Response('Not found', { status: 404 });
 export function setupSession(dirs: string[], preloadPath?: string) {
   const candidates = dirs.map((dir) => path.join(dir, 'slick.js'));
   bundleCandidates = candidates;
+  cachedAppUrl = null;
   const monacoDirs = dirs.map((dir) => path.join(dir, 'monaco'));
   const readAsset = createAssetReader(false);
 
@@ -95,6 +101,7 @@ export function setupSession(dirs: string[], preloadPath?: string) {
 
     if (url.hostname !== 'editor') return notFound();
     if (file === '' || file === 'index.html') {
+      const { editorHtml } = await import('./windows/cssEditor.ts');
       return new Response(editorHtml(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
 

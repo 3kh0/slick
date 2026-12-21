@@ -1,12 +1,13 @@
 // Boot order: stage Slack update -> find Slack -> preflight -> patch electron
 // (patch.ts) -> require Slack's asar.
 
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, protocol, shell } from 'electron';
-import { broadcast, setupBridge, setupDiagnosticsBridge, setupUpdaterBridge } from './bridge.js';
+import { broadcast, setBootSettingsCache, setupBridge, setupDiagnosticsBridge, setupUpdaterBridge } from './bridge.js';
 import { mainPlugins, pluginMeta } from './mainPlugins.generated.js';
 import {
   bootMainPlugins,
@@ -18,11 +19,8 @@ import {
   interceptAccountSignIn,
   accountNavigation,
 } from './pluginHost.js';
-import { watchHotUpdates } from './hot.js';
-import { applyAppIcon, applyWindowIcon, defaultAppIcon } from './appIcon.js';
 import { devLabel, labelWindow } from './devLabel.ts';
-import { refreshInstalledIcons } from './iconRefresh.js';
-import { readStoredSettings, watchSettings } from './settingsFile.js';
+import { readBootSettings, readStoredSettings, watchSettings } from './settingsFile.js';
 import { applyPatches, setMenuHandlers } from './patch.js';
 import { inBackground, keepInBackground } from './background.ts';
 import {
@@ -34,18 +32,15 @@ import {
   slackVersion,
 } from './slackFinder.js';
 import { privilegedSchemes, setupSession } from './session.js';
-import { createSlackUpdater } from './slackUpdater.js';
-import { createUpdater, RELEASES_URL } from './updater.js';
-import { prepareLinuxArm64Natives, prepareWindowsNatives } from './windowsNatives.js';
-import { downloadLinuxArm64Slack } from './linuxArm64Slack.js';
-import { createCookieLogin } from './windows/cookieLogin.js';
-import { loginWithCookies } from './cookieLogin.js';
+import type { SlackUpdater } from './slackUpdater.js';
+import type { Updater } from './updater.js';
 import { allowMediaKeys } from './mediaKeys.js';
 import { focusClientWindow, openSettings } from './openSettings.js';
-import { configDir } from './paths.js';
+import { configDir, settingsDir } from './paths.js';
 import { markCodeHealthy, readShell } from './codeBoot.ts';
-import { pruneCode } from './codePack.ts';
 import { clearStaleProfileLock } from './profileLock.ts';
+
+const RELEASES_URL = 'https://github.com/3kh0/slick/releases';
 
 const cjsRequire = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,16 +94,23 @@ const build = typeof __SLICK_BUILD__ === 'number' ? __SLICK_BUILD__ : 0;
 // Set by boot.ts when this main.js came from a code-only update.
 const codeBuild = Number(process.env.SLICK_CODE_BUILD) || 0;
 
-// Before findSlackAsar: this can replace the bundle it resolves. Uses the pinned
-// Slack, not always /Applications.
-const slackUpdater = createSlackUpdater({ version, slackApp: macSlackApp() });
-slackUpdater.applyStagedIfAny();
+// Before findSlackAsar: this can replace the bundle it resolves. Only load
+// slackUpdater eagerly when a staged macOS update is actually waiting on disk.
+let slackUpdaterPromise: Promise<SlackUpdater> | null = null;
+const getSlackUpdater = () =>
+  (slackUpdaterPromise ??= import('./slackUpdater.js').then(({ createSlackUpdater }) =>
+    createSlackUpdater({ version, slackApp: macSlackApp() }),
+  ));
+if (process.platform === 'darwin' && fs.existsSync(path.join(settingsDir(), 'slack-staging', 'staged.json'))) {
+  (await getSlackUpdater()).applyStagedIfAny();
+}
 
 const slackAsar = findSlackAsar();
 
 if (!slackAsar && process.platform === 'linux' && process.arch === 'arm64' && !process.env.SLICK_SLACK_RESOURCES) {
   app.whenReady().then(async () => {
     try {
+      const { downloadLinuxArm64Slack } = await import('./linuxArm64Slack.js');
       await downloadLinuxArm64Slack();
       app.relaunch();
       app.exit(0);
@@ -147,7 +149,7 @@ if (!slackAsar && process.platform === 'linux' && process.arch === 'arm64' && !p
     electron: slackElectronVersion(slackAsar),
     installKind: slackInstallKind(slackAsar),
   }));
-  startSlack(slackAsar);
+  await startSlack(slackAsar);
 }
 
 /** Slack's native modules only load under a matching Electron major. */
@@ -225,7 +227,7 @@ function askLaunchAnyway(asar: string, slackElectron: string, mismatch: { ours: 
   });
 }
 
-function startSlack(asar: string) {
+async function startSlack(asar: string) {
   const slackElectron = slackElectronVersion(asar);
   const mismatch = electronMajorMismatch(slackElectron);
   if (mismatch) {
@@ -234,10 +236,12 @@ function startSlack(asar: string) {
   }
 
   if (process.platform === 'linux' && process.arch === 'arm64') {
+    const { prepareLinuxArm64Natives } = await import('./windowsNatives.js');
     prepareLinuxArm64Natives(asar, slickResourcesPath);
   }
   if (process.platform === 'win32') {
     try {
+      const { prepareWindowsNatives } = await import('./windowsNatives.js');
       if (prepareWindowsNatives(asar)) console.log('[slick] mirrored Slack native modules');
     } catch (error) {
       // Slack's own require() reports the failure that matters, if any.
@@ -247,13 +251,23 @@ function startSlack(asar: string) {
 
   // Before app-ready: privileged schemes and switches must register that early.
   registerMainPlugins(mainPlugins, pluginMeta);
+  const rawSettings = readBootSettings();
+  setBootSettingsCache(rawSettings);
   // Null means the file didn't parse: keep defaults rather than obey a damaged file.
-  const stored = readStoredSettings();
+  const stored = rawSettings !== undefined ? readStoredSettings(rawSettings) : null;
   if (stored) updateSettings(stored);
   bootMainPlugins();
 
   // Packaged builds carry the icon in the bundle, exe or .desktop entry; a bare Electron binary shows Electron's.
-  if (!app.isPackaged) app.on('browser-window-created', (_event, window) => applyWindowIcon(window, defaultAppIcon()));
+  let appIconPromise: Promise<typeof import('./appIcon.js')> | null = null;
+  const getAppIcon = () => (appIconPromise ??= import('./appIcon.js'));
+  if (!app.isPackaged) {
+    app.on('browser-window-created', (_event, window) => {
+      void getAppIcon().then(({ applyWindowIcon, defaultAppIcon }) => {
+        if (!window.isDestroyed()) applyWindowIcon(window, defaultAppIcon());
+      });
+    });
+  }
   const label = devLabel(app.isPackaged);
   const onWindow = (window: Electron.BrowserWindow) => {
     if (label) labelWindow(window, label, process.platform);
@@ -265,11 +279,21 @@ function startSlack(asar: string) {
   setupPluginRpc();
 
   // patch.ts no-ops Slack's autoUpdater, so Slick updates both itself and Slack.
-  const updater = createUpdater({ version, build, resources: slickResourcesPath });
-  setupUpdaterBridge(updater);
-  const cookieLogin = createCookieLogin(path.join(__dirname, 'cookieLoginPreload.js'), (target, value) =>
-    loginWithCookies(target, value, accountNavigation.navigate),
-  );
+  let updaterPromise: Promise<Updater> | null = null;
+  const getUpdater = () =>
+    (updaterPromise ??= import('./updater.js').then(({ createUpdater }) =>
+      createUpdater({ version, build, resources: slickResourcesPath }),
+    ));
+  setupUpdaterBridge(getUpdater);
+  let cookieLoginPromise: Promise<ReturnType<typeof import('./windows/cookieLogin.js').createCookieLogin>> | null =
+    null;
+  const getCookieLogin = () =>
+    (cookieLoginPromise ??= Promise.all([import('./windows/cookieLogin.js'), import('./cookieLogin.js')]).then(
+      ([{ createCookieLogin }, { loginWithCookies }]) =>
+        createCookieLogin(path.join(__dirname, 'cookieLoginPreload.js'), (target, value) =>
+          loginWithCookies(target, value, accountNavigation.navigate),
+        ),
+    ));
   setMenuHandlers({
     openSettings: () => {
       if (!openSettings(BrowserWindow.getAllWindows(), BrowserWindow.getFocusedWindow())) {
@@ -280,11 +304,9 @@ function startSlack(asar: string) {
         });
       }
     },
-    checkForUpdates: () => void updater.manualCheckForUpdates(),
-    cookieLogin: () => cookieLogin.open(),
+    checkForUpdates: () => void getUpdater().then((u) => u.manualCheckForUpdates()),
+    cookieLogin: () => void getCookieLogin().then((cl) => cl.open()),
   });
-  updater.scheduleUpdateChecks();
-  slackUpdater.scheduleChecks();
   if (codeBuild) {
     app.once('browser-window-created', (_event, win) => {
       win.webContents.once('did-finish-load', () => markCodeHealthy(codeBuild));
@@ -296,26 +318,37 @@ function startSlack(asar: string) {
       codeBuild ? [__dirname, slickResourcesPath] : [slickResourcesPath, __dirname],
       path.join(__dirname, 'preload.js'),
     );
-    try {
-      pruneCode(readShell(slickResourcesPath));
-    } catch (error) {
-      console.error('[slick] could not clean up installed code:', error);
-    }
-    if (process.env.SLICK_HOT) watchHotUpdates(path.join(__dirname, 'hot'));
-    void refreshInstalledIcons(slickResourcesPath, app.isPackaged);
-    if (!app.isPackaged) applyAppIcon(defaultAppIcon());
     await readyMainPlugins();
-    watchSettings((text, settings) => {
-      updateSettings(settings);
-      broadcast('slick:settings-changed', text);
-    });
+    const deferred = setTimeout(() => {
+      void getUpdater().then((u) => u.scheduleUpdateChecks());
+      void getSlackUpdater().then((u) => u.scheduleChecks());
+      void import('./codePack.ts')
+        .then(({ pruneCode }) => pruneCode(readShell(slickResourcesPath)))
+        .catch((error) => console.error('[slick] could not clean up installed code:', error));
+      if (process.env.SLICK_HOT) {
+        void import('./hot.js').then(({ watchHotUpdates }) => watchHotUpdates(path.join(__dirname, 'hot')));
+      }
+      if (app.isPackaged) {
+        void import('./iconRefresh.js').then(({ refreshInstalledIcons }) =>
+          refreshInstalledIcons(slickResourcesPath, true),
+        );
+      } else {
+        void getAppIcon().then(({ applyAppIcon, defaultAppIcon }) => applyAppIcon(defaultAppIcon()));
+      }
+      watchSettings((text, settings) => {
+        setBootSettingsCache(text);
+        updateSettings(settings);
+        broadcast('slick:settings-changed', text);
+      });
+    }, 1500);
+    deferred.unref();
   });
 
   process.on('uncaughtException', (error) => console.error('[slick] uncaught exception:', error));
   process.on('unhandledRejection', (reason) => console.error('[slick] unhandled rejection:', reason));
 
   console.log(
-    `[slick] ${version} (Electron ${process.versions.electron}) loading Slack ${slackVersion(asar) || '?'} (Electron ${slackElectron || '?'}) from ${asar}`,
+    `[slick] ${version} (Electron ${process.versions.electron}) loading Slack (Electron ${slackElectron || '?'}) from ${asar}`,
   );
 
   try {

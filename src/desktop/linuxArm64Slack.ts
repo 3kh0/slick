@@ -10,10 +10,10 @@ import { pipeline } from 'node:stream/promises';
 import { net } from 'electron';
 import { settingsDir } from './paths.js';
 import { slackDesktopUtilsPrebuildUrl } from './linuxArm64Natives.js';
+import { downloadedSlackResources, LINUX_ARM64_SLACK_VERSION } from './linuxArm64SlackPaths.js';
 
-export const LINUX_ARM64_SLACK_VERSION = '4.52.155';
+export { downloadedSlackResources, LINUX_ARM64_SLACK_VERSION };
 const root = () => path.join(settingsDir(), 'linux-arm64-slack');
-export const downloadedSlackResources = () => path.join(root(), LINUX_ARM64_SLACK_VERSION);
 
 async function download(url: string, dest: string): Promise<void> {
   const response = await net.fetch(url);
