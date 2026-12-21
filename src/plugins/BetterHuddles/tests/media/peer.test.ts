@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { encodePeerMessage, decodePeerMessage, peerChannel, isGif } from '../../media/peer.ts';
+import { isGif } from '../../media/giphy.ts';
+import { encodePeerMessage, decodePeerMessage, peerChannel } from '../../media/peer.ts';
 
 it('matches Slack’s mute request and standard reaction field numbers', () => {
   const data = encodePeerMessage('A', { kind: 'mute', target: 'B' });

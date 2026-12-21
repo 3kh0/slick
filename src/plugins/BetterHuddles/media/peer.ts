@@ -1,3 +1,4 @@
+import { isGif } from './giphy.ts';
 import type { AudioVideoFacade } from './chimeSdk.ts';
 import { slackUserIdFromExternalId } from './mediaSession.ts';
 import { bytesField, fields, stringField, textField } from './proto.ts';
@@ -7,21 +8,6 @@ export type Reaction = { kind: 'emoji' | 'gif'; value: string };
 export type PeerMessage = { kind: 'mute'; target: string } | Reaction;
 export type PeerEvent = { attendeeId: string; userId: string; message: PeerMessage };
 
-export function isGif(value: string) {
-  if (value.length > 1800) return false;
-  try {
-    const u = new URL(value);
-    return (
-      u.protocol === 'https:' &&
-      !u.username &&
-      !u.password &&
-      !u.port &&
-      /^(?:media\d*|i)\.giphy\.com$/i.test(u.hostname)
-    );
-  } catch {
-    return false;
-  }
-}
 function validReaction({ kind, value }: Reaction) {
   return kind === 'gif' ? isGif(value) : /^[a-z0-9_+-]{1,80}(?:::skin-tone-[2-6])?$/i.test(value);
 }

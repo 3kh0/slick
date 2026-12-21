@@ -1,4 +1,5 @@
-import { isGif, type Reaction } from '../media/peer.ts';
+import type { Reaction } from '../media/peer.ts';
+import { isGif } from '../media/giphy.ts';
 import { useHuddleUi, useCallState } from './context.ts';
 import type { DialogHandle } from './dialogs.ts';
 import { Icon } from './icons.tsx';
