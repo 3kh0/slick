@@ -18,6 +18,9 @@ let sel = 0
 let curEditor = null
 let curQuill = null
 let remove = 0
+let mpl = 7 // Max Popup Lines, set in the settings
+
+export function setMpl(newmpl) { mpl = newmpl }
 
 export function popupHide(editor?: any) {
   if (editor && editor !== curEditor) return;
@@ -50,10 +53,18 @@ function render() {
   if (!el) return;
   const doc = el.ownerDocument;
   el.textContent = "";
+  const mx = items.length-mpl-1
+  const hmpl = Math.floor(mpl/2)
+  const noti = mpl%2 == 0? sel - Math.ceil(mpl/2) : -1
   items.forEach((item, i) => {
     const row = doc.createElement("div");
     row.setAttribute(POP+"-row", "");
     row.setAttribute("role", "option");
+    row.style.display =
+      (i < mpl && sel < mpl && sel < i) ||
+      (i > mx && sel > mx && sel > i) ||
+      (i != noti && Math.abs(i - sel) <= hmpl)
+      ? '' : 'none';
     if (i === sel) row.setAttribute("data-active", "");
     const label = doc.createElement("strong");
     label.textContent = item;
@@ -65,7 +76,9 @@ function render() {
   });
   const tip = doc.createElement("div");
   tip.setAttribute(POP+"-tip", "");
-  tip.textContent = "↑↓ choose · Tab to insert · Esc to close";
+  tip.textContent = "↑↓ choose · Tab to insert · Esc to close" +
+    (items.length <= mpl? "" : ` · ${items.length} total options`)
+  ;
   el.appendChild(tip);
 }
 function place() {

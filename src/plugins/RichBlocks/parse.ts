@@ -28,7 +28,7 @@ export const descriptions = {
   button: "A clickable button linking to a url",
   "+url": "The URL the button will go to",
   "+hover": "Text on hover if url is not set",
-  "+style": "Change the style to `primary` or `danger`",
+  "+style": "Change the style to `primary` or `danger` (when has a url)",
   "+whitelist": "User mentions who are able to see the button. Not private!",
 }
 export const groupable = ["card", "button"]
@@ -86,7 +86,7 @@ function parseChangeBlocks(blocks, type) {
       const style = toPlain(blocks['style']??[])
       if (style === "primary" || style === "danger") btn['style'] = style
       const uids = toPlain(blocks['whitelist']??[]).match(/(?<=@)U[A-Z0-9]+/g)
-      if (uids.length) btn['visible_to_user_ids'] = uids
+      if (uids?.length) btn['visible_to_user_ids'] = uids
       return [{ type: "actions", elements: [btn] }]
     default:
       return blocks['']??[]

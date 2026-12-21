@@ -22,6 +22,14 @@ export const settings = {
     default: ";;;",
     maxLength: 16,
   },
+  mpl: {
+    type: 'number',
+    label: 'Maximum popup length',
+    description: "The maximum number of items that can be present in the popup at a time",
+    default: 7,
+    min: 3,
+    max: 20,
+  },
   /*context: {
     type: 'select',
     label: 'Context',

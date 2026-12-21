@@ -2,7 +2,7 @@ import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
 import { parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
-import { POPUP_CSS, popupHide, popupSync, popupHandleKey } from './popup.ts';
+import { POPUP_CSS, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
 
 const EDITOR = ".ql-editor";
 
@@ -23,6 +23,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   private getFenceRegex(flags) { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)$`, flags); }
 
   start() {
+    setMpl(this.config.mpl)
     this.api.setStyle(EDITOR_CSS + POPUP_CSS)
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
@@ -44,7 +45,10 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   }
 
 
-  onSettingsChange() { for (const e of this.editors.keys()) this.refresh(e); }
+  onSettingsChange() {
+    setMpl(this.config.mpl)
+    for (const e of this.editors.keys()) this.refresh(e);
+  }
 
   private track(doc) {
     if (this.docs.has(doc)) return;
