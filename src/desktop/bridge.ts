@@ -13,6 +13,7 @@ import { appUrl } from './session.js';
 import { readBootSettings, readStoredSettings } from './settingsFile.js';
 import type { createCssEditor } from './windows/cssEditor.js';
 import { inBackground } from './background.ts';
+import { saveSkeleton } from './skeleton.ts';
 
 const SETTINGS_FILE = 'settings.json';
 const USER_CSS_FILE = 'custom.css';
@@ -198,6 +199,10 @@ export function setupBridge() {
       appUrl: appUrl(),
       background: inBackground(),
     };
+  });
+
+  ipcMain.on('slick:boot-skeleton', (event, value: unknown) => {
+    if (isSlackClient(event.senderFrame)) saveSkeleton(settingsDir(), value);
   });
 
   ipcMain.handle('slick:rpc', (event, method: string, args: unknown[]) => {
