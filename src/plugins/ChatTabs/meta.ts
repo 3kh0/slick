@@ -13,6 +13,16 @@ export const settings = {
     default: false,
     description: 'Makes tabs skinnier to not clutter UI.',
   },
+  barPosition: {
+    type: 'select',
+    label: 'Tab bar position',
+    default: 'top',
+    options: [
+      { value: 'top', label: 'Full width, under the search bar' },
+      { value: 'chat', label: 'Above the chat' },
+    ],
+    description: 'Full width keeps the tabs in one place whether or not the sidebar is showing.',
+  },
   chatNavigation: {
     type: 'select',
     label: 'Opening a chat from Slack',
