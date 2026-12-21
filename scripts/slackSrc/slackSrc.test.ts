@@ -96,16 +96,13 @@ test('scanReferences follows loops and generics, and reports what it cannot reso
 
 test('a name counts as present only where it reads as code', () => {
   const { refs } = scanReferences(
-    "patchComponent('Tabs', r); patchComponent('Favicon', r); patchComponent('Presence', r); getThunkCreator('a$b');",
+    "patchComponent('Tabs', r); patchComponent('Icon', r); patchComponent('Presence', r); getThunkCreator('a$b');",
     'x.ts',
   );
-  const sources = [
-    'function Tabs(){}',
-    'x.displayName="a$b"; t("Changes: Presence"); group("Presence"); BaseFavicon()',
-  ];
+  const sources = ['function Tabs(){}', 'x.displayName="a$b"; t("Changes: Presence"); group("Presence"); BaseIcon()'];
   assert.deepEqual(
     missingReferences(refs, sources).map((r) => r.name),
-    ['Favicon', 'Presence'],
+    ['Icon', 'Presence'],
   );
 });
 
