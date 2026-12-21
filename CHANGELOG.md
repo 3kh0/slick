@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- BetterHuddles keeps the settings close button visible while scrolling and aligns the dropdown arrows.
+
 ## Build 177
 
 ### Fixed
