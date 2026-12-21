@@ -1,5 +1,6 @@
 import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
+import { unparseBlocks } from './unparse.ts';
 import { parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
 import { POPUP_CSS, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
@@ -18,16 +19,70 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   private editors = new Map();
   private docs = new Set();
   private raf = new Map<Element, number>();
+  private drop = new Set<string>();
+
+  private mrkdwnToDelta?: (state: unknown, text: string) => { ops: any[] };
 
   get fence() { return String(this.config.fence ?? "").trim() || ";;;"; }
-  private getFenceRegex(flags) { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)$`, flags); }
+  private getFenceRegex(flags) { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)(?:\n|$)`, flags); }
 
   start() {
+    this.api.waitForExport<any>((e: any) => typeof e === "function" && e.name === "convertMrkdwnToDelta")
+      .then((fn) => { this.mrkdwnToDelta = fn; });
     setMpl(this.config.mpl)
     this.api.setStyle(EDITOR_CSS + POPUP_CSS)
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
-      return parseSendBlocks(blocks, this.getFenceRegex('gmi'));
+      const kept = blocks.filter((b) => !this.drop.has(b.block_id));
+      return parseSendBlocks(kept, this.getFenceRegex('gmi'));
+    });
+    this.api.patchComponent("BaseEditMessage", (Original) => (props) => {
+      const ref = React.useRef(null);
+      React.useEffect(() => {
+
+        const values = [props, props.message, props.item].flatMap((o) => Object.values(o ?? {}));
+        const find = (re) => values.find((v) => typeof v === "string" && re.test(v)) as string | undefined;
+
+        const ts = find(/^\d{9,11}\.\d{6}$/);
+        const channel = find(/^[CDG][A-Z0-9]{6,}$/);
+        const blocks = this.api.redux.getRawState()?.messages?.[channel]?.[ts]?.blocks;
+
+        if (!blocks?.some((b) => b.type !== "rich_text")) return;
+        if (!this.mrkdwnToDelta) return;
+        const state = this.api.redux.getRawState();
+        const parse = (text: string) => this.mrkdwnToDelta!(state, text).ops;
+        const ops = unparseBlocks(blocks, this.fence, parse);
+        if (!ops) return;
+
+        let quill;
+        const fill = () => queueMicrotask(() => {
+          quill.setContents(ops, "user");
+          blocks.forEach((b) => { if (b.type !== "rich_text") this.drop.add(b.block_id); });
+        });
+
+        const check = () => {
+          const ed = ref.current.querySelector(EDITOR);
+          quill = ed && this.quillOf(ed);
+          if (!quill) return;  // Not found
+          observer.disconnect();  // Found
+
+          const expectsText = blocks.some((b) => b.type === "rich_text");
+          if (quill.getText().trim() || !expectsText) fill();
+            else quill.once("text-change", fill);
+        };
+
+        const observer = new MutationObserver(check);
+        observer.observe(ref.current, { childList: true, subtree: true });
+        check();  // In case it already exists
+
+        return () => {
+          observer.disconnect();
+          quill?.off("text-change", fill);
+        };
+      }, []);
+
+      return React.createElement("div", { ref, style: { display: "contents" } },
+        React.createElement(Original, { ...props }));
     });
 
     this.track(document);

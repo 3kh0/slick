@@ -5,7 +5,7 @@ export const id = 'RichBlocks';
 export const pluginName = 'Rich Blocks';
 export const description = 'Add rich blocks of content to your messages!';
 export const category: PluginCategory = 'composer';
-export const requiredAPIs = ["onMessageSendBlocks"];
+export const requiredAPIs = ["onMessageSendBlocks", "redux"];
 export const defaultEnabled = false;
 
 const OPTS = [

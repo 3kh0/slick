@@ -7,6 +7,8 @@ export const validNames = {
   client: ["desktop", "ios", "android"],
   card: ["title", "subtitle", "image", "subtext"],
   button: ["url", "hover", "style", "whitelist"],
+
+  json: []
 }
 export const descriptions = {
   "": "Close the fence block",
@@ -30,6 +32,8 @@ export const descriptions = {
   "+hover": "Text on hover if url is not set",
   "+style": "Change the style to `primary` or `danger` (when has a url)",
   "+whitelist": "User mentions who are able to see the button. Not private!",
+
+  json: "Custom block JSON"
 }
 export const groupable = ["card", "button"]
 
@@ -88,6 +92,13 @@ function parseChangeBlocks(blocks, type) {
       const uids = toPlain(blocks['whitelist']??[]).match(/(?<=@)U[A-Z0-9]+/g)
       if (uids?.length) btn['visible_to_user_ids'] = uids
       return [{ type: "actions", elements: [btn] }]
+    case "json":
+      let data;
+      try { data = JSON.parse(toPlain(blocks['']??[])) }
+      catch { return [] }
+      if (Array.isArray(data)) return data
+      if (data.blocks) return data.blocks
+      return [data]
     default:
       return blocks['']??[]
   }
