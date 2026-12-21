@@ -1002,10 +1002,12 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip-document, .sbh-pip-document body { background: transparent !important; }
 .sbh-pip-document .sbh-pip { border-radius: 16px; }
 .sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
-.sbh-pip-media .sbh-speaker { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; }
-.sbh-pip-media .sbh-stage { position: absolute; inset: 0; }
-.sbh-pip .sbh-card { border-radius: 0; background: transparent; box-shadow: none; }
-.sbh-pip .sbh-card, .sbh-pip .sbh-speaker { cursor: grab; }
+.sbh-pip-media .sbh-mini, .sbh-pip-media .sbh-stage { position: absolute; inset: 0; }
+.sbh-pip .sbh-card { height: 56px; padding: 0 10px 0 6px; border-radius: 0; background: transparent; box-shadow: none; }
+.sbh-pip .sbh-card-controls { padding: 0 10px 10px; }
+.sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
+/* Room above the controls in the small window, so the More menu doesn't scroll. */
+.sbh-pip .sbh-card-controls .sbh-menu { right: 10px; max-height: min(420px, calc(100vh - 66px)); }
 .sbh-dock {
   position: absolute;
   z-index: 999;
@@ -1030,8 +1032,10 @@ export const CALL_WINDOW_CSS = `
 .sbh-dock .sbh-card { height: 52px; gap: 6px; padding: 0 0 0 2px; background: transparent; box-shadow: none; }
 .sbh-dock .sbh-card-main { gap: 8px; }
 .sbh-dock .sbh-card-action { width: 32px; height: 32px; border-radius: 9px; }
-/* Edge to edge across the card; the dock's padding only frames the row below. */
-.sbh-dock .sbh-speaker { aspect-ratio: 16 / 9; margin: -6px -6px 0; border-radius: 16px 16px 0 0; }
+.sbh-dock .sbh-card-controls { padding: 0 2px 2px; }
+.sbh-dock .sbh-card-controls .sbh-menu { right: 2px; }
+/* Edge to edge across the card; the dock's padding only frames the rows below. */
+.sbh-dock .sbh-mini { aspect-ratio: 16 / 9; margin: -6px -6px 0; border-radius: 16px 16px 0 0; }
 .sbh-card {
   display: flex;
   align-items: center;
@@ -1085,6 +1089,15 @@ export const CALL_WINDOW_CSS = `
   background: color-mix(in srgb, var(--sbh-danger) 28%, var(--sbh-stage-bg));
   color: color-mix(in srgb, var(--sbh-danger) 55%, var(--sbh-control-text));
 }
+.sbh-card-action--active, .sbh-card-action--active:hover:not(:disabled) { background: var(--sbh-control-text); color: var(--sbh-stage-bg); }
+.sbh-card-action--danger, .sbh-card-action--danger:hover:not(:disabled) { background: var(--sbh-danger); color: #ffffff; }
+.sbh-card-action--active:hover:not(:disabled), .sbh-card-action--danger:hover:not(:disabled) { filter: brightness(1.12); }
+.sbh-card-action[aria-expanded="true"] { background: var(--sbh-control-hover); }
+.sbh-card-controls { position: relative; display: flex; flex: none; gap: 6px; }
+.sbh-card-controls > *, .sbh-card-controls .sbh-card-action { flex: 1; min-width: 0; }
+.sbh-card-controls .sbh-card-action { width: auto; height: 36px; border-radius: 10px; }
+/* More's menu lines up with the row's end, not the button. */
+.sbh-card-controls .sbh-menu-anchor { position: static; }
 .sbh-avatar {
   position: relative;
   display: grid;
@@ -1102,15 +1115,39 @@ export const CALL_WINDOW_CSS = `
 .sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
 .sbh-card .sbh-avatar { margin: 4px; }
 .sbh-card--expanded .sbh-card-main { padding-left: 8px; }
-.sbh-speaker {
+/* The card's small view: one share, or up to four people in a 2×2 grid, the third spanning the bottom row. */
+.sbh-mini {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 4px;
+  overflow: hidden;
+  background: var(--sbh-stage-bg);
+}
+.sbh-mini:not(.sbh-mini--1) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sbh-mini--3 > :last-child { grid-column: span 2; }
+.sbh-mini-cell {
   position: relative;
   display: grid;
   place-items: center;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border-radius: 10px;
   background: var(--sbh-tile-bg);
 }
-.sbh-speaker .sbh-video { position: absolute; inset: 0; }
+.sbh-mini-cell .sbh-video { position: absolute; inset: 0; }
+.sbh-mini:not(.sbh-mini--1) .sbh-mini-cell:not(.sbh-mini-cell--share) .sbh-video { object-fit: cover; }
+.sbh-mini-cell--speaking::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 3px var(--sbh-speaking-ring);
+  pointer-events: none;
+}
+.sbh-mini-more { background: var(--sbh-control-bg); color: var(--sbh-control-text); font-size: 15px; font-weight: 700; }
+.sbh-mini:not(.sbh-mini--1) .sbh-speaker-name { left: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 1px 6px; border-radius: 5px; font-size: 11px; }
 .sbh-speaker-name {
   position: absolute;
   left: 8px;

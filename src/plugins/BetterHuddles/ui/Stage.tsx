@@ -13,6 +13,7 @@ import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
 import { StageTile } from './StageTile.tsx';
+import { useElementSize } from './useElementSize.ts';
 
 const TILE_GAP = 12;
 
@@ -35,22 +36,6 @@ function Connecting() {
       <span>Huddle in {conversationLabel(state.channelId)}</span>
     </div>
   );
-}
-
-function useElementSize(ref: React.RefObject<HTMLElement | null>) {
-  const [size, setSize] = React.useState({ width: 0, height: 0 });
-  React.useLayoutEffect(() => {
-    const element = ref.current;
-    const view = element?.ownerDocument.defaultView;
-    if (!element || !view) return;
-    // Pop-outs must observe outside the main window's resize hold.
-    const observer = new view.ResizeObserver(([observed]) => {
-      setSize({ width: observed.contentRect.width, height: observed.contentRect.height });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return size;
 }
 
 interface TileRenderer {

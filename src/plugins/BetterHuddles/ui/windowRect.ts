@@ -11,9 +11,9 @@ export interface WindowRect extends Size {
   top: number;
 }
 
-/** The huddle card on its own. */
-export const PIP_CARD_SIZE: Size = { width: 380, height: 64 };
-export const PIP_MIN_EXPANDED: Size = { width: 320, height: 240 };
+/** The huddle card on its own: who's talking, and a row of controls. */
+export const PIP_CARD_SIZE: Size = { width: 380, height: 102 };
+export const PIP_MIN_EXPANDED: Size = { width: 320, height: 280 };
 const PIP_DEFAULT_EXPANDED: Size = { width: 480, height: 360 };
 /** From this size up, expanded picture in picture shows everyone instead of one speaker. */
 export const PIP_GRID_SIZE: Size = { width: 640, height: 420 };

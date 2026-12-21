@@ -4,12 +4,9 @@ import { Captions } from './Captions.tsx';
 import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callText.ts';
 import { type SidebarPage, useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
-import { HuddleCard, SpeakerView } from './HuddleCard.tsx';
-import type { CallDialogs, DialogHandle } from './dialogs.ts';
-import { HuddleTopic } from './HuddleTopic.tsx';
+import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { InvitePeople } from './InvitePeople.tsx';
-import { SettingsDialog, type SettingsHandle } from './SettingsDialog.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Stage } from './Stage.tsx';
@@ -21,7 +18,6 @@ import { pipShowsGrid } from './windowRect.ts';
 // A press that moves less than this is a click on the card, not a drag.
 const DRAG_THRESHOLD = 4;
 const DURATION_TICK_MS = 15_000;
-const NOTICE_MS = 6_000;
 
 /**
  * Picture in picture moves its own window: a press on the card only becomes a
@@ -30,7 +26,8 @@ const NOTICE_MS = 6_000;
 function useWindowDrag(view: Window, onMoved: () => void) {
   const dragged = React.useRef(false);
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('.sbh-card-action, .sbh-stage, dialog')) return;
+    if (event.button !== 0 || (event.target as Element).closest('.sbh-card-action, .sbh-menu, .sbh-stage, dialog'))
+      return;
     const start = { x: event.screenX, y: event.screenY, left: view.screenX, top: view.screenY };
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
@@ -132,25 +129,6 @@ function useNow(intervalMs: number, active: boolean): number {
   return now;
 }
 
-/** A control failure (camera blocked, picker cancelled…), shown briefly in the window and kept in the log. */
-function useNotice(log: CallLog) {
-  const [notice, setNotice] = React.useState('');
-  React.useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  const report = React.useCallback(
-    (prefix: string, error: unknown) => {
-      const message = `${prefix}: ${(error as Error)?.message ?? String(error)}`;
-      log.add('warn', message);
-      setNotice(message);
-    },
-    [log],
-  );
-  return { notice, report };
-}
-
 function CallFailure({ message, log, onClose }: { message: string; log: CallLog; onClose: () => void }) {
   return (
     <div className="sbh-failure" role="alert">
@@ -231,22 +209,6 @@ function WindowHeader({ children }: { children?: React.ReactNode }) {
   );
 }
 
-/** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */
-function useCallDialogs() {
-  const invite = React.useRef<DialogHandle>(null);
-  const topic = React.useRef<DialogHandle>(null);
-  const settings = React.useRef<SettingsHandle>(null);
-  const dialogs = React.useMemo<CallDialogs>(
-    () => ({
-      invite: () => invite.current?.open(),
-      topic: () => topic.current?.open(),
-      settings: (section) => settings.current?.open(section),
-    }),
-    [],
-  );
-  return { dialogs, invite, topic, settings };
-}
-
 function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: boolean) {
   React.useEffect(() => {
     const element = ref.current;
@@ -320,22 +282,9 @@ function useLeaveShortcut(view: Window) {
   }, [view, surface, call]);
 }
 
-function useCallDialogsMarkup(report: (prefix: string, error: unknown) => void) {
-  const state = useCallState();
-  const { dialogs, invite, topic, settings } = useCallDialogs();
-  const markup = state.status !== 'failed' && (
-    <>
-      <InvitePeople handle={invite} />
-      <HuddleTopic handle={topic} />
-      <SettingsDialog handle={settings} onControlError={report} />
-    </>
-  );
-  return { dialogs, markup };
-}
-
 /**
  * Picture in picture, in its own small window: the huddle card, which expands
- * into who's talking (everyone, once the window is big enough).
+ * into a small view of who's there (the full stage, once the window is big enough).
  */
 function PipWindow() {
   const { call, conversationLabel, document: uiDocument, fitPip, rememberPip } = useHuddleUi();
@@ -373,11 +322,18 @@ function PipWindow() {
           {pipShowsGrid(size) ? (
             <Stage onToggleSettings={() => dialogs.settings('video')} />
           ) : (
-            <SpeakerView source="pip" />
+            <MiniStage source="pip" />
           )}
         </div>
       )}
-      <HuddleCard expanded={expanded} onToggle={() => setExpanded(!expanded)} wasDragged={wasDragged} />
+      <HuddleCard
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        wasDragged={wasDragged}
+        dialogs={dialogs}
+        onControlError={report}
+        showMore={expanded}
+      />
       {markup}
     </section>
   );

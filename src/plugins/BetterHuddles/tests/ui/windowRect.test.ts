@@ -30,12 +30,12 @@ describe('initialPipRect', () => {
 });
 
 describe('resizePipRect', () => {
-  const card = { left: 900, top: 800, ...PIP_CARD_SIZE };
+  const card = { left: 900, top: 700, ...PIP_CARD_SIZE };
 
   it('expands upwards, keeping the card where it is', () => {
     assert.deepEqual(resizePipRect(card, { width: 480, height: 360 }, area), {
       left: 900,
-      top: 864 - 360,
+      top: 700 + PIP_CARD_SIZE.height - 360,
       width: 480,
       height: 360,
     });

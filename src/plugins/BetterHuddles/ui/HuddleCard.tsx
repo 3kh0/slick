@@ -1,8 +1,10 @@
 // The mini huddle card (picture in picture and the bottom of Slack's sidebar):
-// who's talking, how long you've been in, mute and open, and on click the
-// video of whoever is talking.
+// who's talking, how long you've been in, the main controls, and on click a
+// small view of who's in the call.
 
+import type { ToolbarButton } from '../meta.ts';
 import type { VideoTile } from '../media/mediaSession.ts';
+import { buildStageEntries, type StageEntry } from '../media/stageLayout.ts';
 import {
   avatarHue,
   callAttendees,
@@ -13,10 +15,14 @@ import {
   talkingTitle,
 } from './callText.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
-import { featuredVideoTile, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
+import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
+import type { CallDialogs } from './dialogs.ts';
+import { miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
 import { Icon } from './icons.tsx';
+import { useElementSize } from './useElementSize.ts';
 
 const STREAM_CHECK_MS = 1_000;
+const MINI_GAP = 4;
 
 function useNow(intervalMs: number, active: boolean): number {
   const [now, setNow] = React.useState(Date.now);
@@ -122,44 +128,93 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-/** Reports how tall the video is on screen, so Chime downloads only that much. */
-function useReportedHeight(ref: React.RefObject<HTMLElement | null>, source: string) {
-  const { call } = useHuddleUi();
-  React.useLayoutEffect(() => {
-    const element = ref.current;
-    const view = element?.ownerDocument.defaultView;
-    if (!element || !view) return;
-    const observer = new view.ResizeObserver(([entry]) => call.setVideoDisplayHeight(entry.contentRect.height, source));
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      call.setVideoDisplayHeight(0, source);
-    };
-  }, [call, ref, source]);
+interface MiniCellProps {
+  entry: StageEntry;
+  you: boolean;
+  speaking: boolean;
+  muted: boolean;
+  mirrorOwn: boolean;
+  avatarSize: number;
 }
 
-/** Who's talking, big: a screen share, their camera, any camera, or their photo. */
-export function SpeakerView({ source, avatarSize = 96 }: { source: string; avatarSize?: number }) {
-  const state = useCallState();
-  const { featured, speakers } = useFeaturedSpeaker();
-  const ref = React.useRef<HTMLDivElement>(null);
-  const tile = featuredVideoTile(state.tiles, featured, state.localUserId);
-  useReportedHeight(ref, source);
-  const subject = tile?.userId ?? featured;
-  const own = tile?.isLocal && !tile.isContent;
-  const mirrorOwn = useMirrorOwnVideo();
+function MiniCell({ entry, you, speaking, muted, mirrorOwn, avatarSize }: MiniCellProps) {
+  const share = entry.kind === 'video' && entry.tile.isContent;
+  const classes = ['sbh-mini-cell'];
+  if (share) classes.push('sbh-mini-cell--share');
+  else if (speaking) classes.push('sbh-mini-cell--speaking');
   return (
-    <div className="sbh-speaker" ref={ref}>
-      {tile ? (
-        <StreamVideo tile={tile} mirrored={Boolean(own && mirrorOwn)} />
+    <div className={classes.join(' ')}>
+      {entry.kind === 'video' ? (
+        <StreamVideo tile={entry.tile} mirrored={entry.tile.isLocal && !share && mirrorOwn} />
       ) : (
-        <Avatar userId={featured} size={avatarSize} speaking={Boolean(featured && speakers.includes(featured))} />
+        <Avatar userId={entry.userId} size={avatarSize} speaking={false} />
       )}
-      {subject && (
+      {entry.userId && (
         <span className="sbh-speaker-name">
-          {tile?.isContent && <Icon name="monitor-up" size={14} />}
-          <SpeakerName userId={subject} you={subject === state.localUserId} />
+          {share ? <Icon name="monitor-up" size={14} /> : muted && <Icon name="mic-off" size={12} />}
+          <SpeakerName userId={entry.userId} you={you} />
         </span>
+      )}
+    </div>
+  );
+}
+
+/** Who's in the call, small: someone else's screen share, or up to four people (cameras first) and a count of the rest. */
+export function MiniStage({ source }: { source: string }) {
+  const { call } = useHuddleUi();
+  const state = useCallState();
+  const mirrorOwn = useMirrorOwnVideo();
+  const ref = React.useRef<HTMLDivElement>(null);
+  const size = useElementSize(ref);
+  // Chime forgets a speaker once everyone's quiet; the last slot keeps them until someone else talks.
+  const lastSpeaker = React.useRef<string | null>(null);
+  if (state.activeSpeaker && state.activeSpeaker !== state.localAttendeeId) lastSpeaker.current = state.activeSpeaker;
+  const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
+  const entries = state.status === 'connected' ? buildStageEntries(state.tiles, state.attendees, local) : [];
+  const view = miniView(entries, lastSpeaker.current);
+  const count = view.kind === 'share' ? 1 : Math.max(1, view.cells.length + (view.more ? 1 : 0));
+  const columns = count > 1 ? 2 : 1;
+  const rows = count > 2 ? 2 : 1;
+  const cellWidth = (size.width - (columns - 1) * MINI_GAP) / columns;
+  const cellHeight = Math.max(0, (size.height - (rows - 1) * MINI_GAP) / rows);
+  const avatarSize = Math.round(Math.min(96, Math.max(24, Math.min(cellWidth, cellHeight) * 0.5)));
+
+  // Only download as much resolution as a cell shows; nothing once it's gone.
+  React.useEffect(() => call.setVideoDisplayHeight(cellHeight, source), [call, cellHeight, source]);
+  React.useEffect(() => () => call.setVideoDisplayHeight(0, source), [call, source]);
+
+  const isLocal = (entry: StageEntry) =>
+    entry.attendeeId ? entry.attendeeId === state.localAttendeeId : entry.userId === state.localUserId;
+  const cell = (entry: StageEntry) => (
+    <MiniCell
+      key={entry.key}
+      entry={entry}
+      you={isLocal(entry)}
+      speaking={
+        entry.attendeeId
+          ? state.speakingAttendees.has(entry.attendeeId)
+          : Boolean(entry.userId && state.speaking.has(entry.userId))
+      }
+      muted={isLocal(entry) ? state.muted : Boolean(entry.attendeeId && state.mutedAttendees.has(entry.attendeeId))}
+      mirrorOwn={mirrorOwn}
+      avatarSize={avatarSize}
+    />
+  );
+  return (
+    <div className={`sbh-mini sbh-mini--${count}`} ref={ref}>
+      {view.kind === 'share' ? (
+        cell(view.entry)
+      ) : view.cells.length ? (
+        view.cells.map(cell)
+      ) : (
+        <div className="sbh-mini-cell">
+          <Avatar userId={state.localUserId || null} size={avatarSize} speaking={false} />
+        </div>
+      )}
+      {view.kind === 'people' && view.more > 0 && (
+        <div className="sbh-mini-cell sbh-mini-more" title={`${view.more} more in the huddle`}>
+          +{view.more}
+        </div>
       )}
     </div>
   );
@@ -170,6 +225,10 @@ interface HuddleCardProps {
   onToggle: () => void;
   /** Picture in picture drags its window by the card; true when the press became a drag, not a click. */
   wasDragged?: () => boolean;
+  dialogs: CallDialogs;
+  onControlError: ControlError;
+  /** False where there's no room for the More menu to open (picture in picture's bare card). */
+  showMore: boolean;
 }
 
 /** The open button: the full call in Slack, the call's own window, or (in picture in picture) back to Slack. */
@@ -183,8 +242,51 @@ function useOpenAction() {
   return { label, title: `${label} (Control-H)`, onClick: openCall };
 }
 
-export function HuddleCard({ expanded, onToggle, wasDragged }: HuddleCardProps) {
-  const { call, conversationLabel } = useHuddleUi();
+const TONE_CLASS: Record<Tone, string> = {
+  default: '',
+  active: ' sbh-card-action--active',
+  off: ' sbh-card-action--off',
+  danger: ' sbh-card-action--danger',
+};
+
+function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled }: ControlSpec) {
+  return (
+    <button
+      type="button"
+      className={`sbh-card-action${TONE_CLASS[tone]}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={18} />
+    </button>
+  );
+}
+
+const MORE_BUTTONS: ToolbarButton[] = ['pinHand', 'pinCaptions', 'pinTopic', 'pinInvite', 'pinSettings'];
+
+function CardControls({
+  dialogs,
+  onControlError,
+  showMore,
+}: Omit<HuddleCardProps, 'expanded' | 'onToggle' | 'wasDragged'>) {
+  const { call } = useHuddleUi();
+  const specs = useControlSpecs(onControlError, dialogs);
+  return (
+    <div className="sbh-card-controls" role="toolbar" aria-label="Huddle controls">
+      <CardButton {...specs.pinMic} />
+      <CardButton {...specs.pinCamera} />
+      <CardButton {...specs.pinShare} />
+      {showMore && <MoreMenu specs={specs} keys={MORE_BUTTONS} card />}
+      <CardButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />
+    </div>
+  );
+}
+
+export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: HuddleCardProps) {
+  const { conversationLabel } = useHuddleUi();
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
@@ -197,54 +299,46 @@ export function HuddleCard({ expanded, onToggle, wasDragged }: HuddleCardProps) 
     onToggle();
   };
   return (
-    <div
-      className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
-      onClick={(event) => {
-        if (!(event.target as Element).closest('.sbh-card-action')) toggle();
-      }}
-    >
-      <button
-        type="button"
-        className="sbh-card-main"
-        aria-expanded={expanded}
-        aria-label={`${expanded ? 'Hide' : 'Show'} video, huddle in ${where}`}
+    <>
+      <div
+        className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
         onClick={(event) => {
-          event.stopPropagation();
-          toggle();
+          if (!(event.target as Element).closest('.sbh-card-action')) toggle();
         }}
       >
-        {!expanded && (
-          <Avatar userId={featured} size={32} speaking={Boolean(featured && speakers.includes(featured))} />
-        )}
-        <span className="sbh-card-text">
-          {connected ? (
-            <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
-          ) : (
-            <strong>Connecting…</strong>
+        <button
+          type="button"
+          className="sbh-card-main"
+          aria-expanded={expanded}
+          aria-label={`${expanded ? 'Hide' : 'Show'} video, huddle in ${where}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggle();
+          }}
+        >
+          {!expanded && (
+            <Avatar userId={featured} size={32} speaking={Boolean(featured && speakers.includes(featured))} />
           )}
-          <span>{subtitle}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`sbh-card-action${state.muted ? ' sbh-card-action--off' : ''}`}
-        aria-label={state.muted ? 'Unmute microphone' : 'Mute microphone'}
-        title={state.muted ? 'Unmute microphone' : 'Mute microphone'}
-        aria-pressed={state.muted}
-        disabled={!connected}
-        onClick={call.toggleMute}
-      >
-        <Icon name={state.muted ? 'mic-off' : 'mic'} size={18} />
-      </button>
-      <button
-        type="button"
-        className="sbh-card-action"
-        aria-label={open.label}
-        title={open.title}
-        onClick={open.onClick}
-      >
-        <Icon name="maximize-2" size={18} />
-      </button>
-    </div>
+          <span className="sbh-card-text">
+            {connected ? (
+              <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
+            ) : (
+              <strong>Connecting…</strong>
+            )}
+            <span>{subtitle}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="sbh-card-action"
+          aria-label={open.label}
+          title={open.title}
+          onClick={open.onClick}
+        >
+          <Icon name="maximize-2" size={18} />
+        </button>
+      </div>
+      <CardControls {...controls} />
+    </>
   );
 }

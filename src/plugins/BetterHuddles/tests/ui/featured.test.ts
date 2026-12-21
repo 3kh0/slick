@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { featuredVideoTile, nextFeaturedSpeaker, orderSpeakers } from '../../ui/featured.ts';
+import type { StageEntry } from '../../media/stageLayout.ts';
+import { miniView, nextFeaturedSpeaker, orderSpeakers } from '../../ui/featured.ts';
 
 const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}) => ({
   tileId,
@@ -39,22 +40,48 @@ describe('nextFeaturedSpeaker', () => {
   });
 });
 
-describe('featuredVideoTile', () => {
-  it("prefers someone else's screen share", () => {
-    const tiles = [tile(1, 'a'), tile(2, 'b', { isContent: true })];
-    assert.equal(featuredVideoTile(tiles, 'a', 'me')?.tileId, 2);
+describe('miniView', () => {
+  const camera = (attendeeId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}): StageEntry => ({
+    kind: 'video',
+    key: `tile-${attendeeId}`,
+    tile: { ...tile(attendeeId.length, attendeeId, extra), attendeeId },
+    userId: attendeeId,
+    attendeeId,
+  });
+  const photo = (attendeeId: string): StageEntry => ({
+    kind: 'photo',
+    key: `photo-${attendeeId}`,
+    userId: attendeeId,
+    attendeeId,
+  });
+  const keys = (view: ReturnType<typeof miniView>) =>
+    view.kind === 'share' ? view.entry.key : [...view.cells.map((entry) => entry.key), view.more];
+
+  it("shows someone else's screen share on its own, but not yours", () => {
+    const share = camera('a', { isContent: true });
+    assert.equal(keys(miniView([share, camera('b')], null)), 'tile-a');
+    assert.deepEqual(keys(miniView([camera('me', { isContent: true, isLocal: true }), photo('b')], null)), [
+      'photo-b',
+      0,
+    ]);
   });
 
-  it('skips your own screen share', () => {
-    const tiles = [tile(1, 'me', { isContent: true }), tile(2, 'a')];
-    assert.equal(featuredVideoTile(tiles, 'a', 'me')?.tileId, 2);
+  it('shows up to four people in stage order, without anyone invited', () => {
+    const invited: StageEntry = { kind: 'invited', key: 'invited-x', userId: 'x', attendeeId: null, status: 'invited' };
+    assert.deepEqual(keys(miniView([camera('a'), photo('b'), photo('c'), photo('me'), invited], null)), [
+      'tile-a',
+      'photo-b',
+      'photo-c',
+      'photo-me',
+      0,
+    ]);
   });
 
-  it("then the speaker's camera, then anyone's, yours last", () => {
-    const tiles = [tile(1, 'me', { isLocal: true }), tile(2, 'a'), tile(3, 'b')];
-    assert.equal(featuredVideoTile(tiles, 'b', 'me')?.tileId, 3);
-    assert.equal(featuredVideoTile(tiles, 'c', 'me')?.tileId, 2);
-    assert.equal(featuredVideoTile([tile(1, 'me', { isLocal: true })], 'a', 'me')?.tileId, 1);
-    assert.equal(featuredVideoTile([], 'a', 'me'), null);
+  it('counts the rest past three, keeping the last speaker in view', () => {
+    const entries = [camera('a'), camera('b'), photo('c'), photo('d'), photo('e')];
+    assert.deepEqual(keys(miniView(entries, null)), ['tile-a', 'tile-b', 'photo-c', 2]);
+    assert.deepEqual(keys(miniView(entries, 'e')), ['tile-a', 'tile-b', 'photo-e', 2]);
+    assert.deepEqual(keys(miniView(entries, 'a')), ['tile-a', 'tile-b', 'photo-c', 2]);
+    assert.deepEqual(keys(miniView(entries, 'gone')), ['tile-a', 'tile-b', 'photo-c', 2]);
   });
 });

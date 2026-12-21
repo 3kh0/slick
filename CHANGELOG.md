@@ -10,6 +10,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - BetterHuddles has been redesigned, with a Chat and People sidebar, microphone and camera menus beside their buttons, and settings in a dialog.
 - BetterHuddles adds a Huddle tab to Slack's rail (Control-H), a mini huddle card at the bottom of the sidebar, and a picture-in-picture window that floats above other apps.
+- BetterHuddles puts camera, screen sharing, More and Leave buttons on the mini huddle card, which now shows up to four people at once, cameras first.
 - BetterHuddles lets you choose Voice Focus, your browser's noise suppression or none, and its microphone menu has a level meter and a speaker test.
 - BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
 - BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.

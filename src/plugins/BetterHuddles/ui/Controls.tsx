@@ -27,8 +27,8 @@ import {
   usePreviewStream,
 } from './VideoSettings.tsx';
 
-type Tone = 'default' | 'active' | 'off' | 'danger';
-type ControlError = (prefix: string, error: unknown) => void;
+export type Tone = 'default' | 'active' | 'off' | 'danger';
+export type ControlError = (prefix: string, error: unknown) => void;
 
 interface ControlButtonProps {
   label: string;
@@ -80,7 +80,7 @@ export function ControlButton({
 }
 
 /** Everything a toolbar button needs, so it can render as a button or as a More options item. */
-interface ControlSpec {
+export interface ControlSpec {
   label: string;
   icon: IconName;
   onClick: () => void;
@@ -89,7 +89,10 @@ interface ControlSpec {
   disabled?: boolean;
 }
 
-function useControlSpecs(onControlError: ControlError, dialogs: CallDialogs): Record<ToolbarButton, ControlSpec> {
+export function useControlSpecs(
+  onControlError: ControlError,
+  dialogs: CallDialogs,
+): Record<ToolbarButton, ControlSpec> {
   const { call } = useHuddleUi();
   const state = useCallState();
   const connected = state.status === 'connected';
@@ -508,7 +511,14 @@ function LeaveButton() {
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
 }
 
-function MoreMenu({ specs, keys }: { specs: Record<ToolbarButton, ControlSpec>; keys: ToolbarButton[] }) {
+interface MoreMenuProps {
+  specs: Record<ToolbarButton, ControlSpec>;
+  keys: ToolbarButton[];
+  /** The huddle card's square buttons rather than the toolbar's round ones. */
+  card?: boolean;
+}
+
+export function MoreMenu({ specs, keys, card = false }: MoreMenuProps) {
   const { open, setOpen, ref } = usePopover();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -520,17 +530,17 @@ function MoreMenu({ specs, keys }: { specs: Record<ToolbarButton, ControlSpec>; 
       <button
         ref={trigger}
         type="button"
-        className="sbh-control sbh-control--default"
+        className={card ? 'sbh-card-action' : 'sbh-control sbh-control--default'}
         title="More options"
         aria-label="More options"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="ellipsis" size={20} />
+        <Icon name="ellipsis" size={card ? 18 : 20} />
       </button>
       {open && (
-        <Menu label="More options" onClose={close}>
+        <Menu label="More options" onClose={close} align={card ? 'end' : 'center'}>
           {keys.map((key) => {
             const spec = specs[key];
             return (
