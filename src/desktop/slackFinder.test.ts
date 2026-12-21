@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 const bundle = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slick-finder-test-')), 'slackFinder.mjs');
 const shims: Record<string, string> = {
   './paths.js': `export const settingsDir = () => '';`,
-  './linuxArm64Slack.js': `export const downloadedSlackResources = () => '';`,
+  './linuxArm64SlackPaths.js': `export const downloadedSlackResources = () => '';`,
 };
 await build({
   entryPoints: [new URL('./slackFinder.ts', import.meta.url).pathname],

@@ -3,7 +3,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { CODE_FORMAT, type ShellInfo, SHELL_FILE } from '../../src/desktop/codeBoot.ts';
@@ -12,7 +12,7 @@ import { DIST, DIST_DESKTOP, ROOT } from '../lib/paths.ts';
 import { versions } from '../lib/versions.ts';
 
 const CODE_FILES = ['main.js', 'preload.js', 'cssEditorPreload.js', 'cookieLoginPreload.js', 'slick.js'];
-const CODE_DIRS = ['licenses'];
+const CODE_DIRS = ['chunks', 'licenses'];
 const BUILT_SHELL_FILES = ['boot.js'];
 const BUILT_SHELL_DIRS = ['monaco'];
 const SHELL_SOURCES = [
@@ -79,8 +79,10 @@ export function writeCodePack(shell: ShellInfo, platform: string, arch: string, 
   const files = new Map<string, Uint8Array>();
   for (const file of CODE_FILES) files.set(file, readFileSync(path.join(DIST_DESKTOP, file)));
   for (const dir of CODE_DIRS) {
-    for (const file of walk(path.join(DIST_DESKTOP, dir))) {
-      files.set(`${dir}/${file}`, readFileSync(path.join(DIST_DESKTOP, dir, file)));
+    const full = path.join(DIST_DESKTOP, dir);
+    if (!existsSync(full)) continue;
+    for (const file of walk(full)) {
+      files.set(`${dir}/${file}`, readFileSync(path.join(full, file)));
     }
   }
   const os = platform === 'darwin' ? 'mac' : platform;

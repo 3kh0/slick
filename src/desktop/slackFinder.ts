@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { settingsDir } from './paths.js';
-import { downloadedSlackResources } from './linuxArm64Slack.js';
+import { downloadedSlackResources } from './linuxArm64SlackPaths.js';
 
 const MAC_DEFAULT_APP = '/Applications/Slack.app';
 const HOME = process.env.HOME || '';
@@ -74,6 +74,11 @@ function macSlackElectronVersion(resources: string): string {
     'Info.plist',
   );
   try {
+    const raw = fs.readFileSync(plist);
+    if (!raw.subarray(0, 6).equals(Buffer.from('bplist'))) {
+      const match = /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(raw.toString('utf8'));
+      if (match) return match[1].trim();
+    }
     return execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleVersion', 'raw', '-o', '-', plist], {
       encoding: 'utf8',
     }).trim();
