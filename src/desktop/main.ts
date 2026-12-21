@@ -2,7 +2,7 @@
 // (patch.ts) -> require Slack's asar.
 
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, flushCompileCache } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -320,6 +320,9 @@ async function startSlack(asar: string) {
     );
     await readyMainPlugins();
     const deferred = setTimeout(() => {
+      try {
+        flushCompileCache?.();
+      } catch {}
       void getUpdater().then((u) => u.scheduleUpdateChecks());
       void getSlackUpdater().then((u) => u.scheduleChecks());
       void import('./codePack.ts')
