@@ -6,6 +6,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 177
+
 ### Fixed
 
 - ChatTabs no longer lets Slack's pane resize line overlap the top tab bar.
