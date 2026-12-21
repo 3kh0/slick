@@ -3,7 +3,6 @@
 import earlyCode from 'slick:early';
 import { applyPendingAccountSwitch, PENDING_ACCOUNT_SWITCH_KEY } from '../app/api/accounts.ts';
 import { installCookieSignInButton } from './signInButton.ts';
-import { captureSkeleton } from './skeletonCapture.ts';
 
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
@@ -31,21 +30,7 @@ function attachRuntimeScript(appUrl: string, onFail: () => void): void {
   mo.observe(document, { childList: true, subtree: true });
 }
 
-/** After Slack's outline has painted, so measuring it can't delay it. */
-function rememberSkeleton(): void {
-  const observer = new PerformanceObserver(() => {
-    observer.disconnect();
-    ipcRenderer.send('slick:painted');
-    try {
-      const skeleton = captureSkeleton(document);
-      if (skeleton) ipcRenderer.send('slick:boot-skeleton', skeleton);
-    } catch {}
-  });
-  observer.observe({ type: 'paint', buffered: true });
-}
-
 function runClientPreload() {
-  rememberSkeleton();
   const pending = ipcRenderer.sendSync('slick:account-handoff');
   if (pending) {
     try {
