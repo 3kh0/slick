@@ -41,7 +41,11 @@ test('colours flatten onto the background', () => {
 });
 
 test('the outline goes once, when the page paints or fails', () => {
-  class View {
+  class View extends EventEmitter {
+    bounds = { x: 0, y: 0, width: 1200, height: 800 };
+    getBounds() {
+      return this.bounds;
+    }
     children: View[] = [];
     blur?: number;
     setBackgroundColor() {}
@@ -49,7 +53,9 @@ test('the outline goes once, when the page paints or fails', () => {
       this.blur = radius;
     }
     setBorderRadius() {}
-    setBounds() {}
+    setBounds(bounds: View['bounds']) {
+      this.bounds = bounds;
+    }
     addChildView(view: View) {
       this.children.push(view);
     }
@@ -64,16 +70,18 @@ test('the outline goes once, when the page paints or fails', () => {
       webContents,
       contentView: new View(),
       isDestroyed: () => false,
-      getContentSize: () => [1200, 800],
     });
     drawSkeleton(window as any, skeleton, View as any);
     assert.equal(window.contentView.children.length, 1);
     assert.equal(window.contentView.children[0].children.length, 2);
     assert.equal(window.contentView.children[0].blur, 0);
+    window.contentView.setBounds({ x: 0, y: 0, width: 1200, height: 773 });
+    window.contentView.emit('bounds-changed');
+    assert.equal(window.contentView.children[0].children[1].bounds.height, 729);
     ipc.emit(end);
     webContents.emit(end);
     assert.equal(window.contentView.children.length, 0);
-    assert.equal(window.listenerCount('resize'), 0);
+    assert.equal(window.contentView.listenerCount('bounds-changed'), 0);
     window.emit('closed');
   }
 });

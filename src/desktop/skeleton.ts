@@ -84,13 +84,14 @@ export function drawSkeleton(window: BrowserWindow, skeleton: Skeleton, ViewClas
   });
   const place = () => {
     if (window.isDestroyed()) return;
-    const [width, height] = window.getContentSize();
+    const { width, height } = window.contentView.getBounds();
     cover.setBounds({ x: 0, y: 0, width, height });
     for (const { block, view } of blocks) view.setBounds(placeBlock(block, width, height));
   };
   place();
   window.contentView.addChildView(cover);
-  window.on('resize', place);
+  // Not the window's resize event: a menu bar appearing shrinks the content without one.
+  window.contentView.on('bounds-changed', place);
 
   let done = false;
   const remove = () => {
@@ -98,7 +99,7 @@ export function drawSkeleton(window: BrowserWindow, skeleton: Skeleton, ViewClas
     done = true;
     clearTimeout(timer);
     if (window.isDestroyed()) return;
-    window.removeListener('resize', place);
+    window.contentView.removeListener('bounds-changed', place);
     window.contentView.removeChildView(cover);
   };
   const timer = setTimeout(remove, MAX_MS);
