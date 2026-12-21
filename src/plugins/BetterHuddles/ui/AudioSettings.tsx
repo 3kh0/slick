@@ -1,4 +1,5 @@
 import { useCallState, useHuddleUi, usePreferences } from './context.ts';
+import { SettingsSelect } from './SettingsSelect.tsx';
 
 export function AudioSettings({ onControlError }: { onControlError: (prefix: string, error: unknown) => void }) {
   const { call } = useHuddleUi();
@@ -52,8 +53,7 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
     return (
       <label className="sbh-audio-device">
         <span>{label}</span>
-        <select
-          className="sbh-select"
+        <SettingsSelect
           aria-label={label}
           value={available ? selected : 'default'}
           disabled={busy || state.status !== 'connected' || !supported}
@@ -65,7 +65,7 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
               {device.label || `${label} ${index + 1}`}
             </option>
           ))}
-        </select>
+        </SettingsSelect>
         {!supported && <span className="sbh-hint">This browser uses the system speaker.</span>}
       </label>
     );

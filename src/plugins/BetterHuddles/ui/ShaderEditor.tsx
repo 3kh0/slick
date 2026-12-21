@@ -5,6 +5,7 @@ import { ShaderCompileError } from '../media/shaderSource.ts';
 import { SHADER_TEMPLATES } from '../media/shaderTemplates.ts';
 import { checkShaderSource } from '../media/shaderVideo.ts';
 import { useCallState, useHuddleUi, usePreferences } from './context.ts';
+import { SettingsSelect } from './SettingsSelect.tsx';
 
 const INDENT = '  ';
 
@@ -61,8 +62,7 @@ function CodeEditor({
 
 function TemplatePicker({ onPick }: { onPick: (source: string) => void }) {
   return (
-    <select
-      className="sbh-select"
+    <SettingsSelect
       value=""
       aria-label="Load a template"
       onChange={(event) => {
@@ -76,7 +76,7 @@ function TemplatePicker({ onPick }: { onPick: (source: string) => void }) {
           {template.camera ? `${template.name} (uses your camera)` : template.name}
         </option>
       ))}
-    </select>
+    </SettingsSelect>
   );
 }
 
