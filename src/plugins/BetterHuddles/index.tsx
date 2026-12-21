@@ -149,7 +149,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Your background images, from plugin storage; they never leave this machine.
   private readonly backgrounds = createBackgroundLibrary(this.api.storage);
   // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
-  private slackUi: HuddleUiServices | null = null;
+  // A store, because those patches can render before start() has made them.
+  private readonly slackUi = createValueStore<HuddleUiServices | null>(null);
   private unsubscribers: (() => void)[] = [];
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
@@ -295,7 +296,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   async stop() {
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
-    this.slackUi = null;
+    this.slackUi.set(null);
     this.railTab.set('hidden');
     this.prejoin?.close();
     this.huddleLayout = null;
@@ -487,7 +488,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         previous.current = slackTab;
         leaveCall();
       }, [rail, slackTab]);
-      const services = this.slackUi;
+      const services = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
       if (!rail || state === 'hidden' || !services) return <Original {...props} />;
       const Provider = huddleUiContext().Provider;
       const huddleTab: RailTab & Record<string, unknown> = {
@@ -512,7 +513,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     // Slack's own huddle card renders here (inside a container that's hidden without a Slack huddle).
     this.api.patchComponent('HuddleWorkspace', (Original) => (props) => {
-      const services = this.slackUi;
+      const services = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
       if (!services) return <Original {...props} />;
       const Provider = huddleUiContext().Provider;
       return (
@@ -722,7 +723,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       onSurfaceChange: (surface) => this.callSurface.set(surface),
     });
-    this.slackUi = this.services(call, document, 'slack');
+    this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get().status;
