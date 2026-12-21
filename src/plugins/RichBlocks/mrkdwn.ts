@@ -1,3 +1,47 @@
+export function toPlain(blocks) {
+  if (!Array.isArray(blocks)) return "";
+
+  return blocks
+    .map(blockToPlain)
+    .filter((s) => s && s.trim().length > 0)
+    .join("\n\n");
+}
+
+function blockToPlain(block) {
+  if (!block || typeof block !== "object") return "";
+
+  switch (block.type) {
+    case "section": {
+      const parts = [];
+      if (block.text) parts.push(block.text?.text || "");
+      if (Array.isArray(block.fields)) {
+        parts.push(block.fields.map((t) => t?.text || "").filter(Boolean).join("\n"));
+      }
+      return parts.filter(Boolean).join("\n");
+    }
+
+    case "header":
+      return block.text?.text || "";
+
+    case "context":
+      return (block.elements || [])
+        .filter((el) => el.type === "mrkdwn" || el.type === "plain_text")
+        .map((t) => t?.text || "")
+        .filter(Boolean)
+        .join(" ");
+
+    case "markdown":
+      return block.text || "";
+
+    case "rich_text":
+      return (block.elements || []).map((el) => (el.elements || []).map(plainText).join("")).filter(Boolean).join("\n");
+
+    default:
+      return ""; // non-text block
+  }
+}
+
+
 export function toMrkDwn(blocks) {
   if (!Array.isArray(blocks)) return "";
 
@@ -13,20 +57,20 @@ function blockToMrkDwn(block) {
   switch (block.type) {
     case "section": {
       const parts = [];
-      if (block.text) parts.push(textObjectToMrkDwn(block.text));
+      if (block.text) parts.push(block.text?.text || "");
       if (Array.isArray(block.fields)) {
-        parts.push(block.fields.map(textObjectToMrkDwn).filter(Boolean).join("\n"));
+        parts.push(block.fields.map((t) => t?.text || "").filter(Boolean).join("\n"));
       }
       return parts.filter(Boolean).join("\n");
     }
 
     case "header":
-      return block.text ? `*${textObjectToMrkDwn(block.text)}*` : "";
+      return block.text ? `*${block.text?.text || ""}*` : "";
 
     case "context":
       return (block.elements || [])
         .filter((el) => el.type === "mrkdwn" || el.type === "plain_text")
-        .map(textObjectToMrkDwn)
+        .map((t) => t?.text || "")
         .filter(Boolean)
         .join(" ");
 
@@ -40,13 +84,6 @@ function blockToMrkDwn(block) {
       return ""; // non-text block
   }
 }
-
-function textObjectToMrkDwn(t) {
-  if (!t) return "";
-  return t.text || "";
-}
-
-/* ---------- rich_text ---------- */
 
 function richTextElementToMrkDwn(el, indent = 0) {
   if (!el) return "";
@@ -83,7 +120,6 @@ function richTextElementToMrkDwn(el, indent = 0) {
 function inlineElementsToMrkDwn(elements) {
   return (elements || []).map(inlineElementToMrkDwn).join("");
 }
-
 function inlineElementToMrkDwn(el) {
   switch (el.type) {
     case "text":

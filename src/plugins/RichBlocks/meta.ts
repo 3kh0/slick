@@ -3,7 +3,7 @@ import type { PluginCategory } from '../../shared/settings.ts';
 
 export const id = 'RichBlocks';
 export const pluginName = 'Rich Blocks';
-export const description = 'Context blocks, collapsable sections, tables, and more!';
+export const description = 'Add rich blocks of content to your messages!';
 export const category: PluginCategory = 'composer';
 export const requiredAPIs = ["onMessageSendBlocks"];
 export const defaultEnabled = false;
@@ -26,6 +26,27 @@ export const settings = {
     type: 'select',
     label: 'Context',
     description: 'Usability of context blocks (small grey text)',
+    default: 'full',
+    options: OPTS,
+  },
+  context: {
+    type: 'select',
+    label: 'Context',
+    description: 'Usability of collapsible sections',
+    default: 'full',
+    options: OPTS,
+  },
+  context: {
+    type: 'select',
+    label: 'Context',
+    description: 'Usability of client-specific blocks',
+    default: 'full',
+    options: OPTS,
+  },
+  context: {
+    type: 'select',
+    label: 'Context',
+    description: 'Usability of card blocks',
     default: 'full',
     options: OPTS,
   },*/

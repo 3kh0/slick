@@ -1,22 +1,28 @@
-import { toMrkDwn } from './mrkdwn.ts';
+import { toMrkDwn, toPlain } from './mrkdwn.ts';
 
 export const validNames = {
   context: [],
   collapse: ["subtitle", "contents"],
   expand: ["subtitle", "contents"],
-  client: ["desktop", "ios", "android"]
+  client: ["desktop", "ios", "android"],
+  card: ["title", "subtitle", "image", "subtext"],
 }
 export const descriptions = {
   "": "Close the fence block",
+  "+": "Close the sub-fence block",
   context: "Small grey text",
   collapse: "Collapsible section, starts closed",
   expand: "Collapsible section, starts open",
   "+subtitle": "Smaller text under the title",
   "+contents": "The section's body",
-  client: "Sections that only appear on a specific client",
+  client: "Sections only visible on a specific client",
   "+desktop": "Content that will only appear on desktop",
   "+ios": "Content that will only appear on IOS",
   "+android": "Content that will only appear on Android",
+  card: "A 'card'",
+  "+title": "The title of the card",
+  "+image": "The URL of an image to display",
+  "+subtext": "Text shown below the body",
 };
 
 
@@ -37,13 +43,25 @@ function parseChangeBlocks(blocks, type) {
         is_collapsible: true, default_collapsed: nam == "collapse"
       }]
     case "client":
-      const cases = []
+      var cases = []
       for (const typ of ['desktop', 'ios', 'android']) {
         if (blocks[typ]?.length) cases.push({
           conditions: [{ type: "client", op: "=", value: typ }], blocks: blocks[typ]
         })
       }
+      if (!cases.length) cases = [{ conditions: [{ type: "client", op: "=", value: "" }], blocks: blocks['']??[] }]
       return [{ type: "condition", default: blocks['']??[], cases: cases}]
+    case "card":
+      const card = { type: "card" }
+
+      if (blocks['']?.length) card['body'] = { type: "mrkdwn", text: toMrkDwn(blocks['']) || EMPTY }
+      if (blocks['title']) card['title'] = { type: "mrkdwn", text: toMrkDwn(blocks['title']??[]) || EMPTY }
+      if (blocks['subtitle']) card['subtitle'] = { type: "mrkdwn", text: toMrkDwn(blocks['subtitle']??[]) || EMPTY }
+      if (blocks['image']?.length) card['hero_image'] = { type: "image", image_url: toPlain(blocks['image']).trim().replace(/\n/g, ""), alt_text: "An image" }
+      if (!card['body'] && !card['hero_image'] && !card['title'] && !card['actions']) card['body'] = { type: "plain_text", text: EMPTY }
+
+      if (blocks['subtext']) card['subtext'] = { type: "mrkdwn", text: toMrkDwn(blocks['subtext']??[]) || EMPTY }
+      return [card]
     default:
       return blocks['']??[]
   }
@@ -52,7 +70,7 @@ function parseChangeBlocks(blocks, type) {
 const EMPTY = "\u200B"
 const EMPTY_RICH_TEXT_ELMS = [{ type: "rich_text_section", elements: [{ type: "text", text: EMPTY }] }]
 function ensureNotEmpty(blocks) {
-  if (!blocks.length) { // || !blocks.some(it=>it.type === "rich_text" || it.type === "context")) {
+  if (!blocks.length) {
     blocks.unshift({ type: "rich_text", elements: EMPTY_RICH_TEXT_ELMS })
   }
   for (const blk of blocks) {
@@ -154,7 +172,8 @@ export function getSuggestions(quill, fenceRe) {
     else if (nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
   }
 
-  const allowed = ['', ...(validNames[fenced] ?? []).map(k => '+'+k),
+  const allowed = ['', ...(fenced !== null? ['+'] : []),
+    ...(validNames[fenced] ?? []).map(k => '+'+k),
     ...Object.keys(validNames)]
   return { remove: m[1].length, items: allowed.filter(k => k.startsWith(sofar)) }
 }
