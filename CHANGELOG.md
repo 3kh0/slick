@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- UIFixes adds general UI fixes, including a thread pane fix that stops the channel header from cutting the thread off and gives the thread pane its full window height back.
+
 ## Build 177
 
 ### Fixed
