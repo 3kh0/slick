@@ -8,6 +8,7 @@ import { dialog, ipcMain, webContents } from 'electron';
 import { configDir, profileDir, settingsDir } from './paths.js';
 import { setupBlobRpc, updateSettings } from './pluginHost.js';
 import type { Updater } from './updater.js';
+import type { UpdateStatus } from '../app/updateStatus.ts';
 import { appUrl } from './session.js';
 import { readBootSettings, readStoredSettings } from './settingsFile.js';
 import type { createCssEditor } from './windows/cssEditor.js';
@@ -152,8 +153,10 @@ const methods: Record<string, (args: any[]) => unknown> = {
   ...setupBlobRpc(),
 };
 
-export function setupUpdaterBridge(getUpdater: () => Promise<Updater>) {
-  methods.getUpdateStatus = async () => (await getUpdater()).getStatus();
+export function setupUpdaterBridge(getUpdater: () => Promise<Updater>, updaterRequested: () => boolean) {
+  // The page asks during boot. Until something needs the updater its status is idle, and changes are broadcast.
+  methods.getUpdateStatus = async (): Promise<UpdateStatus> =>
+    updaterRequested() ? (await getUpdater()).getStatus() : { state: 'idle' };
   methods.activateUpdate = async () => (await getUpdater()).activate();
   methods.checkForUpdates = async () => (await getUpdater()).manualCheckForUpdates({ quiet: true });
 }

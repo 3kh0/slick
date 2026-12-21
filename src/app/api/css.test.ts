@@ -166,3 +166,15 @@ test('setStyle adopts pre-injected style elements without rewriting identical CS
   api.setStyle(null, 'stale');
   assert.equal(primary.querySelector('style[data-slick-style="stale"]'), null);
 });
+
+test('raiseStyle moves a sheet added before Slack’s own back to the end without rewriting it', () => {
+  const { api, primary } = fixture();
+  api.setStyle('body{color:red}', 'user');
+  const user = primary.querySelector('style[data-slick-style="user"]')!;
+  primary.headChildren.push({ tag: 'link' });
+  api.raiseStyle('user');
+  api.raiseStyle('missing');
+  assert.equal(primary.headChildren.at(-1), user);
+  assert.equal(primary.headChildren.length, 2);
+  assert.equal(user.writes, 1);
+});

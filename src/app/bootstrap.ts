@@ -1,24 +1,49 @@
 // Config store -> plugin manager -> plugins, then hand back to Slack.
 
 import plugins from 'slick:plugins';
-import { setStyle } from './api/css.ts';
+import { raiseStyle, setStyle } from './api/css.ts';
 import type { SlickBridge } from './bridge.ts';
 import { ConfigStore } from './configStore.ts';
 import { installHot } from './hot.ts';
-import { PluginManager } from './pluginManager.ts';
+import { PluginManager, readUserPlugins, type StoredUserPlugins } from './pluginManager.ts';
 import { addSettingsTab } from './settings.tsx';
 import { installUpdateButton } from './updateButton.ts';
 import { installTheme } from './theme.ts';
 import { showWhatsNew } from './whatsNew.tsx';
 
-export async function bootstrap(bridge: SlickBridge): Promise<void> {
-  installUpdateButton(bridge);
-  const config = new ConfigStore(bridge);
-  await config.init();
+export type Prepared = { config: Promise<ConfigStore>; userPlugins?: Promise<StoredUserPlugins> };
 
+const styled = new WeakSet<ConfigStore>();
+function installStyles(config: ConfigStore): void {
+  if (styled.has(config)) return;
+  styled.add(config);
   installTheme(config);
   setStyle(config.getUserCss(), 'user');
   config.onUserCssChange((css) => setStyle(css, 'user'));
+}
+
+/** The part of boot that doesn't need Slack's React, so desktop can run it while Slack is still loading. */
+export function prepare(bridge: SlickBridge): Prepared {
+  const load = async () => {
+    const config = new ConfigStore(bridge);
+    await config.init();
+    if (document.head) installStyles(config);
+    return config;
+  };
+  const prepared: Prepared = { config: load() };
+  if (__SLICK_LOADER__ === 'electron' && !bridge.safeMode) prepared.userPlugins = readUserPlugins(bridge);
+  // bootstrap() awaits these and reports a failure; until then it isn't unhandled.
+  prepared.config.catch(() => {});
+  prepared.userPlugins?.catch(() => {});
+  return prepared;
+}
+
+export async function bootstrap(bridge: SlickBridge, prepared = prepare(bridge)): Promise<void> {
+  installUpdateButton(bridge);
+  const config = await prepared.config;
+  installStyles(config);
+  raiseStyle('theme');
+  raiseStyle('user');
 
   const manager = new PluginManager(bridge, config);
   (globalThis as any).__slickPluginManager = manager;
@@ -34,7 +59,7 @@ export async function bootstrap(bridge: SlickBridge): Promise<void> {
     if (!manager.register(PluginClass)) console.error(`[slick] could not register plugin: ${name}`);
   }
 
-  await manager.loadUserPlugins();
+  await manager.loadUserPlugins(prepared.userPlugins);
   manager.adoptUserPlugins();
   if (__SLICK_LOADER__ === 'electron') installHot(bridge, manager);
   await manager.reconcile();

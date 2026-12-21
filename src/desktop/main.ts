@@ -284,7 +284,7 @@ async function startSlack(asar: string) {
     (updaterPromise ??= import('./updater.js').then(({ createUpdater }) =>
       createUpdater({ version, build, resources: slickResourcesPath }),
     ));
-  setupUpdaterBridge(getUpdater);
+  setupUpdaterBridge(getUpdater, () => updaterPromise !== null);
   let cookieLoginPromise: Promise<ReturnType<typeof import('./windows/cookieLogin.js').createCookieLogin>> | null =
     null;
   const getCookieLogin = () =>

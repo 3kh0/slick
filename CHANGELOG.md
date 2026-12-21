@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- Your theme and custom CSS now show while Slack is still loading, instead of after it.
+
 ## Build 177
 
 ### Fixed
