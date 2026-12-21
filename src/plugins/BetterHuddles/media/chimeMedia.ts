@@ -19,6 +19,7 @@ import {
 } from './chimeSdk.ts';
 import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
+import { peerChannel } from './peer.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
 import { createVoiceFocus } from './voiceFocus.ts';
@@ -175,6 +176,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
   const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, uplink.capture, logger);
 
+  const peers = peerChannel(audioVideo, localAttendeeId, (event) => options.callbacks.onPeerEvent?.(event));
   const hands = createHandRaiseControls(audioVideo, {
     roomId: options.roomId,
     localUserId: options.localUserId,
@@ -242,6 +244,11 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (stopped) return;
     stopped = true;
     hands.stop();
+    try {
+      peers.stop();
+    } catch {
+      logger.warn('Peer channel already closed');
+    }
     stopSpeakers?.();
     stopSpeakers = null;
     audioVideo.removeObserver(connectionObserver);
@@ -293,6 +300,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     setAutoGain: audio.setAutoGain,
     setNoiseSuppression: audio.setNoiseSuppression,
     watchInputLevel: audio.watchInputLevel,
+    sendPeer: peers.send,
     setHandRaised: hands.setHandRaised,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setAudioOnly: video.setAudioOnly,

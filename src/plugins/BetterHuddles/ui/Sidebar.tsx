@@ -14,6 +14,13 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
   const member = useMember(userId);
   const name = memberDisplayName(member);
   const pronouns = memberPronouns(member);
+  const { call, canMute } = useHuddleUi();
+  const [requested, setRequested] = React.useState(false);
+  React.useEffect(() => {
+    if (!requested) return;
+    const timer = setTimeout(() => setRequested(false), 10000);
+    return () => clearTimeout(timer);
+  }, [requested]);
   const you = attendeeId === state.localAttendeeId;
   const muted = you ? state.muted : state.mutedAttendees.has(attendeeId);
   const speaking = state.speakingAttendees.has(attendeeId) && !muted;
@@ -33,7 +40,21 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
             <Icon name="hand" size={16} />
           </span>
         )}
-        {muted ? (
+        {!you && !muted && canMute(state.localUserId) ? (
+          <button
+            type="button"
+            className="sbh-icon-button"
+            disabled={requested}
+            title={requested ? 'Mute requested' : 'Mute ' + name}
+            aria-label={'Mute ' + name}
+            onClick={() => {
+              call.requestMute(attendeeId);
+              setRequested(true);
+            }}
+          >
+            <Icon name={requested ? 'mic-off' : 'mic'} size={16} />
+          </button>
+        ) : muted ? (
           <span className="sbh-person-muted" aria-label="Muted" title="Muted">
             <Icon name="mic-off" size={16} />
           </span>

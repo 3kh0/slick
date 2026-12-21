@@ -203,6 +203,9 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
       <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
+      <h3>Participant controls</h3>
+      <Switch option="allowMute" hint="Only you can turn your microphone back on." />
+      <Switch option="showMuter" hint="Include their name in the mute notification." />
       <h3>Sounds</h3>
       <Toggle
         label="Play Slack huddle sounds"

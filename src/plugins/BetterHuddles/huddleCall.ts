@@ -4,6 +4,7 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
+import type { Reaction } from './media/peer.ts';
 import type {
   CallAttendee,
   ChimeCredentials,
@@ -191,6 +192,9 @@ export interface HuddleCallDeps {
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
   /** Every caption result in the room, whether or not your captions are on (the transcript keeps the final ones). */
+  allowMute?: (userId: string) => boolean;
+  onMutedBy?: (userId: string) => void;
+  onReaction?: (userId: string, reaction: Reaction) => void;
   onTranscript?: (roomId: string, result: TranscriptResult) => void;
 }
 
@@ -226,6 +230,9 @@ export function createHuddleCall({
   preferences: initialPreferences,
   backgroundImages = () => [],
   savePreferences = () => {},
+  allowMute = () => false,
+  onMutedBy,
+  onReaction,
   onTranscript = () => {},
 }: HuddleCallDeps) {
   const state = createValueStore<CallState>(IDLE_CALL);
@@ -300,6 +307,21 @@ export function createHuddleCall({
       startMuted: muted,
       log: log.add,
       callbacks: {
+        onPeerEvent: ({ attendeeId, userId, message }) => {
+          const current = state.get();
+          if (
+            !isCurrent() ||
+            current.status !== 'connected' ||
+            attendeeId === current.localAttendeeId ||
+            !current.attendees.some((a) => a.attendeeId === attendeeId && a.userId === userId)
+          )
+            return;
+          if (message.kind !== 'mute') return onReaction?.(userId, message);
+          if (!media || message.target !== current.localAttendeeId || current.muted || !allowMute(userId)) return;
+          media.setMuted(true);
+          state.update((s) => ({ ...s, muted: true }));
+          onMutedBy?.(userId);
+        },
         onSpeaking: (speakingAttendees) =>
           isCurrent() &&
           state.update((current) => ({
@@ -663,6 +685,17 @@ export function createHuddleCall({
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
+    requestMute(target: string) {
+      const s = state.get();
+      if (s.status === 'connected' && target !== s.localAttendeeId && s.attendees.some((a) => a.attendeeId === target))
+        media?.sendPeer?.({ kind: 'mute', target });
+    },
+    react(reaction: Reaction) {
+      const s = state.get();
+      if (s.status !== 'connected' || !media?.sendPeer) return;
+      media.sendPeer(reaction);
+      onReaction?.(s.localUserId, reaction);
+    },
     setVideoStats: (enabled: boolean) => {
       videoStats = enabled;
       media?.setVideoStats?.(enabled);

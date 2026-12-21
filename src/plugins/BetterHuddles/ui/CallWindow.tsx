@@ -395,7 +395,9 @@ function FullWindow() {
   }, [shares.length, selection]);
 
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
-  const { notice, report } = useNotice(call.log);
+  const { notice: errorNotice, report } = useNotice(call.log);
+  const peerNotice = useHuddleUi().useCallNotice();
+  const notice = errorNotice || peerNotice;
   const { dialogs, markup } = useCallDialogsMarkup();
   useSidebarShortcut(view, state.status === 'connected', report);
   useLeaveShortcut(view);

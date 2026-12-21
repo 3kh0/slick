@@ -34,8 +34,12 @@ function setup({
   shaderError,
   startTranscriptionError,
   onTranscript,
+  allowMute,
+  onMutedBy,
   images = [],
 }: {
+  allowMute?: (id: string) => boolean;
+  onMutedBy?: (id: string) => void;
   images?: { id: string; url: string }[];
   joinResult?: unknown;
   joinError?: Error;
@@ -56,6 +60,8 @@ function setup({
   const holdPost: { method: string; release?: () => void } = { method: '' };
 
   const call = createHuddleCall({
+    allowMute,
+    onMutedBy,
     preferences: {
       ...DEFAULT_PREFERENCES,
       effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
@@ -267,6 +273,27 @@ describe('huddleCall join', () => {
 });
 
 describe('huddleCall in a call', () => {
+  it('only accepts mute from a known, permitted attendee and cannot remotely unmute', async () => {
+    const by: string[] = [];
+    const { call, callbacks, medias } = setup({ allowMute: (id) => id === 'U222', onMutedBy: (id) => by.push(id) });
+    await call.join('C1', { muted: false });
+    const target = call.state.get().localAttendeeId;
+    const send = (userId: string) =>
+      callbacks().onPeerEvent?.({ attendeeId: 'peer', userId, message: { kind: 'mute', target } });
+    send('U222');
+    callbacks().onParticipantsChanged([{ attendeeId: 'peer', userId: 'U111' }]);
+    send('U111');
+    send('U222');
+    assert.equal(call.state.get().muted, false);
+    callbacks().onParticipantsChanged([{ attendeeId: 'peer', userId: 'U222' }]);
+    send('U222');
+    send('U222');
+    assert.equal(call.state.get().muted, true);
+    assert.deepEqual(by, ['U222']);
+    assert.deepEqual(medias[0].muted, [true]);
+    await call.leave();
+  });
+
   it('stops broadcasts in audio only and never restarts them without a click', async () => {
     const { call, medias } = setup();
     await call.join('C1');

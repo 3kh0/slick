@@ -76,6 +76,8 @@ export interface HuddleUiServices {
   /** The thread's live reply count from Slack's store (a hook). */
   useReplyCount: (thread: ThreadTarget | null) => number | undefined;
   /** Slack's own thread pane, once Slick has found it. */
+  useCallNotice: () => string;
+  canMute: (id: string) => boolean;
   useNotesId: (channelId: string) => string | undefined;
   createNotes: () => Promise<void>;
   openNotes: (fileId: string) => Promise<void>;

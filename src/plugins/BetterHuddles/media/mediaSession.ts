@@ -1,3 +1,4 @@
+import type { PeerEvent, PeerMessage } from './peer.ts';
 import type { TranscriptionStatus, TranscriptResult } from '../captions.ts';
 import type { VideoPlan } from './videoEffects.ts';
 import type { AudioProcessing, NoiseSuppression } from './voiceFocus.ts';
@@ -30,6 +31,7 @@ export interface PingSample {
 }
 
 export interface MediaCallbacks {
+  onPeerEvent?: (event: PeerEvent) => void;
   /** Attendee ids currently talking (including yours). */
   onSpeaking: (attendeeIds: Set<string>) => void;
   /** The attendee Chime's active-speaker detection says has the floor, or null when it's quiet. */
@@ -76,6 +78,7 @@ export interface MediaSession {
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
   /** Switches noise suppression live; Voice Focus falls back to the browser's when it can't run. */
+  sendPeer?: (message: PeerMessage) => void;
   setAudioOnly?: (enabled: boolean) => void;
   setVideoStats?: (enabled: boolean) => void;
   setAutoGain?: (value: boolean) => Promise<void>;

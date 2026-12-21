@@ -53,6 +53,8 @@ export const muteKeys = [
 ] as const;
 
 export const settings = {
+  allowMute: pin('Allow other participants to mute me', true),
+  showMuter: pin('Show who muted me'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   globalMute: pin('Mute and unmute while Slack is in the background'),
   muteShortcut: {

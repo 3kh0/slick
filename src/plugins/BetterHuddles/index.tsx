@@ -182,6 +182,28 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
   private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
+  private callNotice = createValueStore('');
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  private notify(text: string) {
+    clearTimeout(this.noticeTimer);
+    this.callNotice.set(text);
+    if (text) this.noticeTimer = setTimeout(() => this.callNotice.set(''), 5000);
+  }
+  private canMute = (userId: string) => {
+    const m = this.api.members.getCachedMember(userId);
+    return (
+      !!m &&
+      m.id === userId &&
+      !m.isUnknown &&
+      !m.isNonExistent &&
+      !m.deleted &&
+      !m.is_bot &&
+      !m.is_restricted &&
+      !m.is_ultra_restricted &&
+      !m.is_stranger &&
+      !m.is_external_guest
+    );
+  };
   private canvas: ReturnType<HuddleUiServices['getCanvas']> = null;
   private findCanvas() {
     if (this.canvas) return this.canvas;
@@ -211,6 +233,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       preferences: loadPreferences(localStorage),
       backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
+      allowMute: (userId) => this.config.allowMute && this.canMute(userId),
+      onMutedBy: (userId) => {
+        const member = this.api.members.getCachedMember(userId);
+        this.notify((this.config.showMuter && member ? memberDisplayName(member) : 'Someone') + ' muted you.');
+      },
       onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });
     this.call = call;
@@ -380,6 +407,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
+    this.notify('');
     this.syncShortcut(false);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
@@ -455,6 +483,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
                 ? 'UserLeft'
                 : '';
       if (cue) void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
+      if (next.status !== previous.status) this.notify('');
       if (joined && next.roomId) {
         this.transcripts.start(next.roomId, next.channelId);
         if (this.config.captionsOnJoin && !next.captionsOn)
@@ -1101,6 +1130,25 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         ),
       showThreadInSlack,
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
+      canMute: this.canMute,
+      useCallNotice: () => {
+        const text = React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get);
+        const room = React.useSyncExternalStore(call.state.subscribe, call.state.get).roomId;
+        const statuses = this.api.redux.useReduxState(
+          (s) => s.huddlesCanvas?.byHuddleId?.[room]?.lastInviteStatusByUser,
+        );
+        const last = React.useRef({ room, statuses });
+        React.useEffect(() => {
+          const prev = last.current;
+          last.current = { room, statuses };
+          if (!room || prev.room !== room) return;
+          for (const [id, status] of Object.entries(statuses ?? {})) {
+            if (status === 'declined' && !String(prev.statuses?.[id]).startsWith('declined'))
+              this.notify((nameOf(id) || 'Someone') + ' declined the invitation.');
+          }
+        }, [room, statuses]);
+        return text;
+      },
       useNotesId: (channelId) =>
         this.api.redux.useReduxState((state) => state.channels?.[channelId]?.properties?.meeting_notes?.file_id),
       createNotes: async () => {
