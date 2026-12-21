@@ -124,7 +124,7 @@ export function match(rules: Rule[], target: Target, key: string, mac: boolean) 
   );
 }
 
-export function blockedBy(rules: Rule[], index: number, rule: Rule, mac: boolean) {
+export function blockedBy(rules: Rule[], index: number, rule: Rule, mac: boolean, location = rule.where) {
   return rules.findIndex(
     (r, i) =>
       i < index &&
@@ -133,8 +133,8 @@ export function blockedBy(rules: Rule[], index: number, rule: Rule, mac: boolean
       (r.kind === 'any' || r.kind === rule.kind) &&
       (r.where === 'any' ||
         r.where === rule.where ||
-        (rule.where.startsWith('#') &&
-          !rule.where.includes('*') &&
-          matchesPlace(r.where, '', { name: rule.where.slice(1) }))),
+        (location.startsWith('#') &&
+          !location.includes('*') &&
+          matchesPlace(r.where, rule.where, { name: location.slice(1) }))),
   );
 }

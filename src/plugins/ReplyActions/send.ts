@@ -1,6 +1,6 @@
 import type { Delta, SlickAPI, SlackMessage } from '$slick';
 import { comboFromEvent } from '../../shared/shortcut.ts';
-import { match, type Rule } from './rules.ts';
+import { match, resolveKey, type Rule } from './rules.ts';
 import { currentView, runActions, type Dispatch, type Origin } from './actions.ts';
 
 const shortcut = Symbol('reply shortcut');
@@ -13,7 +13,6 @@ export type InputProps = {
 };
 type Composer = {
   props: InputProps;
-  getInputRef: () => { getContainer: () => Element } | undefined;
   isSendingDisabled: () => boolean;
   cancelPendingDraftUpdates: () => void;
   sendOrConfirmScheduledSend: (send: NonNullable<InputProps['sendMessage']>, options: Options) => void;
@@ -39,7 +38,7 @@ function composer(api: SlickAPI, editor: Element): Composer | undefined {
       typeof instance?.sendOrConfirmScheduledSend === 'function' &&
       typeof instance.isSendingDisabled === 'function' &&
       typeof instance.cancelPendingDraftUpdates === 'function' &&
-      instance.getInputRef?.()?.getContainer?.()?.contains(editor)
+      instance.getInputRef?.()?.container?.contains(editor)
     )
       return instance;
   }
@@ -92,10 +91,15 @@ export class SendHooks {
   }
 
   private keydown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.getModifierState('AltGraph'))
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      (!this.mac && event.getModifierState('AltGraph'))
+    )
       return;
     const key = comboFromEvent(event, true);
-    if (!key) return;
+    if (!key || !this.rules().some((rule) => rule.enabled && resolveKey(rule.key, this.mac) === key)) return;
     const editor = (event.target as Element | null)?.closest?.('.ql-editor[contenteditable="true"]');
     if (!editor) return;
     const input = composer(this.api, editor);
@@ -151,14 +155,19 @@ export class SendHooks {
       if (text.startsWith('/')) return thunk;
       // Slack reuses this callback when a mention or sharing warning is confirmed.
       this.selections.set(onSendCommitted, rule);
-      return (dispatch: (action: unknown) => any, ...params: unknown[]) => {
+      const wrapped = (dispatch: (action: unknown) => any, ...params: unknown[]) => {
         const state = api.redux.getRawState;
         const view = currentView(state(), origin);
         const url = location.href;
-        const stillHere = () => api.isActive() && location.href === url && currentView(state(), origin) === view;
+        const tab = state()?.window?.[windowId]?.activeTab;
+        const stillHere = () =>
+          api.isActive() &&
+          location.href === url &&
+          state()?.window?.[windowId]?.activeTab === tab &&
+          currentView(state(), origin) === view;
         const run: Dispatch = async (name, options) => {
           const creator = await api.redux.waitForThunkCreator(name);
-          if (!api.isActive()) return;
+          if (!api.isActive() || me !== api.members.getCurrentMemberId()) return;
           return dispatch(creator(options));
         };
         const result = thunk(dispatch, ...params);
@@ -195,6 +204,7 @@ export class SendHooks {
           .catch(() => this.notify('Couldn’t finish reply actions.'));
         return result;
       };
+      return Object.assign(wrapped, thunk);
     });
   }
 }

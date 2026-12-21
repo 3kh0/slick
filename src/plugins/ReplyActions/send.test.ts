@@ -134,7 +134,7 @@ test('a shortcut survives async checks, waits for success and never leaks into t
   ];
   const editor = { parentElement: {} };
   const input = {
-    getInputRef: () => ({ getContainer: () => ({ contains: () => true }) }),
+    getInputRef: () => ({ container: { contains: () => true } }),
     isSendingDisabled: () => false,
     cancelPendingDraftUpdates: () => {},
     sendOrConfirmScheduledSend: (send: any, options: any) => send(options),

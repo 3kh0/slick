@@ -31,6 +31,8 @@ test('channel patterns match channel names and DMs include group DMs', () => {
   assert.equal(match(rules, { channelId: 'D1' }, '', true), dm);
   assert.equal(match([{ ...automatic, kind: 'top' }], reply, '', true), undefined);
   assert.equal(blockedBy(rules, 2, { ...automatic, where: '#help-web' }, true), 0);
+  assert.equal(blockedBy(rules, 2, { ...automatic, where: 'C1' }, true, '#help-web'), 0);
+  assert.equal(blockedBy(rules, 2, { ...automatic, where: 'C1' }, true, '#other'), -1);
 });
 
 test('only ReplyActions accepts Enter, and recorded Control and Command are literal', () => {

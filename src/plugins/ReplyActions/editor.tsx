@@ -24,7 +24,7 @@ const fields = {
   copy: ['Copy link', 'link'],
   saved: ['Add to Saved', 'bookmark'],
   todo: ['Add to To-dos', 'check-circle'],
-  unfollow: ['Unfollow thread', 'bell-slash'],
+  unfollow: ['Unfollow thread', 'notifications-off'],
 };
 const locations = { any: 'Anywhere', dm: 'Direct messages', channel: 'Channel…' };
 
@@ -96,7 +96,7 @@ function RuleEditor({
   const { SvgIcon, Tooltip } = api.elements;
   const add = index === items.length;
   const reply = draft.kind === 'reply';
-  const shadow = blockedBy(items, index, draft, mac);
+  const shadow = blockedBy(items, index, draft, mac, place(api, draft.where));
   const label = (key: string) => formatCombo(resolveKey(key, mac), mac);
   const keys = [...new Set([DEFAULT_KEY, ...items.map((r) => r.key), draft.key].filter(Boolean))];
   const keyChoices = {
@@ -231,7 +231,7 @@ function RuleEditor({
             <strong>Add a reminder</strong>
             <p>
               {draft.reminder === 'text'
-                ? 'Dates without a time use your Slack preference. No clear time skips the reminder.'
+                ? 'Dates without a time use your Slack preference. If the timing is unclear, Slack won’t set a reminder.'
                 : draft.reminder === 'custom'
                   ? 'Choose a time in Slack after sending.'
                   : draft.reminder === 'off'
@@ -346,7 +346,8 @@ export function Editor({ api, rules, mac }: Props) {
           <div className="ra-rules">
             {items.length === 0 && <p>No rules yet. Slack sends normally.</p>}
             {items.map((rule, i) => {
-              const shadow = blockedBy(items, i, rule, mac);
+              const location = place(api, rule.where);
+              const shadow = blockedBy(items, i, rule, mac, location);
               const key = resolveKey(rule.key, mac);
               return (
                 <div
@@ -397,8 +398,7 @@ export function Editor({ api, rules, mac }: Props) {
                   <span className="ra-num">{i + 1}</span>
                   <button type="button" className="ra-desc" onClick={() => setEditing(i)}>
                     <span>
-                      <strong>{kinds[rule.kind]}</strong>{' '}
-                      {rule.where === 'any' ? 'anywhere' : `in ${place(api, rule.where)}`}
+                      <strong>{kinds[rule.kind]}</strong> {rule.where === 'any' ? 'anywhere' : `in ${location}`}
                     </span>
                     <span>{actionNames(rule).join(' · ')}</span>
                     {rule.enabled && shadow >= 0 && (
@@ -422,7 +422,7 @@ export function Editor({ api, rules, mac }: Props) {
                     className="ra-icon"
                     onClick={() => setEditing(i)}
                   >
-                    <SvgIcon name="pencil" size={16} />
+                    <SvgIcon name="edit" size={16} />
                   </button>
                   {moving === i && (
                     <div className="ra-move">
