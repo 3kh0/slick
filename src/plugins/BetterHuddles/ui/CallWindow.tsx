@@ -1,8 +1,9 @@
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
-import { Captions } from './Captions.tsx';
+import { memberDisplayName } from './callText.ts';
+import { Avatar } from './HuddleCard.tsx';
 import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callText.ts';
-import { type SidebarPage, useCallState, useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
 import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
@@ -195,6 +196,22 @@ function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean
   );
 }
 
+function ShareButton({ userId, pressed, select }: { userId: string | null; pressed: boolean; select: () => void }) {
+  const label = 'Show screen shared by ' + memberDisplayName(useHuddleUi().useMember(userId ?? ''));
+  return (
+    <button
+      type="button"
+      className="sbh-header-button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      onClick={select}
+    >
+      <Avatar userId={userId} size={22} speaking={false} />
+    </button>
+  );
+}
+
 function WindowHeader({ children }: { children?: React.ReactNode }) {
   const { conversationLabel, openChannel, copyHuddleLink } = useHuddleUi();
   const [copied, setCopied] = React.useState('Copy link');
@@ -257,32 +274,20 @@ function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: bool
   }, [enabled, ref]);
 }
 
-/** Command-. (Control-. off a Mac) hides the sidebar, and brings back the page it last showed. */
 function useSidebarShortcut(view: Window, enabled: boolean, report: (prefix: string, error: unknown) => void) {
   const { useSidebar, showSidebar } = useHuddleUi();
   const page = useSidebar();
-  const last = React.useRef<SidebarPage>('people');
-  if (page) last.current = page;
-  const toggle = React.useRef(() => {});
-  toggle.current = () => {
-    const next = page ? null : last.current;
-    showSidebar(next).catch((error) =>
-      report(next === 'chat' ? "Couldn't open the huddle thread" : "Couldn't open the sidebar", error),
-    );
-  };
   React.useEffect(() => {
-    if (!enabled) return;
-    const mac = view.navigator.platform.startsWith('Mac');
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || !isSidebarShortcut(event, mac)) return;
-      // Slack's view is under the call, so its own handling of the key shouldn't run.
+    if (!enabled || !page) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.repeat || !isSidebarShortcut(event, view.navigator.platform.startsWith('Mac'))) return;
       event.preventDefault();
       event.stopPropagation();
-      toggle.current();
+      void showSidebar(null).catch((err) => report("Couldn't close sidebar", err));
     };
-    view.addEventListener('keydown', onKeyDown, true);
-    return () => view.removeEventListener('keydown', onKeyDown, true);
-  }, [view, enabled]);
+    view.addEventListener('keydown', close, true);
+    return () => view.removeEventListener('keydown', close, true);
+  }, [view, page, enabled, report, showSidebar]);
 }
 
 /** In the call's own windows; in Slack's, Slack's handling of the shortcut leaves (see patchJoinedState). */
@@ -381,7 +386,14 @@ function FullWindow() {
   const windowRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
   const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
-  const { autoHideControls } = useSettings();
+  const { autoHideControls, gridShares } = useSettings();
+  const [selection, setSelection] = React.useState('');
+  const shares = state.tiles.filter((tile) => tile.isContent);
+  const selected = selection || (gridShares ? 'grid' : 'shares');
+  React.useEffect(() => {
+    if (!shares.length && !selection.startsWith('tile-')) setSelection('');
+  }, [shares.length, selection]);
+
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
@@ -411,15 +423,41 @@ function FullWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <WindowHeader>
+        {shares.length > 0 && (
+          <div className="sbh-share-switch" role="group" aria-label="Screen share layout">
+            <HeaderButton
+              label="Grid with people and screens"
+              icon="grid-3x3"
+              pressed={selected === 'grid'}
+              onClick={() => setSelection('grid')}
+            />
+            <HeaderButton
+              label={
+                shares.length > 1 ? 'Show all screens with participant strip' : 'Show screen with participant strip'
+              }
+              icon="monitor-up"
+              pressed={selected === 'shares'}
+              onClick={() => setSelection('shares')}
+            />
+            {shares.length > 1 &&
+              shares.map((tile) => (
+                <ShareButton
+                  key={tile.tileId}
+                  userId={tile.userId}
+                  pressed={selected === 'tile-' + tile.tileId}
+                  select={() => setSelection('tile-' + tile.tileId)}
+                />
+              ))}
+          </div>
+        )}
         {state.status !== 'failed' && <WindowButtons fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />}
       </WindowHeader>
       <div className="sbh-body">
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage onToggleSettings={() => dialogs.settings('Effects')} />
+          <Stage onToggleSettings={() => dialogs.settings('Effects')} selection={selection} onSelect={setSelection} />
         )}
-        {state.status === 'connected' && state.captionsOn && <Captions />}
       </div>
       {state.status !== 'failed' && (
         <footer ref={footerRef} className="sbh-footer">

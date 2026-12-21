@@ -98,16 +98,6 @@ export interface HuddleUiServices {
   useMember: (userId: string) => SlackMember | undefined;
   /** "#general" / a DM partner's name for a conversation id. */
   conversationLabel: (channelId: string) => string;
-  /** The "shrink people without video" setting, live (a hook). */
-  useParticipantSide: () => 'left' | 'right';
-  setParticipantSide: (side: 'left' | 'right') => void;
-  useCompactNoVideo: () => boolean;
-  useHideNonVideo: () => boolean;
-  setHideNonVideo: (hide: boolean) => void;
-  useShowInvitedTiles: () => boolean;
-  setShowInvitedTiles: (show: boolean) => void;
-  useHighlightActiveSpeaker: () => boolean;
-  setHighlightActiveSpeaker: (highlight: boolean) => void;
   /** The noise suppression setting, live (a hook). */
   useNoiseSuppression: () => NoiseSuppression;
   setNoiseSuppression: (mode: NoiseSuppression) => void;

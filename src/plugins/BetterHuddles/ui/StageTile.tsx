@@ -121,8 +121,7 @@ export interface StageTileProps {
   mirrorOwn: boolean;
   onRatio: (aspectRatio: number) => void;
   onOpenSettings: () => void;
-  compactShare: boolean;
-  onToggleCompact: () => void;
+  outline: boolean;
   expanded?: boolean;
   onToggleExpanded?: () => void;
 }
@@ -139,8 +138,7 @@ export function StageTile({
   mirrorOwn,
   onRatio,
   onOpenSettings,
-  compactShare,
-  onToggleCompact,
+  outline,
   expanded = false,
   onToggleExpanded,
 }: StageTileProps) {
@@ -151,7 +149,7 @@ export function StageTile({
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
-  const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
+
   const talking = speaking && !isScreenShare;
   const hasFloor = activeSpeaker && !isScreenShare;
   const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
@@ -190,33 +188,26 @@ export function StageTile({
 
   return (
     <figure
-      className={`sbh-tile${talking || hasFloor ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
+      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
       {media}
-      {isScreenShare && onToggleExpanded && (
+      {entry.kind === 'video' && onToggleExpanded && (
         <button
           type="button"
           className="sbh-share-expand"
-          aria-label={expanded ? 'Return to grid' : `Expand ${label.name}'s screen`}
+          aria-label={
+            expanded ? 'Return to previous view' : `Expand ${label.name}'s ${isScreenShare ? 'screen' : 'camera'}`
+          }
           aria-pressed={expanded}
           onClick={onToggleExpanded}
-          title={expanded ? 'Return to grid (Escape)' : 'Expand screen share'}
+          title={
+            expanded ? 'Return to previous view (Escape)' : isScreenShare ? 'Expand screen share' : 'Expand camera'
+          }
         >
           <span>
             <Icon name={expanded ? 'minimize-2' : 'maximize-2'} size={18} />
           </span>
-        </button>
-      )}
-      {isScreenShare && !expanded && (
-        <button
-          type="button"
-          className="sbh-share-size"
-          title={sizeLabel}
-          aria-label={`${sizeLabel} (${label.name})`}
-          onClick={onToggleCompact}
-        >
-          <Icon name={compactShare ? 'monitor-up' : 'grid-3x3'} size={18} />
         </button>
       )}
       {isYou && !isScreenShare && (

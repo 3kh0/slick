@@ -18,12 +18,18 @@ function CaptionLineView({ line }: { line: CaptionLine }) {
 }
 
 /** The last few things people said, bottom left of the stage while your captions are on. */
-export function Captions() {
+export function Captions({ slot }: { slot?: React.CSSProperties }) {
+  const size = useHuddleUi().useSettings().captionSize;
   const state = useCallState();
   const lines = overlayLines(state.captions, state.captionsSince);
   if (!lines.length) return null;
   return (
-    <div className="sbh-cc" role="region" aria-label="Captions">
+    <div
+      className="sbh-cc"
+      style={{ fontSize: size === 'Small' ? 14 : size === 'Large' ? 20 : 16, ...slot }}
+      role="region"
+      aria-label="Captions"
+    >
       {lines.map((line) => (
         <CaptionLineView key={line.key} line={line} />
       ))}

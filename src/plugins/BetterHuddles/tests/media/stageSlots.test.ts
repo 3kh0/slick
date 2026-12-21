@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   fitGrid,
+  captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
   stageSections,
@@ -179,4 +180,35 @@ describe('tileTextScale', () => {
   it('never goes below half size, so names stay readable', () => {
     assert.equal(tileTextScale(40, 30), 0.5);
   });
+});
+it('keeps both shares and all people in the grid and allows focusing a camera', () => {
+  const entries = [video(1, 'A', true), video(2, 'B', true), video(3, 'A'), photo('B')];
+  const group = stageSections(entries, null, ['tile-1', 'tile-2']);
+  assert.deepEqual(group.main, entries);
+  assert.deepEqual(stageSections(entries, 'tile-3').main, [entries[2]]);
+  assert.deepEqual(stageSections(entries, 'tile-77').main, entries.slice(0, 2));
+});
+it('packs around the bottom left caption slot and never overlaps it', () => {
+  for (const [w, h] of [
+    [940, 540],
+    [370, 420],
+    [720, 340],
+    [1200, 840],
+  ])
+    for (let count = 1; count <= 18; count++) {
+      const { slot, rects } = captionGrid(
+        Array.from({ length: count }, (_, i) => (i % 3 ? 1 : 1.6)),
+        w,
+        h,
+        12,
+        160,
+        480,
+        true,
+      );
+      assert.ok(slot);
+      assert.equal(rects.length, count);
+      assertPacked([...rects, slot], w, h);
+    }
+  const { slot, rects } = captionGrid([1, 1, 1, 1, 1], 960, 600, 12, 160, 480, true);
+  assert.ok(slot && rects.some((r) => r.y === slot.y && r.x > slot.x));
 });

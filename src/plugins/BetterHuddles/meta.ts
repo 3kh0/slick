@@ -46,6 +46,20 @@ export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactCo
 }
 export const settings = {
   cardButtons: { type: 'text', label: 'Card buttons', default: defaultCard.join(','), hidden: true },
+  gridShares: pin('Show everyone and shared screens in an equal grid'),
+  speakingOutline: pin('Outline everyone who’s speaking', true),
+  reserveCaptions: pin('Reserve space for captions', true),
+  captionSize: {
+    type: 'select',
+    label: 'Caption size',
+    hidden: true,
+    default: 'Medium',
+    options: [
+      { value: 'Small', label: 'Small' },
+      { value: 'Medium', label: 'Medium' },
+      { value: 'Large', label: 'Large' },
+    ],
+  },
   cameraOnJoin: pin('Turn on your camera'),
   captionsOnJoin: pin('Turn on captions'),
   mirrorPreview: pin('Mirror my preview', true),

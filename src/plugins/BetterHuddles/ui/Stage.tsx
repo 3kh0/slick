@@ -1,7 +1,7 @@
 import {
   buildStageEntries,
   DEFAULT_VIDEO_ASPECT_RATIO,
-  fitGrid,
+  captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
   PARTICIPANT_ASPECT_RATIO,
@@ -10,6 +10,7 @@ import {
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
+import { Captions } from './Captions.tsx';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
 import { StageTile } from './StageTile.tsx';
@@ -43,29 +44,27 @@ interface TileRenderer {
 }
 
 interface StageProps {
-  /** Opens or closes the video-effect editor (the gear on your own tile). */
   onToggleSettings: () => void;
+  selection?: string;
+  onSelect?: (key: string) => void;
 }
 
-export function Stage({ onToggleSettings }: StageProps) {
+export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
+  const { call, surface, useSettings, useInvitees } = useHuddleUi();
   const {
-    call,
-    surface,
-    useParticipantSide,
-    useCompactNoVideo,
-    useHideNonVideo,
-    useShowInvitedTiles,
-    useHighlightActiveSpeaker,
-    useInvitees,
-  } = useHuddleUi();
-  const participantSide = useParticipantSide();
-  const compact = useCompactNoVideo();
-  const hideNonVideo = useHideNonVideo();
-  const showInvited = useShowInvitedTiles();
-  const highlightActive = useHighlightActiveSpeaker();
+    participantSide,
+    compactNoVideo: compact,
+    hideNonVideo,
+    showInvitedTiles: showInvited,
+    highlightActiveSpeaker: highlightActive,
+    gridShares,
+    speakingOutline,
+    reserveCaptions,
+  } = useSettings();
   const invitees = useInvitees();
-  const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
-  const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
+  const [localSelection, setLocalSelection] = React.useState('');
+  const select = onSelect ?? setLocalSelection;
+  const chosen = selection ?? localSelection;
   const state = useCallState();
   const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -83,11 +82,22 @@ export function Stage({ onToggleSettings }: StageProps) {
           invitees: showInvited ? invitees : [],
         })
       : [];
-  const { expanded, main, sidebar } = stageSections(entries, expandedKey, compactKeys);
+  const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
+  const grid = chosen === 'grid' || (!chosen && gridShares);
+  const { expanded, main, sidebar } = stageSections(entries, chosen, grid ? shares.map((e) => e.key) : []);
+  const before = React.useRef('');
   React.useEffect(() => {
-    if (!expanded) setExpandedKey(null);
-    else stageRef.current?.focus({ preventScroll: true });
-  }, [expanded?.key]);
+    if (chosen.startsWith('tile-') && !expanded) select('');
+    if (expanded) stageRef.current?.focus({ preventScroll: true });
+  }, [chosen, expanded?.key, select]);
+  const restore = () =>
+    select(
+      before.current.startsWith('tile-') && !entries.some((entry) => entry.key === before.current)
+        ? ''
+        : before.current,
+    );
+  const captions = surface !== 'pip' && state.captionsOn;
+
   const stacked = sidebar.length > 0 && stageSize.width < 640;
   const ratioOf = (entry: StageEntry) =>
     entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
@@ -108,15 +118,16 @@ export function Stage({ onToggleSettings }: StageProps) {
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
   const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
-  // Screen shares keep filling the stage so they stay readable; a compacted one is a participant tile.
-  const hasShare = main.some(
-    (entry) => entry.kind === 'video' && entry.tile.isContent && !compactKeys.includes(entry.key),
+  const large = !!expanded || (!grid && shares.length > 0);
+  const { rects, slot } = captionGrid(
+    main.map((entry) => (grid && !expanded && shares.length ? 1 : ratioOf(entry))),
+    Math.max(1, mainWidth - 1),
+    Math.max(1, mainHeight - 1),
+    TILE_GAP,
+    large || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
+    large ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
+    captions && reserveCaptions,
   );
-  const rects = fitGrid(main.map(ratioOf), mainWidth - 1, mainHeight - 1, TILE_GAP, {
-    maxTileHeight: hasShare ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
-    // Picture in picture is too small to scroll.
-    minTileHeight: hasShare || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
-  });
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
   const scrolls = gridHeight > mainHeight;
   const sidebarSize = (entry: StageEntry) =>
@@ -164,15 +175,13 @@ export function Stage({ onToggleSettings }: StageProps) {
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
       isYou={isLocal(entry)}
       mirrorOwn={mirrorOwn}
+      outline={speakingOutline}
       expanded={entry.key === expanded?.key}
-      compactShare={compactKeys.includes(entry.key)}
-      onToggleCompact={() => {
-        setExpandedKey(null);
-        setCompactKeys((keys) =>
-          keys.includes(entry.key) ? keys.filter((key) => key !== entry.key) : [...keys, entry.key],
-        );
+      onToggleExpanded={() => {
+        if (chosen === entry.key) return restore();
+        before.current = chosen;
+        select(entry.key);
       }}
-      onToggleExpanded={() => setExpandedKey((current) => (current === entry.key ? null : entry.key))}
       onRatio={(ratio) => {
         if (entry.kind !== 'video' || videoRatios[entry.tile.tileId] === ratio) return;
         setVideoRatios((current) => ({ ...current, [entry.tile.tileId]: ratio }));
@@ -190,7 +199,7 @@ export function Stage({ onToggleSettings }: StageProps) {
       onKeyDown={(event) => {
         if (event.key === 'Escape' && expanded) {
           event.stopPropagation();
-          setExpandedKey(null);
+          restore();
         }
       }}
     >
@@ -200,10 +209,19 @@ export function Stage({ onToggleSettings }: StageProps) {
           No cameras or screen shares to show. Camera-off participants are hidden.
         </p>
       )}
-      {main.length > 0 && (
+      {(main.length > 0 || captions) && (
         <div
           className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}
         >
+          {captions && (
+            <Captions
+              slot={
+                slot
+                  ? { left: slot.x, bottom: 'auto', top: slot.y, maxHeight: slot.height, width: slot.width }
+                  : { bottom: 8 }
+              }
+            />
+          )}
           {rects.map((rect, index) => (
             <div className="sbh-grid-cell" key={main[index].key} style={{ left: rect.x, top: rect.y }}>
               {renderTile(main[index], rect.width, rect.height)}

@@ -155,12 +155,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private skipPreviewFor: { channelId: string; time: number } | null = null;
   private previewFor: string | null = null;
   private otherDeviceFor: { channelId: string; time: number } | null = null;
-  // Mirrors the setting so the open call window re-lays out when it changes.
-  private readonly participantSide = createValueStore<'left' | 'right'>('right');
-  private readonly compactNoVideo = createValueStore(true);
-  private readonly hideNonVideo = createValueStore(false);
-  private readonly showInvitedTiles = createValueStore(false);
-  private readonly highlightActiveSpeaker = createValueStore(true);
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
   // Which window the call is in right now (not the setting).
@@ -183,7 +177,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
   private readonly sidebar = createValueStore<SidebarPage | null>(null);
-  // Every huddle's transcript, kept in plugin storage on this machine.
+
   private readonly transcripts = createTranscriptStore();
   // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
   private readonly transcriptionError = createValueStore('');
@@ -193,11 +187,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
-    this.hideNonVideo.set(this.config.hideNonVideo);
-    this.showInvitedTiles.set(this.config.showInvitedTiles);
-    this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
-    this.compactNoVideo.set(this.config.compactNoVideo !== false);
-    this.participantSide.set(this.config.participantSide);
 
     const teams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
     const call = createHuddleCall({
@@ -313,11 +302,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.huddleSettings.set({ ...this.config });
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
-    this.hideNonVideo.set(this.config.hideNonVideo);
-    this.showInvitedTiles.set(this.config.showInvitedTiles);
-    this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
-    this.compactNoVideo.set(this.config.compactNoVideo !== false);
-    this.participantSide.set(this.config.participantSide);
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
     if (changed.includes('noiseSuppression'))
       this.call
@@ -404,6 +388,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         captionsChangedAt = Date.now();
         captionsTimer = setTimeout(announceCaptions, CAPTIONS_SETTLE_MS);
       }
+      if (next.status !== 'connected' && previous.status === 'connected') this.transcripts.start('', '');
       previous = next;
       syncPage();
     };
@@ -1087,24 +1072,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.focusSlack();
       },
       conversationLabel: (channelId) => conversationLabel(channels.getCachedChannel(channelId), nameOf),
-      useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
-      setParticipantSide: (side) => {
-        void this.api.settings.set('participantSide', side);
-      },
-      useCompactNoVideo: () => React.useSyncExternalStore(this.compactNoVideo.subscribe, this.compactNoVideo.get),
-      useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
-      setHideNonVideo: (hide) => {
-        void this.api.settings.set('hideNonVideo', hide);
-      },
-      useShowInvitedTiles: () => React.useSyncExternalStore(this.showInvitedTiles.subscribe, this.showInvitedTiles.get),
-      setShowInvitedTiles: (show) => {
-        void this.api.settings.set('showInvitedTiles', show);
-      },
-      useHighlightActiveSpeaker: () =>
-        React.useSyncExternalStore(this.highlightActiveSpeaker.subscribe, this.highlightActiveSpeaker.get),
-      setHighlightActiveSpeaker: (highlight) => {
-        void this.api.settings.set('highlightActiveSpeaker', highlight);
-      },
       useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
       useBackgroundImages: () =>
         React.useSyncExternalStore(this.backgrounds.images.subscribe, this.backgrounds.images.get),

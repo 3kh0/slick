@@ -290,22 +290,14 @@ export function HuddleSettingsPanel({
             </>
           )}
           {editor && <ShaderEditor onControlError={report} />}
-          {page === 'Layout' && (
-            <>
-              <Switch option="highlightActiveSpeaker" />
-              <Switch option="showInvitedTiles" />
-              <Switch option="hideNonVideo" />
-              <Switch option="compactNoVideo" />
-              <ParticipantSide />
-            </>
-          )}
+          {page === 'Layout' && <Layout />}
           {page === 'Toolbar' && <ToolbarSettings />}
-          {page === 'Captions' && <Switch option="captionsOnJoin" />}
+          {page === 'Captions' && <CaptionSettings general={() => navigate('General')} />}
           {page === 'Shortcuts' && (
             <>
               <p>Show huddle · Control H</p>
               <p>Join or leave · Ctrl/⌘ Shift H</p>
-              <p>Toggle sidebar · Ctrl/⌘ .</p>
+              <p>Close sidebar · Ctrl/⌘ .</p>
             </>
           )}
           {page === 'Diagnostics' && <Diagnostics />}
@@ -447,6 +439,90 @@ function ToolbarSettings() {
         ))}
       </div>
       {!card && <Switch option="autoHideControls" label="Hide controls after three seconds" />}
+    </>
+  );
+}
+function Layout() {
+  const { useSettings, setSetting } = useHuddleUi();
+  const cfg = useSettings();
+  const [tab, setTab] = React.useState('People');
+  const sharing = tab === 'Sharing';
+  const strip = sharing && !cfg.gridShares;
+  return (
+    <>
+      <Segments current={tab} items={['People', 'Sharing']} choose={setTab} />
+      <div
+        aria-hidden="true"
+        className="sbh-layout-sample"
+        style={{ flexDirection: strip && cfg.participantSide === 'left' ? 'row-reverse' : 'row' }}
+      >
+        {sharing && (
+          <strong>
+            <Icon name="screen-share" size={24} />
+          </strong>
+        )}
+        {strip ? (
+          <div className="sbh-sample-strip" style={{ width: cfg.compactNoVideo ? 36 : 68 }}>
+            <i />
+            <i />
+            <i />
+          </div>
+        ) : (
+          <>
+            <span
+              style={{
+                outline: cfg.speakingOutline ? '2px solid var(--sbh-speaking-ring)' : 'none',
+                boxShadow: cfg.highlightActiveSpeaker ? '0 0 16px var(--sbh-speaking-ring)' : 'none',
+              }}
+            >
+              AJ
+            </span>
+            <span>SK</span>
+            {!cfg.hideNonVideo && <span>RT</span>}
+            {!cfg.hideNonVideo && cfg.showInvitedTiles && <span style={{ opacity: 0.5 }}>JT</span>}
+          </>
+        )}
+      </div>
+      {sharing ? (
+        <>
+          <h3>When someone shares a screen</h3>
+          <Segments
+            items={['Equal grid', 'Participant strip']}
+            current={cfg.gridShares ? 'Equal grid' : 'Participant strip'}
+            choose={(item) => void setSetting('gridShares', item === 'Equal grid')}
+          />
+          <ParticipantSide />
+          <Switch option="compactNoVideo" />
+        </>
+      ) : (
+        <>
+          <Switch option="speakingOutline" />
+          <Switch option="highlightActiveSpeaker" label="Add a glow to the most active speaker" />
+          <Switch option="hideNonVideo" label="Hide people with their camera off" hint="Raised hands stay visible." />
+          <Switch option="showInvitedTiles" label="Show invited people until they join" />
+        </>
+      )}
+    </>
+  );
+}
+function CaptionSettings({ general }: { general: () => void }) {
+  const { useSettings, setSetting } = useHuddleUi();
+  const cfg = useSettings();
+  return (
+    <>
+      <h3>Caption size</h3>
+      <Segments
+        items={['Small', 'Medium', 'Large']}
+        current={cfg.captionSize}
+        choose={(value) => void setSetting('captionSize', value as HuddleSettings['captionSize'])}
+      />
+      <Switch option="reserveCaptions" hint="Arrange participants around the captions." />
+      <div className="sbh-settings-row">
+        Captions on join · {cfg.captionsOnJoin ? 'On' : 'Off'}
+        <button type="button" className="sbh-text-button" onClick={general}>
+          Change in General →
+        </button>
+      </div>
     </>
   );
 }

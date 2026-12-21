@@ -142,7 +142,7 @@ export function fitGrid(
 
 export function stageSections(entries: StageEntry[], expandedKey: string | null, compactKeys: readonly string[] = []) {
   const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
-  const expanded = shares.find((entry) => entry.key === expandedKey);
+  const expanded = entries.find((entry) => entry.kind === 'video' && entry.key === expandedKey);
   const featured = expanded ? [expanded] : shares.filter((entry) => !compactKeys.includes(entry.key));
   return {
     expanded,
@@ -163,4 +163,34 @@ export function tileTextScale(width: number, height: number): number {
 export function nameWithPronouns(name: string, pronouns: string | undefined): { name: string; pronouns: string } {
   const trimmed = pronouns?.trim() ?? '';
   return { name, pronouns: trimmed ? `(${trimmed})` : '' };
+}
+
+export function captionGrid(
+  ratios: number[],
+  width: number,
+  height: number,
+  gap: number,
+  minHeight: number,
+  maxHeight: number,
+  reserve: boolean,
+) {
+  const fit = (values: number[], h = height) =>
+    fitGrid(values, width, h, gap, { minTileHeight: minHeight, maxTileHeight: maxHeight });
+  if (!reserve) return { rects: fit(ratios), slot: null };
+  if (ratios.length > 1) {
+    const packed = fit([...ratios, 1.55]);
+    const last = packed.at(-1);
+    if (last && last.width >= 195 && last.height >= 112 && last.y + last.height <= height) {
+      const first = packed.findIndex((r) => r.y === last.y);
+      const slot = { ...last, x: packed[first].x };
+      const rects = packed.slice(0, -1).map((r, i) => (i < first ? r : { ...r, x: r.x + last.width + gap }));
+      return { rects, slot };
+    }
+  }
+  const h = Math.min(136, Math.floor(height * 0.32));
+  const remaining = Math.max(0, height - h - gap);
+  return {
+    rects: fitGrid(ratios, width, remaining, gap, { minTileHeight: 0, maxTileHeight: maxHeight }),
+    slot: { width: Math.min(485, width), height: h, x: 0, y: height - h },
+  };
 }
