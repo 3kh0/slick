@@ -1,0 +1,54 @@
+name: Slack source watch
+
+on:
+  schedule:
+    - cron: '0 12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: slack-src-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check Slack client symbols
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Test watcher script
+        run: node --experimental-strip-types --test scripts/ci/slack-src-watch.test.ts
+      - id: watch
+        name: Check current Slack build
+        run: node scripts/ci/slack-src-watch.ts
+      - name: Report symbol breakage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ steps.watch.outputs.build }}
+          MISSING_COUNT: ${{ steps.watch.outputs.missing_count }}
+          MISSING_KEY: ${{ steps.watch.outputs.missing_key }}
+          ISSUE_TITLE: ${{ steps.watch.outputs.issue_title }}
+          REPORT_PATH: ${{ steps.watch.outputs.report_path }}
+        run: |
+          existing="$(gh issue list --state open --search 'in:body "slick-slack-src-watch"' --json number,body --jq '.[0] // empty')"
+          number="$(printf '%s' "$existing" | node -e 'const s = require("fs").readFileSync(0, "utf8"); console.log(s ? JSON.parse(s).number : "");')"
+          prev_key="$(printf '%s' "$existing" | node -e 'const s = require("fs").readFileSync(0, "utf8"); const b = s ? JSON.parse(s).body : ""; console.log(/<!-- slick-missing:([^>]*) -->/.exec(b)?.[1] ?? "");')"
+
+          if [ "$MISSING_COUNT" -gt 0 ]; then
+            if [ -z "$number" ]; then
+              gh issue create --title "$ISSUE_TITLE" --body-file "$REPORT_PATH"
+            elif [ "$prev_key" != "$MISSING_KEY" ]; then
+              gh issue edit "$number" --title "$ISSUE_TITLE" --body-file "$REPORT_PATH"
+              gh issue comment "$number" --body "Updated for \`$BUILD\`: missing symbol set changed."
+            else
+              echo "Issue #$number already tracks these missing symbols."
+            fi
+          elif [ -n "$number" ]; then
+            gh issue close "$number" --comment "All patched symbols are present again in \`$BUILD\`."
+          fi

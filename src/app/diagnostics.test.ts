@@ -91,3 +91,25 @@ test('full marks free-form settings changed and redacts errors', () => {
   assert.match(report, /account action=switch stage=start/);
   assert.doesNotMatch(report, /MyPrivatePlugin|secret text|<details>/);
 });
+
+test('diagnostics include runtime patch errors and waiting components', () => {
+  const degraded: ReportPlugin[] = [
+    {
+      id: 'ChatTabs',
+      enabled: true,
+      user: false,
+      startError: null,
+      runtimeError: 'Component patch for "Tabs" failed: bad /Users/jane/x.js',
+      staleComponents: ['EmojiMenuTrigger'],
+      settings: {},
+      values: { enabled: true },
+    },
+  ];
+  const summary = buildReport('summary', env, degraded);
+  assert.match(summary, /- Patch errors: ChatTabs/);
+  assert.doesNotMatch(summary, /\/Users\/jane/);
+
+  const full = buildReport('full', env, degraded);
+  assert.match(full, /Patch errors:\n- ChatTabs: Component patch for "Tabs" failed: bad ~\/x\.js/);
+  assert.match(full, /Waiting for components:\n- ChatTabs: EmojiMenuTrigger/);
+});

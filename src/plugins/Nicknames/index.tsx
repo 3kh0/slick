@@ -117,25 +117,31 @@ export default class Nicknames extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<MenuFromTemplateProps>('MenuFromTemplate', (Original) => (props) => {
       const target = React.useContext(this.TargetContext);
       const template = props.template;
-      if (!target || !Array.isArray(template) || template.some((item) => item?.key === ITEM_KEY))
-        return <Original {...props} />;
+      if (!target || !Array.isArray(template)) return <Original {...props} />;
 
-      const anchor =
-        target.kind === 'member'
+      const anchor = template.some((item) => item?.key === ITEM_KEY)
+        ? -1
+        : target.kind === 'member'
           ? template.findIndex((item) => typeof item?.label === 'string' && item.label.startsWith('Copy display name'))
           : template.length - 1;
-      if (anchor === -1) return <Original {...props} />;
 
-      const next = [
-        ...template.slice(0, anchor + 1),
-        {
-          key: ITEM_KEY,
-          label: this.nicknames[target.id] ? 'Edit nickname…' : 'Set nickname…',
-          click: () => this.openNicknameModal(target),
-        },
-        ...template.slice(anchor + 1),
-      ];
-      return <Original {...props} template={next} />;
+      const next =
+        anchor === -1
+          ? template
+          : [
+              ...template.slice(0, anchor + 1),
+              {
+                key: ITEM_KEY,
+                label: this.nicknames[target.id] ? 'Edit nickname…' : 'Set nickname…',
+                click: () => this.openNicknameModal(target),
+              },
+              ...template.slice(anchor + 1),
+            ];
+      return (
+        <this.TargetContext.Provider value={null}>
+          <Original {...props} template={next} />
+        </this.TargetContext.Provider>
+      );
     });
 
     // The profile editor is seeded from the store, so it would save the nickname.

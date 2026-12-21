@@ -9,12 +9,24 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+
+### Fixed
+
+- PrivateChannelMapper names private channel mentions in messages again.
+- AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
+
+## Build 175
+
+### New
+
+- Slick settings now let you pause all plugins for troubleshooting, inspect runtime patch errors, and retry failed plugins in one click.
 - BetterHuddles now uses Amazon Voice Focus for noise suppression, enables fullband audio redundancy, highlights the active speaker, and shows connection details.
 - DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
 
 ### Fixed
 
 - DeArrow now replaces thumbnails with DeArrow's frame preview or a YouTube video frame when a video has no crowdsourced thumbnail submission.
+- DeArrow thumbnails are no longer stretched to 4:3 when replacing YouTube's default thumbnail.
 
 ## Build 174
 

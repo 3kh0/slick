@@ -100,3 +100,21 @@ export function replacements(
       : undefined;
   return { title, thumbUrl };
 }
+
+export function thumbDimensions(
+  thumbUrl: string | undefined,
+  videoWidth?: number,
+  videoHeight?: number,
+): { thumbWidth: number; thumbHeight: number } | undefined {
+  if (!thumbUrl) return undefined;
+  if (/\/hq[123]\.jpg$/.test(thumbUrl)) return { thumbWidth: 480, thumbHeight: 360 };
+  if (/\/maxres[123]\.jpg$/.test(thumbUrl)) return { thumbWidth: 640, thumbHeight: 360 };
+  if (videoWidth && videoHeight && videoWidth > 0 && videoHeight > 0) {
+    const scale = 640 / Math.max(videoWidth, videoHeight);
+    return {
+      thumbWidth: Math.round(videoWidth * scale),
+      thumbHeight: Math.round(videoHeight * scale),
+    };
+  }
+  return { thumbWidth: 640, thumbHeight: 360 };
+}
