@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- RestrictedChannelWarning asks before sending a thread reply to an admins-only channel.
+
 ## Build 177
 
 ### Fixed
