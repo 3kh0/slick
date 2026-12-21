@@ -6,6 +6,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- BetterBlock hides files from blocked users in messages again.
+- MessageLogger restores saved deleted images inside the message file gallery again.
+
 ## Build 176
 
 ### New

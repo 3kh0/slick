@@ -89,28 +89,26 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
         </this.MenuTarget.Provider>
       ));
     }
-    for (const name of ['ContextMenuTrigger', 'ContextMenuTriggerWithKeyboardFocus']) {
-      this.api.patchComponent<MenuProps & { renderMenu?: (...args: any[]) => React.ReactNode }>(
-        name,
-        (Original) => (props) => {
-          const channel = React.useContext(this.MenuTarget);
-          if (!channel || !/^[CDG][A-Z0-9]+$/.test(channel)) return <Original {...props} />;
-          const open = () => {
-            void this.openChat?.({ channel });
-          };
-          const { renderMenu } = props;
-          const render =
-            renderMenu &&
-            ((...args: any[]) => {
-              const menu = renderMenu(...args);
-              return React.isValidElement<MenuProps>(menu)
-                ? React.cloneElement(menu, withTabMenuItem(menu.props, open))
-                : menu;
-            });
-          return <Original {...props} {...withTabMenuItem(props, open)} renderMenu={render} />;
-        },
-      );
-    }
+    this.api.patchComponent<MenuProps & { renderMenu?: (...args: any[]) => React.ReactNode }>(
+      'ContextMenuTrigger',
+      (Original) => (props) => {
+        const channel = React.useContext(this.MenuTarget);
+        if (!channel || !/^[CDG][A-Z0-9]+$/.test(channel)) return <Original {...props} />;
+        const open = () => {
+          void this.openChat?.({ channel });
+        };
+        const { renderMenu } = props;
+        const render =
+          renderMenu &&
+          ((...args: any[]) => {
+            const menu = renderMenu(...args);
+            return React.isValidElement<MenuProps>(menu)
+              ? React.cloneElement(menu, withTabMenuItem(menu.props, open))
+              : menu;
+          });
+        return <Original {...props} {...withTabMenuItem(props, open)} renderMenu={render} />;
+      },
+    );
     this.api.menu.addMessageActions(({ channelId, ts, threadTs }) => {
       const tab = threadTabForMessage(channelId, ts, threadTs, this.api.redux.getStore()?.getState());
       return tab
