@@ -1,7 +1,7 @@
 import { validNames } from './parse.ts'
 
 const MARK = "data-fenced";
-export const CSS = `
+export const EDITOR_CSS = `
 [${MARK}] { color: rgb(var(--sk_highlight_hover)) !important; font-size: 0.9em !important; }
 [${MARK}] *:not(a) { color: inherit !important; }
 [${MARK}="error"] { color: var(--sk_error, #e37) !important; }
@@ -15,7 +15,7 @@ export function markFences(editor, fenceRe) {
     var type = fenced? "normal" : null
     const m = fenceRe.exec(el.textContent);
     if (m) {
-      const nam = m[1].toLowerCase()
+      const nam = m[1].trim().toLowerCase()
       if (!nam) {
         if (!fenced) { type = "error" }
         else { fenced = null }

@@ -1,0 +1,115 @@
+import { descriptions } from './parse.ts'
+
+const POP = "data-fence-popup"
+export const POPUP_CSS = `
+[${POP}] { position: fixed; z-index: 2147483000; min-width: 240px; max-width: 380px; padding: 4px;
+  border-radius: 8px; border: 1px solid rgba(128,128,128,.4);
+  background: var(--dt_color-bg-primary, Canvas); color: var(--dt_color-content-pri, CanvasText);
+  box-shadow: 0 4px 16px rgba(0,0,0,.28); font-size: 13px; line-height: 1.3; }
+[${POP}-row] { display: flex; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+[${POP}-row][data-active], [${POP}-row]:hover { background: rgba(18,100,163,.9); color: #fff; }
+[${POP}-row] span { margin-left: auto; opacity: .75; text-align: right; }
+[${POP}-tip] { padding: 4px 8px; font-size: 12px; opacity: .65; }
+`;
+
+let el: HTMLElement | null = null
+let items: string[] = []
+let sel = 0
+let curEditor = null
+let curQuill = null
+let remove = 0
+
+export function popupHide(editor?: any) {
+  if (editor && editor !== curEditor) return;
+  el?.remove();
+  el = null;
+  sel = 0
+}
+
+export function popupSync(editor, quill, s) {
+  if (!s || !s.items.length) { return popupHide(); }
+
+  const doc = editor.ownerDocument;
+  if (!el || el.ownerDocument !== doc) {
+    popupHide();
+    el = doc.createElement("div");
+    el.setAttribute(POP, "");
+    el.setAttribute("role", "listbox");
+    doc.body.appendChild(el);
+  }
+  curEditor = editor;
+  curQuill = quill;
+  items = s.items;
+  sel = Math.min(sel, items.length - 1);
+  remove = s.remove
+  render();
+  place();
+}
+
+function render() {
+  if (!el) return;
+  const doc = el.ownerDocument;
+  el.textContent = "";
+  items.forEach((item, i) => {
+    const row = doc.createElement("div");
+    row.setAttribute(POP+"-row", "");
+    row.setAttribute("role", "option");
+    if (i === sel) row.setAttribute("data-active", "");
+    const label = doc.createElement("strong");
+    label.textContent = item;
+    const desc = doc.createElement("span");
+    desc.textContent = descriptions[item];
+    row.append(label, desc);
+    row.addEventListener("mousedown", (e) => { e.preventDefault(); accept(item); });
+    el!.appendChild(row);
+  });
+  const tip = doc.createElement("div");
+  tip.setAttribute(POP+"-tip", "");
+  tip.textContent = "↑↓ choose · Tab to insert · Esc to close";
+  el.appendChild(tip);
+}
+function place() {
+  if (!el) return;
+  const range = curQuill.getSelection();
+  if (!range) return;
+  const b = curQuill.getBounds(range.index);
+  const host = curEditor.parentElement.getBoundingClientRect();
+  const win = curEditor.ownerDocument.defaultView;
+  const h = el.offsetHeight;
+  const above = host.top + b.top - 8;
+  el.style.left = `${Math.max(8, Math.min(host.left + b.left, win.innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${above >= h ? above - h : host.top + b.bottom + 8}px`;
+}
+
+/** Returns true if the popup used the key. */
+export function popupHandleKey(e, editor) {
+  if (!el || curEditor !== editor || !items.length) return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const use = () => { e.preventDefault(); e.stopImmediatePropagation(); return true; };
+  const n = items.length;
+
+  if (e.key === "Escape") {
+    popupHide();
+    return use();
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    sel = e.key === "ArrowDown" ? (sel + 1) % n : sel <= 0 ? n - 1 : sel - 1;
+    render();
+    return use();
+  }
+  if (e.key === "Tab") {
+    accept(items[Math.max(0, sel)]);
+    return use();
+  }
+  return false;
+}
+
+function accept(item) {
+  const range = curQuill.getSelection();
+  if (!range) return;
+  const at = range.index - remove;
+  if (item.replace) curQuill.deleteText(at, remove, "user");
+  curQuill.insertText(at, item, "user");
+  curQuill.setSelection(at + item.length, 0, "user");
+  popupHide(curEditor)
+}
