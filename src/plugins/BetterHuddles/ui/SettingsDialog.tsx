@@ -377,6 +377,7 @@ const pinIcons: Record<ToolbarButton, IconName> = {
   pinCaptions: 'captions',
   pinTopic: 'pencil',
   pinInvite: 'user-plus',
+  pinNotes: 'notes',
   pinThread: 'message-square',
   pinChannel: 'hash',
   pinLink: 'link',

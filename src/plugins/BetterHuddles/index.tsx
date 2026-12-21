@@ -182,6 +182,22 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Why Slack wouldn't transcribe for the Captions page; '' otherwise.
   private readonly transcriptionError = createValueStore('');
   private focusThreadComposer = false;
+  private canvas: ReturnType<HuddleUiServices['getCanvas']> = null;
+  private findCanvas() {
+    if (this.canvas) return this.canvas;
+    const parts = this.slackScopeParts();
+    const Embed = this.api.getExport<
+      React.ComponentType<{ entityId: string; inHuddle: boolean; hideHeaderImage: boolean }>
+    >((e) => typeof e === 'function' && String(e).includes('quip-embed-preview') && String(e).includes('.entityId'));
+    if (!parts || !Embed) return null;
+    const Scope = createSlackScope(parts);
+    this.canvas = ({ view, fileId }) => (
+      <Scope view={view}>
+        <Embed entityId={fileId} inHuddle hideHeaderImage />
+      </Scope>
+    );
+    return this.canvas;
+  }
   private slackThread: React.ComponentType<SlackThreadProps> | null = null;
   private profileHover: ProfileHover | null = null;
 
@@ -1083,6 +1099,21 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         ),
       showThreadInSlack,
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
+      useNotesId: (channelId) =>
+        this.api.redux.useReduxState((state) => state.channels?.[channelId]?.properties?.meeting_notes?.file_id),
+      createNotes: async () => {
+        const { channelId, status } = call.state.get();
+        const ch = this.api.redux.getRawState()?.channels?.[channelId];
+        if (status !== 'connected' || !ch || ch.is_ext_shared || !(ch.is_member || ch.is_im || ch.is_mpim))
+          throw new Error('Meeting notes are unavailable in this conversation.');
+        if (!ch.properties?.meeting_notes?.file_id)
+          await this.api.redux.dispatchThunk('createDocForMeetingNotes', { channelId });
+      },
+      openNotes: async (fileId) => {
+        await this.api.redux.dispatchThunk('openDoc', { fileId, source: 'huddle_canvas_open' });
+        this.focusSlack();
+      },
+      getCanvas: () => this.findCanvas(),
       getSlackThread: () => this.findSlackThread(),
       getProfileHover: () => this.findProfileHover(),
       loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),

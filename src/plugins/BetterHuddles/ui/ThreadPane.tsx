@@ -11,14 +11,14 @@ type BoundaryProps = { children: React.ReactNode; fallback: React.ReactNode };
 
 // Created on first use: plugin modules load before Slack has published its React global.
 let ThreadBoundary: React.ComponentClass<BoundaryProps> | null = null;
-function threadBoundary(): React.ComponentClass<BoundaryProps> {
+export function sidebarBoundary(): React.ComponentClass<BoundaryProps> {
   ThreadBoundary ??= class extends React.Component<BoundaryProps, { failed: boolean }> {
     state = { failed: false };
     static getDerivedStateFromError() {
       return { failed: true };
     }
     componentDidCatch(error: unknown) {
-      console.error('[slick] [Better Huddles] Slack’s thread pane failed:', error);
+      console.error('[slick] [Better Huddles] Slack’s sidebar failed:', error);
     }
     render() {
       return this.state.failed ? this.props.fallback : this.props.children;
@@ -163,7 +163,7 @@ export function ThreadChat() {
   }, [replies, markThreadSeen]);
   const SlackThread = getSlackThread();
   if (!thread || !SlackThread) return null;
-  const Boundary = threadBoundary();
+  const Boundary = sidebarBoundary();
   return (
     <div ref={pane} className="sbh-thread" aria-label="Huddle chat" role="region">
       <button

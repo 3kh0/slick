@@ -28,7 +28,7 @@ export type SettingsPage =
   | 'Shortcuts'
   | 'Diagnostics'
   | 'Effects';
-export type SidebarPage = 'chat' | 'people' | 'captions';
+export type SidebarPage = 'chat' | 'people' | 'captions' | 'notes';
 
 export interface SavedTranscript {
   name: string;
@@ -76,6 +76,10 @@ export interface HuddleUiServices {
   /** The thread's live reply count from Slack's store (a hook). */
   useReplyCount: (thread: ThreadTarget | null) => number | undefined;
   /** Slack's own thread pane, once Slick has found it. */
+  useNotesId: (channelId: string) => string | undefined;
+  createNotes: () => Promise<void>;
+  openNotes: (fileId: string) => Promise<void>;
+  getCanvas: () => React.ComponentType<{ fileId: string; view: Window }> | null;
   getSlackThread: () => React.ComponentType<SlackThreadProps> | null;
   /** Slack's profile hover card for a name or photo, and the scope it needs; null until Slick has found them. */
   getProfileHover: () => ProfileHover | null;

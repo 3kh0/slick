@@ -149,6 +149,16 @@ export function useControlSpecs(
       disabled: !connected,
       onClick: run("Couldn't change your raised hand", call.toggleHand),
     },
+    pinNotes: {
+      label: 'Take meeting notes',
+      icon: 'notes',
+      disabled: !inRoom,
+      onClick: run("Couldn't open meeting notes", async () => {
+        if (surface === 'pip') moveCall('slack');
+        else openCall();
+        await showSidebar('notes');
+      }),
+    },
     pinThread: {
       label: 'Open thread',
       icon: 'message-square',

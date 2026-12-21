@@ -20,6 +20,7 @@ export const toolbarButtons = {
   pinShare: pin('Screen sharing', true),
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
+  pinNotes: pin('Meeting notes'),
   pinThread: pin('Open thread'),
   pinChannel: pin('Go to channel'),
   pinLink: pin('Copy link'),
@@ -41,7 +42,7 @@ export function cardButtons(saved: string) {
 }
 export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactControls', boolean>>) {
   return config.compactControls === false
-    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink'].includes(key))
+    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink', 'pinNotes'].includes(key))
     : pinnedButtons(config);
 }
 export const muteKeys = [

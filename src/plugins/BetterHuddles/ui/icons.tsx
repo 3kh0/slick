@@ -4,6 +4,7 @@
 type IconElement = ['path', { d: string }] | ['rect' | 'circle', Record<string, string>];
 
 const ICONS = {
+  notes: [['path', { d: 'M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9zM14 2v7h7M8 13h8M8 17h5' }]],
   hash: [['path', { d: 'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17' }]],
   back: [['path', { d: 'M20 12H4m7-7-7 7 7 7' }]],
   next: [['path', { d: 'm9 5 7 7-7 7' }]],

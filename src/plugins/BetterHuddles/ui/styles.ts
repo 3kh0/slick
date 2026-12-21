@@ -903,6 +903,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-thread-close:hover { background: var(--sbh-control-hover); }
 .sbh-thread-failed { display: grid; align-content: center; justify-items: center; gap: 12px; height: 100%; padding: 16px; text-align: center; }
 .sbh-thread-failed p { margin: 0; }
+.sbh-canvas { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--dt_color-base-pry); }
+.sbh-notes-info { padding: 12px 18px; }
 .sbh-people { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .sbh-sidebar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 12px 8px 18px; }
 .sbh-sidebar-header h2 { margin: 0; font-size: 18px; font-weight: 900; }

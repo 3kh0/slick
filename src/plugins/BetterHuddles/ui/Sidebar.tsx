@@ -6,7 +6,7 @@ import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
 import { Icon } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
-import { ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
+import { sidebarBoundary, ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
 
 function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }) {
   const { useMember } = useHuddleUi();
@@ -64,6 +64,79 @@ function Invitee({ invitee: { userId, status } }: { invitee: PendingInvitee }) {
         {status === 'joining-soon' ? 'Joining soon' : 'Invited'}
       </span>
     </li>
+  );
+}
+
+function MeetingNotes() {
+  const { document: doc, showSidebar, useNotesId, getCanvas, createNotes, openNotes } = useHuddleUi();
+  const { channelId } = useCallState();
+  const id = useNotesId(channelId);
+  const [error, setError] = React.useState('');
+  const [pending, setPending] = React.useState(false);
+  const Canvas = React.useMemo(getCanvas, [getCanvas, id]);
+  const Boundary = sidebarBoundary();
+  React.useEffect(() => {
+    if (!pending || id) return;
+    const timeout = setTimeout(() => {
+      setPending(false);
+      setError('Slack hasn’t returned a canvas yet. Try again.');
+    }, 12000);
+    return () => clearTimeout(timeout);
+  }, [pending, id]);
+  const open = async () => {
+    setError('');
+    try {
+      if (id) await openNotes(id);
+      else {
+        setPending(true);
+        await createNotes();
+      }
+    } catch (err) {
+      setPending(false);
+      setError((err as Error).message);
+    }
+  };
+  const fallback = (
+    <p className="sbh-notes-info">The editor couldn’t load here. Open the canvas in Slack to take notes.</p>
+  );
+  return (
+    <div className="sbh-people" aria-label="Meeting notes" role="region">
+      <header className="sbh-sidebar-header">
+        <h2>Meeting notes</h2>
+        {id && (
+          <button type="button" className="sbh-text-button" onClick={() => void open()}>
+            Open in Slack
+          </button>
+        )}
+        <button
+          type="button"
+          className="sbh-icon-button"
+          aria-label="Close meeting notes"
+          onClick={() => void showSidebar(null)}
+        >
+          <Icon name="x" size={18} />
+        </button>
+      </header>
+      {error && (
+        <p role="alert" className="sbh-notes-info">
+          {error}
+        </p>
+      )}
+      {!id ? (
+        <div className="sbh-notes-info">
+          <p>This conversation has no meeting notes yet. Create a shared canvas for people in the conversation.</p>
+          <button type="button" className="sbh-text-button" disabled={pending} onClick={() => void open()}>
+            {pending ? 'Creating…' : 'Create meeting notes'}
+          </button>
+        </div>
+      ) : (
+        <div className="sbh-canvas">
+          <Boundary fallback={fallback}>
+            {Canvas && doc.defaultView ? <Canvas view={doc.defaultView} fileId={id} /> : fallback}
+          </Boundary>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -125,7 +198,15 @@ export function Sidebar({ layout, dialogs }: { layout: SidebarLayout; dialogs: C
   return (
     <aside className={`sbh-sidebar${layout.overlay ? ' sbh-sidebar--overlay' : ''}`} aria-label="Huddle sidebar">
       {!layout.overlay && <div className="sbh-sidebar-resize" {...layout.handle} />}
-      {page === 'chat' ? <ThreadChat /> : page === 'captions' ? <CaptionsPage /> : <PeoplePage dialogs={dialogs} />}
+      {page === 'notes' ? (
+        <MeetingNotes />
+      ) : page === 'chat' ? (
+        <ThreadChat />
+      ) : page === 'captions' ? (
+        <CaptionsPage />
+      ) : (
+        <PeoplePage dialogs={dialogs} />
+      )}
     </aside>
   );
 }
