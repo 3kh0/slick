@@ -19,7 +19,7 @@ export function markFences(editor, fenceRe) {
       if (!nam) {
         if (!fenced) { type = "error" }
         else { fenced = null }
-      } else if ((nam[0] === '+' && !fenced) || (nam[0] !== '+' && !(nam in validNames))) {
+      } else if ((nam[0] === '+' && !fenced) || (nam[0] !== '+' && !Object.hasOwn(validNames, nam))) {
         type = "error"
         fenced = null
       } else if (nam[0] === '+') {
@@ -39,5 +39,5 @@ export function markFences(editor, fenceRe) {
 }
 
 export function unmarkFences(doc) {
-  doc.querySelectorAll(MARK).forEach((el) => el.removeAttribute(MARK));
+  doc.querySelectorAll(`[${MARK}]`).forEach((el) => el.removeAttribute(MARK));
 }

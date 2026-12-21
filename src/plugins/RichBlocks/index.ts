@@ -16,7 +16,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
   private editors = new Map();
   private docs = new Set();
-  private raf = 0;
+  private raf = new Map<Element, number>();
 
   get fence() { return String(this.config.fence ?? "").trim() || ";;;"; }
   private getFenceRegex(flags) { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)$`, flags); }
@@ -35,7 +35,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   stop() {
     for (const { off } of this.editors.values()) off();
     this.editors.clear();
-    cancelAnimationFrame(this.raf);
+    for (const id of this.raf.values()) cancelAnimationFrame(id);
+    this.raf.clear();
     for (const doc of this.docs) unmarkFences(doc)
     this.docs.clear();
   }
@@ -68,15 +69,20 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     quill.on("text-change", onChange);
     this.editors.set(editor, {
       quill,
-      off: () => { quill.off("text-change", onChange); },
+      off: () => {
+        quill.off("text-change", onChange);
+        cancelAnimationFrame(this.raf.get(editor) ?? 0);
+        this.raf.delete(editor);
+      },
     });
     this.refresh(editor);
   }
 
   private refresh(editor) {
-    cancelAnimationFrame(this.raf);
-    this.raf = requestAnimationFrame(() => {
-      if (editor.isConnected) markFences(editor, this.getFenceRegex('i'));
-    });
+    cancelAnimationFrame(this.raf.get(editor) ?? 0);
+    this.raf.set(editor, requestAnimationFrame(() => {
+      this.raf.delete(editor);
+      if (editor.isConnected) markFences(editor, this.getFenceRegex("i"));
+    }));
   }
 }
