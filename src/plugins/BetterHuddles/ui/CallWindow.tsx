@@ -1,3 +1,4 @@
+import { sharingView } from '../media/stageLayout.ts';
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import { memberDisplayName } from './callText.ts';
@@ -388,10 +389,10 @@ function FullWindow() {
   const windowRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
   const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
-  const { autoHideControls, gridShares } = useSettings();
+  const { autoHideControls, gridShares, firstShare } = useSettings();
   const [selection, setSelection] = React.useState('');
   const shares = state.tiles.filter((tile) => tile.isContent);
-  const selected = selection || (gridShares ? 'grid' : 'shares');
+  const selected = sharingView(selection, shares, gridShares, firstShare);
   React.useEffect(() => {
     if (!shares.length && !selection.startsWith('tile-')) setSelection('');
   }, [shares.length, selection]);
@@ -449,7 +450,7 @@ function FullWindow() {
                   key={tile.tileId}
                   userId={tile.userId}
                   pressed={selected === 'tile-' + tile.tileId}
-                  select={() => setSelection('tile-' + tile.tileId)}
+                  select={() => setSelection(selected === 'tile-' + tile.tileId ? 'shares' : 'tile-' + tile.tileId)}
                 />
               ))}
           </div>

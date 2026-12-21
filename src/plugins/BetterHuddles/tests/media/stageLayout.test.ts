@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { buildStageEntries, nameWithPronouns, stageSections } from '../../media/stageLayout.ts';
+import { buildStageEntries, nameWithPronouns, stageSections, sharingView } from '../../media/stageLayout.ts';
 
 const camera = (tileId: number, userId: string | null, isLocal = false, attendeeId?: string) => ({
   tileId,
@@ -13,6 +13,15 @@ const share = (tileId: number, userId: string) => ({ tileId, userId, isLocal: fa
 const attendees = (...userIds: string[]) => userIds.map((userId) => ({ attendeeId: `a-${userId}`, userId }));
 const ME = { attendeeId: 'a-U1', userId: 'U1' };
 
+it('selects one or both screens only while the matching layout is active', () => {
+  const screens = [share(1, 'U1'), share(2, 'U2')];
+  expect(sharingView('', screens, false, false)).toEqual('shares');
+  expect(sharingView('', screens, false, true)).toEqual('tile-1');
+  expect(sharingView('', screens, true, true)).toEqual('grid');
+  expect(sharingView('tile-2', screens, true, false)).toEqual('tile-2');
+  expect(sharingView('shares', screens, false, true)).toEqual('shares');
+  expect(sharingView('', screens.slice(1), false, true)).toEqual('shares');
+});
 describe('buildStageEntries', () => {
   it('shows a photo for everyone with their camera off, and video for those with it on, you last', () => {
     const entries = buildStageEntries([camera(3, 'U2')], attendees('U1', 'U2', 'U3'), ME);

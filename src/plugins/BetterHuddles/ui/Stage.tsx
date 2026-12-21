@@ -6,6 +6,7 @@ import {
   MIN_PARTICIPANT_TILE_HEIGHT,
   PARTICIPANT_ASPECT_RATIO,
   stageSections,
+  sharingView,
   stripTileSize,
   type StageEntry,
 } from '../media/stageLayout.ts';
@@ -58,13 +59,14 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
     showInvitedTiles: showInvited,
     highlightActiveSpeaker: highlightActive,
     gridShares,
+    firstShare,
     speakingOutline,
     reserveCaptions,
   } = useSettings();
   const invitees = useInvitees();
   const [localSelection, setLocalSelection] = React.useState('');
   const select = onSelect ?? setLocalSelection;
-  const chosen = selection ?? localSelection;
+  const override = selection ?? localSelection;
   const state = useCallState();
   const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -83,19 +85,31 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
         })
       : [];
   const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
-  const grid = chosen === 'grid' || (!chosen && gridShares);
+  const chosen = sharingView(
+    override,
+    state.tiles.filter((tile) => tile.isContent),
+    gridShares,
+    firstShare,
+  );
+  const grid = chosen === 'grid';
   const { expanded, main, sidebar } = stageSections(entries, chosen, grid ? shares.map((e) => e.key) : []);
   const before = React.useRef('');
+  React.useEffect(() => {
+    if (!chosen.startsWith('tile-')) before.current = chosen;
+  }, [chosen]);
   React.useEffect(() => {
     if (chosen.startsWith('tile-') && !expanded) select('');
     if (expanded) stageRef.current?.focus({ preventScroll: true });
   }, [chosen, expanded?.key, select]);
-  const restore = () =>
+  const restore = () => {
+    const previous = before.current;
+    before.current = '';
     select(
-      before.current.startsWith('tile-') && !entries.some((entry) => entry.key === before.current)
-        ? ''
-        : before.current,
+      !previous || previous === chosen || (previous.startsWith('tile-') && !entries.some((e) => e.key === previous))
+        ? 'shares'
+        : previous,
     );
+  };
   const captions = surface !== 'pip' && state.captionsOn;
 
   const stacked = sidebar.length > 0 && stageSize.width < 640;

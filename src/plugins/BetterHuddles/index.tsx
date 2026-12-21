@@ -44,6 +44,7 @@ import { CallApp } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
   isHuddleShortcut,
+  isMuteShortcut,
   layoutAfterLeaving,
   layoutForPlacement,
   placementForLayout,
@@ -465,16 +466,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
   private muteKey = (e: KeyboardEvent) => {
     if (!e.shiftKey || this.call?.state.get().status !== 'connected') return;
-    const key = this.config.muteShortcut;
-    const alt = key === 'Alt+Shift+M';
-    const mac = navigator.platform.startsWith('Mac');
-    if (
-      e.altKey !== alt ||
-      e.ctrlKey !== (!alt && !mac) ||
-      e.metaKey !== (!alt && mac) ||
-      e.code !== (key.endsWith('Space') ? 'Space' : 'KeyM')
-    )
-      return;
+    if (!isMuteShortcut(e, this.config.muteShortcut, navigator.platform.startsWith('Mac'))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!e.repeat && !this.registered) this.muteFromKey();

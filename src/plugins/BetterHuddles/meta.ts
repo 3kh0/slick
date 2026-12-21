@@ -72,6 +72,7 @@ export const settings = {
     hidden: true,
   },
   cardButtons: { type: 'text', label: 'Card buttons', default: defaultCard.join(','), hidden: true },
+  firstShare: pin('Focus one screen at a time when several people share'),
   gridShares: pin('Show everyone and shared screens in an equal grid'),
   speakingOutline: pin('Outline everyone who’s speaking', true),
   reserveCaptions: pin('Reserve space for captions', true),

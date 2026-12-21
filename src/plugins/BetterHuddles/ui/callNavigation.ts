@@ -53,6 +53,16 @@ export function layoutAfterLeaving(placement: CallPlacement): InlineLayout {
   return railTabState(placement) === 'selected' ? 'minimized' : placement.inlineLayout;
 }
 
+export function isMuteShortcut(e: ShortcutEvent, key: string, mac: boolean) {
+  const alt = key === 'Alt+Shift+M';
+  return (
+    e.shiftKey &&
+    e.altKey === alt &&
+    e.ctrlKey === (!alt && !mac) &&
+    e.metaKey === (!alt && mac) &&
+    e.code === (key.endsWith('Space') ? 'Space' : 'KeyM')
+  );
+}
 interface ShortcutEvent {
   key: string;
   code: string;

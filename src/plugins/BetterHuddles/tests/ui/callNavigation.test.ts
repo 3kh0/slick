@@ -4,6 +4,7 @@ import { coerceSetting } from '../../../../shared/settings.ts';
 import { settings } from '../../meta.ts';
 import {
   isHuddleShortcut,
+  isMuteShortcut,
   isLeaveShortcut,
   isSidebarShortcut,
   layoutAfterLeaving,
@@ -131,6 +132,17 @@ describe('isHuddleShortcut', () => {
   });
 });
 
+it('matches the chosen mute shortcut without consuming other modifier combinations', () => {
+  const key = { key: ' ', code: 'Space', shiftKey: true, altKey: false, metaKey: true, ctrlKey: false };
+  const shortcut = settings.muteShortcut.default;
+  assert.equal(isMuteShortcut(key, shortcut, true), true);
+  assert.equal(isMuteShortcut(key, shortcut, false), false);
+  assert.equal(isMuteShortcut({ ...key, ctrlKey: true, metaKey: false }, shortcut, false), true);
+  assert.equal(isMuteShortcut({ ...key, altKey: true }, shortcut, true), false);
+  assert.equal(isMuteShortcut({ ...key, code: 'KeyM' }, shortcut, true), false);
+  assert.equal(isMuteShortcut({ ...key, code: 'KeyM' }, 'CommandOrControl+Shift+M', true), true);
+  assert.equal(isMuteShortcut({ ...key, code: 'KeyM', altKey: true, metaKey: false }, 'Alt+Shift+M', true), true);
+});
 describe('isSidebarShortcut', () => {
   const key = (change: Partial<Parameters<typeof isSidebarShortcut>[0]> = {}) => ({
     key: '.',

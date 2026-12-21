@@ -140,6 +140,12 @@ export function fitGrid(
   return rects;
 }
 
+export function sharingView(selection: string, shares: readonly { tileId: number }[], grid: boolean, first: boolean) {
+  if (selection) return selection;
+  if (grid) return 'grid';
+  return first && shares.length > 1 ? 'tile-' + shares[0].tileId : 'shares';
+}
+
 export function stageSections(entries: StageEntry[], expandedKey: string | null, compactKeys: readonly string[] = []) {
   const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
   const expanded = entries.find((entry) => entry.kind === 'video' && entry.key === expandedKey);

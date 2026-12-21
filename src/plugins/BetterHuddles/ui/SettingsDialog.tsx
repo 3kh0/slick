@@ -357,7 +357,7 @@ export function HuddleSettingsPanel({
             <>
               <Shortcuts />
               <p>Show huddle · Control H</p>
-              <p>Join or leave · Ctrl/⌘ Shift H</p>
+              <p>Join or leave · {navigator.platform.startsWith('Mac') ? '⌘ Shift H' : 'Ctrl Alt Shift H'}</p>
               <p>Close sidebar · Ctrl/⌘ .</p>
             </>
           )}
@@ -566,6 +566,9 @@ function Layout() {
                 current={cfg.gridShares ? 'Equal grid' : 'Participant strip'}
                 choose={(item) => void setSetting('gridShares', item === 'Equal grid')}
               />
+              {!cfg.gridShares && (
+                <Switch option="firstShare" hint="Use the profile photos in the header to switch between screens." />
+              )}
               <ParticipantSide />
               <Switch option="compactNoVideo" />
             </>
