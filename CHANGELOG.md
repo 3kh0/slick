@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- ChatTabs no longer lets Slack's pane resize line overlap the top tab bar.
 - BetterBlock hides files from blocked users in messages again.
 - MessageLogger restores saved deleted images inside the message file gallery again.
 
