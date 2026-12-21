@@ -101,6 +101,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     'participantSide',
     'hideNonVideo',
     'showInvitedTiles',
+    'highlightActiveSpeaker',
     'compactControls',
     'autoHideControls',
     ...meta.buttonKeys,
@@ -130,6 +131,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
   private readonly showInvitedTiles = createValueStore(false);
+  private readonly highlightActiveSpeaker = createValueStore(true);
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
   private readonly layoutSetting = createValueStore<LayoutSetting>('separate');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
@@ -169,6 +171,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.showInvitedTiles.set(this.config.showInvitedTiles);
+    this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.layoutSetting.set(this.config.layout);
@@ -278,6 +281,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.showInvitedTiles.set(this.config.showInvitedTiles);
+    this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
@@ -1014,6 +1018,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useShowInvitedTiles: () => React.useSyncExternalStore(this.showInvitedTiles.subscribe, this.showInvitedTiles.get),
       setShowInvitedTiles: (show) => {
         void this.api.settings.set('showInvitedTiles', show);
+      },
+      useHighlightActiveSpeaker: () =>
+        React.useSyncExternalStore(this.highlightActiveSpeaker.subscribe, this.highlightActiveSpeaker.get),
+      setHighlightActiveSpeaker: (highlight) => {
+        void this.api.settings.set('highlightActiveSpeaker', highlight);
       },
       useNoiseSuppression: () => React.useSyncExternalStore(this.noiseSuppression.subscribe, this.noiseSuppression.get),
       useBackgroundImages: () =>

@@ -102,12 +102,14 @@ function OpenAsField() {
 // Stays mounted while closed, so unsaved shader edits survive closing it.
 export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
-  const { useShowInvitedTiles, setShowInvitedTiles } = useHuddleUi();
+  const { useShowInvitedTiles, setShowInvitedTiles, useHighlightActiveSpeaker, setHighlightActiveSpeaker } =
+    useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
   const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
   const hideNonVideo = useHideNonVideo();
   const showInvitedTiles = useShowInvitedTiles();
+  const highlightActiveSpeaker = useHighlightActiveSpeaker();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const video = React.useRef<HTMLElement>(null);
   const id = React.useId();
@@ -170,6 +172,12 @@ export function SettingsDialog({ handle, onControlError }: SettingsDialogProps) 
             hint="Faded until they join. They're always listed under People."
             checked={showInvitedTiles}
             onChange={setShowInvitedTiles}
+          />
+          <Toggle
+            label="Highlight the active speaker"
+            hint="A glow around whoever's been talking most. Everyone who's talking still gets a ring."
+            checked={highlightActiveSpeaker}
+            onChange={setHighlightActiveSpeaker}
           />
           <Toggle
             label="Auto-hide controls after three seconds"

@@ -63,12 +63,21 @@ interface StageProps {
 }
 
 export function Stage({ onToggleSettings }: StageProps) {
-  const { call, surface, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowInvitedTiles, useInvitees } =
-    useHuddleUi();
+  const {
+    call,
+    surface,
+    useParticipantSide,
+    useCompactNoVideo,
+    useHideNonVideo,
+    useShowInvitedTiles,
+    useHighlightActiveSpeaker,
+    useInvitees,
+  } = useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
   const hideNonVideo = useHideNonVideo();
   const showInvited = useShowInvitedTiles();
+  const highlightActive = useHighlightActiveSpeaker();
   const invitees = useInvitees();
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
@@ -165,7 +174,7 @@ export function Stage({ onToggleSettings }: StageProps) {
       width={width}
       height={height}
       speaking={isSpeaking(entry)}
-      activeSpeaker={isActiveSpeaker(entry)}
+      activeSpeaker={highlightActive && isActiveSpeaker(entry)}
       muted={isMuted(entry)}
       handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
       isYou={isLocal(entry)}

@@ -18,6 +18,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles lists people who've been invited to the huddle under People, and can show them as tiles until they join.
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
 - BetterHuddles shows people with their camera on before people without.
+- BetterHuddles has a setting to turn off the glow around the active speaker.
 
 ### Fixed
 

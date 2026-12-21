@@ -91,6 +91,8 @@ export interface HuddleUiServices {
   setHideNonVideo: (hide: boolean) => void;
   useShowInvitedTiles: () => boolean;
   setShowInvitedTiles: (show: boolean) => void;
+  useHighlightActiveSpeaker: () => boolean;
+  setHighlightActiveSpeaker: (highlight: boolean) => void;
   /** The noise suppression setting, live (a hook). */
   useNoiseSuppression: () => NoiseSuppression;
   setNoiseSuppression: (mode: NoiseSuppression) => void;

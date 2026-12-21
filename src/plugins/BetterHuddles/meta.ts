@@ -84,6 +84,12 @@ export const settings = {
     description: "People invited to the huddle who haven't joined yet appear on the stage, faded, until they join.",
     default: false,
   },
+  highlightActiveSpeaker: {
+    type: 'boolean',
+    label: 'Highlight the active speaker',
+    description: "Adds a glow around whoever's been talking most. Everyone who's talking still gets a ring.",
+    default: true,
+  },
   compactControls: {
     type: 'boolean',
     label: 'Compact huddle controls',
