@@ -11,7 +11,6 @@ const pin = (label: string, visible = false) => ({
   type: 'boolean' as const,
   hidden: true,
   label,
-
   default: visible,
 });
 
@@ -21,6 +20,9 @@ export const toolbarButtons = {
   pinShare: pin('Screen sharing', true),
   pinCaptions: pin('Captions', true),
   pinHand: pin('Raise hand'),
+  pinThread: pin('Open thread'),
+  pinChannel: pin('Go to channel'),
+  pinLink: pin('Copy link'),
   pinTopic: pin('Topic'),
   pinInvite: pin('Invite people'),
   pinSettings: pin('Huddle settings'),
@@ -32,7 +34,18 @@ export function pinnedButtons(config: Partial<Record<ToolbarButton, boolean>>) {
   return buttonKeys.filter((key) => config[key] ?? toolbarButtons[key].default);
 }
 
+export const defaultCard: ToolbarButton[] = ['pinMic', 'pinCamera', 'pinShare'];
+export function cardButtons(saved: string) {
+  const choices = saved.split(',').filter((key): key is ToolbarButton => buttonKeys.includes(key as ToolbarButton));
+  return [...new Set(choices)].slice(0, 3);
+}
+export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactControls', boolean>>) {
+  return config.compactControls === false
+    ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink'].includes(key))
+    : pinnedButtons(config);
+}
 export const settings = {
+  cardButtons: { type: 'text', label: 'Card buttons', default: defaultCard.join(','), hidden: true },
   cameraOnJoin: pin('Turn on your camera'),
   captionsOnJoin: pin('Turn on captions'),
   mirrorPreview: pin('Mirror my preview', true),

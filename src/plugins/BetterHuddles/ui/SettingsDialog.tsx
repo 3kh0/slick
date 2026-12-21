@@ -1,4 +1,13 @@
-import { buttonKeys, settings, toolbarButtons } from '../meta.ts';
+import {
+  buttonKeys,
+  settings,
+  toolbarButtons,
+  visibleButtons,
+  cardButtons,
+  defaultCard,
+  pinnedButtons,
+  type ToolbarButton,
+} from '../meta.ts';
 import { cachedVoiceFocusSupport, parseNoiseSuppression } from '../media/voiceFocus.ts';
 import { AudioSettings } from './AudioSettings.tsx';
 import type { LayoutSetting } from './callNavigation.ts';
@@ -290,14 +299,7 @@ export function HuddleSettingsPanel({
               <ParticipantSide />
             </>
           )}
-          {page === 'Toolbar' && (
-            <>
-              <Switch option="autoHideControls" />
-              {buttonKeys.map((k) => (
-                <Switch key={k} option={k} label={toolbarButtons[k].label} />
-              ))}
-            </>
-          )}
+          {page === 'Toolbar' && <ToolbarSettings />}
           {page === 'Captions' && <Switch option="captionsOnJoin" />}
           {page === 'Shortcuts' && (
             <>
@@ -326,5 +328,125 @@ function ParticipantSide() {
         <option value="right">Right</option>
       </select>
     </label>
+  );
+}
+const pinIcons: Record<ToolbarButton, IconName> = {
+  pinMic: 'mic',
+  pinCamera: 'video',
+  pinHand: 'hand',
+  pinShare: 'screen-share',
+  pinSettings: 'settings',
+  pinCaptions: 'captions',
+  pinTopic: 'pencil',
+  pinInvite: 'user-plus',
+  pinThread: 'message-square',
+  pinChannel: 'hash',
+  pinLink: 'link',
+};
+function Segments({ items, current, choose }: { items: string[]; current: string; choose: (key: string) => void }) {
+  return (
+    <div className="sbh-segments">
+      {items.map((item) => (
+        <button key={item} type="button" aria-pressed={item === current} onClick={() => choose(item)}>
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+function ToolbarSettings() {
+  const { useSettings, setPins } = useHuddleUi();
+  const config = useSettings();
+  const [surface, setSurface] = React.useState('Full huddle');
+  const card = surface === 'Minimised card';
+  const [swap, setSwap] = React.useState<ToolbarButton | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const pins = card ? cardButtons(config.cardButtons) : visibleButtons(config);
+  const save = async (keys: ToolbarButton[]) => {
+    setSwap(null);
+    setSaving(true);
+    try {
+      await setPins(keys, card);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const choose = (key: ToolbarButton) => {
+    if (pins.includes(key)) void save(pins.filter((k) => k !== key));
+    else if (card && pins.length >= 3) setSwap(key);
+    else void save([...pins, key]);
+  };
+  return (
+    <>
+      <Segments
+        items={['Full huddle', 'Minimised card']}
+        current={surface}
+        choose={(value) => {
+          setSurface(value);
+          setSwap(null);
+        }}
+      />
+      <div className="sbh-pin-demo" data-card={card}>
+        {pins.map((key) => (
+          <span key={key} title={toolbarButtons[key].label}>
+            <Icon name={pinIcons[key]} size={17} />
+          </span>
+        ))}
+        <span title="More">
+          <Icon name="ellipsis" size={17} />
+        </span>
+        <span title="Leave">
+          <Icon name="phone-off" size={17} />
+        </span>
+      </div>
+      {swap ? (
+        <>
+          <h3>Replace a button with {toolbarButtons[swap].label}</h3>
+          <div className="sbh-pin-demo">
+            {pins.map((k) => (
+              <button
+                type="button"
+                className="sbh-text-button"
+                key={k}
+                onClick={() => void save(pins.map((item) => (item === k ? swap : item)))}
+              >
+                {toolbarButtons[k].label}
+              </button>
+            ))}
+            <button type="button" className="sbh-text-button" onClick={() => setSwap(null)}>
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="sbh-hint">
+          {card ? 'Choose up to three buttons. Pick a fourth to swap it in.' : 'Uncheck a button to move it to More.'}
+        </p>
+      )}
+      <div className="sbh-settings-row">
+        <h3>
+          Visible buttons · {pins.length}
+          {card ? ' / 3' : ''}
+        </h3>
+        <button
+          type="button"
+          className="sbh-text-button"
+          disabled={saving}
+          onClick={() => void save(card ? defaultCard : pinnedButtons({}))}
+        >
+          Restore defaults
+        </button>
+      </div>
+      <div className="sbh-pins">
+        {buttonKeys.map((k) => (
+          <label key={k}>
+            <input type="checkbox" disabled={saving} checked={pins.includes(k)} onChange={() => choose(k)} />
+            <Icon name={pinIcons[k]} size={16} />
+            {toolbarButtons[k].label}
+          </label>
+        ))}
+      </div>
+      {!card && <Switch option="autoHideControls" label="Hide controls after three seconds" />}
+    </>
   );
 }

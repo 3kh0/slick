@@ -157,17 +157,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private otherDeviceFor: { channelId: string; time: number } | null = null;
   // Mirrors the setting so the open call window re-lays out when it changes.
   private readonly participantSide = createValueStore<'left' | 'right'>('right');
-  private readonly toolbar = createValueStore({
-    compactControls: true,
-    autoHideControls: false,
-    pinned: meta.pinnedButtons({}),
-  });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
   private readonly showInvitedTiles = createValueStore(false);
   private readonly highlightActiveSpeaker = createValueStore(true);
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
-  private readonly layoutSetting = createValueStore<LayoutSetting>('separate');
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
   // Which window the call is in right now (not the setting).
   private readonly callSurface = createValueStore<CallSurface>('slack');
@@ -199,17 +193,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   start() {
     this.api.setStyle(CALL_WINDOW_CSS);
-    this.toolbar.set({
-      compactControls: this.config.compactControls !== false,
-      autoHideControls: !!this.config.autoHideControls,
-      pinned: meta.pinnedButtons(this.config),
-    });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
-    this.layoutSetting.set(this.config.layout);
+
     const teams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
     const call = createHuddleCall({
       teams,
@@ -324,11 +313,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.huddleSettings.set({ ...this.config });
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
-    this.toolbar.set({
-      compactControls: this.config.compactControls !== false,
-      autoHideControls: !!this.config.autoHideControls,
-      pinned: meta.pinnedButtons(this.config),
-    });
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.showInvitedTiles.set(this.config.showInvitedTiles);
     this.highlightActiveSpeaker.set(this.config.highlightActiveSpeaker !== false);
@@ -339,7 +323,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       this.call
         ?.setNoiseSuppression(this.noiseSuppression.get())
         .catch((error) => console.warn('[slick] [Better Huddles] switching noise suppression failed:', error));
-    this.layoutSetting.set(this.config.layout);
   }
 
   async stop() {
@@ -928,9 +911,31 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       moveCall: this.moveCall,
       fitPip: (view, expanded) => this.pipWindow.fit(view, expanded),
       rememberPip: (view, expanded) => this.pipWindow.remember(view, expanded),
-      useLayoutSetting: () => React.useSyncExternalStore(this.layoutSetting.subscribe, this.layoutSetting.get),
-      setLayoutSetting: (layout) => {
-        void this.api.settings.set('layout', layout);
+      openChannel: async () => {
+        const { channelId } = call.state.get();
+        if (!channelId) return;
+        await this.api.redux.dispatchThunk('handleDeepLink', {
+          uri:
+            'slack://channel?team=' +
+            encodeURIComponent(this.api.redux.getRawState()?.selfTeamIds?.teamId ?? '') +
+            '&id=' +
+            encodeURIComponent(channelId),
+        });
+        this.leaveCall();
+        this.focusSlack();
+      },
+      useHasTopic: () => {
+        const roomId = React.useSyncExternalStore(call.state.subscribe, call.state.get).roomId;
+        return this.api.redux.useReduxState((s) => !!s.huddlesCanvas?.byHuddleId?.[roomId]?.name) ?? false;
+      },
+      setPins: async (keys, card) => {
+        if (card) {
+          await this.api.settings.set('cardButtons', keys.slice(0, 3).join(','));
+          return;
+        }
+        for (const key of meta.buttonKeys)
+          if (this.config[key] !== keys.includes(key)) await this.api.settings.set(key, keys.includes(key));
+        if (!this.config.compactControls) await this.api.settings.set('compactControls', true);
       },
       call,
       searchInviteMembers: async (query, channelId) => {
@@ -1085,10 +1090,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {
         void this.api.settings.set('participantSide', side);
-      },
-      useToolbar: () => React.useSyncExternalStore(this.toolbar.subscribe, this.toolbar.get),
-      setToolbarOption: (key, value) => {
-        void this.api.settings.set(key, value);
       },
       useCompactNoVideo: () => React.useSyncExternalStore(this.compactNoVideo.subscribe, this.compactNoVideo.get),
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),

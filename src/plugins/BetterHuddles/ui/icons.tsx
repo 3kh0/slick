@@ -4,6 +4,13 @@
 type IconElement = ['path', { d: string }] | ['rect' | 'circle', Record<string, string>];
 
 const ICONS = {
+  hash: [['path', { d: 'M10 3 6 21M18 3l-4 18M4 9h17M3 15h17' }]],
+  back: [['path', { d: 'M20 12H4m7-7-7 7 7 7' }]],
+  next: [['path', { d: 'm9 5 7 7-7 7' }]],
+  smile: [
+    ['circle', { cx: '12', cy: '12', r: '9.5' }],
+    ['path', { d: 'M8 14q4 5 8 0M9 9h.1M15 9h.1' }],
+  ],
   ellipsis: [
     ['circle', { cx: '5', cy: '12', r: '1' }],
     ['circle', { cx: '12', cy: '12', r: '1' }],

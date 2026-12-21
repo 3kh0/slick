@@ -26,7 +26,10 @@ const DURATION_TICK_MS = 15_000;
 function useWindowDrag(view: Window, onMoved: () => void) {
   const dragged = React.useRef(false);
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('.sbh-card-action, .sbh-menu, .sbh-stage, dialog'))
+    if (
+      event.button !== 0 ||
+      (event.target as Element).closest('.sbh-card-action, .sbh-subtitle, .sbh-menu, .sbh-stage, dialog')
+    )
       return;
     const start = { x: event.screenX, y: event.screenY, left: view.screenX, top: view.screenY };
     const target = event.currentTarget;
@@ -193,12 +196,29 @@ function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean
 }
 
 function WindowHeader({ children }: { children?: React.ReactNode }) {
-  const { conversationLabel } = useHuddleUi();
+  const { conversationLabel, openChannel, copyHuddleLink } = useHuddleUi();
+  const [copied, setCopied] = React.useState('Copy link');
   const state = useCallState();
   return (
     <header className="sbh-header">
       <span className="sbh-where">
-        <span className="sbh-where-name">{conversationLabel(state.channelId)}</span>
+        <button type="button" className="sbh-where-name" onClick={() => void openChannel()}>
+          {conversationLabel(state.channelId)}
+        </button>
+        {state.roomId && (
+          <HeaderButton
+            label={copied}
+            icon={copied === 'Copied' ? 'check' : 'link'}
+            onClick={() =>
+              void copyHuddleLink(state.roomId)
+                .then(
+                  () => setCopied('Copied'),
+                  () => setCopied('Copy failed'),
+                )
+                .finally(() => setTimeout(() => setCopied('Copy link'), 1800))
+            }
+          />
+        )}
         <span className="sbh-meta">{useCallMeta()}</span>
       </span>
       <span className="sbh-header-end">
@@ -332,7 +352,7 @@ function PipWindow() {
         wasDragged={wasDragged}
         dialogs={dialogs}
         onControlError={report}
-        showMore={expanded}
+        onMenuOpen={() => setExpanded(true)}
       />
       {markup}
     </section>
@@ -354,14 +374,14 @@ function useFooterHeight(ref: React.RefObject<HTMLElement | null>, view: Window 
 }
 
 function FullWindow() {
-  const { call, conversationLabel, document: uiDocument, surface, useToolbar, useSidebar } = useHuddleUi();
+  const { call, conversationLabel, document: uiDocument, surface, useSettings, useSidebar } = useHuddleUi();
   const sidebarPage = useSidebar();
   const state = useCallState();
   const view = uiDocument.defaultView!;
   const windowRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
   const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
-  const { autoHideControls } = useToolbar();
+  const { autoHideControls } = useSettings();
   useIdleControls(windowRef, autoHideControls && state.status === 'connected');
   const { notice, report } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();

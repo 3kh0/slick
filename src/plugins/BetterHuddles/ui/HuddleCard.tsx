@@ -2,7 +2,7 @@
 // who's talking, how long you've been in, the main controls, and on click a
 // small view of who's in the call.
 
-import type { ToolbarButton } from '../meta.ts';
+import { buttonKeys, cardButtons } from '../meta.ts';
 import type { VideoTile } from '../media/mediaSession.ts';
 import { buildStageEntries, type StageEntry } from '../media/stageLayout.ts';
 import {
@@ -258,8 +258,7 @@ interface HuddleCardProps {
   wasDragged?: () => boolean;
   dialogs: CallDialogs;
   onControlError: ControlError;
-  /** False where there's no room for the More menu to open (picture in picture's bare card). */
-  showMore: boolean;
+  onMenuOpen?: () => void;
 }
 
 /** The open button: the full call in Slack, the call's own window, or (in picture in picture) back to Slack. */
@@ -296,21 +295,27 @@ function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled 
   );
 }
 
-const MORE_BUTTONS: ToolbarButton[] = ['pinHand', 'pinCaptions', 'pinTopic', 'pinInvite', 'pinSettings'];
-
 function CardControls({
   dialogs,
   onControlError,
-  showMore,
+  onMenuOpen,
 }: Omit<HuddleCardProps, 'expanded' | 'onToggle' | 'wasDragged'>) {
   const { call } = useHuddleUi();
   const specs = useControlSpecs(onControlError, dialogs);
+  const keys = cardButtons(useHuddleUi().useSettings().cardButtons);
   return (
     <div className="sbh-card-controls" role="toolbar" aria-label="Huddle controls">
-      <CardButton {...specs.pinMic} />
-      <CardButton {...specs.pinCamera} />
-      <CardButton {...specs.pinShare} />
-      {showMore && <MoreMenu specs={specs} keys={MORE_BUTTONS} card />}
+      {keys.map((key) => (
+        <CardButton key={key} {...specs[key]} />
+      ))}
+      <MoreMenu
+        specs={specs}
+        keys={buttonKeys.filter((k) => !keys.includes(k))}
+        card
+        dialogs={dialogs}
+        onControlError={onControlError}
+        onOpen={onMenuOpen}
+      />
       <CardButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />
     </div>
   );
@@ -319,6 +324,7 @@ function CardControls({
 export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: HuddleCardProps) {
   const { conversationLabel } = useHuddleUi();
   const open = useOpenAction();
+  const specs = useControlSpecs(controls.onControlError, controls.dialogs);
   const state = useCallState();
   const connected = state.status === 'connected';
   const now = useNow(1000, connected);
@@ -337,26 +343,49 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
           if (!(event.target as Element).closest('.sbh-card-action')) toggle();
         }}
       >
-        <button
-          type="button"
-          className="sbh-card-main"
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Hide' : 'Show'} video, huddle in ${where}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            toggle();
-          }}
-        >
-          {!expanded && <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />}
+        <div className="sbh-card-main">
+          {!expanded && (
+            <button
+              type="button"
+              className="sbh-card-avatar-button"
+              aria-label="Show video"
+              onClick={(event) => {
+                event.stopPropagation();
+                toggle();
+              }}
+            >
+              <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />
+            </button>
+          )}
           <span className="sbh-card-text">
-            {connected ? (
-              <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
-            ) : (
-              <strong>Connecting…</strong>
-            )}
-            <span>{subtitle}</span>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggle();
+              }}
+            >
+              {connected ? (
+                <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
+              ) : (
+                <strong>Connecting…</strong>
+              )}
+            </button>
+            <button
+              type="button"
+              className="sbh-subtitle"
+              title="Open huddle thread"
+              disabled={!connected}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (!wasDragged?.()) specs.pinThread.onClick();
+              }}
+            >
+              {subtitle}
+            </button>
           </span>
-        </button>
+        </div>
         <button
           type="button"
           className="sbh-card-action"

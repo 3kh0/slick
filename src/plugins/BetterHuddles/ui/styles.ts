@@ -154,6 +154,24 @@ export const CALL_WINDOW_CSS = `
   gap: 10px;
   min-width: 0;
 }
+.sbh-where-name,.sbh-card-main button{padding:0;text-align:left;cursor:pointer;color:inherit;background:none;font:inherit;border:0;-webkit-app-region:no-drag}
+.sbh-where-name:hover,.sbh-subtitle:hover{text-decoration:underline}
+.sbh-where .sbh-header-button{align-self:center}
+.sbh-card-main .sbh-subtitle{font-size:13px;opacity:.76;font-variant-numeric:tabular-nums}
+.sbh-action-row{display:flex;align-items:stretch;flex:none}
+.sbh-action-row .sbh-menu-item{min-width:0;flex:1}
+.sbh-action-row .sbh-icon-button{border-left:1px solid var(--sbh-panel-border);width:36px}
+.sbh-card-controls .sbh-menu{max-width:calc(100% + 2px);min-width:min(220px,100%)}
+.sbh-segments{display:flex;flex-wrap:wrap;padding:3px;background:var(--sbh-panel-bg);border:1px solid var(--sbh-panel-border);border-radius:8px;gap:3px}
+.sbh-segments button{cursor:pointer;padding:6px 10px;flex:1;border:none;border-radius:6px;background:none;color:inherit;font:inherit;font-size:13px;white-space:nowrap}
+.sbh-segments button[aria-pressed=true],.sbh-segments button:hover{background:var(--sbh-control-hover)}
+.sbh-pin-demo{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;padding:18px 10px;background:var(--sbh-panel-bg);border-radius:10px}
+.sbh-pin-demo span{display:grid;place-items:center;background:var(--sbh-control-bg);padding:9px;border-radius:24px}
+.sbh-pin-demo span:last-child{background:var(--sbh-danger);color:white}
+.sbh-pin-demo[data-card=true] span{border-radius:9px;width:35px}
+.sbh-pins{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+.sbh-pins label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.sbh-pins input{accent-color:var(--sbh-success)}
 .sbh-where-name { overflow: hidden; font-size: 16px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
 .sbh-header-end { display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .sbh-meta {

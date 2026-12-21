@@ -1,6 +1,6 @@
 // The call controls under the stage and the sidebar tabs beside them.
 
-import { buttonKeys, type ToolbarButton } from '../meta.ts';
+import { buttonKeys, visibleButtons, type ToolbarButton } from '../meta.ts';
 import { playTestTone } from '../media/audioDevices.ts';
 import {
   effectChoices,
@@ -104,6 +104,9 @@ export function useControlSpecs(
       onControlError(prefix, error);
     }
   };
+  const { openChannel, showSidebar, openCall, copyHuddleLink, useHasTopic, moveCall, useCallSurface } = useHuddleUi();
+  const hasTopic = useHasTopic();
+  const surface = useCallSurface();
   const raised = state.raisedHands.has(state.localUserId);
   return {
     pinMic: {
@@ -146,7 +149,34 @@ export function useControlSpecs(
       disabled: !connected,
       onClick: run("Couldn't change your raised hand", call.toggleHand),
     },
-    pinTopic: { label: 'Huddle topic', icon: 'pencil', disabled: !inRoom, onClick: dialogs.topic },
+    pinThread: {
+      label: 'Open thread',
+      icon: 'message-square',
+      disabled: !inRoom,
+      onClick: run("Couldn't open the thread", async () => {
+        if (surface === 'pip') moveCall('slack');
+        else openCall();
+        await showSidebar('chat');
+      }),
+    },
+    pinChannel: {
+      label: 'Go to channel',
+      icon: 'hash',
+      disabled: !inRoom,
+      onClick: run("Couldn't open the channel", openChannel),
+    },
+    pinLink: {
+      label: 'Copy link',
+      icon: 'link',
+      disabled: !inRoom,
+      onClick: run("Couldn't copy the link", () => copyHuddleLink(state.roomId)),
+    },
+    pinTopic: {
+      label: hasTopic ? 'Edit topic' : 'Add a topic',
+      icon: 'pencil',
+      disabled: !inRoom,
+      onClick: dialogs.topic,
+    },
     pinInvite: { label: 'Add people', icon: 'user-plus', disabled: !inRoom, onClick: dialogs.invite },
     pinSettings: { label: 'Huddle settings', icon: 'settings', onClick: () => dialogs.settings() },
   };
@@ -312,12 +342,12 @@ function NoiseSuppressionSwitch() {
   );
 }
 
-function MicControl({
-  spec,
+function AudioMenu({
+  close,
   onControlError,
   dialogs,
 }: {
-  spec: ControlSpec;
+  close: () => void;
   onControlError: ControlError;
   dialogs: CallDialogs;
 }) {
@@ -336,39 +366,50 @@ function MicControl({
     );
   };
   return (
+    <>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Microphone</span>
+          <InputLevel />
+        </div>
+        {picker('audioinput', 'Microphone', 'mic')}
+      </div>
+      <div className="sbh-menu-section">
+        <div className="sbh-menu-section-label">
+          <span>Speaker</span>
+          <SpeakerTest sinkId={options('audiooutput').selected} onControlError={onControlError} />
+        </div>
+        {picker('audiooutput', 'Speaker', 'volume')}
+      </div>
+      <div className="sbh-menu-section">
+        <NoiseSuppressionSwitch />
+        <MenuItem
+          label="Audio settings"
+          icon="settings"
+          onSelect={() => {
+            close();
+            dialogs.settings('Audio');
+          }}
+        />
+      </div>
+    </>
+  );
+}
+function MicControl({
+  spec,
+  onControlError,
+  dialogs,
+}: {
+  spec: ControlSpec;
+  onControlError: ControlError;
+  dialogs: CallDialogs;
+}) {
+  return (
     <SplitControl
       menuLabel="Audio options"
       menuClassName="sbh-menu--audio"
       tone={spec.tone ?? 'default'}
-      menu={(close) => (
-        <>
-          <div className="sbh-menu-section">
-            <div className="sbh-menu-section-label">
-              <span>Microphone</span>
-              <InputLevel />
-            </div>
-            {picker('audioinput', 'Microphone', 'mic')}
-          </div>
-          <div className="sbh-menu-section">
-            <div className="sbh-menu-section-label">
-              <span>Speaker</span>
-              <SpeakerTest sinkId={options('audiooutput').selected} onControlError={onControlError} />
-            </div>
-            {picker('audiooutput', 'Speaker', 'volume')}
-          </div>
-          <div className="sbh-menu-section">
-            <NoiseSuppressionSwitch />
-            <MenuItem
-              label="Audio settings"
-              icon="settings"
-              onSelect={() => {
-                close();
-                dialogs.settings('Audio');
-              }}
-            />
-          </div>
-        </>
-      )}
+      menu={(close) => <AudioMenu close={close} onControlError={onControlError} dialogs={dialogs} />}
     >
       <ControlButton {...spec} />
     </SplitControl>
@@ -515,14 +556,19 @@ function LeaveButton() {
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
 }
 
-interface MoreMenuProps {
+interface MoreMenuProps extends ControlsProps {
+  onOpen?: () => void;
   specs: Record<ToolbarButton, ControlSpec>;
   keys: ToolbarButton[];
   /** The huddle card's square buttons rather than the toolbar's round ones. */
   card?: boolean;
 }
 
-export function MoreMenu({ specs, keys, card = false }: MoreMenuProps) {
+export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onOpen }: MoreMenuProps) {
+  const [picker, setPicker] = React.useState<ToolbarButton | null>(null);
+  const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
+  const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
+
   const { open, setOpen, ref } = usePopover();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -539,27 +585,74 @@ export function MoreMenu({ specs, keys, card = false }: MoreMenuProps) {
         aria-label="More options"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setPicker(null);
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
       >
         <Icon name="ellipsis" size={card ? 18 : 20} />
       </button>
       {open && (
-        <Menu label="More options" onClose={close} align={card ? 'end' : 'center'}>
-          {keys.map((key) => {
-            const spec = specs[key];
-            return (
-              <MenuItem
-                key={key}
-                label={spec.label}
-                icon={spec.icon}
-                disabled={spec.disabled}
-                onSelect={() => {
-                  close();
-                  spec.onClick();
-                }}
-              />
-            );
-          })}
+        <Menu
+          key={picker ?? 'more'}
+          label={picker === 'pinMic' ? 'Audio options' : picker ? 'Video options' : 'More options'}
+          onClose={picker ? () => setPicker(null) : close}
+          align={card ? 'end' : 'center'}
+          className={picker ? 'sbh-menu--audio sbh-menu--camera' : ''}
+        >
+          {picker ? (
+            <>
+              <MenuItem label="More options" icon="back" onSelect={() => setPicker(null)} />
+              {picker === 'pinMic' ? (
+                <AudioMenu {...{ close, dialogs, onControlError }} />
+              ) : (
+                <CameraMenu {...{ close, dialogs, onControlError }} />
+              )}
+            </>
+          ) : (
+            <>
+              {options.map((key) => {
+                const spec = specs[key];
+                const label = key === 'pinMic' ? 'Audio options' : 'Video options';
+                if (!keys.includes(key))
+                  return (
+                    <MenuItem
+                      key={key}
+                      label={label}
+                      icon={key === 'pinMic' ? 'volume' : 'video'}
+                      onSelect={() => setPicker(key)}
+                    />
+                  );
+                return (
+                  <div key={key} className="sbh-action-row">
+                    <MenuItem
+                      label={spec.label}
+                      icon={spec.icon}
+                      disabled={spec.disabled}
+                      onSelect={() => {
+                        close();
+                        spec.onClick();
+                      }}
+                    />
+                    {devices.includes(key) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        tabIndex={-1}
+                        aria-label={label}
+                        title={label}
+                        className="sbh-icon-button"
+                        onClick={() => setPicker(key)}
+                      >
+                        <Icon name="next" size={15} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </>
+          )}
         </Menu>
       )}
     </div>
@@ -572,10 +665,10 @@ interface ControlsProps {
 }
 
 export function Controls({ onControlError, dialogs }: ControlsProps) {
-  const { useToolbar } = useHuddleUi();
-  const { compactControls, pinned } = useToolbar();
+  const { useSettings } = useHuddleUi();
+  const primary = visibleButtons(useSettings());
   const specs = useControlSpecs(onControlError, dialogs);
-  const primary = compactControls ? pinned : buttonKeys;
+
   const secondary = buttonKeys.filter((key) => !primary.includes(key));
 
   const render = (key: ToolbarButton) => {
@@ -589,7 +682,7 @@ export function Controls({ onControlError, dialogs }: ControlsProps) {
   return (
     <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
       {primary.map(render)}
-      {secondary.length > 0 && <MoreMenu specs={specs} keys={secondary} />}
+      <MoreMenu specs={specs} keys={secondary} dialogs={dialogs} onControlError={onControlError} />
       <LeaveButton />
     </div>
   );

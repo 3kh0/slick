@@ -13,7 +13,7 @@ export interface ProfileHover {
   Scope: React.ComponentType<SlackScopeProps>;
   Trigger: React.ComponentType<{ memberId: string; position?: string; children: React.ReactNode }>;
 }
-import type { CallSurface, InlineLayout, LayoutSetting } from './callNavigation.ts';
+import type { CallSurface, InlineLayout } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
 import type { BackgroundImage } from '../media/videoEffects.ts';
 import type { Transcript } from '../transcriptStore.ts';
@@ -59,9 +59,9 @@ export interface HuddleUiServices {
   fitPip: (view: Window, expanded: boolean) => void;
   /** Picture in picture: remembers where its window is, and its expanded size. */
   rememberPip: (view: Window, expanded: boolean) => void;
-  /** The "Open huddles as" setting (a hook). */
-  useLayoutSetting: () => LayoutSetting;
-  setLayoutSetting: (layout: LayoutSetting) => void;
+  openChannel: () => Promise<void>;
+  useHasTopic: () => boolean;
+  setPins: (keys: ToolbarButton[], card: boolean) => Promise<void>;
   call: HuddleCall;
   /** Which sidebar page is open beside the stage (a hook). */
   useSidebar: () => SidebarPage | null;
@@ -101,8 +101,6 @@ export interface HuddleUiServices {
   /** The "shrink people without video" setting, live (a hook). */
   useParticipantSide: () => 'left' | 'right';
   setParticipantSide: (side: 'left' | 'right') => void;
-  useToolbar: () => { compactControls: boolean; autoHideControls: boolean; pinned: ToolbarButton[] };
-  setToolbarOption: (key: 'compactControls' | 'autoHideControls' | ToolbarButton, value: boolean) => void;
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;

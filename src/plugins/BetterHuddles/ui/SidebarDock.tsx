@@ -37,7 +37,6 @@ export function SidebarDock() {
         onToggle={() => setExpanded(!expanded)}
         dialogs={dialogs}
         onControlError={report}
-        showMore
       />
       {markup}
       {/* Slack's own huddle card makes room at the end of the channel list through this variable. */}
