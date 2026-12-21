@@ -258,6 +258,7 @@ interface HuddleCardProps {
   wasDragged?: () => boolean;
   dialogs: CallDialogs;
   onControlError: ControlError;
+  errorNotice?: string;
   onMenuOpen?: () => void;
 }
 
@@ -330,6 +331,8 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
   const now = useNow(1000, connected);
   const { speakers, featured } = useFeaturedSpeaker();
   const where = conversationLabel(state.channelId);
+  const callNotice = useHuddleUi().useCallNotice();
+  const notice = controls.errorNotice || callNotice;
   const subtitle = connected ? `${where} · ${formatElapsed((now - state.connectedAt) / 1000)}` : where;
   const toggle = () => {
     if (wasDragged?.()) return;
@@ -366,7 +369,11 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
                 toggle();
               }}
             >
-              {connected ? (
+              {notice ? (
+                <strong role="status" title={notice}>
+                  {notice}
+                </strong>
+              ) : connected ? (
                 <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
               ) : (
                 <strong>Connecting…</strong>

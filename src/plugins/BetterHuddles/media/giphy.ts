@@ -1,5 +1,5 @@
 export function isGif(value: string) {
-  if (value.length > 1800) return false;
+  if (typeof value !== 'string' || value.length > 1800) return false;
   try {
     const u = new URL(value);
     return (

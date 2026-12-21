@@ -1238,9 +1238,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         await this.api.redux.dispatchThunk('sendBackground', { huddleId: roomId, backgroundId });
       },
       canMute: this.canMute,
-      useCallNotice: () => {
-        const text = React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get);
-        const room = React.useSyncExternalStore(call.state.subscribe, call.state.get).roomId;
+      useCallNotice: () => React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get),
+      useInviteDeclines: (room) => {
         const statuses = this.api.redux.useReduxState(
           (s) => s.huddlesCanvas?.byHuddleId?.[room]?.lastInviteStatusByUser,
         );
@@ -1254,7 +1253,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
               this.notify((nameOf(id) || 'Someone') + ' declined the invitation.');
           }
         }, [room, statuses]);
-        return text;
       },
       useNotesId: (channelId) =>
         this.api.redux.useReduxState((state) => state.channels?.[channelId]?.properties?.meeting_notes?.file_id),

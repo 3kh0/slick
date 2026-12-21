@@ -14,7 +14,7 @@ export function SidebarDock() {
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
-  const { report } = useNotice(call.log);
+  const { report, notice } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
   const visible = showsSidebarCard({ status: state.status, surface, inlineLayout });
   if (!visible && expanded) setExpanded(false);
@@ -36,6 +36,7 @@ export function SidebarDock() {
         expanded={expanded}
         onToggle={() => setExpanded(!expanded)}
         dialogs={dialogs}
+        errorNotice={notice}
         onControlError={report}
       />
       {markup}

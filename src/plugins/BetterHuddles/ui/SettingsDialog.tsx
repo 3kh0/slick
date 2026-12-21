@@ -163,8 +163,8 @@ function Shortcuts() {
   const conflict = useShortcutConflict();
   return (
     <>
-      <label className="sbh-settings-row">
-        Mute or unmute
+      <label className="sbh-settings-field">
+        <span>Mute or unmute</span>
         <select
           value={cfg.muteShortcut}
           onChange={(e) => void setSetting('muteShortcut', e.target.value as HuddleSettings['muteShortcut'])}

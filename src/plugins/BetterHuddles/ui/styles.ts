@@ -560,7 +560,7 @@ export const CALL_WINDOW_CSS = `
   color: var(--dt_color-content-imp, #ffd6e0);
 }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.sbh-window[data-idle] .sbh-footer:not(:hover):not(:has(:focus-visible, [aria-expanded="true"])) {
+.sbh-window[data-idle] .sbh-footer:not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
   height: 0;
   padding: 0;
   overflow: hidden;

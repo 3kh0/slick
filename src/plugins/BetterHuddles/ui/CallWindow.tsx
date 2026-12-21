@@ -322,7 +322,7 @@ function PipWindow() {
   expandedRef.current = expanded;
   const size = useViewSize(view);
   const { onPointerDown, wasDragged } = useWindowDrag(view, () => rememberPip(view, expandedRef.current));
-  const { report } = useNotice(call.log);
+  const { report, notice } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
@@ -360,6 +360,7 @@ function PipWindow() {
         wasDragged={wasDragged}
         dialogs={dialogs}
         onControlError={report}
+        errorNotice={notice}
         onMenuOpen={() => setExpanded(true)}
       />
       {markup}
@@ -498,5 +499,6 @@ export function CallWindow() {
 /** Root of the plugin's React tree: nothing while you're not in (or joining) a huddle. */
 export function CallApp() {
   const state = useCallState();
+  useHuddleUi().useInviteDeclines(state.roomId);
   return state.status === 'idle' ? null : <CallWindow />;
 }
