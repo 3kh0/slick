@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, screen, shell } from 'electron';
+import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
-import { id } from './meta.ts';
+import { id, muteKeys } from './meta.ts';
 import { isPipFrameName, isSize, isWindowRect, resizePipRect } from './ui/windowRect.ts';
 
 const floating = new WeakSet<Electron.BrowserWindow>();
@@ -37,7 +37,27 @@ async function saveNewFile(folder: string, name: string, text: string): Promise<
   throw new Error('Too many transcripts with that name in Downloads.');
 }
 
+let shortcut: { owner: Electron.WebContents; key: string } | undefined;
+function releaseShortcut() {
+  if (!shortcut) return;
+  globalShortcut.unregister(shortcut.key);
+  shortcut.owner.off('destroyed', releaseShortcut);
+  shortcut.owner.off('did-start-navigation', onNavigate);
+  shortcut = undefined;
+}
+function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
+  if (main && !inPlace) releaseShortcut();
+}
+
 export default {
+  ready(ctx) {
+    const lock = () => ctx.emit('lock');
+    powerMonitor.on('lock-screen', lock);
+    return () => {
+      powerMonitor.off('lock-screen', lock);
+      releaseShortcut();
+    };
+  },
   id,
   capabilities: [],
   /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
@@ -57,6 +77,18 @@ export default {
     };
   },
   rpc: {
+    muteShortcut(ctx, [key], sender) {
+      if (shortcut && shortcut.owner !== sender) return false;
+      releaseShortcut();
+      if (!key) return true;
+      if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
+      if (globalShortcut.isRegistered(key) || !globalShortcut.register(key, () => ctx.emitTo(sender, 'muteShortcut')))
+        return false;
+      shortcut = { owner: sender, key };
+      sender.once('destroyed', releaseShortcut);
+      sender.on('did-start-navigation', onNavigate);
+      return true;
+    },
     /** Saves an exported transcript to your Downloads folder, next to any earlier one; resolves to its path. */
     saveTranscript(_ctx, [fileName, text]) {
       if (typeof fileName !== 'string' || typeof text !== 'string' || !fileName.endsWith('.txt'))

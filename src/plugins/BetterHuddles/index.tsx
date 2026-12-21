@@ -211,6 +211,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       </button>
     ));
     this.recordTranscript(call);
+    window.addEventListener('keydown', this.muteKey, { capture: true, signal: this.api.signal });
+    if (this.api.loader === 'electron') {
+      this.api.main.on('lock', () => {
+        if (this.config.autoLeave && isActiveCall(call.state.get().status)) void call.leave();
+      });
+      this.api.main.on('muteShortcut', () => {
+        if (this.shortcutKey) this.muteFromKey();
+      });
+    }
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
     void this.forgetSavedTranscripts();
     this.backgrounds
@@ -298,7 +307,50 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       );
   }
 
+  private shortcutKey = '';
+  private registered = false;
+  private shortcutConflict = createValueStore(false);
+  private lastMute = 0;
+  private syncShortcut(connected: boolean) {
+    if (this.api.loader !== 'electron') return;
+    const key = connected && this.config.globalMute ? this.config.muteShortcut : '';
+    if (this.shortcutKey === key) return;
+    this.shortcutKey = key;
+    this.registered = false;
+    this.shortcutConflict.set(false);
+    void this.api.main
+      .call<boolean>('muteShortcut', key)
+      .catch(() => false)
+      .then((ok) => {
+        if (key && key === this.shortcutKey) {
+          this.registered = ok;
+          this.shortcutConflict.set(!ok);
+        }
+      });
+  }
+  private muteFromKey() {
+    if (this.call?.state.get().status !== 'connected' || Date.now() - this.lastMute < 300) return;
+    this.lastMute = Date.now();
+    this.call.toggleMute();
+  }
+  private muteKey = (e: KeyboardEvent) => {
+    if (!e.shiftKey || this.call?.state.get().status !== 'connected') return;
+    const key = this.config.muteShortcut;
+    const alt = key === 'Alt+Shift+M';
+    const mac = navigator.platform.startsWith('Mac');
+    if (
+      e.altKey !== alt ||
+      e.ctrlKey !== (!alt && !mac) ||
+      e.metaKey !== (!alt && mac) ||
+      e.code !== (key.endsWith('Space') ? 'Space' : 'KeyM')
+    )
+      return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat && !this.registered) this.muteFromKey();
+  };
   onSettingsChange(changed: string[]) {
+    this.syncShortcut(this.call?.state.get().status === 'connected');
     this.huddleSettings.set({ ...this.config });
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
@@ -310,6 +362,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
+    this.syncShortcut(false);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
     this.slackUi.set(null);
@@ -371,6 +424,19 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       if (next === previous) return;
       const joined =
         next.status === 'connected' && (previous.status !== 'connected' || previous.roomId !== next.roomId);
+      if (next.status !== previous.status) this.syncShortcut(next.status === 'connected');
+      const cue = joined
+        ? 'YouJoin'
+        : previous.status !== 'connected'
+          ? ''
+          : next.status !== 'connected'
+            ? 'YouLeft'
+            : next.participants.length > previous.participants.length
+              ? 'UserJoin'
+              : next.participants.length < previous.participants.length
+                ? 'UserLeft'
+                : '';
+      if (cue) void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
       if (joined && next.roomId) {
         this.transcripts.start(next.roomId, next.channelId);
         if (this.config.captionsOnJoin && !next.captionsOn)
@@ -720,6 +786,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             ),
       mount: (doc, surface) => {
         const detached = surface !== 'slack';
+        if (detached) doc.defaultView?.addEventListener('keydown', this.muteKey, true);
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const host = doc.createElement('div');
         host.className = 'sbh-host';
@@ -741,6 +808,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.host = host;
         this.root = root;
         return () => {
+          if (detached) doc.defaultView?.removeEventListener('keydown', this.muteKey, true);
           restore();
           root.unmount();
           host.remove();
@@ -877,10 +945,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       setSetting: async (key, value) => {
         await this.api.settings.set(key, value);
       },
-      useMuteOnJoin: () =>
-        this.api.redux.useReduxState((state) => state.userPrefs?.huddles_mute_by_default === true) ?? false,
-      setMuteOnJoin: async (value) => {
-        await this.api.redux.dispatchThunk('setUserPrefByApi', { pref: 'huddles_mute_by_default', value });
+      useShortcutConflict: () => React.useSyncExternalStore(this.shortcutConflict.subscribe, this.shortcutConflict.get),
+      useSlackPref: (key) => this.api.redux.useReduxState((state) => state.userPrefs?.[key] === true) ?? false,
+      setSlackPref: async (pref, value) => {
+        await this.api.redux.dispatchThunk('setUserPrefByApi', { pref, value });
       },
       openSettings: this.openSettings,
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),

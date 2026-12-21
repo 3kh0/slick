@@ -44,7 +44,22 @@ export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactCo
     ? buttonKeys.filter((key) => !['pinThread', 'pinChannel', 'pinLink'].includes(key))
     : pinnedButtons(config);
 }
+export const muteKeys = [
+  { value: 'CommandOrControl+Shift+Space', label: '⌘ / Ctrl + Shift + Space' },
+  { value: 'CommandOrControl+Shift+M', label: '⌘ / Ctrl + Shift + M' },
+  { value: 'Alt+Shift+M', label: 'Option / Alt + Shift + M' },
+] as const;
+
 export const settings = {
+  autoLeave: pin('Leave the huddle when my computer locks'),
+  globalMute: pin('Mute and unmute while Slack is in the background'),
+  muteShortcut: {
+    type: 'select',
+    label: 'Mute or unmute',
+    default: muteKeys[0].value,
+    options: [...muteKeys],
+    hidden: true,
+  },
   cardButtons: { type: 'text', label: 'Card buttons', default: defaultCard.join(','), hidden: true },
   gridShares: pin('Show everyone and shared screens in an equal grid'),
   speakingOutline: pin('Outline everyone who’s speaking', true),

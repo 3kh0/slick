@@ -38,8 +38,9 @@ export interface SavedTranscript {
 export interface HuddleUiServices {
   useSettings: () => HuddleSettings;
   setSetting: <K extends keyof HuddleSettings>(key: K, value: HuddleSettings[K]) => Promise<void>;
-  useMuteOnJoin: () => boolean;
-  setMuteOnJoin: (value: boolean) => Promise<void>;
+  useShortcutConflict: () => boolean;
+  useSlackPref: (pref: string) => boolean;
+  setSlackPref: (pref: string, value: boolean) => Promise<void>;
   openSettings: (section?: SettingsPage) => void;
   desktop: boolean;
   effectDrafts: Map<string, { name: string; source: string }>;

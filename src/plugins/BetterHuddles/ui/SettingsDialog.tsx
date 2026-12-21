@@ -104,9 +104,9 @@ function Switch({
   );
 }
 function General({ report }: { report: (message: string, error: unknown) => void }) {
-  const { useSettings, setSetting, useMuteOnJoin, setMuteOnJoin } = useHuddleUi();
+  const { useSettings, setSetting, useSlackPref, setSlackPref, desktop } = useHuddleUi();
   const cfg = useSettings();
-  const mute = useMuteOnJoin();
+  const mute = useSlackPref('huddles_mute_by_default');
   return (
     <>
       <h3>Where huddles open</h3>
@@ -146,17 +146,49 @@ function General({ report }: { report: (message: string, error: unknown) => void
         label="Mute your microphone"
         hint="Uses your Slack preference."
         checked={mute}
-        onChange={(value) => void setMuteOnJoin(value).catch((err) => report('Could not update Slack', err))}
+        onChange={(value) =>
+          void setSlackPref('huddles_mute_by_default', value).catch((err) => report('Could not update Slack', err))
+        }
       />
+      {desktop && <Switch option="autoLeave" />}
       <Switch option="cameraOnJoin" />
       <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />
     </>
   );
 }
 
+function Shortcuts() {
+  const { useSettings, setSetting, useShortcutConflict, desktop } = useHuddleUi();
+  const cfg = useSettings();
+  const conflict = useShortcutConflict();
+  return (
+    <>
+      <label className="sbh-settings-row">
+        Mute or unmute
+        <select
+          value={cfg.muteShortcut}
+          onChange={(e) => void setSetting('muteShortcut', e.target.value as HuddleSettings['muteShortcut'])}
+        >
+          {settings.muteShortcut.options.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {desktop && <Switch option="globalMute" hint="Only while connected to a huddle." />}
+      {conflict && <p role="alert">This shortcut is unavailable outside Slack. Pick another combination.</p>}
+    </>
+  );
+}
 function Audio({ report }: { report: (message: string, error: unknown) => void }) {
   const { call } = useHuddleUi();
   const state = useCallState();
+  const { useSlackPref, setSlackPref } = useHuddleUi();
+  const silence = useSlackPref('mute_huddle_sounds');
+  const pops = useSlackPref('huddles_reactions_play_sound');
+  const save = (key: string, value: boolean) =>
+    void setSlackPref(key, value).catch((err) => report('Could not update Slack', err));
   const prefs = usePreferences();
   const [error, setError] = React.useState('');
   const watch = useMicLevel(state.status === 'idle', prefs.audioInputId || 'default', setError);
@@ -171,6 +203,19 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
       <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
+      <h3>Sounds</h3>
+      <Toggle
+        label="Play Slack huddle sounds"
+        hint="Includes join and leave sounds."
+        checked={!silence}
+        onChange={(v) => save('mute_huddle_sounds', !v)}
+      />
+      <Toggle
+        label="Play a sound for reactions"
+        hint={silence ? 'Huddle sounds are muted in Slack.' : undefined}
+        checked={pops}
+        onChange={(v) => save('huddles_reactions_play_sound', v)}
+      />
     </>
   );
 }
@@ -295,6 +340,7 @@ export function HuddleSettingsPanel({
           {page === 'Captions' && <CaptionSettings general={() => navigate('General')} />}
           {page === 'Shortcuts' && (
             <>
+              <Shortcuts />
               <p>Show huddle · Control H</p>
               <p>Join or leave · Ctrl/⌘ Shift H</p>
               <p>Close sidebar · Ctrl/⌘ .</p>
