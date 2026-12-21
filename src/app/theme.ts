@@ -1,4 +1,5 @@
 import { setStyle } from './api/css.ts';
+import { rememberBootStyle } from './bootStyles.ts';
 import type { ConfigStore } from './configStore.ts';
 import { themeToCss, type ThemeJson } from '../shared/themes.ts';
 export { themeToCss, type ThemeJson };
@@ -8,6 +9,8 @@ export function builtinThemes(): Record<string, ThemeJson> {
   return (cachedThemes ??= typeof __SLICK_THEMES__ === 'string' ? JSON.parse(__SLICK_THEMES__) : __SLICK_THEMES__);
 }
 
+// Slack sets one of these once it knows; until then a dark or light theme can't be ruled out.
+const modeKnown = () => /\bsk-client-theme--(dark|light)\b/.test(document.body?.className ?? '');
 const isDark = () => document.body?.classList.contains('sk-client-theme--dark') ?? false;
 
 export function installTheme(config: ConfigStore): () => void {
@@ -18,7 +21,10 @@ export function installTheme(config: ConfigStore): () => void {
 
   const render = () => {
     const next = theme && (!theme.mode || isDark() === (theme.mode === 'dark')) ? css : null;
-    if (next !== installed) setStyle((installed = next), 'theme');
+    if (next === null && theme?.mode && !modeKnown()) return;
+    if (next === installed) return;
+    setStyle((installed = next), 'theme');
+    rememberBootStyle('theme', next);
   };
 
   const watch = () => {

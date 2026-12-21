@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
-- Your theme and custom CSS now show while Slack is still loading, instead of after it.
+- Slick opens faster, and your theme and custom CSS now show from the start instead of after Slack has loaded.
 
 ## Build 177
 

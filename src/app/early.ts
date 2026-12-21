@@ -1,6 +1,7 @@
 import * as accounts from './api/accounts.ts';
 import * as css from './api/css.ts';
 import * as resize from './api/resize.ts';
+import { injectBootStyles } from './bootStyles.ts';
 import * as bridge from './bridge.ts';
 import * as store from './store.ts';
 import * as snappyBoot from '../plugins/Snappy/boot.ts';
@@ -71,6 +72,11 @@ export type EarlyCore = typeof core & { claimed: bridge.SlickBridge };
   } catch (e) {
     console.error('[slick] failed to install interception; Slack will run unmodified:', e);
     return;
+  }
+  try {
+    injectBootStyles();
+  } catch (e) {
+    console.error('[slick] could not restore styles early:', e);
   }
   const key = Symbol.for('slick.earlyCore');
   const handoff = { ...core, claimed: c };

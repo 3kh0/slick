@@ -2,6 +2,7 @@
 
 import plugins from 'slick:plugins';
 import { raiseStyle, setStyle } from './api/css.ts';
+import { rememberBootStyle } from './bootStyles.ts';
 import type { SlickBridge } from './bridge.ts';
 import { ConfigStore } from './configStore.ts';
 import { installHot } from './hot.ts';
@@ -18,8 +19,12 @@ function installStyles(config: ConfigStore): void {
   if (styled.has(config)) return;
   styled.add(config);
   installTheme(config);
-  setStyle(config.getUserCss(), 'user');
-  config.onUserCssChange((css) => setStyle(css, 'user'));
+  const setUserCss = (css: string) => {
+    setStyle(css, 'user');
+    rememberBootStyle('user', css);
+  };
+  setUserCss(config.getUserCss());
+  config.onUserCssChange(setUserCss);
 }
 
 /** The part of boot that doesn't need Slack's React, so desktop can run it while Slack is still loading. */

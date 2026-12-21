@@ -7,6 +7,7 @@ const STUBS: Record<string, string> = {
   'slick:plugins': 'export default {};',
   './api/css.ts': `export const setStyle = (css, key) => log.push('style:' + key + ':' + css);
     export const raiseStyle = (key) => log.push('raise:' + key);`,
+  './bootStyles.ts': 'export const rememberBootStyle = () => {};',
   './hot.ts': 'export const installHot = () => {};',
   './pluginManager.ts': `export const readUserPlugins = async () => { log.push('read plugins'); return 'reads'; };
     export class PluginManager {
