@@ -69,39 +69,12 @@ interface TileRenderer {
   (entry: StageEntry, width: number, height: number): React.ReactNode;
 }
 
-interface StageProps {
-  onToggleSettings: () => void;
-  selection?: string;
-  onSelect?: (key: string) => void;
-}
-
-export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
-  const { call, surface, useSettings, useInvitees } = useHuddleUi();
-  const {
-    participantSide,
-    compactNoVideo: compact,
-    groupPhotos,
-    hideNonVideo,
-    showTalking,
-    showInvitedTiles: showInvited,
-    highlightActiveSpeaker: highlightActive,
-    gridShares,
-    firstShare,
-    speakingOutline,
-    reserveCaptions,
-  } = useSettings();
+export function useStageView() {
+  const { call, useSettings, useInvitees } = useHuddleUi();
+  const { hideNonVideo, showInvitedTiles, gridShares, firstShare } = useSettings();
   const invitees = useInvitees();
-  const [localSelection, setLocalSelection] = React.useState('');
-  const select = onSelect ?? setLocalSelection;
-  const override = selection ?? localSelection;
   const state = useCallState();
-  const mirrorOwn = useMirrorOwnVideo();
-  const stageRef = React.useRef<HTMLDivElement>(null);
-  const stageSize = useElementSize(stageRef);
-  // Real stream shapes, learned from each <video> as it loads.
-  const [videoRatios, setVideoRatios] = React.useState<Record<number, number>>({});
-
-  // Chime reports you first; Slack's room list shows you last, after the people already there.
+  const [selection, select] = React.useState('');
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
   const hidePhotos = hideNonVideo && state.tiles.length > 0;
   const entries =
@@ -109,37 +82,59 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       ? buildStageEntries(state.tiles, state.attendees, local, {
           hideNonVideo: hidePhotos,
           raisedHands: state.raisedHands,
-          invitees: showInvited ? invitees : [],
+          pinnedAttendees: state.pinnedAttendees,
+          invitees: showInvitedTiles ? invitees : [],
         })
       : [];
-  const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
   const chosen = sharingView(
-    override,
+    selection,
     state.tiles.filter((tile) => tile.isContent),
     gridShares,
     firstShare,
+    state.pinnedAttendees.size > 0,
   );
-  const grid = chosen === 'grid';
-  const { expanded, main, sidebar } = stageSections(
-    prioritizeHands(entries, state.raisedHands),
-    chosen,
-    grid ? shares.map((e) => e.key) : [],
-  );
+  const sections = stageSections(prioritizeHands(entries, state.raisedHands), chosen);
+  const { expanded, featured } = sections;
+  React.useEffect(() => {
+    if (!expanded && (!featured.length || (chosen !== 'grid' && chosen !== 'shares'))) select('');
+  }, [chosen, expanded?.key, featured.length]);
+  const togglePin = (id: string) => {
+    if (!state.pinnedAttendees.has(id) || (expanded?.attendeeId === id && expanded.pinned)) select('');
+    call.togglePin(id);
+  };
+  return { ...sections, state, entries, hidePhotos, chosen, select, togglePin };
+}
+
+export function PipStage() {
+  return <Stage view={useStageView()} />;
+}
+
+export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
+  const { call, surface, useSettings, canMute } = useHuddleUi();
+  const {
+    participantSide,
+    compactNoVideo: compact,
+    groupPhotos,
+    showTalking,
+    highlightActiveSpeaker: highlightActive,
+    speakingOutline,
+    reserveCaptions,
+  } = useSettings();
+  const { state, entries, hidePhotos, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
+  const mirrorOwn = useMirrorOwnVideo();
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const stageSize = useElementSize(stageRef);
+  const [videoRatios, setVideoRatios] = React.useState<Record<number, number>>({});
   const before = React.useRef('');
   React.useEffect(() => {
-    if (!chosen.startsWith('tile-')) before.current = chosen;
-  }, [chosen]);
-  React.useEffect(() => {
-    if (chosen.startsWith('tile-') && !expanded) select('');
-    if (expanded) stageRef.current?.focus({ preventScroll: true });
-  }, [chosen, expanded?.key, select]);
+    if (!expanded) before.current = chosen;
+    else stageRef.current?.focus({ preventScroll: true });
+  }, [chosen, expanded?.key]);
   const restore = () => {
     const previous = before.current;
     before.current = '';
     select(
-      !previous || previous === chosen || (previous.startsWith('tile-') && !entries.some((e) => e.key === previous))
-        ? 'shares'
-        : previous,
+      previous !== chosen && (previous === 'grid' || entries.some((e) => e.key === previous)) ? previous : 'shares',
     );
   };
   const captions = surface !== 'pip' && state.captionsOn;
@@ -165,7 +160,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
   const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
-  const large = !!expanded || (!grid && shares.length > 0);
+  const large = !!expanded || (chosen !== 'grid' && featured.length > 0);
   const groups = groupParticipants(main, state.raisedHands, groupPhotos);
   const { rects, slot } = captionGrid(
     groups.map((group) => ratioOf(group[0])),
@@ -213,6 +208,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       : state.attendees.some(
           (attendee) => attendee.attendeeId === state.activeSpeaker && attendee.userId === entry.userId,
         );
+  const canMuteOthers = canMute(state.localUserId);
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
       key={entry.key}
@@ -224,6 +220,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       muted={isMuted(entry)}
       sticker={entry.attendeeId ? state.stickers.get(entry.attendeeId) : undefined}
       isYou={isLocal(entry)}
+      canMute={isLocal(entry) ? !state.micHint : canMuteOthers}
       mirrorOwn={mirrorOwn}
       outline={speakingOutline}
       expanded={entry.key === expanded?.key}
@@ -236,7 +233,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
         if (entry.kind !== 'video' || videoRatios[entry.tile.tileId] === ratio) return;
         setVideoRatios((current) => ({ ...current, [entry.tile.tileId]: ratio }));
       }}
-      onOpenSettings={onToggleSettings}
+      onTogglePin={togglePin}
     />
   );
 
@@ -282,7 +279,11 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
             const group = groups[index];
             const size = Math.max(1, Math.floor((Math.min(width, height) - 6) / 2));
             return (
-              <div className="sbh-grid-cell" key={group[0].key} style={{ left: x, top: y, width, height }}>
+              <div
+                className="sbh-grid-cell"
+                key={group[0].key}
+                style={{ left: x, '--sbh-row-top': `${y}px`, width, height } as React.CSSProperties}
+              >
                 {group.length === 1 ? (
                   renderTile(group[0], width, height)
                 ) : (

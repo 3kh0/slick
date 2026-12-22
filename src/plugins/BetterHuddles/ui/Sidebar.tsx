@@ -5,24 +5,18 @@ import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from
 import { CaptionsPage } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
+import { PeerMuteButton } from './PeerMuteButton.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { sidebarBoundary, ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
 
 function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }) {
-  const { useMember } = useHuddleUi();
+  const { useMember, canMute } = useHuddleUi();
   const state = useCallState();
   const member = useMember(userId);
   const name = memberDisplayName(member);
   const pronouns = memberPronouns(member);
-  const { call, canMute } = useHuddleUi();
-  const [requested, setRequested] = React.useState(false);
-  React.useEffect(() => {
-    if (!requested) return;
-    const timer = setTimeout(() => setRequested(false), 10000);
-    return () => clearTimeout(timer);
-  }, [requested]);
   const sticker = state.stickers.get(attendeeId);
   const you = attendeeId === state.localAttendeeId;
   const muted = you ? state.muted : state.mutedAttendees.has(attendeeId);
@@ -51,19 +45,7 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
           </span>
         )}
         {!you && !muted && canMute(state.localUserId) ? (
-          <button
-            type="button"
-            className="sbh-icon-button"
-            disabled={requested}
-            title={requested ? 'Mute requested' : 'Mute ' + name}
-            aria-label={'Mute ' + name}
-            onClick={() => {
-              call.requestMute(attendeeId);
-              setRequested(true);
-            }}
-          >
-            <Icon name={requested ? 'mic-off' : 'mic'} size={16} />
-          </button>
+          <PeerMuteButton attendeeId={attendeeId} name={name} className="sbh-icon-button" />
         ) : muted ? (
           <span className="sbh-person-muted" aria-label="Muted" title="Muted">
             <Icon name="mic-off" size={16} />

@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles lets you pin people alongside shared screens and mute them from their tiles.
 - BetterHuddles can show hidden speakers above the grid without moving anyone’s tile.
 - BetterHuddles opens Slack profiles from participant photos, names and the People list.
 - BetterHuddles lets you join without a microphone and stays muted when you plug one in.

@@ -8,6 +8,8 @@ import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stage
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
 import { stickers, type Sticker } from '../media/stickers.ts';
+import { PeerMuteButton } from './PeerMuteButton.tsx';
+import { useControlTip } from './useControlTip.ts';
 import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 
@@ -100,18 +102,50 @@ function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite
   );
 }
 
-/** On your own tile, shown while you hover it: opens the video effects editor. */
-function SettingsButton({ onClick }: { onClick: () => void }) {
+function TileActions({
+  attendeeId,
+  name,
+  isYou,
+  canMute,
+  muted,
+  pinned,
+  onTogglePin,
+}: Pick<StageTileProps, 'isYou' | 'canMute' | 'muted' | 'onTogglePin'> & {
+  attendeeId: string;
+  name: string;
+  pinned: boolean;
+}) {
+  const { call } = useHuddleUi();
+  const pinLabel = (pinned ? 'Unpin ' : 'Pin ') + (isYou ? 'yourself' : name);
+  const muteLabel = muted ? 'Unmute microphone' : 'Mute microphone';
+  const muteTip = useControlTip(muteLabel);
   return (
-    <button
-      type="button"
-      className="sbh-corner-button sbh-corner-button--on-hover"
-      onClick={onClick}
-      title="Edit video effects"
-      aria-label="Edit video effects"
-    >
-      <Icon name="settings" size={14} />
-    </button>
+    <div className="sbh-corner">
+      {canMute &&
+        (isYou ? (
+          <button
+            type="button"
+            className="sbh-corner-button"
+            aria-label={muteLabel}
+            {...muteTip}
+            onClick={call.toggleMute}
+          >
+            <Icon name={muted ? 'mic-off' : 'mic'} size={16} />
+          </button>
+        ) : (
+          !muted && <PeerMuteButton attendeeId={attendeeId} name={name} className="sbh-corner-button" />
+        ))}
+      <button
+        type="button"
+        className="sbh-corner-button"
+        aria-label={pinLabel}
+        {...useControlTip(pinLabel)}
+        aria-pressed={pinned}
+        onClick={() => onTogglePin(attendeeId)}
+      >
+        <Icon name="pin" size={16} />
+      </button>
+    </div>
   );
 }
 
@@ -129,7 +163,8 @@ export interface StageTileProps {
   /** Your own camera shows mirrored, like a mirror; not with an effect. */
   mirrorOwn: boolean;
   onRatio: (aspectRatio: number) => void;
-  onOpenSettings: () => void;
+  canMute: boolean;
+  onTogglePin: (attendeeId: string) => void;
   outline: boolean;
   expanded?: boolean;
   onToggleExpanded?: () => void;
@@ -146,7 +181,8 @@ export function StageTile({
   isYou,
   mirrorOwn,
   onRatio,
-  onOpenSettings,
+  canMute,
+  onTogglePin,
   outline,
   expanded = false,
   onToggleExpanded,
@@ -210,7 +246,7 @@ export function StageTile({
       {entry.kind === 'video' && onToggleExpanded && (
         <button
           type="button"
-          className="sbh-share-expand"
+          className={isScreenShare ? 'sbh-share-expand' : 'sbh-share-expand sbh-camera-expand'}
           aria-label={
             expanded ? 'Return to previous view' : `Expand ${label.name}'s ${isScreenShare ? 'screen' : 'camera'}`
           }
@@ -225,10 +261,16 @@ export function StageTile({
           </span>
         </button>
       )}
-      {isYou && !isScreenShare && (
-        <div className="sbh-corner">
-          <SettingsButton onClick={onOpenSettings} />
-        </div>
+      {entry.attendeeId && !isScreenShare && (
+        <TileActions
+          attendeeId={entry.attendeeId}
+          name={label.name}
+          isYou={isYou}
+          muted={muted}
+          canMute={canMute}
+          pinned={!!entry.pinned}
+          onTogglePin={onTogglePin}
+        />
       )}
       <figcaption className="sbh-caption">
         {sticker && !isScreenShare && (

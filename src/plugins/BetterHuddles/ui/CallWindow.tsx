@@ -1,5 +1,5 @@
 import { useControlTip } from './useControlTip.ts';
-import { sharingView } from '../media/stageLayout.ts';
+import type { StageEntry } from '../media/stageLayout.ts';
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import { memberDisplayName } from './callText.ts';
@@ -13,7 +13,7 @@ import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { Stage } from './Stage.tsx';
+import { Stage, PipStage, useStageView } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { useFullscreen } from './useFullscreen.ts';
@@ -186,29 +186,79 @@ function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean
   );
 }
 
-function ShareButton({ userId, pressed, select }: { userId: string | null; pressed: boolean; select: () => void }) {
-  const label = 'Show screen shared by ' + memberDisplayName(useHuddleUi().useMember(userId ?? ''));
+function FocusButton({ entry, pressed, select }: { entry: StageEntry; pressed: boolean; select: () => void }) {
+  const name = memberDisplayName(useHuddleUi().useMember(entry.userId ?? ''));
+  const label = entry.pinned ? 'Focus on ' + name : 'Show screen shared by ' + name;
   return (
     <button
       type="button"
-      className="sbh-header-button"
+      className="sbh-header-button sbh-focus-button"
       aria-label={label}
-      {...useControlTip(label)}
+      {...useControlTip(pressed ? 'Return to the participant strip' : label)}
       aria-pressed={pressed}
       onClick={select}
     >
-      <Avatar userId={userId} size={22} speaking={false} />
+      <Avatar userId={entry.userId} size={22} speaking={false} />
+      <span className="sbh-focus-badge">
+        <Icon name={entry.pinned ? 'pin' : 'monitor-up'} size={12} />
+      </span>
     </button>
   );
 }
 
-function WindowHeader({ children, editTopic }: { children?: React.ReactNode; editTopic: () => void }) {
+function StageSwitcher({ view }: { view: ReturnType<typeof useStageView> }) {
+  const { featured, select, chosen } = view;
+  if (!featured.length) return null;
+  const subject = featured.every((entry) => entry.pinned)
+    ? 'pinned people'
+    : featured.some((entry) => entry.pinned)
+      ? 'pins and screens'
+      : 'screens';
+  return (
+    <div className="sbh-share-switch" role="group" aria-label="Huddle layout">
+      <HeaderButton
+        label="Show everyone in a grid"
+        icon="grid-2x2"
+        pressed={chosen === 'grid'}
+        onClick={() => select('grid')}
+      />
+      <HeaderButton
+        label={`Show ${subject} with a participant strip`}
+        icon="participant-strip"
+        pressed={chosen === 'shares'}
+        onClick={() => select('shares')}
+      />
+      {featured.length > 1 && (
+        <div className="sbh-focus-list">
+          {featured.map((entry) => (
+            <FocusButton
+              key={entry.key}
+              entry={entry}
+              pressed={chosen === entry.key}
+              select={() => select(chosen === entry.key ? 'shares' : entry.key)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function WindowHeader({
+  children,
+  editTopic,
+  headerRef,
+}: {
+  children?: React.ReactNode;
+  editTopic: () => void;
+  headerRef: React.RefObject<HTMLElement | null>;
+}) {
   const { conversationLabel, openChannel, copyHuddleLink, useTopic } = useHuddleUi();
   const topic = useTopic();
   const [copied, setCopied] = React.useState('Copy link');
   const state = useCallState();
   return (
-    <header className="sbh-header">
+    <header ref={headerRef} className="sbh-header">
       <span className="sbh-where">
         <button type="button" className="sbh-where-name" onClick={() => void openChannel()}>
           {conversationLabel(state.channelId)}
@@ -366,11 +416,7 @@ function PipWindow() {
       {expanded && (
         <div className="sbh-pip-media">
           <CallReactions />
-          {pipShowsGrid(size) ? (
-            <Stage onToggleSettings={() => dialogs.settings('Effects')} />
-          ) : (
-            <MiniStage source="pip" />
-          )}
+          {pipShowsGrid(size) ? <PipStage /> : <MiniStage source="pip" />}
         </div>
       )}
       <HuddleCard
@@ -385,8 +431,7 @@ function PipWindow() {
   );
 }
 
-/** The footer's height, so the stage can run under it and keep its tiles clear of it. */
-function useFooterHeight(ref: React.RefObject<HTMLElement | null>, view: Window & typeof globalThis, shown: boolean) {
+function useBarHeight(ref: React.RefObject<HTMLElement | null>, view: Window & typeof globalThis, shown: boolean) {
   const [height, setHeight] = React.useState(0);
   React.useLayoutEffect(() => {
     const element = ref.current;
@@ -402,20 +447,16 @@ function useFooterHeight(ref: React.RefObject<HTMLElement | null>, view: Window 
 function FullWindow() {
   const { call, conversationLabel, document: uiDocument, surface, useSettings, useSidebar } = useHuddleUi();
   const sidebarPage = useSidebar();
-  const state = useCallState();
+  const stage = useStageView();
+  const { state } = stage;
   const view = uiDocument.defaultView!;
   const windowRef = React.useRef<HTMLElement>(null);
+  const headerRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
-  const { autoHideControls, gridShares, firstShare } = useSettings();
+  const { autoHideControls } = useSettings();
   const overlayControls = autoHideControls && state.status === 'connected';
-  const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
-  const [selection, setSelection] = React.useState('');
-  const shares = state.tiles.filter((tile) => tile.isContent);
-  const selected = sharingView(selection, shares, gridShares, firstShare);
-  React.useEffect(() => {
-    if (!shares.length && !selection.startsWith('tile-')) setSelection('');
-  }, [shares.length, selection]);
-
+  const headerHeight = useBarHeight(headerRef, view, overlayControls);
+  const footerHeight = useBarHeight(footerRef, view, state.status !== 'failed');
   useIdleControls(windowRef, overlayControls);
   const { notice: errorNotice, report } = useNotice(call.log);
   const peerNotice = useHuddleUi().useCallNotice();
@@ -442,6 +483,7 @@ function FullWindow() {
         {
           ...bounds,
           '--sbh-sidebar-width': `${sidebarLayout.width}px`,
+          '--sbh-header-height': `${headerHeight}px`,
           '--sbh-footer-height': `${overlayControls ? 0 : footerHeight}px`,
           '--sbh-reaction-offset': `${footerHeight}px`,
         } as React.CSSProperties
@@ -449,34 +491,8 @@ function FullWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <CallTheme />
-      <WindowHeader editTopic={dialogs.topic}>
-        {shares.length > 0 && (
-          <div className="sbh-share-switch" role="group" aria-label="Screen share layout">
-            <HeaderButton
-              label="Grid with people and screens"
-              icon="grid-3x3"
-              pressed={selected === 'grid'}
-              onClick={() => setSelection('grid')}
-            />
-            <HeaderButton
-              label={
-                shares.length > 1 ? 'Show all screens with participant strip' : 'Show screen with participant strip'
-              }
-              icon="monitor-up"
-              pressed={selected === 'shares'}
-              onClick={() => setSelection('shares')}
-            />
-            {shares.length > 1 &&
-              shares.map((tile) => (
-                <ShareButton
-                  key={tile.tileId}
-                  userId={tile.userId}
-                  pressed={selected === 'tile-' + tile.tileId}
-                  select={() => setSelection(selected === 'tile-' + tile.tileId ? 'shares' : 'tile-' + tile.tileId)}
-                />
-              ))}
-          </div>
-        )}
+      <WindowHeader headerRef={headerRef} editTopic={dialogs.topic}>
+        <StageSwitcher view={stage} />
         {state.status !== 'failed' && <WindowButtons fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />}
       </WindowHeader>
       <div className="sbh-body">
@@ -484,7 +500,7 @@ function FullWindow() {
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage onToggleSettings={() => dialogs.settings('Effects')} selection={selection} onSelect={setSelection} />
+          <Stage view={stage} />
         )}
       </div>
       {state.status !== 'failed' && (

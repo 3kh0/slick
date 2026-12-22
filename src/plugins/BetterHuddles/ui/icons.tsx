@@ -153,6 +153,12 @@ const ICONS = {
     ['path', { d: 'M12 17v4' }],
     ['path', { d: 'M8 21h8' }],
   ],
+  pin: [['path', { d: 'm15 3 6 6-3 1-4 5v4L5 10h4l5-4zM3 21l6.5-6.5' }]],
+  'grid-2x2': [['path', { d: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' }]],
+  'participant-strip': [
+    ['rect', { x: '2', y: '4', width: '12', height: '16', rx: '2' }],
+    ['path', { d: 'M18 4h4v3h-4zM18 10.5h4v3h-4zM18 17h4v3h-4z' }],
+  ],
   'grid-3x3': [
     ['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
     ['path', { d: 'M3 9h18' }],
