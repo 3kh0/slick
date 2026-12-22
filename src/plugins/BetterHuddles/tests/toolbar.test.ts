@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { settings, buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
 
-it('keeps compact toolbar defaults for existing settings and respects individual overrides', () => {
-  assert.deepEqual(pinnedButtons({}), ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions', 'pinStickers']);
-  assert.deepEqual(pinnedButtons({ pinMic: false, pinHand: true }), [
+it('defaults to six full huddle controls and keeps the three mini card controls', () => {
+  const defaults = ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions', 'pinReact', 'pinHand'];
+  assert.deepEqual(visibleButtons({}), defaults);
+  assert.deepEqual(pinnedButtons({}), defaults);
+  assert.deepEqual(cardButtons(settings.cardButtons.default), ['pinMic', 'pinCamera', 'pinShare']);
+});
+
+it('preserves explicit toolbar pins and unpins', () => {
+  assert.deepEqual(visibleButtons({ pinMic: false, pinReact: false, pinHand: false, pinStickers: true }), [
     'pinCamera',
     'pinShare',
     'pinCaptions',
-    'pinHand',
     'pinStickers',
   ]);
 });
