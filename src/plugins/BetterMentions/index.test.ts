@@ -18,17 +18,17 @@ const { default: BetterMentions } = await import(
 const user = (id: string) => ({ type: 'user', user_id: id });
 const group = { type: 'usergroup', usergroup_id: 'S1' };
 const blocks = (...elements: object[]) => [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements }] }];
-const message = { channel: 'C1', user: 'U1', ts: '1797912404.710349', blocks: blocks(user('U2'), group) };
+const message = { channel: 'C1', user: 'U1', ts: '1700000000.000001', blocks: blocks(user('U2'), group) };
 const prompt = {
   channel: 'C1',
-  ts: '1797912404.710350',
+  ts: '1700000000.000002',
   user: 'USLACKBOT',
   is_ephemeral: true,
   subtype: 'bot_message',
   blocks: blocks(user('U2'), user('U3')),
   attachments: [
     {
-      callback_id: 'ephusergroupmentions_S1_1797912404710349_0',
+      callback_id: 'ephusergroupmentions_S1_1700000000000001_0',
       id: '1',
       actions: [
         { id: '1', name: 'invite' },
@@ -37,7 +37,7 @@ const prompt = {
     },
   ],
 };
-const reply = { channel: 'C1', ts: '1797912405.342200', user: 'U3', is_ephemeral: true, subtype: 'ooo_auto_reply' };
+const reply = { channel: 'C1', ts: '1700000001.000001', user: 'U3', is_ephemeral: true, subtype: 'ooo_auto_reply' };
 
 function fixture() {
   const signal = new AbortController();
@@ -134,7 +134,7 @@ test('removes matched rows from the channel list and puts the card inside the se
   t.after(() => {
     (globalThis as any).React = prev;
   });
-  const timestamps = [message.ts, prompt.ts, reply.ts, '1797912407.000000'];
+  const timestamps = [message.ts, prompt.ts, reply.ts, '1700000003.000000'];
   const list = (channelId: string) => f.render('BaseMessageList', { channelId, timestamps }).props.timestamps;
   await f.send();
   assert.equal(list('C1'), timestamps);
@@ -197,11 +197,40 @@ test('matches only related ephemeral notices in the right channel and thread', a
   assert.ok(matches(n, p));
   assert.ok(!matches(n, { ...p, channel: 'C2' }));
   assert.ok(!matches(n, { ...p, thread: undefined }));
-  assert.ok(!matches(n, { ...p, callback: 'ephusergroupmentions_S1_1797912404710348_0' }));
-  assert.ok(!matches(n, { ...p, kind: 'away', callback: undefined, users: ['U9'] }));
+  assert.ok(!matches(n, { ...p, callback: 'ephusergroupmentions_S1_1700000000000000_0' }));
+  assert.ok(!matches(n, { ...p, callback: undefined, users: ['U9'] }));
   assert.equal(promptFor({ ...prompt, is_ephemeral: false }), undefined);
   assert.equal(promptFor({ ...prompt, user: 'U3' }), undefined);
   assert.equal(promptFor({ ...prompt, attachments: [{ callback_id: 'unrelated' }] }), undefined);
+});
+
+test('suppresses OOO replies by subtype without needing a send, a profile or a time match', () => {
+  const f = fixture();
+  const late = { ...reply, ts: '1700000099.000001', thread_ts: '1700000000.000001', is_ephemeral: false };
+  f.plugin.observe(late);
+  f.plugin.observe(late);
+  f.plugin.observe({ ...reply, subtype: 'bot_message' });
+  assert.deepEqual([...f.plugin.hidden], ['C1:' + late.ts]);
+  assert.equal(f.plugin.pending.size, 0);
+  assert.equal(promptFor({ ...prompt, subtype: 'ooo_auto_reply' }), undefined);
+});
+
+test('a missing profile does not drop other members from the card', async () => {
+  const f = fixture();
+  const getMember = f.api.members.getMember;
+  f.api.members.getMember = async (id) => {
+    if (id === 'U2') throw new Error('Unavailable');
+    return getMember(id);
+  };
+  const notice = await resolveNotice(f.api, message);
+  assert.deepEqual(
+    notice?.away.map((p) => p.id),
+    ['U3'],
+  );
+  assert.deepEqual(
+    notice?.missing.map((p) => p.id),
+    ['U3'],
+  );
 });
 
 test('send acknowledgement creates a single session card even if prompts arrive first', async () => {

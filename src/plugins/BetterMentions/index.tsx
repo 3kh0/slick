@@ -1,6 +1,6 @@
 import { SlickPlugin, type SlackMessage } from '$slick';
 import { Card } from './Card.tsx';
-import { matches, promptFor, resolveNotice, type Notice, type Person, type Prompt } from './mentions.ts';
+import { isAutoReply, matches, promptFor, resolveNotice, type Notice, type Person, type Prompt } from './mentions.ts';
 import * as meta from './meta.ts';
 import { style } from './style.ts';
 
@@ -57,7 +57,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
             if (!ts || !args.channel || response?.ok === false || this.api.signal.aborted) return;
             const msg = response?.message ?? this.api.messages.getRawMessage(args.channel, ts);
             void this.sent({ ...args, ...msg, ts }).catch(() => {
-              if (!this.api.signal.aborted) this.log('Could not check mentions. Keeping Slack’s notices.');
+              if (!this.api.signal.aborted) this.log('Could not check mentions.');
             });
           },
           () => {},
@@ -66,7 +66,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
       };
     });
     this.api.rtm.on('message', (msg) => {
-      if (msg.is_ephemeral) this.observe(msg);
+      if (msg.is_ephemeral || isAutoReply(msg)) this.observe(msg);
     });
     this.patchTimeline();
     this.patchRows();
@@ -96,9 +96,10 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
           this.hidden.has(id) ? null : this.dismissed.has(id) ? undefined : this.notices.get(id),
         );
         React.useEffect(() => {
-          if (msg?.is_ephemeral) this.observe(msg);
-        }, [msg]);
-        if (notice === null) return null;
+          if (msg && (msg.is_ephemeral || isAutoReply(msg)))
+            this.observe({ ...msg, channel: msg.channel ?? props.channelId, ts: msg.ts ?? props.ts });
+        }, [msg, props.channelId, props.ts]);
+        if (notice === null || isAutoReply(msg)) return null;
         return (
           <NoticeContext.Provider value={notice}>
             <Original {...props} />
@@ -150,8 +151,14 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
   }
 
   private observe(msg: SlackMessage) {
+    if (!msg.channel || !msg.ts || this.hidden.has(key(msg))) return;
+    if (isAutoReply(msg)) {
+      this.hidden.add(key(msg));
+      this.refresh();
+      return;
+    }
     const prompt = promptFor(msg);
-    if (!prompt || this.hidden.has(key(prompt))) return;
+    if (!prompt) return;
     if (this.match(prompt)) this.refresh();
     else {
       this.pending.set(key(prompt), prompt);
@@ -165,11 +172,9 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     const notice = candidates[0];
     this.pending.delete(key(prompt));
     this.hidden.add(key(prompt));
-    if (prompt.kind === 'missing') {
-      // Slack's notify callback targets the original set, even if we show a combined list.
-      const native = notice.native ? { ...prompt, notify: undefined } : prompt;
-      this.notices.set(key(notice), { ...notice, native });
-    }
+    // Slack's notify callback targets the original set, even if we show a combined list.
+    const native = notice.native ? { ...prompt, notify: undefined } : prompt;
+    this.notices.set(key(notice), { ...notice, native });
     return true;
   }
 
