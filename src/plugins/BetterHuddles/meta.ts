@@ -71,6 +71,8 @@ export const settings = {
   autoRejoin: pin('Automatically rejoin at the 24-hour limit'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   globalMute: pin('Mute and unmute while Slack is in the background'),
+  muteSound: pin('Play a sound when I mute with the keyboard', true),
+  unmuteSound: pin('Play a sound when I unmute with the keyboard', true),
   muteShortcut: {
     type: 'select',
     label: 'Mute or unmute',

@@ -236,13 +236,14 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       <h3>Sounds</h3>
       <Toggle
         label="Play Slack huddle sounds"
-        hint="Includes join and leave sounds."
+        hint={silence ? 'All huddle sounds are muted, including the ones below.' : 'Includes join and leave sounds.'}
         checked={!silence}
         onChange={(v) => save('mute_huddle_sounds', !v)}
       />
+      <Switch option="muteSound" />
+      <Switch option="unmuteSound" />
       <Toggle
         label="Play a sound for reactions"
-        hint={silence ? 'Huddle sounds are muted in Slack.' : undefined}
         checked={pops}
         onChange={(v) => save('huddles_reactions_play_sound', v)}
       />

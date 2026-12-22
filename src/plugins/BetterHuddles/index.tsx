@@ -509,7 +509,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private muteFromKey() {
     if (this.call?.state.get().status !== 'connected' || Date.now() - this.lastMute < 300) return;
     this.lastMute = Date.now();
+    const before = this.call.state.get().muted;
     this.call.toggleMute();
+    const { muted } = this.call.state.get();
+    if (muted === before || !(muted ? this.config.muteSound : this.config.unmuteSound)) return;
+    void this.api.redux.dispatchThunk(muted ? 'playSoundOnMicMute' : 'playSoundOnMicUnmute', {}).catch(() => {});
   }
   private muteKey = (e: KeyboardEvent) => {
     if (!e.shiftKey || this.call?.state.get().status !== 'connected') return;
