@@ -43,6 +43,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- BetterHuddles keeps the top bar steady when you pin or unpin someone.
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
 - PrivateChannelMapper names private channel mentions in messages again.
