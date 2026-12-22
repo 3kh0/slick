@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - BetterMentions shows who’s out of office or missing from the channel when you mention a person or group.
+- RestrictedChannelWarning asks before sending a thread reply to an admins-only channel.
 
 ### Fixed
 
