@@ -601,6 +601,12 @@ function Layout() {
                 label="Hide people with their camera off"
                 hint="Raised hands stay visible."
               />
+              {cfg.hideNonVideo && (
+                <Switch
+                  option="showTalking"
+                  hint="Show their photo and name while they talk and for five seconds after."
+                />
+              )}
               <Switch option="groupPhotos" />
               <Switch option="showInvitedTiles" label="Show invited people until they join" />
             </>

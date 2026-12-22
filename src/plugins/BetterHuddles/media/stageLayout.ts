@@ -63,6 +63,15 @@ export function buildStageEntries(
   return [...shares, ...withVideo, ...unmatched, ...photos, ...invited];
 }
 
+export function hiddenAttendees(entries: StageEntry[], attendees: CallAttendee[]) {
+  const visible = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === 'video' && entry.tile.isContent) continue;
+    if (entry.attendeeId) visible.add(entry.attendeeId);
+  }
+  return attendees.filter(({ attendeeId }) => !visible.has(attendeeId));
+}
+
 export const PARTICIPANT_ASPECT_RATIO = 1;
 
 export interface TileRect {

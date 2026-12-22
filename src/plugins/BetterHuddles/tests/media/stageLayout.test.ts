@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { buildStageEntries, nameWithPronouns, stageSections, sharingView } from '../../media/stageLayout.ts';
+import {
+  buildStageEntries,
+  hiddenAttendees,
+  nameWithPronouns,
+  stageSections,
+  sharingView,
+} from '../../media/stageLayout.ts';
 
 const camera = (tileId: number, userId: string | null, isLocal = false, attendeeId?: string) => ({
   tileId,
@@ -12,6 +18,14 @@ const camera = (tileId: number, userId: string | null, isLocal = false, attendee
 const share = (tileId: number, userId: string) => ({ tileId, userId, isLocal: false, isContent: true });
 const attendees = (...userIds: string[]) => userIds.map((userId) => ({ attendeeId: `a-${userId}`, userId }));
 const ME = { attendeeId: 'a-U1', userId: 'U1' };
+
+it('shows hidden speakers by device, excluding visible cameras and raised hands but not screen shares', () => {
+  const people = [...attendees('U1', 'U2', 'U3'), { userId: 'U2', attendeeId: 'phone' }];
+  const tiles = [{ ...share(1, 'U1'), attendeeId: ME.attendeeId }, camera(2, 'U2', false, 'phone')];
+  const entries = buildStageEntries(tiles, people, ME, { hideNonVideo: true, raisedHands: new Set(['a-U3']) });
+  expect(hiddenAttendees(entries, people)).toEqual(attendees('U1', 'U2'));
+  expect(hiddenAttendees(buildStageEntries(tiles, people, ME), people)).toEqual([]);
+});
 
 it('selects one or both screens only while the matching layout is active', () => {
   const screens = [share(1, 'U1'), share(2, 'U2')];

@@ -2,6 +2,7 @@ import {
   buildStageEntries,
   prioritizeHands,
   groupParticipants,
+  hiddenAttendees,
   DEFAULT_VIDEO_ASPECT_RATIO,
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
@@ -13,13 +14,35 @@ import {
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
+import { callAttendees, memberDisplayName, memberPhotoUrl } from './callText.ts';
 import { Captions } from './Captions.tsx';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
-import { StageTile } from './StageTile.tsx';
+import { PersonAvatar } from './PersonAvatar.tsx';
+import { ProfileLink } from './ProfileLink.tsx';
+import { StageTile, SpeakingBars } from './StageTile.tsx';
+import { useHeld } from './useHeld.ts';
 import { useElementSize } from './useElementSize.ts';
 
 const TILE_GAP = 12;
+
+type SpeakerProps = { userId: string; speaking: boolean };
+
+function SpeakerPill({ userId, speaking }: SpeakerProps) {
+  const member = useHuddleUi().useMember(userId);
+  const name = memberDisplayName(member);
+  return (
+    <ProfileLink userId={userId} className="sbh-hidden-speaker" label={`${name}’s profile`}>
+      <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
+      <strong>{name}</strong>
+      {speaking && <SpeakingBars />}
+    </ProfileLink>
+  );
+}
+
+function HiddenSpeaker(props: SpeakerProps) {
+  return useHeld(props.speaking, 5000) ? <SpeakerPill {...props} /> : null;
+}
 
 /** While the call connects: you, a pulse, and which huddle it is. */
 function Connecting() {
@@ -59,6 +82,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
     compactNoVideo: compact,
     groupPhotos,
     hideNonVideo,
+    showTalking,
     showInvitedTiles: showInvited,
     highlightActiveSpeaker: highlightActive,
     gridShares,
@@ -79,10 +103,11 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
 
   // Chime reports you first; Slack's room list shows you last, after the people already there.
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
+  const hidePhotos = hideNonVideo && state.tiles.length > 0;
   const entries =
     state.status === 'connected'
       ? buildStageEntries(state.tiles, state.attendees, local, {
-          hideNonVideo: hideNonVideo && state.tiles.length > 0,
+          hideNonVideo: hidePhotos,
           raisedHands: state.raisedHands,
           invitees: showInvited ? invitees : [],
         })
@@ -229,6 +254,20 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       }}
     >
       {state.status === 'joining' && <Connecting />}
+      {showTalking && hidePhotos && state.status === 'connected' && (
+        <div className="sbh-hidden-speakers">
+          {hiddenAttendees(entries, callAttendees(state)).map(({ attendeeId, userId }) => {
+            const muted = attendeeId === state.localAttendeeId ? state.muted : state.mutedAttendees.has(attendeeId);
+            return (
+              <HiddenSpeaker
+                key={attendeeId}
+                userId={userId}
+                speaking={!muted && state.speakingAttendees.has(attendeeId)}
+              />
+            );
+          })}
+        </div>
+      )}
       {(main.length > 0 || captions) && (
         <div
           className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}

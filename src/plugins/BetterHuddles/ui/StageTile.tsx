@@ -47,6 +47,17 @@ function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
   );
 }
 
+export function SpeakingBars() {
+  return (
+    <span className="sbh-bars" aria-label="Speaking">
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 interface NamePillProps {
   userId: string | null;
   name: string;
@@ -70,15 +81,7 @@ function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite
         <Icon name="mic-off" size={14} />
       </span>
     );
-  else if (speaking)
-    indicator = (
-      <span className="sbh-bars" aria-label="Speaking">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-    );
+  else if (speaking) indicator = <SpeakingBars />;
   return (
     <span className="sbh-pill" title={pronouns ? `${name} ${pronouns}` : name}>
       {indicator}

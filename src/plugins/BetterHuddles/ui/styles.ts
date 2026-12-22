@@ -438,6 +438,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-icon-button:hover { background: var(--sbh-control-bg); }
 .sbh-body { min-height: 0; }
 .sbh-stage {
+  position: relative;
   isolation: isolate;
   overflow: clip;
   min-width: 0;
@@ -1108,6 +1109,20 @@ export const CALL_WINDOW_CSS = `
 .sbh-pill .sbh-profile-link { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sbh-person-profile:hover strong, .sbh-pill .sbh-profile-link:hover, .sbh-speaker-name:hover { text-decoration: underline; }
 .sbh-mini-profile, .sbh-card-profile { display: flex; }
+.sbh-hidden-speakers {
+  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none;
+}
+.sbh-window--auto .sbh-hidden-speakers { top: 60px; }
+.sbh-hidden-speaker {
+  display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 224px;
+  padding: 5px 12px 5px 5px; border-radius: 999px; pointer-events: auto;
+  background: var(--sbh-pill-bg); color: var(--sbh-pill-text);
+  box-shadow: 0 2px 8px #0003; font-size: 14px;
+}
+.sbh-hidden-speaker .sbh-person-avatar { width: 26px; height: 26px; font-size: 11px; border-radius: 50%; }
+.sbh-hidden-speaker strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbh-hidden-speaker:hover strong { text-decoration: underline; }
 .sbh-tx-gutter > .sbh-profile-link { display: flex; border-radius: 22%; }
 .sbh-captions-saved {
   display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 4px 4px 4px 10px; border-radius: 8px;
