@@ -6,11 +6,46 @@ import { isGif } from '../media/giphy.ts';
 import { useHuddleUi, useCallState } from './context.ts';
 import type { DialogHandle } from './dialogs.ts';
 import { Icon } from './icons.tsx';
+import { themeEdges } from './themeEdges.ts';
 import { sidebarBoundary } from './ThreadPane.tsx';
 
 export type Theme = { id: string; url: string; previewUrl: string; name: string };
 
 export type PickerProps = { view: Window; send: (r: Reaction) => void; close: () => void; gifs: boolean };
+
+function sampleTheme(image: HTMLImageElement) {
+  const canvas = image.ownerDocument.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 8;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { top, bottom } = themeEdges(context.getImageData(0, 0, canvas.width, canvas.height));
+  image.toggleAttribute('data-dark-top', top);
+  image.toggleAttribute('data-dark-bottom', bottom);
+}
+
+function Backdrop({ url }: { url: string }) {
+  const [fallback, setFallback] = React.useState(false);
+  if (fallback) return <img key="plain" className="sbh-backdrop-image" alt="" src={url} />;
+  return (
+    <img
+      className="sbh-backdrop-image"
+      alt=""
+      crossOrigin="anonymous"
+      src={url}
+      onError={() => setFallback(true)}
+      onLoad={({ currentTarget }) => {
+        try {
+          sampleTheme(currentTarget);
+        } catch {
+          // Keep the translucent controls if the browser blocks canvas reads.
+        }
+      }}
+    />
+  );
+}
+
 export function CallTheme() {
   const { useSettings, useThemes, useThemeId } = useHuddleUi();
   const { roomId } = useCallState();
@@ -18,7 +53,7 @@ export function CallTheme() {
   const themes = useThemes();
   const id = useThemeId(roomId);
   const background = showThemes && Array.isArray(themes) && themes.find((x) => x.id === id);
-  return background ? <img className="sbh-backdrop-image" alt="" src={background.url} /> : null;
+  return background ? <Backdrop key={background.url} url={background.url} /> : null;
 }
 
 export function CallReactions() {
