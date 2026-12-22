@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- BetterTypingIndicator no longer flickers between names and an others count when there is room in a thread.
+
 ## Build 177
 
 ### Fixed
