@@ -3,11 +3,16 @@ import type { StageEntry } from '../media/stageLayout.ts';
 import { memberDisplayName } from './callText.ts';
 import { useHuddleUi } from './context.ts';
 import { ElapsedTime } from './ElapsedTime.tsx';
+import { focusChoices } from './featured.ts';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon, type IconName } from './icons.tsx';
+import { Menu, usePopover } from './Menu.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
 import type { useStageView } from './Stage.tsx';
 import { useControlTip } from './useControlTip.ts';
+import { useElementSize } from './useElementSize.ts';
+
+type StageView = ReturnType<typeof useStageView>;
 
 interface HeaderButtonProps {
   label: string;
@@ -47,29 +52,101 @@ function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean
   );
 }
 
-function FocusButton({ entry, pressed, select }: { entry: StageEntry; pressed: boolean; select: () => void }) {
+function FocusButton({ entry, view, close }: { entry: StageEntry; view: StageView; close?: () => void }) {
   const name = memberDisplayName(useHuddleUi().useMember(entry.userId ?? ''));
   const label = entry.pinned ? 'Focus on ' + name : 'Show screen shared by ' + name;
+  const pressed = view.chosen === entry.key;
+  const tip = useControlTip(pressed ? 'Return to the participant strip' : label);
+  const select = () => {
+    close?.();
+    view.select(pressed ? 'shares' : entry.key);
+  };
+  const avatar = (
+    <span className="sbh-focus-avatar">
+      <Avatar userId={entry.userId} size={22} speaking={false} />
+      <span className="sbh-focus-badge">
+        <Icon name={entry.pinned ? 'pin' : 'monitor-up'} size={11} />
+      </span>
+    </span>
+  );
+  if (close) {
+    return (
+      <button
+        type="button"
+        className="sbh-menu-item"
+        role="menuitemcheckbox"
+        tabIndex={-1}
+        aria-checked={pressed}
+        aria-label={label}
+        onClick={select}
+      >
+        {avatar}
+        <span className="sbh-menu-label">{name}</span>
+        <span className="sbh-menu-detail">{entry.pinned ? 'Pin' : 'Screen'}</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
       className="sbh-header-button sbh-focus-button"
       aria-label={label}
-      {...useControlTip(pressed ? 'Return to the participant strip' : label)}
+      {...tip}
       aria-pressed={pressed}
       onClick={select}
     >
-      <Avatar userId={entry.userId} size={22} speaking={false} />
-      <span className="sbh-focus-badge">
-        <Icon name={entry.pinned ? 'pin' : 'monitor-up'} size={12} />
-      </span>
+      {avatar}
     </button>
   );
 }
 
-function StageSwitcher({ view }: { view: ReturnType<typeof useStageView> }) {
+function MoreChoices({ entries, view }: { entries: StageEntry[]; view: StageView }) {
+  const { open, setOpen, ref } = usePopover();
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  const label = 'More pins and shared screens';
+  return (
+    <div
+      ref={ref}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        className="sbh-header-button sbh-focus-more"
+        ref={trigger}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-selected={entries.some((entry) => entry.key === view.chosen) || undefined}
+        {...useControlTip(label)}
+        onClick={() => setOpen(!open)}
+      >
+        +{entries.length}
+        <Icon name="chevron-down" size={12} />
+      </button>
+      {open && (
+        <Menu label={label} onClose={close} className="sbh-focus-menu">
+          {entries.map((entry) => (
+            <FocusButton key={entry.key} entry={entry} view={view} close={close} />
+          ))}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+const FOCUS_SLOT = 40;
+
+function StageSwitcher({ view }: { view: StageView }) {
   const { featured, select, chosen } = view;
-  if (!featured.length) return null;
+  const list = React.useRef<HTMLDivElement>(null);
+  const { width } = useElementSize(list);
+  const { visible, more } = focusChoices(featured, chosen, Math.max(1, Math.round(width / FOCUS_SLOT)));
   const subject = featured.every((entry) => entry.pinned)
     ? 'pinned people'
     : featured.some((entry) => entry.pinned)
@@ -90,15 +167,11 @@ function StageSwitcher({ view }: { view: ReturnType<typeof useStageView> }) {
         onClick={() => select('shares')}
       />
 
-      <div className="sbh-focus-list">
-        {featured.map((entry) => (
-          <FocusButton
-            key={entry.key}
-            entry={entry}
-            pressed={chosen === entry.key}
-            select={() => select(chosen === entry.key ? 'shares' : entry.key)}
-          />
+      <div ref={list} className="sbh-focus-list" style={{ width: featured.length * FOCUS_SLOT }}>
+        {visible.map((entry) => (
+          <FocusButton key={entry.key} entry={entry} view={view} />
         ))}
+        {!!more.length && <MoreChoices entries={more} view={view} />}
       </div>
     </div>
   );
@@ -113,7 +186,7 @@ function CallStatus({ state }: { state: CallState }) {
 
 interface WindowHeaderProps {
   headerRef: React.RefObject<HTMLElement | null>;
-  view: ReturnType<typeof useStageView>;
+  view: StageView;
   editTopic: () => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -140,7 +213,7 @@ export function WindowHeader({ headerRef, view, editTopic, fullscreen, onToggleF
         </span>
         {state.status === 'connected' && <SignalIndicator />}
       </div>
-      <StageSwitcher view={view} />
+      {!!view.featured.length && <StageSwitcher view={view} />}
       {state.status !== 'failed' && (
         <div className="sbh-header-end">
           <WindowButtons fullscreen={fullscreen} onToggleFullscreen={onToggleFullscreen} />

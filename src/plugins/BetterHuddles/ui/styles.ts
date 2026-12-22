@@ -216,6 +216,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-window--docked { inset: auto; border-radius: var(--sbh-radius); }
 .sbh-header {
   position: relative;
+  z-index: 1;
   container-type: inline-size;
   display: grid;
   --sbh-window-inset: 0px;
@@ -261,6 +262,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-audio-device select { width: 100%; min-width: 0; }
 .sbh-where {
   position: relative;
+  z-index: 1;
   grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
@@ -528,6 +530,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-layout-sample .sbh-sample-strip i:nth-child(2){background:#624f7a}
 .sbh-layout-sample .sbh-sample-strip i:last-child{background:#725547}
 .sbh-share-switch {
+  position: relative;
   grid-area: 1 / 2;
   margin-right: var(--sbh-window-inset);
   display: flex;
@@ -538,27 +541,43 @@ export const CALL_WINDOW_CSS = `
   border-radius: 11px;
   -webkit-app-region: no-drag;
 }
+.sbh-share-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.sbh-share-switch button:is([aria-pressed=true], [data-selected], [aria-checked=true]) {
+  background: var(--sbh-speaking-glow); box-shadow: inset 0 0 0 1.5px var(--sbh-speaking-ring);
+}
+.sbh-focus-list {
+  display: flex; align-items: center; gap: 2px;
+  box-sizing: content-box;
+  --sbh-focus-space: calc(100cqi - 550px);
+  max-width: clamp(40px, round(down, var(--sbh-focus-space), 40px), 200px);
+  border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding-left: 5px; margin-left: 3px; -webkit-app-region: no-drag;
+}
+.sbh-focus-button { flex: none; width: 38px; opacity: 1; }
+.sbh-focus-avatar { display: inline-flex; position: relative; padding-right: 5px; }
+.sbh-focus-badge {
+  position: absolute; display: grid; place-items: center; right: -3px; bottom: -4px;
+  width: 14px; height: 14px; border-radius: 5px; color: white; background: #23252a;
+  box-shadow: 0 0 0 1px #ffffff2e;
+}
+.sbh-focus-badge svg { stroke-width: 2.4; }
+.sbh-focus-more {
+  display: flex; justify-content: center; align-items: center; width: 38px;
+  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.sbh-focus-more[aria-expanded=true] { background: var(--sbh-control-hover); opacity: 1; }
+.sbh-share-switch .sbh-focus-menu {
+  top: calc(100% + 8px); bottom: auto; width: min(248px, 100cqi);
+}
+.sbh-focus-menu .sbh-menu-item { padding: 8px; }
+.sbh-focus-menu .sbh-menu-detail { margin-left: auto; }
 @container (width < 600px) {
   .sbh-where { grid-column: 1 / -1; }
   .sbh-share-switch { grid-area: 2 / 1 / 3 / -1; margin-right: 0; }
   .sbh-header-end { grid-area: 2 / 1 / 3 / -1; }
+  .sbh-focus-list { --sbh-focus-space: calc(100cqi - 204px); }
+  .sbh-share-switch .sbh-focus-menu { left: 0; transform: none; }
 }
-.sbh-share-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-.sbh-share-switch button[aria-pressed=true] {
-  background: var(--sbh-speaking-glow); box-shadow: inset 0 0 0 1.5px var(--sbh-speaking-ring);
-}
-.sbh-focus-list {
-  display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: clamp(44px, 100cqi - 555px, 204px);
-  border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  padding-left: 5px; margin-left: 3px; -webkit-app-region: no-drag;
-}
-.sbh-focus-button { flex: none; position: relative; width: 38px; opacity: 1; padding-right: 5px; }
-.sbh-focus-badge {
-  position: absolute; display: grid; place-items: center; right: 4px; bottom: 3px;
-  width: 15px; height: 15px; border-radius: 5px; color: white; background: #23252a;
-  box-shadow: 0 0 0 1px #ffffff2e;
-}
-.sbh-focus-badge svg { stroke-width: 2.4; }
 .sbh-tile--speaking::after {
  --sbh-ring-size:4px;
   box-shadow: inset 0 0 0 3px var(--sbh-speaking-ring), inset 0 0 18px 2px var(--sbh-speaking-glow);

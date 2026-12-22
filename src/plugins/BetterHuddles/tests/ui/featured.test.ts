@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StageEntry } from '../../media/stageLayout.ts';
 import { IDLE_CALL } from '../../huddleCall.ts';
-import { cardFace, miniView } from '../../ui/featured.ts';
+import { cardFace, focusChoices, miniView } from '../../ui/featured.ts';
 
 const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}) => ({
   tileId,
@@ -10,6 +10,35 @@ const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isCont
   isLocal: false,
   isContent: false,
   ...extra,
+});
+
+describe('focusChoices', () => {
+  const entries: StageEntry[] = [
+    { kind: 'video', tile: tile(1, 'a', { isContent: true }), key: 'tile-1', userId: 'a', attendeeId: 'laptop' },
+    ...['b', 'c', 'a'].map((id) => ({
+      kind: 'photo' as const,
+      userId: id,
+      attendeeId: id,
+      pinned: true,
+      key: 'pin-' + id,
+    })),
+  ];
+
+  it('uses every slot for choices when they fit', () => {
+    assert.deepEqual(focusChoices(entries, 'shares', 4), { visible: entries, more: [] });
+  });
+
+  it('reserves one slot for the menu and keeps the selected pin beside the same person’s share', () => {
+    assert.deepEqual(focusChoices(entries, 'pin-a', 3), {
+      visible: [entries[0], entries[3]],
+      more: [entries[1], entries[2]],
+    });
+    assert.deepEqual(focusChoices(entries, 'grid', 3).more, entries.slice(2));
+  });
+
+  it('keeps every choice reachable when only the menu fits', () => {
+    assert.deepEqual(focusChoices(entries, 'pin-c', 1), { visible: [], more: entries });
+  });
 });
 
 describe('cardFace', () => {

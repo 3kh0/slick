@@ -1,6 +1,14 @@
 import type { CallState } from '../huddleCall.ts';
 import type { StageEntry } from '../media/stageLayout.ts';
 
+export function focusChoices(entries: StageEntry[], chosen: string, slots: number) {
+  if (entries.length <= slots) return { visible: entries, more: [] };
+  const visible = entries.slice(0, slots - 1);
+  const selected = entries.find((entry) => entry.key === chosen);
+  if (visible.length && selected && !visible.includes(selected)) visible[visible.length - 1] = selected;
+  return { visible, more: entries.filter((entry) => !visible.includes(entry)) };
+}
+
 export function cardFace(state: CallState) {
   const userId = state.lastSpeaker ?? state.localUserId;
   const speaking = state.speaking.has(userId);
