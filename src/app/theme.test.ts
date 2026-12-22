@@ -98,3 +98,20 @@ test('resolveThemeCss handles built-in, renamed, imported, custom, and invalid t
   assert.equal(resolveThemeCss({ theme: 'missing' }, builtin), null);
   assert.equal(resolveThemeCss(null, builtin), null);
 });
+
+test('theme animation is opt-in, defaults to Off, and honors reduced motion', () => {
+  const theme = { css: 'body{}', animatedCss: ['@keyframes stripes{}', '.stripes{}'] };
+  assert.equal(themeToCss(theme), 'body{}');
+  assert.equal(themeToCss(theme, 0), 'body{}');
+  assert.equal(themeToCss(theme, '50'), 'body{}');
+  assert.equal(themeToCss({ css: 'body{}' }, 50), 'body{}');
+  assert.equal(themeToCss(theme, -2), 'body{}');
+  assert.match(themeToCss(theme, 50), /@media \(prefers-reduced-motion: no-preference\)/);
+  assert.match(themeToCss(theme, 50), /--slick-theme-animation-duration:437\.5ms/);
+  assert.match(themeToCss(theme, 25), /--slick-theme-animation-duration:875ms/);
+  assert.equal(themeToCss(theme, 51), themeToCss(theme, 50));
+  assert.deepEqual(resolveThemeCss({ theme: 'example', themeAnimationSpeed: 25 }, { example: theme }), {
+    css: themeToCss(theme, 25),
+  });
+  assert.throws(() => parseThemeJson('{"css":"body{}","animatedCss":[25]}', 'bad.json'), /Expected a Slick theme/);
+});
