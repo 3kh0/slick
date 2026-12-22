@@ -89,7 +89,7 @@ export async function userAPI<T = any>(
         ({ url, body } = request(team));
         continue;
       }
-      throw new Error(`[slick] userAPI ${method} failed: ${JSON.stringify(json)}`);
+      throw new Error(`[slick] userAPI ${method} failed: ${JSON.stringify(json)}`, { cause: json });
     }
 
     return json as { ok: true } & T;

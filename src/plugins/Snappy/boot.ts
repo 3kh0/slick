@@ -1,5 +1,5 @@
 import type { SlickBridge } from '../../app/bridge.ts';
-import { patchModuleExports } from '../../app/slack/webpack.ts';
+import { patchModuleExportEntries } from '../../app/slack/webpack.ts';
 import { record } from '../../shared/objects.ts';
 import { resolveSettings } from '../../shared/settings.ts';
 import * as meta from './meta.ts';
@@ -34,5 +34,5 @@ export function shouldOptimizeStateTracking(bridge: BootContext, slackAlreadyLoa
 export function installStateTrackingOptimization(bridge: BootContext, slackAlreadyLoaded: boolean): void {
   // An unavailable snapshot or saved opt-out adds no module scanning.
   if (!shouldOptimizeStateTracking(bridge, slackAlreadyLoaded)) return;
-  patchModuleExports(createNativeStateGatePatcher({ sharedStateDescriptors: true, stableSelectorShapes: true }));
+  patchModuleExportEntries(createNativeStateGatePatcher({ sharedStateDescriptors: true, stableSelectorShapes: true }));
 }

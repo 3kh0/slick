@@ -3,7 +3,7 @@
 // restores the truth immediately.
 
 import { getFiberFromNode, reactReady } from './react.tsx';
-import { getExport, patchExportFunction, patchModuleExports } from './webpack.ts';
+import { getExport, patchExportFunction, patchModuleExportEntries } from './webpack.ts';
 import { createThunkPatches } from './thunkPatches.ts';
 
 export type SlackStore = {
@@ -516,37 +516,45 @@ function rememberCreator(name: string, creator: ThunkCreator): void {
   }
 }
 
-function registerCreator(creator: ThunkCreator): void {
-  // The defining module assigns meta after createThunk returns.
-  queueMicrotask(() => {
+function rememberNamed(creator: ThunkCreator): boolean {
+  try {
     const name = (creator as any).meta?.name;
-    if (typeof name === 'string') rememberCreator(name, creator);
-  });
+    if (typeof name !== 'string') return false;
+    rememberCreator(name, creator);
+  } catch (error) {
+    console.error('[slick] could not register thunk creator:', error);
+  }
+  return true;
 }
 
-const readExport = (exports: any, key: string): any => {
-  try {
-    return exports[key];
-  } catch {
-    return undefined;
+let pendingCreators: ThunkCreator[] = [];
+
+function flushCreators(): void {
+  const creators = pendingCreators;
+  pendingCreators = [];
+  for (const creator of creators) {
+    // One flush can run before a creator's own microtask would have; look again then.
+    if (!rememberNamed(creator)) queueMicrotask(() => rememberNamed(creator));
   }
-};
+}
+
+function registerCreator(creator: ThunkCreator): void {
+  // The defining module assigns meta after createThunk returns.
+  if (!pendingCreators.length) queueMicrotask(flushCreators);
+  pendingCreators.push(creator);
+}
 
 // createThunk's module also exports its kind enum: the most stable signature available.
 const isThunkKinds = (value: any): boolean => value?.Thunk === 'Thunk' && value?.Fetcher === 'Fetcher';
 
-patchModuleExports((exports) => {
-  if (!exports || typeof exports !== 'object') return;
-  const keys = Object.keys(exports);
-  if (!keys.some((key) => isThunkKinds(readExport(exports, key)))) return;
+patchModuleExportEntries((exports, { keys, values }) => {
+  if (!values.some(isThunkKinds)) return;
 
-  const key = keys.find((candidate) => {
-    const value = readExport(exports, candidate);
-    return typeof value === 'function' && value.length === 2;
-  });
-  if (!key) return;
+  const index = values.findIndex((value) => typeof value === 'function' && value.length === 2);
+  if (index === -1) return;
 
-  const createThunk = exports[key] as (...args: any[]) => ThunkCreator;
+  const key = keys[index];
+  const createThunk = values[index] as (...args: any[]) => ThunkCreator;
   const descriptors = Object.getOwnPropertyDescriptors(exports);
   descriptors[key] = {
     value: (...args: any[]) => {
