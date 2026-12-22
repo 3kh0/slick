@@ -39,6 +39,12 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
   const [loading, setLoading] = React.useState(false);
   const [sending, setSending] = React.useState(false);
   const [copying, setCopying] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const [errorMessage, setError] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const busy = React.useRef(false);
@@ -113,10 +119,11 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
     }
   };
   const copyLink = async () => {
+    setCopied(false);
     setCopying(true);
     try {
       await copyHuddleLink(roomId.current);
-      setNotice('Huddle link copied');
+      setCopied(true);
       setError('');
     } catch (error) {
       setError(`Couldn't copy the link: ${(error as Error).message}`);
@@ -148,9 +155,11 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
       roomId.current = latest.roomId;
       setQuery('');
       setSelected([]);
+      setCopied(false);
       setError('');
       setNotice('');
       setOpen(true);
+      dialog.current?.setAttribute('closedby', 'any');
       dialog.current?.showModal();
       search.current?.focus();
     },
@@ -285,13 +294,21 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
           </div>
           <footer className="sbh-invite-actions">
             <button type="button" className="sbh-invite-copy" disabled={copying} onClick={() => void copyLink()}>
-              <Icon name="link" size={16} />
-              {copying ? 'Copying…' : 'Copy huddle link'}
+              <Icon name={copied ? 'check' : 'link'} size={16} />
+              {copying ? 'Copying…' : copied ? 'Copied' : 'Copy huddle link'}
             </button>
-            <button type="button" className="sbh-text-button" onClick={close}>
+            <button
+              type="button"
+              className="c-button c-button--outline c-button--medium sbh-text-button"
+              onClick={close}
+            >
               Cancel
             </button>
-            <button type="submit" className="sbh-text-button sbh-invite-send" disabled={sending || !selected.length}>
+            <button
+              type="submit"
+              className="c-button c-button--primary c-button--medium sbh-text-button sbh-invite-send"
+              disabled={sending || !selected.length}
+            >
               {sending ? 'Sending…' : selected.length > 1 ? `Send ${selected.length} invites` : 'Send invite'}
             </button>
           </footer>

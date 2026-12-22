@@ -133,6 +133,7 @@ export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme';
     open: () => {
       setError('');
       setOpen(true);
+      dialog.current?.setAttribute('closedby', 'any');
       dialog.current?.showModal();
       if (!picking) void loadThemes(roomId).catch(() => setError('Slack couldn’t load themes.'));
     },

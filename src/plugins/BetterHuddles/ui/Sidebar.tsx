@@ -125,8 +125,14 @@ function MeetingNotes() {
       <header className="sbh-sidebar-header">
         <h2>Meeting notes</h2>
         {id && (
-          <button type="button" className="sbh-text-button" onClick={() => void open()}>
-            Open in Slack
+          <button
+            type="button"
+            className="sbh-icon-button sbh-notes-open"
+            aria-label="Open meeting notes in Slack"
+            title="Open in Slack"
+            onClick={() => void open()}
+          >
+            <Icon name="square-arrow-out-up-right" size={16} />
           </button>
         )}
         <button

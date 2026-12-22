@@ -105,8 +105,8 @@ export function useControlSpecs(
       onControlError(prefix, error);
     }
   };
-  const { openChannel, showSidebar, openCall, copyHuddleLink, useHasTopic, moveCall, useCallSurface } = useHuddleUi();
-  const hasTopic = useHasTopic();
+  const { openChannel, showSidebar, openCall, copyHuddleLink, useTopic, moveCall, useCallSurface } = useHuddleUi();
+  const hasTopic = useTopic();
   const surface = useCallSurface();
   const raised = state.raisedHands.has(state.localUserId);
   return {

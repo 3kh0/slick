@@ -22,7 +22,7 @@ import {
   type SlackThreadProps,
 } from './slackThread.tsx';
 import { inviteHuddleMember, completeInviteSearch, parsePendingInvitees, pendingInviteeKey } from './huddleInvite.ts';
-import { loadHuddleTopic, setHuddleTopic } from './huddleTopic.ts';
+import { roomTopic, setHuddleTopic } from './huddleTopic.ts';
 import { callWithFallback, candidateTeams, preferTeam, readLocalConfigTeams, routeTeamId } from './slackApi.ts';
 import {
   MULTI_DEVICE_THUNK,
@@ -1114,9 +1114,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.leaveCall();
         this.focusSlack();
       },
-      useHasTopic: () => {
+      useTopic: () => {
         const roomId = React.useSyncExternalStore(call.state.subscribe, call.state.get).roomId;
-        return this.api.redux.useReduxState((s) => !!s.allCalls?.byId?.[roomId]?.name) ?? false;
+        return this.api.redux.useReduxState((s) => roomTopic(s.allCalls?.byId?.[roomId])) ?? '';
       },
       setPins: async (keys, card) => {
         if (card) {
@@ -1164,6 +1164,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         if (typeof result?.link !== 'string' || !result.link.startsWith('https://'))
           throw new Error('The huddle link is not available.');
         await doc.defaultView!.navigator.clipboard.writeText(result.link);
+        this.notify('Huddle link copied');
       },
       inviteMember: (roomId, userId) =>
         inviteHuddleMember({
@@ -1279,7 +1280,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       getCanvas: () => this.findCanvas(),
       getSlackThread: () => this.findSlackThread(),
       getProfileHover: () => this.findProfileHover(),
-      loadTopic: (roomId) => loadHuddleTopic({ getCall: call.state.get, roomId, getRoom: fetchRoom }),
       setTopic: async (roomId, topic) => {
         const renamed = await setHuddleTopic({
           getCall: call.state.get,

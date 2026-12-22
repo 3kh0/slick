@@ -62,7 +62,7 @@ export interface HuddleUiServices {
   /** Picture in picture: remembers where its window is, and its expanded size. */
   rememberPip: (view: Window, expanded: boolean) => void;
   openChannel: () => Promise<void>;
-  useHasTopic: () => boolean;
+  useTopic: () => string;
   setPins: (keys: ToolbarButton[], card: boolean) => Promise<void>;
   call: HuddleCall;
   /** Which sidebar page is open beside the stage (a hook). */
@@ -101,7 +101,6 @@ export interface HuddleUiServices {
   inviteMember: (roomId: string, userId: string) => Promise<void>;
   /** People invited to the huddle you're in who haven't joined yet, from Slack (a hook). */
   useInvitees: () => PendingInvitee[];
-  loadTopic: (roomId: string) => Promise<string>;
   setTopic: (roomId: string, topic: string) => Promise<void>;
   /** The transcript of the huddle you're in (a hook). */
   useTranscript: () => Transcript | null;

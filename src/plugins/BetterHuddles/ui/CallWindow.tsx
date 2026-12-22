@@ -137,13 +137,17 @@ function useNow(intervalMs: number, active: boolean): number {
 }
 
 function CallFailure({ message, log, onClose }: { message: string; log: CallLog; onClose: () => void }) {
+  const [logs, setLogs] = React.useState(false);
   return (
     <div className="sbh-failure" role="alert">
       <p>{message}</p>
       <button type="button" className="sbh-text-button" onClick={onClose}>
         Close
       </button>
-      <CallLogPanel log={log} />
+      <button type="button" className="sbh-text-button" aria-expanded={logs} onClick={() => setLogs(!logs)}>
+        {logs ? 'Hide logs' : 'Show logs'}
+      </button>
+      {logs && <CallLogPanel log={log} />}
     </div>
   );
 }
@@ -215,8 +219,9 @@ function ShareButton({ userId, pressed, select }: { userId: string | null; press
   );
 }
 
-function WindowHeader({ children }: { children?: React.ReactNode }) {
-  const { conversationLabel, openChannel, copyHuddleLink } = useHuddleUi();
+function WindowHeader({ children, editTopic }: { children?: React.ReactNode; editTopic: () => void }) {
+  const { conversationLabel, openChannel, copyHuddleLink, useTopic } = useHuddleUi();
+  const topic = useTopic();
   const [copied, setCopied] = React.useState('Copy link');
   const state = useCallState();
   return (
@@ -238,6 +243,11 @@ function WindowHeader({ children }: { children?: React.ReactNode }) {
                 .finally(() => setTimeout(() => setCopied('Copy link'), 1800))
             }
           />
+        )}
+        {topic && (
+          <button type="button" className="sbh-where-name sbh-topic-name" title={topic} onClick={editTopic}>
+            {topic}
+          </button>
         )}
         <span className="sbh-meta">{useCallMeta()}</span>
       </span>
@@ -431,7 +441,7 @@ function FullWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <CallTheme />
-      <WindowHeader>
+      <WindowHeader editTopic={dialogs.topic}>
         {shares.length > 0 && (
           <div className="sbh-share-switch" role="group" aria-label="Screen share layout">
             <HeaderButton
