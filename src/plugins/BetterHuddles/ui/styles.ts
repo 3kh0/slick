@@ -237,7 +237,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-pins label{display:flex;gap:7px;align-items:center;cursor:pointer}
 .sbh-pins input{accent-color:var(--sbh-success)}
 .sbh-where-name { overflow: hidden; font-size: 16px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
-.sbh-header-end { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+.sbh-header-end { z-index: 4; display: inline-flex; flex: none; align-items: center; gap: 2px; }
 .sbh-meta {
   flex: none;
   font-size: 13px;
