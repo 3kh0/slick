@@ -158,16 +158,7 @@ export function useControlSpecs(
       onClick: run("Couldn't switch audio only", call.toggleAudioOnly),
     },
     pinReact: { label: 'Send a reaction', icon: 'smile', disabled: !inRoom, onClick: dialogs.reaction },
-    pinNotes: {
-      label: 'Take meeting notes',
-      icon: 'notes',
-      disabled: !inRoom,
-      onClick: run("Couldn't open meeting notes", async () => {
-        if (surface === 'pip') moveCall('slack');
-        else openCall();
-        await showSidebar('notes');
-      }),
-    },
+    pinTheme: { label: 'Choose a theme', icon: 'palette', disabled: !inRoom, onClick: dialogs.theme },
     pinThread: {
       label: 'Open thread',
       icon: 'message-square',
@@ -585,7 +576,6 @@ interface MoreMenuProps extends ControlsProps {
 
 export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onOpen }: MoreMenuProps) {
   const [picker, setPicker] = React.useState<ToolbarButton | null>(null);
-  const { showThemes } = useHuddleUi().useSettings();
   const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
   const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
 
@@ -671,17 +661,6 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
                   </div>
                 );
               })}
-              {showThemes && (
-                <MenuItem
-                  label="Choose a theme"
-                  icon="palette"
-                  disabled={specs.pinReact.disabled}
-                  onSelect={() => {
-                    close();
-                    dialogs.theme();
-                  }}
-                />
-              )}
             </>
           )}
         </Menu>
@@ -713,15 +692,17 @@ export function Controls({ onControlError, dialogs }: ControlsProps) {
   return (
     <div className="sbh-controls" role="toolbar" aria-label="Huddle controls">
       {primary.map(render)}
-      <MoreMenu specs={specs} keys={secondary} dialogs={dialogs} onControlError={onControlError} />
+      {secondary.length > 0 && (
+        <MoreMenu specs={specs} keys={secondary} dialogs={dialogs} onControlError={onControlError} />
+      )}
       <LeaveButton />
     </div>
   );
 }
 
-/** Chat, People and Captions: which page the sidebar shows. */
 export function SidebarTabs({ onControlError }: { onControlError: ControlError }) {
-  const { useSidebar, showSidebar } = useHuddleUi();
+  const { useSidebar, showSidebar, useSettings } = useHuddleUi();
+  const cfg = useSettings();
   const state = useCallState();
   const page = useSidebar();
   const unread = useThreadUnread();
@@ -740,33 +721,49 @@ export function SidebarTabs({ onControlError }: { onControlError: ControlError }
   const newReplies = unread === 1 ? '1 new reply' : `${unread} new replies`;
   return (
     <div className="sbh-controls sbh-sidebar-tabs" role="toolbar" aria-label="Sidebar">
-      <ControlButton
-        label={page === 'chat' ? 'Hide chat' : unread ? `Show chat (${newReplies})` : 'Show chat'}
-        icon="message-square"
-        pressed={page === 'chat'}
-        tone={page === 'chat' ? 'active' : 'default'}
-        badge={unread}
-        disabled={opening || !connected || !state.roomId}
-        onClick={() => void show('chat')}
-      />
-      <ControlButton
-        label={page === 'people' ? 'Hide people' : 'Show people'}
-        icon="users"
-        pressed={page === 'people'}
-        tone={page === 'people' ? 'active' : 'default'}
-        badge={connected ? callAttendees(state).length : false}
-        badgeKind="count"
-        disabled={!connected}
-        onClick={() => void show('people')}
-      />
-      <ControlButton
-        label={page === 'captions' ? 'Hide caption history' : 'Show caption history'}
-        icon="scroll-text"
-        pressed={page === 'captions'}
-        tone={page === 'captions' ? 'active' : 'default'}
-        disabled={!connected}
-        onClick={() => void show('captions')}
-      />
+      {(cfg.sidebarChat || page === 'chat') && (
+        <ControlButton
+          label={page === 'chat' ? 'Hide chat' : unread ? `Show chat (${newReplies})` : 'Show chat'}
+          icon="message-square"
+          pressed={page === 'chat'}
+          tone={page === 'chat' ? 'active' : 'default'}
+          badge={unread}
+          disabled={opening || !connected || !state.roomId}
+          onClick={() => void show('chat')}
+        />
+      )}
+      {(cfg.sidebarPeople || page === 'people') && (
+        <ControlButton
+          label={page === 'people' ? 'Hide people' : 'Show people'}
+          icon="users"
+          pressed={page === 'people'}
+          tone={page === 'people' ? 'active' : 'default'}
+          badge={connected ? callAttendees(state).length : false}
+          badgeKind="count"
+          disabled={!connected}
+          onClick={() => void show('people')}
+        />
+      )}
+      {(cfg.sidebarCaptions || page === 'captions') && (
+        <ControlButton
+          label={page === 'captions' ? 'Hide caption history' : 'Show caption history'}
+          icon="scroll-text"
+          pressed={page === 'captions'}
+          tone={page === 'captions' ? 'active' : 'default'}
+          disabled={!connected}
+          onClick={() => void show('captions')}
+        />
+      )}
+      {(cfg.sidebarNotes || page === 'notes') && (
+        <ControlButton
+          label={page === 'notes' ? 'Hide meeting notes' : 'Take meeting notes'}
+          icon="notes"
+          pressed={page === 'notes'}
+          tone={page === 'notes' ? 'active' : 'default'}
+          disabled={opening || !connected || !state.roomId}
+          onClick={() => void show('notes')}
+        />
+      )}
     </div>
   );
 }

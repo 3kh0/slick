@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
+import { settings, buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
 
 it('keeps compact toolbar defaults for existing settings and respects individual overrides', () => {
   assert.deepEqual(pinnedButtons({}), ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions']);
@@ -23,6 +23,14 @@ it('preserves the old expanded toolbar without pinning newly introduced actions'
   assert.equal(old.length, 8);
   assert.ok(old.includes('pinMic'));
   assert.ok(!old.includes('pinChannel'));
+});
+it('keeps meeting notes opt-in and theme selection pinnable', () => {
+  assert.equal(settings.sidebarNotes.default, false);
+  assert.equal(
+    settings.sidebarChat.default && settings.sidebarPeople.default && settings.sidebarCaptions.default,
+    true,
+  );
+  assert.ok(pinnedButtons({ pinTheme: true }).includes('pinTheme'));
 });
 it('bounds card pins, ignores duplicates and unknowns and allows an empty card', () => {
   assert.deepEqual(cardButtons('pinHand,pinMic,unknown,pinHand,pinShare,pinCamera'), ['pinHand', 'pinMic', 'pinShare']);

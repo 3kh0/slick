@@ -324,7 +324,7 @@ export function HuddleSettingsPanel({
             {editor ? (
               <>
                 <button type="button" className="sbh-text-button" onClick={() => navigate('Video')}>
-                  ← Video
+                  <Icon name="back" size={16} /> Video
                 </button>{' '}
                 Effect editor
               </>
@@ -394,7 +394,7 @@ const pinIcons: Record<ToolbarButton, IconName> = {
   pinInvite: 'user-plus',
   pinAudioOnly: 'headphones',
   pinReact: 'smile',
-  pinNotes: 'notes',
+  pinTheme: 'palette',
   pinThread: 'message-square',
   pinChannel: 'hash',
   pinLink: 'link',
@@ -415,11 +415,9 @@ function ToolbarSettings() {
   const config = useSettings();
   const [surface, setSurface] = React.useState('Full huddle');
   const card = surface === 'Minimised card';
-  const [swap, setSwap] = React.useState<ToolbarButton | null>(null);
   const [saving, setSaving] = React.useState(false);
   const pins = card ? cardButtons(config.cardButtons) : visibleButtons(config);
   const save = async (keys: ToolbarButton[]) => {
-    setSwap(null);
     setSaving(true);
     try {
       await setPins(keys, card);
@@ -429,80 +427,79 @@ function ToolbarSettings() {
   };
   const choose = (key: ToolbarButton) => {
     if (pins.includes(key)) void save(pins.filter((k) => k !== key));
-    else if (card && pins.length >= 3) setSwap(key);
-    else void save([...pins, key]);
+    else if (!card || pins.length < 3) void save([...pins, key]);
   };
   return (
     <>
       <Segments
-        items={['Full huddle', 'Minimised card']}
+        items={['Full huddle', 'Minimised card', 'Sidebar']}
         current={surface}
         choose={(value) => {
           setSurface(value);
-          setSwap(null);
         }}
       />
-      <div className="sbh-pin-demo" data-card={card}>
-        {pins.map((key) => (
-          <span key={key} title={toolbarButtons[key].label}>
-            <Icon name={pinIcons[key]} size={17} />
-          </span>
-        ))}
-        <span title="More">
-          <Icon name="ellipsis" size={17} />
-        </span>
-        <span title="Leave">
-          <Icon name="phone-off" size={17} />
-        </span>
-      </div>
-      {swap ? (
+      {surface === 'Sidebar' ? (
         <>
-          <h3>Replace a button with {toolbarButtons[swap].label}</h3>
-          <div className="sbh-pin-demo">
-            {pins.map((k) => (
-              <button
-                type="button"
-                className="sbh-text-button"
-                key={k}
-                onClick={() => void save(pins.map((item) => (item === k ? swap : item)))}
-              >
-                {toolbarButtons[k].label}
-              </button>
-            ))}
-            <button type="button" className="sbh-text-button" onClick={() => setSwap(null)}>
-              Cancel
-            </button>
-          </div>
+          <h3>Sidebar shortcuts</h3>
+          <p className="sbh-hint">Choose which panels you can open from the bottom right of the huddle.</p>
+          <Switch option="sidebarChat" />
+          <Switch option="sidebarPeople" />
+          <Switch option="sidebarCaptions" />
+          <Switch option="sidebarNotes" hint="Open the conversation’s shared canvas." />
         </>
       ) : (
-        <p className="sbh-hint">
-          {card ? 'Choose up to three buttons. Pick a fourth to swap it in.' : 'Uncheck a button to move it to More.'}
-        </p>
+        <>
+          <div className="sbh-pin-demo" data-card={card}>
+            {pins.map((key) => (
+              <span key={key} title={toolbarButtons[key].label}>
+                <Icon name={pinIcons[key]} size={17} />
+              </span>
+            ))}
+            {(card || pins.length < buttonKeys.length) && (
+              <span title="More">
+                <Icon name="ellipsis" size={17} />
+              </span>
+            )}
+            <span title="Leave">
+              <Icon name="phone-off" size={17} />
+            </span>
+          </div>
+          <p className="sbh-hint">
+            {card
+              ? 'Choose up to three buttons. Uncheck one to make room for another.'
+              : 'Uncheck a button to move it to More.'}
+          </p>
+          <div className="sbh-settings-row">
+            <h3>
+              Visible buttons · {pins.length}
+              {card ? ' / 3' : ''}
+            </h3>
+            <button
+              type="button"
+              className="sbh-text-button"
+              disabled={saving}
+              onClick={() => void save(card ? defaultCard : pinnedButtons({}))}
+            >
+              Restore defaults
+            </button>
+          </div>
+          <div className="sbh-pins">
+            {buttonKeys.map((k) => (
+              <label key={k}>
+                <input
+                  type="checkbox"
+                  disabled={saving || (card && pins.length >= 3 && !pins.includes(k))}
+                  checked={pins.includes(k)}
+                  onChange={() => choose(k)}
+                />
+                <Icon name={pinIcons[k]} size={16} />
+                {toolbarButtons[k].label}
+              </label>
+            ))}
+          </div>
+          {!card && <Switch option="autoHideControls" label="Hide controls after three seconds" />}
+        </>
       )}
-      <div className="sbh-settings-row">
-        <h3>
-          Visible buttons · {pins.length}
-          {card ? ' / 3' : ''}
-        </h3>
-        <button
-          type="button"
-          className="sbh-text-button"
-          disabled={saving}
-          onClick={() => void save(card ? defaultCard : pinnedButtons({}))}
-        >
-          Restore defaults
-        </button>
-      </div>
-      <div className="sbh-pins">
-        {buttonKeys.map((k) => (
-          <label key={k}>
-            <input type="checkbox" disabled={saving} checked={pins.includes(k)} onChange={() => choose(k)} />
-            <Icon name={pinIcons[k]} size={16} />
-            {toolbarButtons[k].label}
-          </label>
-        ))}
-      </div>
-      {!card && <Switch option="autoHideControls" label="Hide controls after three seconds" />}
     </>
   );
 }
@@ -581,6 +578,7 @@ function Layout() {
                 label="Hide people with their camera off"
                 hint="Raised hands stay visible."
               />
+              <Switch option="groupPhotos" />
               <Switch option="showInvitedTiles" label="Show invited people until they join" />
             </>
           )}

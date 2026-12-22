@@ -103,45 +103,54 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly huddleSettings = createValueStore<meta.HuddleSettings>({ ...this.config });
   private readonly settingsPage = createValueStore<SettingsPage>('General');
   private readonly effectDrafts = new Map<string, { name: string; source: string }>();
-  private openSettings = (section: SettingsPage = 'General') => {
+  private settingsDialog?: HTMLDialogElement;
+  private openSettings = (section: SettingsPage = 'General', doc = document) => {
     this.settingsPage.set(section);
-    this.focusSlack();
-    void this.api.settings.openTab().then((opened) => {
-      if (!opened) this.settingsFallback.set(true);
-    });
-  };
-  private readonly settingsFallback = createValueStore(false);
-  private Settings = () => {
-    const ui = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
-    const page = React.useSyncExternalStore(this.settingsPage.subscribe, this.settingsPage.get);
+    if (this.settingsDialog?.open) {
+      this.settingsDialog.ownerDocument.defaultView?.focus();
+      return;
+    }
+    if (!this.reactDom || !this.call) return;
+    if (doc === document) this.focusSlack();
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'sbh-settings-dialog';
+    dialog.setAttribute('aria-label', 'Better Huddles settings');
+    dialog.setAttribute('closedby', 'any');
+    doc.body.append(dialog);
+    const root = this.reactDom.createRoot(dialog);
     const Provider = huddleUiContext().Provider;
-    return ui ? (
-      <Provider value={ui}>
-        <HuddleSettingsPanel page={page} navigate={this.settingsPage.set} />
-      </Provider>
-    ) : null;
-  };
-  private Fallback = () => {
-    const open = React.useSyncExternalStore(this.settingsFallback.subscribe, this.settingsFallback.get);
-    return open ? (
-      <dialog
-        className="sbh-settings-fallback"
-        ref={(el) => {
-          if (el && !el.open) el.showModal();
-        }}
-        onClose={() => this.settingsFallback.set(false)}
-      >
-        <button
-          type="button"
-          className="sbh-icon-button"
-          onClick={() => this.settingsFallback.set(false)}
-          aria-label="Close settings"
-        >
-          <Icon name="x" size={18} />
-        </button>
-        <this.Settings />
-      </dialog>
-    ) : null;
+    const ui = this.services(this.call, doc, doc === document ? 'slack' : 'popout');
+    const Settings = () => {
+      const page = React.useSyncExternalStore(this.settingsPage.subscribe, this.settingsPage.get);
+      return (
+        <Provider value={ui}>
+          <header className="sbh-settings-heading">
+            <h1>Better Huddles</h1>
+            <button
+              className="sbh-icon-button"
+              type="button"
+              aria-label="Close settings"
+              onClick={() => dialog.close()}
+            >
+              <Icon name="x" size={18} />
+            </button>
+          </header>
+          <HuddleSettingsPanel page={page} navigate={this.settingsPage.set} />
+        </Provider>
+      );
+    };
+    const cleanup = () => {
+      doc.defaultView?.removeEventListener('pagehide', cleanup);
+      dialog.removeEventListener('close', cleanup);
+      if (this.settingsDialog === dialog) this.settingsDialog = undefined;
+      root.unmount();
+      dialog.remove();
+    };
+    dialog.addEventListener('close', cleanup);
+    doc.defaultView?.addEventListener('pagehide', cleanup);
+    this.settingsDialog = dialog;
+    root.render(<Settings />);
+    dialog.showModal();
   };
 
   private call: HuddleCall | null = null;
@@ -331,11 +340,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.huddleSettings.set({ ...this.config });
     call.setVideoStats(this.config.videoStats);
     void call.setAutoGain(this.config.autoGain);
-    this.api.settings.addTab({
-      label: 'Better Huddles',
-      icon: <Icon name="headphones" size={16} />,
-      render: () => <this.Settings />,
-    });
     this.api.settings.panel(() => (
       <button type="button" className="c-button c-button--outline c-button--small" onClick={() => this.openSettings()}>
         Open huddle settings
@@ -493,6 +497,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.syncShortcut(false);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
+    this.settingsDialog?.close();
     this.slackUi.set(null);
     this.railTab.set('hidden');
     this.prejoin?.close();
@@ -935,7 +940,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         root.render(
           <Provider value={this.services(call, doc, surface)}>
             <CallApp />
-            <this.Fallback />
           </Provider>,
         );
         this.host = host;
@@ -1083,7 +1087,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       setSlackPref: async (pref, value) => {
         await this.api.redux.dispatchThunk('setUserPrefByApi', { pref, value });
       },
-      openSettings: this.openSettings,
+      openSettings: (page) => this.openSettings(page, surface === 'pip' ? document : doc),
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       setInlineLayout: (layout) => {
         this.inlineLayout.set(layout);
