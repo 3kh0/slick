@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- The i hate myself theme can scroll its stripes with the new Animation speed slider.
+- The i hate myself theme can move its stripes, checkerboard, and message-pane lines with the new Animation speed slider (thanks to bywoozy for the extra motion and photosensitivity warning).
 
 ## Build 177
 
