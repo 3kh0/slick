@@ -1333,6 +1333,10 @@ export const CALL_WINDOW_CSS = `
 .sbh-settings-body .sbh-settings-field{max-width:none}
 .sbh-settings-body .sbh-camera-preview{width:min(100%,316px);margin:auto;aspect-ratio:16/9}
 .sbh-settings-body .sbh-menu-section+.sbh-menu-section{margin-top:0}
+.sbh-audio-test { display:grid; gap:10px; padding:14px; border-radius:10px; border:1px solid var(--sbh-panel-border); }
+.sbh-audio-test .sbh-level { flex:1; }
+.sbh-audio-test .sbh-level i { flex:1; }
+.sbh-test-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .sbh-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 :is(.sbh-settings-body, .sbh-theme) .sbh-settings-toggle{display:flex;align-items:center;flex-direction:row-reverse;justify-content:space-between;padding:4px 0}
 :is(.sbh-settings-body, .sbh-theme) .sbh-settings-toggle input{margin:0;appearance:none;width:34px;height:20px;border:0;border-radius:12px;background:color-mix(in srgb,currentColor 35%,transparent);cursor:pointer;flex:none;padding:0}

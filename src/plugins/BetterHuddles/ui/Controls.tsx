@@ -262,7 +262,15 @@ function InputLevel() {
   return <LevelBars watch={connected ? call.watchInputLevel : null} />;
 }
 
-export function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onControlError: ControlError }) {
+export function SpeakerTest({
+  sinkId,
+  onControlError,
+  full = false,
+}: {
+  sinkId: string;
+  onControlError: ControlError;
+  full?: boolean;
+}) {
   const [playing, setPlaying] = React.useState(false);
   const test = async () => {
     setPlaying(true);
@@ -277,12 +285,12 @@ export function SpeakerTest({ sinkId, onControlError }: { sinkId: string; onCont
   return (
     <button
       type="button"
-      className="sbh-menu-mini-button"
+      className={full ? 'c-button c-button--outline c-button--small' : 'sbh-menu-mini-button'}
       disabled={playing}
       aria-label="Play a test sound"
       onClick={() => void test()}
     >
-      Test
+      {playing ? 'Playing…' : full ? 'Test speaker' : 'Test'}
     </button>
   );
 }

@@ -147,7 +147,12 @@ function Names({ ids, useMember }: { ids: string[]; useMember: PrejoinProps['use
 }
 
 /** Your microphone, open while it's on, so the meter shows it hears you. */
-export function useMicLevel(on: boolean, deviceId: string, onError: (message: string) => void) {
+export function useMicLevel(
+  on: boolean,
+  deviceId: string,
+  onError: (message: string) => void,
+  preview?: React.RefObject<MediaStream | null>,
+) {
   const [meter] = React.useState(createLevelMeter);
   React.useEffect(() => {
     if (!on) return;
@@ -157,6 +162,7 @@ export function useMicLevel(on: boolean, deviceId: string, onError: (message: st
       (opened) => {
         if (!active) return opened.getTracks().forEach((track) => track.stop());
         stream = opened;
+        if (preview) preview.current = opened;
         meter.setStream(opened);
       },
       (error) => active && onError(`Couldn't open the microphone: ${(error as Error).message}`),
@@ -164,9 +170,10 @@ export function useMicLevel(on: boolean, deviceId: string, onError: (message: st
     return () => {
       active = false;
       meter.setStream(null);
+      if (preview) preview.current = null;
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, [on, deviceId, meter, onError]);
+  }, [on, deviceId, meter, onError, preview]);
   return on ? meter.watch : null;
 }
 

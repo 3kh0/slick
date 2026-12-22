@@ -16,6 +16,7 @@ import { Icon } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
 
 import { CameraMenu, LevelBars, SpeakerTest } from './Controls.tsx';
+import { MicrophoneTest } from './MicrophoneTest.tsx';
 import { useMicLevel } from './PrejoinPopover.tsx';
 import { CallLogPanel } from './CallLogPanel.tsx';
 import type { SettingsPage } from './context.ts';
@@ -191,14 +192,36 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
     void setSlackPref(key, value).catch((err) => report('Could not update Slack', err));
   const prefs = usePreferences();
   const [error, setError] = React.useState('');
-  const watch = useMicLevel(state.status === 'idle', prefs.audioInputId || 'default', setError);
+  const preview = React.useRef<MediaStream | null>(null);
+  const input = prefs.audioInputId || 'default';
+  const output = prefs.audioOutputId || 'default';
+  const watch = useMicLevel(state.status === 'idle', input, setError, preview);
+  const canTest = state.status === 'idle' || (state.status === 'connected' && state.muted);
   return (
     <>
       <AudioSettings onControlError={report} />
-      <div className="sbh-settings-row">
-        <span>Input level</span>
-        <LevelBars watch={state.status === 'connected' ? call.watchInputLevel : watch} />
-        <SpeakerTest sinkId={prefs.audioOutputId || 'default'} onControlError={report} />
+      <div className="sbh-audio-test">
+        <div className="sbh-settings-row">
+          <span>Input level</span>
+          <LevelBars watch={state.status === 'connected' ? call.watchInputLevel : watch} />
+        </div>
+        <div className="sbh-test-buttons">
+          {canTest && (
+            <MicrophoneTest
+              key={JSON.stringify([state.status, input, output])}
+              preview={preview}
+              input={input}
+              output={output}
+              report={report}
+            />
+          )}
+          <SpeakerTest full sinkId={output} onControlError={report} />
+        </div>
+        <span className="sbh-hint">
+          {canTest
+            ? 'Record four seconds, then hear yourself through your selected speaker. The clip stays on this device and is discarded after playback.'
+            : 'Mute yourself to test the microphone privately.'}
+        </span>
       </div>
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
