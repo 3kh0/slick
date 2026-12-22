@@ -37,7 +37,7 @@ function rememberSkeleton(): void {
     observer.disconnect();
     ipcRenderer.send('slick:painted');
     try {
-      const skeleton = captureSkeleton(document);
+      const skeleton = captureSkeleton(document, webFrame.getZoomFactor());
       if (skeleton) ipcRenderer.send('slick:boot-skeleton', skeleton);
     } catch {}
   });

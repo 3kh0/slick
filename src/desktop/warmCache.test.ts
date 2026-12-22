@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function slack(source: string) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'slick-warm-cache-'));
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'slick-warm-cache-')));
   const dist = path.join(root, 'app.asar', 'dist');
   fs.mkdirSync(dist, { recursive: true });
   const bundle = path.join(dist, 'main.bundle.cjs');

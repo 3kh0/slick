@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { drawSkeleton, parseSkeleton, placeBlock, readSkeleton, saveSkeleton } from './skeleton.ts';
-import { blend, parseColor } from './skeletonCapture.ts';
+import { blend, captureSkeleton, parseColor } from './skeletonCapture.ts';
 
 const sidebar = { left: 70, top: 40, right: null, bottom: 4, width: 260, color: '#eeeeee', radius: 0 };
 const content = { left: 330, top: 40, right: 4, bottom: 4, width: null, color: '#ffffff', radius: 0 };
@@ -38,6 +38,28 @@ test('colours flatten onto the background', () => {
   assert.deepEqual(parseColor('rgba(255, 255, 255, 0.9)'), [255, 255, 255, 0.9]);
   assert.equal(parseColor('color(srgb 1 1 1)'), null);
   assert.equal(blend([255, 255, 255, 0.5], [0, 0, 0, 1]), '#808080');
+});
+
+test('the outline is measured in window pixels when Slack is zoomed', () => {
+  const element = (color: string, rect: object = {}) => ({ color, getBoundingClientRect: () => rect });
+  const parts: Record<string, unknown> = {
+    sidebar: element('rgb(238, 238, 238)', { left: 70, top: 40, right: 330, bottom: 796, width: 260 }),
+    content: element('rgb(255, 255, 255)', { left: 330, top: 40, right: 1196, bottom: 796, width: 866 }),
+  };
+  const root = {
+    ...element('rgb(74, 21, 75)'),
+    querySelector: (selector: string) => parts[selector.split('--')[1]!] ?? null,
+  };
+  const defaultView = {
+    innerWidth: 1200,
+    innerHeight: 800,
+    getComputedStyle: (el: { color: string }) => ({ backgroundColor: el.color }),
+  };
+  const doc = { querySelector: () => root, defaultView } as unknown as Document;
+  assert.deepEqual(captureSkeleton(doc, 1), skeleton);
+  const [side, main] = parseSkeleton(captureSkeleton(doc, 0.9))!.blocks;
+  assert.deepEqual([side!.left, side!.top, side!.width, side!.bottom], [63, 36, 234, 4]);
+  assert.deepEqual([main!.left, main!.right], [297, 4]);
 });
 
 test('the outline goes once, when the page paints or fails', () => {

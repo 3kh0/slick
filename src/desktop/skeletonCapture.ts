@@ -17,7 +17,7 @@ export function blend(top: Rgba, under: Rgba): string {
   return `#${[0, 1, 2].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`;
 }
 
-export function captureSkeleton(doc: Document): unknown {
+export function captureSkeleton(doc: Document, zoom: number): unknown {
   const root = doc.querySelector('.p-client_container_placeholder');
   const view = doc.defaultView;
   if (!root || !view) return null;
@@ -27,6 +27,8 @@ export function captureSkeleton(doc: Document): unknown {
   const over = theme && color(theme);
   if (over && over[3] > 0) base = over[3] === 1 ? over : base;
   if (!base || base[3] !== 1) return null;
+  // The page measures in zoomed pixels, the window in its own.
+  const px = (length: number) => Math.round(length * zoom);
   const blocks = [];
   for (const name of ['sidebar', 'content']) {
     const element = root.querySelector(`.p-client_container_placeholder--${name}`);
@@ -35,11 +37,11 @@ export function captureSkeleton(doc: Document): unknown {
     const rect = element.getBoundingClientRect();
     const stretched = name === 'content';
     blocks.push({
-      left: Math.round(rect.left),
-      top: Math.round(rect.top),
-      right: stretched ? Math.round(view.innerWidth - rect.right) : null,
-      bottom: Math.round(view.innerHeight - rect.bottom),
-      width: stretched ? null : Math.round(rect.width),
+      left: px(rect.left),
+      top: px(rect.top),
+      right: stretched ? px(view.innerWidth - rect.right) : null,
+      bottom: px(view.innerHeight - rect.bottom),
+      width: stretched ? null : px(rect.width),
       color: blend(fill, base),
       radius: 0,
     });
