@@ -39,6 +39,7 @@ function Profile({ api, person }: { api: SlickAPI; person: Person }) {
 }
 
 function Section({ api, notice, invite, notify, away }: Props & { away: boolean }) {
+  const { Blocks } = api.elements;
   const [all, setAll] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const people = away ? notice.away : notice.missing;
@@ -84,7 +85,15 @@ function Section({ api, notice, invite, notify, away }: Props & { away: boolean 
                 </button>
               )}
             </div>
-            {away && person.reply && <div className="bm-reply">{person.reply}</div>}
+            {away && person.reply && (
+              <div className="bm-reply">
+                {typeof person.reply === 'string' ? (
+                  person.reply
+                ) : (
+                  <Blocks msg={{ channel: notice.channel, blocks: person.reply }} />
+                )}
+              </div>
+            )}
           </div>
         ))}
         {!visible.length && !!people.length && <div className="bm-muted">No matching people</div>}

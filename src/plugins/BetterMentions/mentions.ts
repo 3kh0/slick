@@ -4,7 +4,7 @@ export type Person = {
   id: string;
   name: string;
   until?: number;
-  reply?: string;
+  reply?: string | Block[];
 };
 
 export type Notice = {
@@ -84,6 +84,19 @@ export function matches(notice: Notice, prompt: Prompt) {
   return prompt.users.length > 0 && prompt.users.every((id) => people.some((p) => p.id === id));
 }
 
+export function coversReply(notice: Notice, reply: SlackMessage) {
+  const thread = reply.thread_ts;
+  // Slackbot sends one reply for everyone who is away, naming them in its text.
+  const people = [...String(reply.text ?? '').matchAll(/<@([UW][A-Z0-9]+)/g)].map((match) => match[1]);
+  return (
+    reply.channel === notice.channel &&
+    Number(reply.ts) > Number(notice.ts) &&
+    (!thread || thread === notice.ts || thread === notice.thread) &&
+    people.length > 0 &&
+    people.every((id) => notice.away.some((p) => p.id === id))
+  );
+}
+
 async function membersOf(api: SlickAPI, groupId: string): Promise<string[]> {
   const group = api.redux.getRawState()?.userGroups?.[groupId];
   if (Array.isArray(group?.users) && group.users.length === group.user_count) return group.users;
@@ -102,16 +115,13 @@ async function membersOf(api: SlickAPI, groupId: string): Promise<string[]> {
   return users;
 }
 
-async function replyText(api: SlickAPI, value: unknown) {
-  if (typeof value !== 'string' || !value.trim()) return '';
-  let blocks: Block[];
+function replyFrom(value: unknown): string | Block[] | undefined {
+  if (typeof value !== 'string' || !value.trim()) return;
   try {
-    blocks = JSON.parse(value);
-  } catch {
-    return value;
-  }
-  if (!Array.isArray(blocks) || !blocks.every((block) => block?.type === 'rich_text')) return value;
-  return api.blocks.toPlainText(blocks);
+    const blocks = JSON.parse(value);
+    if (Array.isArray(blocks) && blocks.length && blocks.every((block) => block?.type === 'rich_text')) return blocks;
+  } catch {}
+  return value;
 }
 
 export function outOfOffice(profile: SlackMember['profile'], now: number) {
@@ -155,7 +165,7 @@ export async function resolveNotice(api: SlickAPI, msg: SlackMessage): Promise<N
         away.push({
           ...person,
           until: Number(profile?.status_expiration) || undefined,
-          reply: await replyText(api, profile?.ooo_message),
+          reply: replyFrom(profile?.ooo_message),
         });
     }
   }

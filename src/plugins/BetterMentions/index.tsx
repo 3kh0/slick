@@ -1,17 +1,30 @@
 import { SlickPlugin, type SlackMessage } from '$slick';
 import { Card } from './Card.tsx';
-import { isAutoReply, matches, promptFor, resolveNotice, type Notice, type Person, type Prompt } from './mentions.ts';
+import {
+  coversReply,
+  isAutoReply,
+  matches,
+  promptFor,
+  resolveNotice,
+  type Notice,
+  type Person,
+  type Prompt,
+} from './mentions.ts';
 import * as meta from './meta.ts';
 import { style } from './style.ts';
 
 type Row = { msg?: SlackMessage; channelId?: string; ts?: string };
 type List = { channelId?: string; timestamps?: string[]; ref?: React.Ref<unknown> };
-type Response = { message?: SlackMessage; ts?: string; ok?: boolean };
+type InviteError = { user?: string; error?: string };
 const key = ({ channel, ts }: SlackMessage) => `${channel}:${ts}`;
+
+function keep<T>(map: Map<string, T>, id: string, value: T) {
+  map.set(id, value);
+  if (map.size > 50) map.delete(map.keys().next().value!);
+}
 
 export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = [
-    'blocks',
     'channels',
     'elements',
     'members',
@@ -33,6 +46,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
   private dismissed = new Set<string>();
   private hidden = new Set<string>();
   private pending = new Map<string, Prompt>();
+  private replies = new Map<string, SlackMessage>();
   private listeners = new Set<() => void>();
   private subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -46,27 +60,13 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
 
   start() {
     this.api.setStyle(style);
-    this.api.redux.patchThunk('sendMessage', (original) => (args: SlackMessage, ...rest: unknown[]) => {
-      const thunk = original(args, ...rest);
-      if (typeof thunk !== 'function') return thunk;
-      return (...params: unknown[]) => {
-        const result = thunk(...params);
-        void Promise.resolve(result).then(
-          (response?: Response) => {
-            const ts = response?.ts ?? response?.message?.ts;
-            if (!ts || !args.channel || response?.ok === false || this.api.signal.aborted) return;
-            const msg = response?.message ?? this.api.messages.getRawMessage(args.channel, ts);
-            void this.sent({ ...args, ...msg, ts }).catch(() => {
-              if (!this.api.signal.aborted) this.log('Could not check mentions.');
-            });
-          },
-          () => {},
-        );
-        return result;
-      };
-    });
+    // Uploads and scheduled messages never go through sendMessage.
     this.api.rtm.on('message', (msg) => {
       if (msg.is_ephemeral || isAutoReply(msg)) this.observe(msg);
+      else if (msg.user === this.api.members.getCurrentMemberId())
+        void this.sent(msg).catch(() => {
+          if (!this.api.signal.aborted) this.log('Could not check mentions.');
+        });
     });
     this.patchTimeline();
     this.patchRows();
@@ -99,7 +99,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
           if (msg && (msg.is_ephemeral || isAutoReply(msg)))
             this.observe({ ...msg, channel: msg.channel ?? props.channelId, ts: msg.ts ?? props.ts });
         }, [msg, props.channelId, props.ts]);
-        if (notice === null || isAutoReply(msg)) return null;
+        if (notice === null) return null;
         return (
           <NoticeContext.Provider value={notice}>
             <Original {...props} />
@@ -137,6 +137,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     this.dismissed.clear();
     this.hidden.clear();
     this.pending.clear();
+    this.replies.clear();
     this.refresh();
   }
 
@@ -147,23 +148,28 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     if (!notice || this.api.signal.aborted || this.notices.has(id)) return;
     this.notices.set(id, notice);
     for (const prompt of this.pending.values()) this.match(prompt);
+    for (const reply of this.replies.values()) this.matchReply(reply);
     this.refresh();
   }
 
   private observe(msg: SlackMessage) {
     if (!msg.channel || !msg.ts || this.hidden.has(key(msg))) return;
     if (isAutoReply(msg)) {
-      this.hidden.add(key(msg));
-      this.refresh();
+      if (this.matchReply(msg)) this.refresh();
+      else keep(this.replies, key(msg), msg);
       return;
     }
     const prompt = promptFor(msg);
     if (!prompt) return;
     if (this.match(prompt)) this.refresh();
-    else {
-      this.pending.set(key(prompt), prompt);
-      if (this.pending.size > 50) this.pending.delete(this.pending.keys().next().value!);
-    }
+    else keep(this.pending, key(prompt), prompt);
+  }
+
+  private matchReply(msg: SlackMessage) {
+    if (![...this.notices.values()].some((n) => coversReply(n, msg))) return false;
+    this.replies.delete(key(msg));
+    this.hidden.add(key(msg));
+    return true;
   }
 
   private match(prompt: Prompt) {
@@ -176,6 +182,24 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     const native = notice.native ? { ...prompt, notify: undefined } : prompt;
     this.notices.set(key(notice), { ...notice, native });
     return true;
+  }
+
+  private async invite(channel: string, people: Person[]) {
+    let errors: InviteError[] | undefined;
+    try {
+      ({ errors } = await this.api.userAPI<{ errors?: InviteError[] }>(
+        'conversations.invite',
+        { channel, users: people.map((p) => p.id).join(','), force: 'true' },
+        { signal: this.api.signal },
+      ));
+    } catch (error) {
+      errors = ((error as Error).cause as { errors?: InviteError[] } | undefined)?.errors;
+      if (!errors?.length) throw error;
+    }
+    const failed = new Set(errors?.filter((e) => e.error !== 'already_in_channel').map((e) => e.user));
+    // Slack leaves the user off some errors, so there is no telling who was added.
+    if (failed.has(undefined)) throw new Error('Unknown invite result');
+    return people.filter((p) => failed.has(p.id));
   }
 
   private async act(notice: Notice, people?: Person[]) {
@@ -219,13 +243,18 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
       });
       if (!ok || this.api.signal.aborted || this.notices.get(id) !== busy) return;
       if (people) {
-        await this.api.userAPI(
-          'conversations.invite',
-          { channel, users: targets.map((p) => p.id).join(',') },
-          { signal: this.api.signal },
-        );
-        busy.missing = notice.missing.filter((p) => !targets.includes(p));
-        busy.added = (notice.added ?? 0) + count;
+        const failed = await this.invite(channel, targets);
+        const added = targets.filter((p) => !failed.includes(p));
+        busy.missing = notice.missing.filter((p) => !added.includes(p));
+        busy.added = (notice.added ?? 0) + added.length;
+        if (failed.length)
+          void this.api.modal.alert({
+            title: 'Couldn’t add ' + (failed.length === 1 ? failed[0].name : failed.length + ' people'),
+            body:
+              failed.length === 1
+                ? 'Slack didn’t allow them to be added to this channel.'
+                : failed.map((p) => p.name).join(', '),
+          });
       } else {
         const msg = this.api.messages.getRawMessage(channel, native.ts);
         const current = msg && promptFor(msg);
@@ -243,7 +272,9 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
       if (!this.api.signal.aborted)
         void this.api.modal.alert({
           title: people ? 'Couldn’t add people to the channel' : 'Couldn’t notify people',
-          body: 'Check your channel permissions and try again.',
+          body: people
+            ? 'Some people may not have been added. Check your channel permissions and try again.'
+            : 'Check your channel permissions and try again.',
         });
     } finally {
       if (this.notices.get(id) === busy) this.notices.set(id, { ...busy, busy: false });

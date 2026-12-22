@@ -37,7 +37,14 @@ const prompt = {
     },
   ],
 };
-const reply = { channel: 'C1', ts: '1700000001.000001', user: 'U3', is_ephemeral: true, subtype: 'ooo_auto_reply' };
+const reply = {
+  channel: 'C1',
+  ts: '1700000001.000001',
+  user: 'USLACKBOT',
+  text: '<@U3> is out of office',
+  is_ephemeral: true,
+  subtype: 'ooo_auto_reply',
+};
 
 function fixture() {
   const signal = new AbortController();
@@ -53,8 +60,9 @@ function fixture() {
     },
   };
   let confirm = false;
-  let send!: (args: SlackMessage) => () => Promise<unknown>;
-  let response: unknown = { message, ts: message.ts };
+  let emit!: (msg: SlackMessage) => void;
+  let invite: unknown = { ok: true };
+  const alerts: any[] = [];
   const channel = { is_private: false, name: 'testing' };
   const patches = new Map<string, (original: string) => (props: object) => any>();
   const api = {
@@ -64,9 +72,14 @@ function fixture() {
     patchComponent(name: string, patch: (original: string) => (props: object) => any) {
       patches.set(name, patch);
     },
-    rtm: { on() {} },
-    modal: { confirm: () => confirm },
-    userAPI: (method: string, args: object) => calls.push([method, args]),
+    rtm: { on: (_type: string, listener: typeof emit) => (emit = listener) },
+    modal: { confirm: () => confirm, alert: (options: object) => alerts.push(options) },
+    log() {},
+    userAPI: async (method: string, args: object) => {
+      calls.push([method, args]);
+      if (invite instanceof Error) throw invite;
+      return invite;
+    },
     channels: { getCachedChannel: () => channel },
     messages: { getRawMessage: () => prompt },
     members: {
@@ -83,13 +96,8 @@ function fixture() {
             : {},
       }),
     },
-    blocks: { toPlainText: () => 'Away' },
     redux: {
       getRawState: () => state,
-      patchThunk: (name: string, wrap: any) => {
-        assert.equal(name, 'sendMessage');
-        send = wrap(() => () => Promise.resolve(response));
-      },
       dispatchThunk: (name: string, args: any) => {
         if (name === 'fetchAndUpsertUserGroupMembers')
           return args.cursor ? { users: ['U3', 'U4'] } : { users: ['U1', 'U2'], nextCursor: 'page2' };
@@ -107,14 +115,14 @@ function fixture() {
     signal,
     channel,
     calls,
-    approve() {
+    alerts,
+    approve(result: unknown = { ok: true }) {
       confirm = true;
+      invite = result;
     },
-    async send(result = response) {
-      response = result;
-      const returned = await send(message)();
+    async send(msg: SlackMessage = message) {
+      emit(msg);
       await new Promise((resolve) => setImmediate(resolve));
-      return returned;
     },
     notice: (): Notice => plugin.notices.get('C1:' + message.ts),
   };
@@ -168,7 +176,7 @@ test('resolves paginated groups, deduplicates people and ignores unknown members
   );
   assert.deepEqual(
     notice?.away.map((p) => [p.id, p.reply]),
-    [['U3', 'Away']],
+    [['U3', blocks({ type: 'text', text: 'Away' })]],
   );
   assert.equal(await resolveNotice(f.api, { ...message, user: 'U4' }), undefined);
   assert.equal(await resolveNotice(f.api, { ...message, is_pending: true }), undefined);
@@ -204,14 +212,21 @@ test('matches only related ephemeral notices in the right channel and thread', a
   assert.equal(promptFor({ ...prompt, attachments: [{ callback_id: 'unrelated' }] }), undefined);
 });
 
-test('suppresses OOO replies by subtype without needing a send, a profile or a time match', () => {
+test('hides an OOO reply only once a card lists that person', async () => {
   const f = fixture();
-  const late = { ...reply, ts: '1700000099.000001', thread_ts: '1700000000.000001', is_ephemeral: false };
-  f.plugin.observe(late);
-  f.plugin.observe(late);
-  f.plugin.observe({ ...reply, subtype: 'bot_message' });
-  assert.deepEqual([...f.plugin.hidden], ['C1:' + late.ts]);
-  assert.equal(f.plugin.pending.size, 0);
+  const threaded = { ...reply, ts: '1700000099.000001', thread_ts: message.ts };
+  const others = [
+    { ...reply, ts: '1700000002.000001', text: '<@U3> and <@U9> are out of office' },
+    { ...reply, ts: '1700000005.000001', text: '' },
+    { ...reply, ts: '1700000003.000001', channel: 'C2' },
+    { ...reply, ts: '1700000004.000001', thread_ts: '123' },
+    { ...reply, ts: '1600000000.000001' },
+  ];
+  for (const msg of [reply, threaded, ...others]) f.plugin.observe(msg);
+  assert.equal(f.plugin.hidden.size, 0);
+  await f.send();
+  assert.deepEqual([...f.plugin.hidden], ['C1:' + reply.ts, 'C1:' + threaded.ts]);
+  assert.equal(f.plugin.replies.size, others.length);
   assert.equal(promptFor({ ...prompt, subtype: 'ooo_auto_reply' }), undefined);
 });
 
@@ -233,14 +248,14 @@ test('a missing profile does not drop other members from the card', async () => 
   );
 });
 
-test('send acknowledgement creates a single session card even if prompts arrive first', async () => {
+test('own messages of any kind create a single session card even if prompts arrive first', async () => {
   const f = fixture();
   f.plugin.observe(prompt);
-  await f.send({ ok: false });
+  await f.send({ ...message, user: 'U4' });
+  await f.send({ channel: 'C1', ts: message.ts, subtype: 'message_changed', message });
   assert.equal(f.notice(), undefined);
   assert.equal(f.plugin.hidden.size, 0);
-  const response = { ts: message.ts, message };
-  assert.equal(await f.send(response), response);
+  await f.send({ ...message, files: [{ id: 'F1' }] });
   f.plugin.observe(reply);
   await f.send();
   assert.equal(f.plugin.notices.size, 1);
@@ -248,6 +263,33 @@ test('send acknowledgement creates a single session card even if prompts arrive 
   f.plugin.stop();
   assert.equal(f.plugin.notices.size, 0);
   assert.equal(f.plugin.hidden.size, 0);
+  assert.equal(f.plugin.replies.size, 0);
+});
+
+test('a partly failed invite keeps only the people Slack refused', async (t) => {
+  const prev = (globalThis as any).React;
+  (globalThis as any).React = { createElement: () => null };
+  t.after(() => {
+    (globalThis as any).React = prev;
+  });
+  const run = async (result: unknown) => {
+    const f = fixture();
+    await f.send();
+    f.plugin.observe(prompt);
+    f.approve(result);
+    await f.plugin.act(f.notice(), f.notice().missing);
+    return { left: f.notice().missing.map((p) => p.id), added: f.notice().added, alerts: f.alerts.length };
+  };
+  const errors = [
+    { user: 'U2', error: 'already_in_channel' },
+    { user: 'U3', error: 'cant_invite' },
+  ];
+  const partial = { left: ['U3'], added: 1, alerts: 1 };
+  assert.deepEqual(await run({ ok: true, errors }), partial);
+  assert.deepEqual(await run(new Error('failed', { cause: { ok: false, errors } })), partial);
+  const unknown = { left: ['U2', 'U3'], added: undefined, alerts: 1 };
+  assert.deepEqual(await run({ ok: true, errors: [{ error: 'org_user_not_in_team' }] }), unknown);
+  assert.deepEqual(await run(new Error('offline')), unknown);
 });
 
 test('individual and bulk invites and notify require confirmation and the matching Slack controls', async (t) => {
@@ -267,7 +309,7 @@ test('individual and bulk invites and notify require confirmation and the matchi
   await f.plugin.act(f.notice());
   assert.deepEqual(f.calls, []);
   await f.plugin.act(f.notice(), [f.notice().missing[0]]);
-  assert.deepEqual(f.calls, [['conversations.invite', { channel: 'C1', users: 'U2' }]]);
+  assert.deepEqual(f.calls, [['conversations.invite', { channel: 'C1', users: 'U2', force: 'true' }]]);
   assert.deepEqual(
     f.notice().missing.map((p) => p.id),
     ['U3'],
@@ -293,5 +335,5 @@ test('individual and bulk invites and notify require confirmation and the matchi
     ],
   ]);
   await h.plugin.act(h.notice(), h.notice().missing);
-  assert.deepEqual(h.calls[1], ['conversations.invite', { channel: 'C1', users: 'U2,U3' }]);
+  assert.deepEqual(h.calls[1], ['conversations.invite', { channel: 'C1', users: 'U2,U3', force: 'true' }]);
 });
