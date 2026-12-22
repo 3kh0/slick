@@ -144,6 +144,14 @@ function General({ report }: { report: (message: string, error: unknown) => void
             : 'Check your mic and camera first.'
         }
       />
+      <h3>Screen sharing</h3>
+      <Switch
+        option="allowDrawing"
+        hint="Let huddle participants draw on your share. You can change this from More during a share."
+      />
+      {desktop && navigator.platform.startsWith('Mac') && (
+        <Switch option="showSharePen" hint="Show the pen beside the floating controls when drawing is allowed." />
+      )}
       <h3>When you join</h3>
       <Toggle
         label="Mute your microphone"

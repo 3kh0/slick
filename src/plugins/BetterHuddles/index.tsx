@@ -66,6 +66,7 @@ import { huddleUiContext, type HuddleUiServices, type ProfileHover, type Sidebar
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createPipWindow } from './ui/pipWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
+import { installShareOverlay } from './ui/shareOverlay.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
@@ -536,6 +537,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   };
   onSettingsChange(changed: string[]) {
     if (changed.includes('autoPip')) this.syncAutoPip();
+    if (changed.includes('allowDrawing'))
+      this.call?.annotations.host(
+        this.config.allowDrawing,
+        this.shareSource === 'screen' ? 'desktop:screen' : 'desktop:window',
+      );
     if (changed.includes('autoRejoin') && !this.config.autoRejoin && this.call?.state.get().rejoining)
       void this.call.leave();
     this.syncShortcut(this.call?.state.get().status === 'connected');
@@ -1111,6 +1117,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');
+    if (this.api.loader === 'electron' && navigator.platform.startsWith('Mac')) {
+      const stop = installShareOverlay(call, this.api.main, () =>
+        this.notify('Drawing is available in the huddle view only for this share.'),
+      );
+      this.api.signal.addEventListener('abort', stop, { once: true });
+    }
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
     let previous = call.state.get();
     this.unsubscribeCall = call.state.subscribe(() => {
@@ -1118,6 +1130,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       const before = previous;
       previous = next;
       if (next.status !== before.status || next.screenSharing !== before.screenSharing) this.syncAutoPip();
+      if (next.screenSharing && !before.screenSharing && this.config.allowDrawing)
+        call.annotations.host(true, this.shareSource === 'screen' ? 'desktop:screen' : 'desktop:window');
       if (next.rejoining) return;
       const { status, roomId } = next;
       const thread = this.thread.get();

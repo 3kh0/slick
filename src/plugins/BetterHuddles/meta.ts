@@ -103,6 +103,8 @@ export const settings = {
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
   shareAudio: pin('Include audio when sharing my screen'),
+  showSharePen: pin('Show the pen in picture in picture', true),
+  allowDrawing: pin('Allow drawing on my shared screen'),
   autoGain: pin('Automatic gain control', true),
   layout: {
     hidden: true,

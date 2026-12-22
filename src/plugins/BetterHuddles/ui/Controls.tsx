@@ -599,6 +599,11 @@ interface MoreMenuProps extends ControlsProps {
 
 export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onMenuChange }: MoreMenuProps) {
   const [picker, setPicker] = React.useState<ToolbarButton | null>(null);
+  const { setSetting, useSettings, call } = useHuddleUi();
+  const { allowDrawing } = useSettings();
+  const sharing = useCallState().screenSharing;
+  const drawing = React.useSyncExternalStore(call.annotations.pen.subscribe, call.annotations.pen.get);
+  const overlay = React.useSyncExternalStore(call.annotations.overlay.subscribe, call.annotations.overlay.get);
   const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
   const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
 
@@ -645,6 +650,27 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
             </>
           ) : (
             <>
+              {sharing && (
+                <MenuItem
+                  role="menuitemcheckbox"
+                  checked={allowDrawing}
+                  label="Allow drawing on my screen"
+                  onSelect={() => {
+                    close();
+                    void setSetting('allowDrawing', !allowDrawing);
+                  }}
+                />
+              )}
+              {sharing && overlay && allowDrawing && card && (
+                <MenuItem
+                  icon="pencil"
+                  label={drawing ? 'Stop drawing' : 'Draw on my screen'}
+                  onSelect={() => {
+                    close();
+                    call.annotations.pen.set(!drawing);
+                  }}
+                />
+              )}
               {options.map((key) => {
                 const spec = specs[key];
                 const label = key === 'pinMic' ? 'Audio options' : 'Video options';

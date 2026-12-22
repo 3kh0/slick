@@ -224,6 +224,8 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       mirrorOwn={mirrorOwn}
       outline={speakingOutline}
       expanded={entry.key === expanded?.key}
+      canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
+      videoRatio={ratioOf(entry)}
       onToggleExpanded={() => {
         if (chosen === entry.key) return restore();
         before.current = chosen;

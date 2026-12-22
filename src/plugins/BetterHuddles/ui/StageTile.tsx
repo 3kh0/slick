@@ -3,6 +3,7 @@
 // while they talk.
 
 import { useHeld } from './useHeld.ts';
+import { SharePen } from './SharePen.tsx';
 import { useTileVideo } from './useTileVideo.ts';
 import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
@@ -166,6 +167,8 @@ export interface StageTileProps {
   canMute: boolean;
   onTogglePin: (attendeeId: string) => void;
   outline: boolean;
+  canDraw: boolean;
+  videoRatio: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
 }
@@ -184,6 +187,8 @@ export function StageTile({
   canMute,
   onTogglePin,
   outline,
+  canDraw,
+  videoRatio,
   expanded = false,
   onToggleExpanded,
 }: StageTileProps) {
@@ -242,6 +247,9 @@ export function StageTile({
         <ProfileLink userId={entry.userId} className="sbh-photo-link" label={`${label.name}’s profile`}>
           {media}
         </ProfileLink>
+      )}
+      {isScreenShare && entry.attendeeId && (
+        <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={videoRatio} />
       )}
       {entry.kind === 'video' && onToggleExpanded && (
         <button

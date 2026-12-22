@@ -1,10 +1,11 @@
-import { captureRpc, stopCapture } from './macCapture.ts';
+import { captureRpc, stopCapture, sharingBounds } from './macCapture.ts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
 import {
+  INK_FRAME_PREFIX,
   AUTO_PIP_FRAME_PREFIX,
   isPipFrameName,
   isPopoutFrameName,
@@ -78,6 +79,19 @@ export default {
   capabilities: ['media'],
   /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
   popup(_ctx, { frameName }) {
+    if (frameName.startsWith(INK_FRAME_PREFIX))
+      return {
+        show: false,
+        transparent: true,
+        frame: false,
+        hasShadow: false,
+        backgroundColor: '#00000000',
+        skipTaskbar: true,
+        focusable: false,
+        hiddenInMissionControl: true,
+        fullscreenable: false,
+        resizable: false,
+      };
     if (!isPipFrameName(frameName)) return;
     return {
       frame: false,
@@ -95,6 +109,44 @@ export default {
   },
   rpc: {
     ...captureRpc,
+    showInk(ctx, [name, active], sender) {
+      if (
+        !ctx.settings.allowDrawing ||
+        typeof name !== 'string' ||
+        !name.startsWith(INK_FRAME_PREFIX) ||
+        typeof active !== 'boolean'
+      )
+        return false;
+      const window = findCallWindow(sender, name);
+      const bounds = sharingBounds(sender);
+      if (!window || !bounds) return false;
+      window.setIgnoreMouseEvents(!active);
+      if (!floating.has(window)) {
+        floating.add(window);
+        window.setContentProtection(true);
+        window.setAlwaysOnTop(true, 'floating');
+        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+        window.setBounds(bounds);
+        window.showInactive();
+        const follow = setInterval(() => {
+          const rect = sharingBounds(sender);
+          if (!rect || !ctx.settings.allowDrawing || sender.isDestroyed()) {
+            window.close();
+            return;
+          }
+          const previous = window.getBounds();
+          if (
+            previous.x !== rect.x ||
+            previous.y !== rect.y ||
+            previous.width !== rect.width ||
+            previous.height !== rect.height
+          )
+            window.setBounds(rect);
+        }, 300);
+        window.once('closed', () => clearInterval(follow));
+      }
+      return true;
+    },
     muteShortcut(ctx, [key], sender) {
       if (shortcut && shortcut.owner !== sender) return false;
       releaseShortcut();

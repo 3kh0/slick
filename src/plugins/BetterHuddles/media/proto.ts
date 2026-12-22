@@ -2,7 +2,7 @@ export const MAX_BYTES = 16_384;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-type Field = { number: number; bytes?: Uint8Array; value?: bigint };
+type Field = { number: number; bytes?: Uint8Array; value?: bigint; double?: number };
 
 export function fields(data: Uint8Array): Field[] {
   let offset = 0;
@@ -28,6 +28,7 @@ export function fields(data: Uint8Array): Field[] {
     else {
       const size = wire === 1 ? 8 : wire === 5 ? 4 : wire === 2 ? Number(readVarint()) : -1;
       if (size < 0 || size > data.length - offset) throw new Error('Invalid length');
+      if (wire === 1) field.double = new DataView(data.buffer, data.byteOffset + offset, 8).getFloat64(0, true);
       if (wire === 2) field.bytes = data.subarray(offset, offset + size);
       offset += size;
     }

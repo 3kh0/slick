@@ -4,6 +4,7 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
+import { createAnnotations } from './annotations.ts';
 import { endedRoom, restartBudget } from './huddleRestart.ts';
 import type { Sticker } from './media/stickers.ts';
 import type { Reaction } from './media/peer.ts';
@@ -265,6 +266,7 @@ export function createHuddleCall({
   // Out of `state`: a new reading every second would re-render everything that reads the call.
   const pings = createValueStore<PingSample[]>([]);
   let media: MediaSession | null = null;
+  const annotations = createAnnotations(state, (message) => media?.sendPeer?.(message));
   let joinedRoom: JoinedRoom | null = null;
   // The room whose transcription you asked Slack for and haven't released yet.
   let transcribedRoom: JoinedRoom | null = null;
@@ -352,7 +354,8 @@ export function createHuddleCall({
             !current.attendees.some((a) => a.attendeeId === attendeeId && a.userId === userId)
           )
             return;
-          if (message.kind !== 'mute') return onReaction?.(userId, message);
+          if ('value' in message) return onReaction?.(userId, message);
+          if (message.kind !== 'mute') return annotations.receive(attendeeId, message);
           if (!media || message.target !== current.localAttendeeId || current.muted || !allowMute(userId)) return;
           media.setMuted(true);
           state.update((s) => ({ ...s, muted: true }));
@@ -802,6 +805,7 @@ export function createHuddleCall({
 
   return {
     state,
+    annotations,
     /** Your recent pings, oldest first. */
     pings,
     /** Devices and video choices, kept across calls. */

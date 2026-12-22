@@ -250,16 +250,28 @@ function CardButton({ label, icon, onClick, popoverTarget, pressed, tone = 'defa
 }
 
 function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCardProps, 'expanded' | 'onToggle'>) {
-  const { call, surface } = useHuddleUi();
+  const { call, surface, useSettings } = useHuddleUi();
   const specs = useControlSpecs(onControlError, dialogs);
-  const keys = cardButtons(useHuddleUi().useSettings().cardButtons);
+  const { cardButtons: saved, showSharePen, allowDrawing } = useSettings();
+  const keys = cardButtons(saved);
   const { screenSharing } = useCallState();
+  const drawing = React.useSyncExternalStore(call.annotations.pen.subscribe, call.annotations.pen.get);
+  const overlay = React.useSyncExternalStore(call.annotations.overlay.subscribe, call.annotations.overlay.get);
   if (surface === 'pip' && screenSharing && !keys.includes('pinShare')) keys.unshift('pinShare');
   return (
     <div className="sbh-card-controls" role="toolbar" aria-label="Huddle controls">
       {keys.map((key) => (
         <CardButton key={key} {...specs[key]} />
       ))}
+      {surface === 'pip' && screenSharing && overlay && allowDrawing && showSharePen && (
+        <CardButton
+          label={drawing ? 'Stop drawing' : 'Draw on my screen'}
+          icon="pencil"
+          pressed={drawing}
+          tone={drawing ? 'active' : 'default'}
+          onClick={() => call.annotations.pen.set(!drawing)}
+        />
+      )}
       <MoreMenu
         specs={specs}
         keys={buttonKeys.filter((k) => !keys.includes(k))}
