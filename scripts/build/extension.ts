@@ -17,6 +17,7 @@ function optionsData(bundled: Record<string, ThemeJson>): Plugin {
     name: theme.name || id,
     background: color(theme.vars?.['--dt_color-base-pry']),
     accent: color(theme.sidebar?.badge),
+    animated: Boolean(theme.animatedCss),
   }));
   const contents = [
     ...EXTENSION_PLUGINS.map((id, i) => `import * as m${i} from ${JSON.stringify(path.join(PLUGINS, id, 'meta.ts'))};`),
