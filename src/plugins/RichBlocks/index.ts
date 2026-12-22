@@ -1,6 +1,6 @@
 import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
-import { unparseBlocks } from './unparse.ts';
+import { unparse } from './unparse.ts';
 import { parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
 import { POPUP_CSS, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
@@ -51,7 +51,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         if (!this.mrkdwnToDelta) return;
         const state = this.api.redux.getRawState();
         const parse = (text: string) => this.mrkdwnToDelta!(state, text).ops;
-        const ops = unparseBlocks(blocks, this.fence, parse);
+        const ops = unparse(blocks, this.fence, parse);
         if (!ops) return;
 
         let quill;
