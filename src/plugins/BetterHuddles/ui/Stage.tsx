@@ -1,5 +1,7 @@
 import {
   buildStageEntries,
+  prioritizeHands,
+  groupParticipants,
   DEFAULT_VIDEO_ASPECT_RATIO,
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
@@ -55,6 +57,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
   const {
     participantSide,
     compactNoVideo: compact,
+    groupPhotos,
     hideNonVideo,
     showInvitedTiles: showInvited,
     highlightActiveSpeaker: highlightActive,
@@ -79,7 +82,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
   const entries =
     state.status === 'connected'
       ? buildStageEntries(state.tiles, state.attendees, local, {
-          hideNonVideo,
+          hideNonVideo: hideNonVideo && state.tiles.length > 0,
           raisedHands: state.raisedHands,
           invitees: showInvited ? invitees : [],
         })
@@ -92,7 +95,11 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
     firstShare,
   );
   const grid = chosen === 'grid';
-  const { expanded, main, sidebar } = stageSections(entries, chosen, grid ? shares.map((e) => e.key) : []);
+  const { expanded, main, sidebar } = stageSections(
+    prioritizeHands(entries, state.raisedHands),
+    chosen,
+    grid ? shares.map((e) => e.key) : [],
+  );
   const before = React.useRef('');
   React.useEffect(() => {
     if (!chosen.startsWith('tile-')) before.current = chosen;
@@ -133,8 +140,9 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
   const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
   const large = !!expanded || (!grid && shares.length > 0);
+  const groups = groupParticipants(main, state.raisedHands, groupPhotos);
   const { rects, slot } = captionGrid(
-    main.map((entry) => (grid && !expanded && shares.length ? 1 : ratioOf(entry))),
+    groups.map((group) => ratioOf(group[0])),
     Math.max(1, mainWidth - 1),
     Math.max(1, mainHeight - 1),
     TILE_GAP,
@@ -218,29 +226,28 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       }}
     >
       {state.status === 'joining' && <Connecting />}
-      {state.status === 'connected' && hideNonVideo && entries.length === 0 && (
-        <p className="sbh-stage-status" role="status">
-          No cameras or screen shares to show. Camera-off participants are hidden.
-        </p>
-      )}
       {(main.length > 0 || captions) && (
         <div
           className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}
         >
           {captions && (
             <Captions
-              slot={
-                slot
-                  ? { left: slot.x, bottom: 'auto', top: slot.y, maxHeight: slot.height, width: slot.width }
-                  : { bottom: 8 }
-              }
+              slot={slot ? { left: slot.x, bottom: 0, maxHeight: slot.height, width: slot.width } : { bottom: 8 }}
             />
           )}
-          {rects.map((rect, index) => (
-            <div className="sbh-grid-cell" key={main[index].key} style={{ left: rect.x, top: rect.y }}>
-              {renderTile(main[index], rect.width, rect.height)}
-            </div>
-          ))}
+          {rects.map(({ x, y, width, height }, index) => {
+            const group = groups[index];
+            const size = Math.max(1, Math.floor((Math.min(width, height) - 6) / 2));
+            return (
+              <div className="sbh-grid-cell" key={group[0].key} style={{ left: x, top: y, width, height }}>
+                {group.length === 1 ? (
+                  renderTile(group[0], width, height)
+                ) : (
+                  <div className="sbh-photo-group">{group.map((entry) => renderTile(entry, size, size))}</div>
+                )}
+              </div>
+            );
+          })}
           {/* Room to scroll the last row out from behind the controls. */}
           {scrolls && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
         </div>

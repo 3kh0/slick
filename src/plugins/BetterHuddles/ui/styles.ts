@@ -368,6 +368,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-stage--left { flex-direction: row-reverse; }
 .sbh-main-grid { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .sbh-grid-cell { position: absolute; }
+.sbh-photo-group { width:100%;height:100%;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-content:center }
 .sbh-participant-strip { flex: none; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .sbh-participant-strip--horizontal { flex-direction: row; overflow-x: auto; overflow-y: hidden; align-items: center; }
 .sbh-share-expand { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; color: white; cursor: zoom-in; }
@@ -1265,9 +1266,9 @@ export const CALL_WINDOW_CSS = `
   color: #ffffff;
   font-size: 16px;
   line-height: 1.4;
-  pointer-events: none;overflow:hidden;justify-content:safe end;
+  pointer-events:none;overflow:hidden;justify-content:flex-end;max-height:min(28%,210px);
 }
-.sbh-cc-line { margin: 0; overflow-wrap: anywhere; }
+.sbh-cc-line { flex:none; margin: 0; overflow-wrap: anywhere; }
 .sbh-cc-line:not(:last-child) { opacity: 0.6; }
 .sbh-cc-name { margin-right: 6px; font-weight: 700; opacity: 0.7; pointer-events: auto; }
 .sbh-cc-name:hover { opacity: 1; text-decoration: underline; }

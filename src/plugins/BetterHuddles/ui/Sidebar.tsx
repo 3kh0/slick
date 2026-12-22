@@ -164,7 +164,9 @@ function MeetingNotes() {
 function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
   const { showSidebar, useInvitees } = useHuddleUi();
   const state = useCallState();
-  const people = callAttendees(state);
+  const people = callAttendees(state).toSorted(
+    (a, b) => Number(state.raisedHands.has(b.userId)) - Number(state.raisedHands.has(a.userId)),
+  );
   const invitees = useInvitees();
   return (
     <div className="sbh-people" role="region" aria-label="People">

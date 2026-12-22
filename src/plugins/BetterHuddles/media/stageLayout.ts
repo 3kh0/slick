@@ -140,6 +140,34 @@ export function fitGrid(
   return rects;
 }
 
+export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string>) {
+  if (!hands.size) return entries;
+  const rank = (e: StageEntry) =>
+    e.kind === 'video' && e.tile.isContent ? 0 : e.userId && hands.has(e.userId) ? 1 : 2;
+  return entries.toSorted((a, b) => rank(a) - rank(b));
+}
+
+export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<string>, compact: boolean) {
+  if (!compact || (entries.length < 4 && entries.every((e) => e.kind === 'photo'))) return entries.map((e) => [e]);
+  const groups: StageEntry[][] = [];
+  let photos: StageEntry[] = [];
+  const flush = () => {
+    if (photos.length) groups.push(photos);
+    photos = [];
+  };
+  for (const entry of entries) {
+    if (entry.kind === 'photo' && !hands.has(entry.userId)) {
+      photos.push(entry);
+      if (photos.length === 4) flush();
+    } else {
+      flush();
+      groups.push([entry]);
+    }
+  }
+  flush();
+  return groups;
+}
+
 export function sharingView(selection: string, shares: readonly { tileId: number }[], grid: boolean, first: boolean) {
   if (selection) return selection;
   if (grid) return 'grid';
@@ -180,23 +208,30 @@ export function captionGrid(
   maxHeight: number,
   reserve: boolean,
 ) {
-  const fit = (values: number[], h = height) =>
-    fitGrid(values, width, h, gap, { minTileHeight: minHeight, maxTileHeight: maxHeight });
-  if (!reserve) return { rects: fit(ratios), slot: null };
-  if (ratios.length > 1) {
-    const packed = fit([...ratios, 1.55]);
+  const fit = (values: number[], h = height, minimum = minHeight) =>
+    fitGrid(values, width, h, gap, { minTileHeight: minimum, maxTileHeight: maxHeight });
+  const full = fit(ratios);
+  if (!reserve) return { rects: full, slot: null };
+  const h = Math.min(152, Math.floor(height * 0.3));
+  const limit = Math.max(0, height - h - gap);
+  const below = { width: Math.min(485, width), height: h, x: 0, y: height - h };
+  const bottom = full.at(-1);
+  const shift = bottom ? Math.max(0, bottom.y + bottom.height - limit) : 0;
+  if (!bottom || shift <= full[0].y) {
+    return { rects: full.map((r) => ({ ...r, y: r.y - shift })), slot: below };
+  }
+  const above = fit(ratios, limit, 0);
+  if (full[0].y !== bottom.y) {
+    const packed = fit([...ratios, 1.4], height, 0);
     const last = packed.at(-1);
-    if (last && last.width >= 195 && last.height >= 112 && last.y + last.height <= height) {
+    if (last && last.width >= 190 && last.height >= 108 && last.height >= (above[0]?.height ?? 0)) {
       const first = packed.findIndex((r) => r.y === last.y);
-      const slot = { ...last, x: packed[first].x };
-      const rects = packed.slice(0, -1).map((r, i) => (i < first ? r : { ...r, x: r.x + last.width + gap }));
-      return { rects, slot };
+      if (first < ratios.length) {
+        const slot = { ...last, x: packed[first].x, height: height - last.y };
+        const rects = packed.slice(0, -1).map((r, i) => (i < first ? r : { ...r, x: r.x + last.width + gap }));
+        return { rects, slot };
+      }
     }
   }
-  const h = Math.min(136, Math.floor(height * 0.32));
-  const remaining = Math.max(0, height - h - gap);
-  return {
-    rects: fitGrid(ratios, width, remaining, gap, { minTileHeight: 0, maxTileHeight: maxHeight }),
-    slot: { width: Math.min(485, width), height: h, x: 0, y: height - h },
-  };
+  return { rects: above, slot: below };
 }

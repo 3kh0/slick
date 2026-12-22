@@ -150,7 +150,16 @@ export function StageTile({
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
 
-  const talking = speaking && !isScreenShare;
+  const [held, setHeld] = React.useState(false);
+  React.useEffect(() => {
+    if (speaking) {
+      setHeld(true);
+      return;
+    }
+    const timeout = setTimeout(() => setHeld(false), 450);
+    return () => clearTimeout(timeout);
+  }, [speaking]);
+  const talking = (speaking || held) && !muted && !isScreenShare;
   const hasFloor = activeSpeaker && !isScreenShare;
   const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 

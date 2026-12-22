@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   fitGrid,
+  groupParticipants,
+  prioritizeHands,
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
@@ -211,4 +213,62 @@ it('packs around the bottom left caption slot and never overlaps it', () => {
     }
   const { slot, rects } = captionGrid([1, 1, 1, 1, 1], 960, 600, 12, 160, 480, true);
   assert.ok(slot && rects.some((r) => r.y === slot.y && r.x > slot.x));
+});
+
+it('keeps people with a hand up ahead of cameras and out of compact photo groups', () => {
+  const entries = [video(1, 'A', true), video(2, 'B'), ...['C', 'D', 'E', 'F', 'G', 'H'].map(photo)];
+  const hands = new Set(['E']);
+  const ranked = prioritizeHands(entries, hands);
+  assert.deepEqual(
+    ranked.slice(0, 3).map((t) => t.userId),
+    ['A', 'E', 'B'],
+  );
+  const groups = groupParticipants(ranked, hands, true);
+  assert.deepEqual(
+    groups.map((g) => g.length),
+    [1, 1, 1, 4, 1],
+  );
+  assert.deepEqual(groups.flat(), ranked);
+  assert.equal(groupParticipants(entries, hands, false).length, entries.length);
+});
+
+it('keeps a small audio call full size until there is media to make room for', () => {
+  const pair = [photo('A'), photo('B')];
+  assert.equal(groupParticipants(pair, new Set(), true).length, 2);
+  assert.equal(groupParticipants([video(1, 'A', true), ...pair], new Set(), true).length, 2);
+});
+
+it('shifts one row only as much as required and keeps its original stream shapes', () => {
+  const ratios = [16 / 9, 1, 1];
+  const { rects, slot } = captionGrid(ratios, 1500, 600, 12, 160, 480, true);
+  assert.ok(slot);
+  assert.equal(rects[0].height, fitGrid(ratios, 1500, 600, 12)[0].height);
+  assert.equal(rects[0].height + rects[0].y, slot.y - 12);
+  assert.equal(slot.y + slot.height, 600);
+  assert.ok(rects[0].width > rects[1].width);
+});
+
+it('packs portrait, wide and square videos beside bottom-anchored captions', () => {
+  for (const [w, h] of [
+    [370, 420],
+    [820, 470],
+    [1024, 720],
+    [1400, 900],
+    [1920, 1080],
+  ]) {
+    for (const ratios of [
+      [9 / 16, 2.4, 1, 1, 1],
+      [16 / 9, 4 / 3, 9 / 16],
+      [1.5, 1.6, 1.78, 1, 1, 1, 1],
+      [2.8],
+      [1, 1],
+    ]) {
+      const { rects, slot } = captionGrid(ratios, w, h, 12, 160, 480, true);
+      assert.ok(slot);
+      assert.equal(slot.y + slot.height, h);
+      assert.equal(rects.length, ratios.length);
+      assertPacked([...rects, slot], w, h);
+      rects.forEach((r, i) => assert.equal(r.width, Math.floor(r.height * ratios[i])));
+    }
+  }
 });
