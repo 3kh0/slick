@@ -4,6 +4,7 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
+import { endedRoom, restartBudget } from './huddleRestart.ts';
 import type { Sticker } from './media/stickers.ts';
 import type { Reaction } from './media/peer.ts';
 import type {
@@ -53,6 +54,7 @@ export type CallStatus = 'idle' | 'joining' | 'connected' | 'failed';
 
 export interface CallState {
   status: CallStatus;
+  rejoining: boolean;
   channelId: string;
   roomId: string;
   muted: boolean;
@@ -113,11 +115,12 @@ export interface CallState {
 
 interface RoomsJoinResponse {
   call?: { call_id?: string; free_willy?: { meeting?: Record<string, unknown>; attendee?: Record<string, unknown> } };
-  huddle?: { id?: string };
+  huddle?: { id?: string; thread_root_ts?: string };
 }
 
 export const IDLE_CALL: CallState = {
   status: 'idle',
+  rejoining: false,
   channelId: '',
   roomId: '',
   muted: false,
@@ -204,7 +207,8 @@ export interface HuddleCallDeps {
   backgroundImages?: () => readonly BackgroundImage[];
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
-  /** Every caption result in the room, whether or not your captions are on (the transcript keeps the final ones). */
+  autoRejoin?: () => boolean;
+  onMeetingEnded?: () => void;
   allowMute?: (userId: string) => boolean;
   onMutedBy?: (userId: string) => void;
   onReaction?: (userId: string, reaction: Reaction) => void;
@@ -243,6 +247,8 @@ export function createHuddleCall({
   preferences: initialPreferences,
   backgroundImages = () => [],
   savePreferences = () => {},
+  autoRejoin = () => false,
+  onMeetingEnded = () => {},
   allowMute = () => false,
   onMutedBy,
   onReaction,
@@ -259,14 +265,11 @@ export function createHuddleCall({
   // What you want transcription for; one request covers them all.
   const transcriptionReasons = new Set<TranscriptionReason>();
   let transcriptionSync: Promise<void> = Promise.resolve();
-  // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
-  function toggleSticker(value: Sticker) {
-    const current = state.get();
-    if (current.status !== 'connected' || !media) return;
-    media.setSticker(current.stickers.get(current.localAttendeeId) === value ? null : value);
-  }
-
+  // Ignore late callbacks from a cancelled join or a previous room.
   let attempt = 0;
+  const canRestart = restartBudget();
+  let pendingEnd: { room: JoinedRoom; stopped: Promise<void>; timer: ReturnType<typeof setTimeout> } | null = null;
+
   let autoGain = true;
   let videoStats = false;
   let videoEpoch = 0;
@@ -378,8 +381,12 @@ export function createHuddleCall({
         onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
         onPing: (ms) =>
           isCurrent() && pings.update((samples) => [...samples.slice(1 - MAX_PING_SAMPLES), { at: Date.now(), ms }]),
-        onEnded: (reason) => {
+        onEnded: (reason, meetingEnded) => {
           if (!isCurrent()) return;
+          if (meetingEnded && joinedRoom) {
+            handleEnd(joinedRoom);
+            return;
+          }
           log.add('warn', `call ended by Chime: ${reason}`);
           attempt++;
           media = null;
@@ -392,6 +399,62 @@ export function createHuddleCall({
     });
   }
 
+  function clearPendingEnd() {
+    if (pendingEnd) clearTimeout(pendingEnd.timer);
+    pendingEnd = null;
+  }
+
+  function finishEnd() {
+    clearPendingEnd();
+    state.set(IDLE_CALL);
+    onMeetingEnded();
+  }
+
+  // Chime can stop before Slack publishes the room's final timestamps and thread.
+  function handleEnd(room: JoinedRoom, end?: NonNullable<ReturnType<typeof endedRoom>>) {
+    const current = state.get();
+    if (!pendingEnd) {
+      attempt++;
+      const session = media;
+      media = null;
+      joinedRoom = null;
+      transcriptionReasons.clear();
+      void releaseTranscription();
+      pings.set([]);
+      const stopped = session?.stop().catch((error) => log.add('warn', describeError(error))) ?? Promise.resolve();
+      pendingEnd = { room, stopped, timer: setTimeout(finishEnd, 5000) };
+    }
+    if (!autoRejoin() || end?.atLimit === false) return finishEnd();
+    if (!end?.atLimit || !end.threadTs) {
+      state.set({
+        ...IDLE_CALL,
+        status: 'joining',
+        rejoining: true,
+        channelId: room.channelId,
+        roomId: room.callId,
+        localUserId: room.team.userId,
+        muted: true,
+        multiDevice: current.multiDevice,
+      });
+      return;
+    }
+    if (!canRestart(room.callId)) return finishEnd();
+    const { stopped } = pendingEnd;
+    clearPendingEnd();
+    return join(
+      room.channelId,
+      { muted: true, multiDevice: current.multiDevice },
+      { room, threadTs: end.threadTs, stopped },
+    );
+  }
+
+  function roomEnded(value: unknown) {
+    const room = joinedRoom ?? pendingEnd?.room;
+    if (!room) return;
+    const end = endedRoom(value, room.callId, room.channelId);
+    if (end) return handleEnd(room, end);
+  }
+
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
   async function join(
     channelId: string,
@@ -400,25 +463,33 @@ export function createHuddleCall({
       cameraOn = false,
       multiDevice = false,
     }: { muted?: boolean; cameraOn?: boolean; multiDevice?: boolean } = {},
+    restart?: { room: JoinedRoom; threadTs: string; stopped: Promise<void> },
   ): Promise<void> {
     const current = state.get();
-    const busy = current.status === 'joining' || current.status === 'connected';
+    const busy = !restart && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
     if (busy) await leave();
     const thisAttempt = ++attempt;
     // Each attempt gets a fresh log, so what you copy is about this call.
-    log.clear();
+    if (!restart) log.clear();
     log.add(
       'info',
       `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
     );
     availableTiles = [];
-    state.set({ ...IDLE_CALL, status: 'joining', channelId, multiDevice });
+    state.set({
+      ...IDLE_CALL,
+      status: 'joining',
+      channelId,
+      multiDevice,
+      rejoining: !!restart,
+      ...(restart && { muted: true, localUserId: restart.room.team.userId, roomId: restart.room.callId }),
+    });
     pings.set([]);
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
     let room: JoinedRoom | null = null;
     try {
-      const candidates = teams();
+      const candidates = restart ? [restart.room.team] : teams();
       // Your photo while connecting; rooms.join confirms which team (and so which you) it was.
       if (candidates[0])
         state.update((joining) => ({ ...joining, localUserId: joining.localUserId || candidates[0].userId }));
@@ -426,13 +497,26 @@ export function createHuddleCall({
         'info',
         `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`,
       );
-      const joined = await joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
-        channel_id: channelId,
-        regions: preferredHuddleRegion(timeZone()),
-        // Without it, Slack moves the huddle off your other devices.
-        ...(multiDevice && { multidevice: true }),
-      });
-      const roomId = joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
+      const request = () =>
+        joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
+          channel_id: channelId,
+          ...(restart && { thread_ts: restart.threadTs }),
+          regions: preferredHuddleRegion(timeZone()),
+          // Without it, Slack moves the huddle off your other devices.
+          ...(multiDevice && { multidevice: true }),
+        });
+      let joined = await request();
+      const joinedId = () => joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
+      if (restart && joinedId() === restart.room.callId) {
+        if (thisAttempt !== attempt) return;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (thisAttempt !== attempt) return;
+        if (!autoRejoin()) return finishEnd();
+        joined = await request();
+      }
+      const roomId = joinedId();
+      if (restart && (!roomId || roomId === restart.room.callId))
+        throw new Error('Slack did not start a new huddle in this thread.');
       log.add('info', `rooms.join ok with team ${joined.team.id}: room ${roomId || '(no id)'}`);
       if (thisAttempt === attempt) state.update((joining) => ({ ...joining, localUserId: joined.team.userId }));
       const credentials = credentialsFrom(joined.result);
@@ -440,6 +524,11 @@ export function createHuddleCall({
       const attendeeId = typeof credentials.attendee.AttendeeId === 'string' ? credentials.attendee.AttendeeId : '';
       if (thisAttempt === attempt) state.update((joining) => ({ ...joining, localAttendeeId: attendeeId }));
       if (roomId && attendeeId) room = { team: joined.team, channelId, callId: roomId, attendeeId };
+      if (restart) {
+        const thread = joined.result.huddle?.thread_root_ts;
+        if (thread && thread !== restart.threadTs) throw new Error('Slack returned a huddle in a different thread.');
+        await restart.stopped;
+      }
       if (thisAttempt !== attempt) {
         if (room) await tellSlackWeLeft(room, 'user_initiated');
         return;
@@ -462,6 +551,7 @@ export function createHuddleCall({
       state.update((connecting) => ({
         ...connecting,
         status: 'connected',
+        rejoining: false,
         roomId,
         mediaRegion,
         muted,
@@ -508,6 +598,7 @@ export function createHuddleCall({
   /** Hangs up. `keepalive` is for page unload, so rooms.leave still reaches Slack. */
   async function leave({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     const room = joinedRoom;
+    clearPendingEnd();
     attempt++;
     const session = media;
     media = null;
@@ -530,6 +621,12 @@ export function createHuddleCall({
   /** Closes the "couldn't join" / "huddle ended" notice. */
   function dismiss(): void {
     if (state.get().status === 'failed') state.set(IDLE_CALL);
+  }
+
+  function toggleSticker(value: Sticker) {
+    const current = state.get();
+    if (current.status !== 'connected' || !media) return;
+    media.setSticker(current.stickers.get(current.localAttendeeId) === value ? null : value);
   }
 
   function toggleMute(): void {
@@ -697,6 +794,7 @@ export function createHuddleCall({
     /** This attempt's log, for the call window's "Copy logs". */
     log,
     join,
+    roomEnded,
     leave,
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,

@@ -108,7 +108,10 @@ function watchSpeakers(
 }
 
 /** Resolves when Chime reports audio started; rejects if it stops first or takes too long. */
-function waitForStart(audioVideo: AudioVideoFacade, onEndedAfterStart: (reason: string) => void): Promise<void> {
+function waitForStart(
+  audioVideo: AudioVideoFacade,
+  onEndedAfterStart: (reason: string, meetingEnded: boolean) => void,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let started = false;
     const timer = setTimeout(
@@ -128,7 +131,8 @@ function waitForStart(audioVideo: AudioVideoFacade, onEndedAfterStart: (reason: 
       },
       audioVideoDidStop: (status) => {
         clearTimeout(timer);
-        if (started) onEndedAfterStart(describeStatus(status));
+        if (started)
+          onEndedAfterStart(describeStatus(status), status.statusCode() === MeetingSessionStatusCode.MeetingEnded);
         else reject(new Error(describeStatus(status)));
       },
     };
@@ -279,9 +283,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
-    const started = waitForStart(audioVideo, (reason) => {
+    const started = waitForStart(audioVideo, (reason, meetingEnded) => {
+      if (stopped) return;
+      options.callbacks.onEnded(reason, meetingEnded);
       void stop();
-      options.callbacks.onEnded(reason);
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.
     if (options.startMuted) audioVideo.realtimeMuteLocalAudio();

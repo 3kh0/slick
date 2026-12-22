@@ -308,7 +308,7 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
   ) : connected ? (
     <TalkingTitle speakers={[...state.speaking]} count={callAttendees(state).length} />
   ) : (
-    <strong>Connecting…</strong>
+    <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
   );
   const face = <CardFace />;
   return (

@@ -36,7 +36,7 @@ function Connecting() {
           </span>
         )}
       </span>
-      <strong>Connecting…</strong>
+      <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
       <span>Huddle in {conversationLabel(state.channelId)}</span>
     </div>
   );

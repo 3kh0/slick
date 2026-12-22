@@ -1,5 +1,6 @@
 import { SlickPlugin } from '$slick';
 import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
+import { isHuddleEndModal } from './huddleRestart.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
@@ -92,7 +93,7 @@ const isReactDomClient = (exp: any): exp is ReactDomClient => {
 };
 
 export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['redux', 'members', 'channels', 'elements'] as const;
+  static readonly requiredAPIs = ['redux', 'members', 'channels', 'elements', 'rtm'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -344,6 +345,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = createHuddleCall({
       teams,
       createMedia: createMediaSession,
+      autoRejoin: () => this.config.autoRejoin,
+      onMeetingEnded: () => this.showMeetingEnded(),
       preferences: loadPreferences(localStorage),
       backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
@@ -356,6 +359,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });
     this.call = call;
+    for (const type of ['sh_room_leave', 'sh_room_update', 'ended_huddle_update']) {
+      this.api.rtm.on(type, (event) => void call.roomEnded(event.room ?? event.huddle));
+    }
+    this.api.redux.patchThunk(
+      'openModal',
+      (original) =>
+        (...args) =>
+          call.state.get().rejoining && isHuddleEndModal(args[0]) ? () => undefined : original(...args),
+    );
     this.huddleSettings.set({ ...this.config });
     call.setVideoStats(this.config.videoStats);
     void call.setAutoGain(this.config.autoGain);
@@ -507,6 +519,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!e.repeat && !this.registered) this.muteFromKey();
   };
   onSettingsChange(changed: string[]) {
+    if (changed.includes('autoRejoin') && !this.config.autoRejoin && this.call?.state.get().rejoining)
+      void this.call.leave();
     this.syncShortcut(this.call?.state.get().status === 'connected');
     this.huddleSettings.set({ ...this.config });
     if (changed.includes('showThemes') && this.config.showThemes)
@@ -601,7 +615,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
               : next.participants.length < previous.participants.length
                 ? 'UserLeft'
                 : '';
-      if (cue) void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
+      if (cue && !next.rejoining && !previous.rejoining)
+        void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
       if (next.status !== previous.status) {
         this.notify('');
         this.clearReactions();
@@ -639,6 +654,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       surface: this.callSurface.get(),
       inlineLayout: this.inlineLayout.get(),
     } as const;
+  }
+
+  private showMeetingEnded() {
+    const open = this.api.getExport<any>(
+      (e) =>
+        typeof e === 'function' &&
+        e.isThunkCreator &&
+        this.api.getValueSource(e).includes('p-huddle_error_modal__overlay'),
+    );
+    if (open) this.api.redux.getStore()?.dispatch(open({ errorCode: 'ChimeMeetingEnded', isJoinError: false }));
   }
 
   private watchPlacement(call: HuddleCall) {
@@ -1061,15 +1086,20 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');
     this.api.signal.addEventListener('abort', () => this.presentation?.dispose(), { once: true });
-    let previous = call.state.get().status;
+    let previous = call.state.get();
     this.unsubscribeCall = call.state.subscribe(() => {
-      const { status, roomId } = call.state.get();
+      const next = call.state.get();
+      const before = previous;
+      previous = next;
+      if (next.rejoining) return;
+      const { status, roomId } = next;
       const thread = this.thread.get();
-      if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
+      if (thread && before.rejoining && status === 'connected') this.thread.set({ ...thread, roomId });
+      else if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
       const page = this.sidebar.get();
       if (page && (status !== 'connected' || (page === 'chat' && !this.thread.get()))) this.sidebar.set(null);
       if (status === 'idle') this.presentation?.show('slack');
-      else if (previous === 'idle') {
+      else if (before.status === 'idle') {
         this.showForLayout();
         this.huddleLayout = null;
       }
@@ -1078,7 +1108,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.inlineLayout.set('page');
         this.presentation?.show('slack');
       }
-      previous = status;
     });
   }
 

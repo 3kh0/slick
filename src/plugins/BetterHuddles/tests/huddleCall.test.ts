@@ -28,6 +28,9 @@ interface FakeMedia extends MediaSession {
 function setup({
   joinResult = JSON.parse(JSON.stringify(JOINED)) as unknown,
   joinError,
+  autoRejoin,
+  onMeetingEnded,
+  restarts,
   mediaError,
   cameraError,
   leaveError,
@@ -41,6 +44,9 @@ function setup({
   allowMute?: (id: string) => boolean;
   onMutedBy?: (id: string) => void;
   images?: { id: string; url: string }[];
+  autoRejoin?: () => boolean;
+  onMeetingEnded?: () => void;
+  restarts?: unknown[];
   joinResult?: unknown;
   joinError?: Error;
   mediaError?: Error;
@@ -60,6 +66,8 @@ function setup({
   const holdPost: { method: string; release?: () => void } = { method: '' };
 
   const call = createHuddleCall({
+    autoRejoin,
+    onMeetingEnded,
     allowMute,
     onMutedBy,
     preferences: {
@@ -74,7 +82,7 @@ function setup({
     join: (async (_teams: TeamCredential[], method: string, params: Record<string, unknown>) => {
       posts.push({ team: TEAM.id, method, params });
       if (joinError) throw joinError;
-      return { result: joinResult, team: TEAM };
+      return { result: params.thread_ts && restarts ? restarts.shift() : joinResult, team: TEAM };
     }) as never,
     post: (async (
       team: TeamCredential,
@@ -138,6 +146,184 @@ function setup({
     mediaOptions: () => mediaOptions!,
   };
 }
+
+const ended = {
+  id: 'R123',
+  has_ended: true,
+  channels: ['C1'],
+  date_start: 1797031847,
+  date_end: 1797118085,
+  thread_root_ts: '1796945448.832659',
+};
+const replacement = { call: { ...JOINED.call, call_id: 'R456' } };
+
+describe('huddleCall 24-hour limit', () => {
+  for (const chimeFirst of [true, false]) {
+    const first = chimeFirst ? 'Chime' : 'Slack';
+    it('closes normally once with the setting off, even when ' + first + ' ends first', async () => {
+      let dialogs = 0;
+      const { call, callbacks, posts, medias } = setup({ onMeetingEnded: () => dialogs++ });
+      await call.join('C1');
+      if (chimeFirst) callbacks().onEnded('ended', true);
+      await call.roomEnded(ended);
+      callbacks().onEnded('ended', true);
+      await call.roomEnded(ended);
+      assert.equal(dialogs, 1);
+      assert.equal(call.state.get().status, 'idle');
+      assert.equal(medias[0].stopped, 1);
+      assert.deepEqual(
+        posts.map((x) => x.method),
+        ['rooms.join'],
+      );
+    });
+
+    it('restarts exactly once without an idle frame when ' + first + ' ends first', async (t) => {
+      t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: ended.date_end * 1000 });
+      let dialogs = 0;
+      const { call, posts, medias, callbacks, mediaOptions } = setup({
+        autoRejoin: () => true,
+        onMeetingEnded: () => dialogs++,
+        restarts: [replacement],
+      });
+      await call.join('C1', { multiDevice: true, cameraOn: true });
+      const previous = callbacks();
+      const seen = new Set<string>();
+      call.state.subscribe(() => seen.add(call.state.get().status));
+      if (chimeFirst) previous.onEnded('ended', true);
+      const started = call.roomEnded({ ...ended, date_end: 0 });
+      previous.onEnded('ended', true);
+      assert.equal(call.state.get().rejoining, true);
+      assert.equal(call.state.get().muted, true);
+      assert.equal(posts.length, 2);
+      await call.roomEnded(ended);
+      await started;
+      await call.roomEnded(ended);
+      t.mock.timers.tick(6000);
+      assert.deepEqual(seen, new Set(['joining', 'connected']));
+      assert.equal(dialogs, 0);
+      assert.equal(medias[0].stopped, 1);
+      assert.equal(medias.length, 2);
+      assert.equal(mediaOptions().startMuted, true);
+      assert.deepEqual(medias[1].camera, []);
+      assert.equal(call.state.get().rejoining, false);
+      assert.equal(call.state.get().roomId, 'R456');
+      assert.deepEqual(
+        posts.map((x) => x.method),
+        ['rooms.join', 'rooms.join'],
+      );
+      assert.deepEqual(posts[1].params, { ...posts[0].params, thread_ts: ended.thread_root_ts, multidevice: true });
+    });
+  }
+
+  it('ignores unrelated events, short huddles, voluntary leaves and removal', async () => {
+    const { call, callbacks, posts } = setup({ autoRejoin: () => true });
+    await call.join('C1');
+    for (const value of [
+      null,
+      {},
+      { ...ended, id: 'OTHER' },
+      { ...ended, has_ended: false },
+      { ...ended, channels: ['C2'] },
+    ]) {
+      await call.roomEnded(value);
+      assert.equal(call.state.get().status, 'connected');
+    }
+    await call.roomEnded({ ...ended, date_end: ended.date_start + 3600 });
+    assert.equal(call.state.get().status, 'idle');
+    await call.join('C1');
+    await call.leave();
+    await call.roomEnded(ended);
+    assert.equal(call.state.get().status, 'idle');
+    await call.join('C1');
+    callbacks().onEnded('Removed', false);
+    await call.roomEnded(ended);
+    assert.equal(call.state.get().status, 'failed');
+    assert.equal(posts.filter((x) => x.params.thread_ts).length, 0);
+  });
+
+  it('requires Slack confirmation and never falls back to a channel huddle', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let dialogs = 0;
+    const { call, callbacks, posts } = setup({ autoRejoin: () => true, onMeetingEnded: () => dialogs++ });
+    await call.join('C1');
+    callbacks().onEnded('ended', true);
+    await call.roomEnded({ ...ended, thread_root_ts: '0.000' });
+    assert.equal(call.state.get().rejoining, true);
+    t.mock.timers.tick(5001);
+    await call.roomEnded(ended);
+    assert.equal(dialogs, 1);
+    assert.equal(call.state.get().status, 'idle');
+    assert.equal(posts.length, 1);
+  });
+
+  it('cancels the pending restart on leave before confirmation', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let dialogs = 0;
+    const { call, callbacks, posts } = setup({ autoRejoin: () => true, onMeetingEnded: () => dialogs++ });
+    await call.join('C1');
+    callbacks().onEnded('ended', true);
+    await call.leave();
+    t.mock.timers.tick(6000);
+    await call.roomEnded(ended);
+    assert.equal(dialogs, 0);
+    assert.equal(posts.length, 1);
+    assert.equal(call.state.get().status, 'idle');
+  });
+
+  for (const outcome of ['success', 'old room', 'leave', 'disable']) {
+    it('bounds the retry when Slack initially returns the expired room: ' + outcome, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      let enabled = true;
+      const { call, posts } = setup({
+        autoRejoin: () => enabled,
+        restarts: [JOINED, outcome === 'old room' ? JOINED : replacement],
+      });
+      await call.join('C1');
+      const restarting = call.roomEnded(ended);
+      await Promise.resolve();
+      t.mock.timers.tick(999);
+      assert.equal(posts.length, 2);
+      if (outcome === 'leave') await call.leave();
+      if (outcome === 'disable') enabled = false;
+      t.mock.timers.tick(1);
+      await restarting;
+      const retry = outcome === 'success' || outcome === 'old room';
+      assert.equal(posts.length, retry ? 3 : 2);
+      if (retry) assert.deepEqual(posts[1], posts[2]);
+      assert.equal(
+        call.state.get().status,
+        outcome === 'success' ? 'connected' : outcome === 'old room' ? 'failed' : 'idle',
+      );
+    });
+  }
+  it('leaves before starting media if Slack returns a different thread', async () => {
+    const { call, posts, medias } = setup({
+      autoRejoin: () => true,
+      restarts: [{ ...replacement, huddle: { thread_root_ts: '123.456' } }],
+    });
+    await call.join('C1');
+    await call.roomEnded(ended);
+    assert.equal(medias.length, 1);
+    assert.equal(call.state.get().status, 'failed');
+    assert.equal(posts.at(-1)?.method, 'rooms.leave');
+    assert.equal(posts.at(-1)?.params.call_id, 'R456');
+  });
+
+  it('cleans up the new attendee if the user cancels while connecting', async () => {
+    const { call, posts, medias, release, holdMedia } = setup({ autoRejoin: () => true, restarts: [replacement] });
+    await call.join('C1');
+    holdMedia.enabled = true;
+    const restarting = call.roomEnded(ended);
+    await new Promise((resolve) => setImmediate(resolve));
+    await call.leave();
+    release();
+    await restarting;
+    assert.equal(call.state.get().status, 'idle');
+    assert.equal(medias[1].stopped, 1);
+    assert.equal(posts.at(-1)?.method, 'rooms.leave');
+    assert.equal(posts.at(-1)?.params.call_id, 'R456');
+  });
+});
 
 describe('huddleCall raised hands', () => {
   it('toggles your hand only while connected and clears it when leaving', async () => {

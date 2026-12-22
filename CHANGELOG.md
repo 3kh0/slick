@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles can automatically rejoin muted in the same thread when a huddle reaches 24 hours.
 - BetterHuddles gives the effect editor its own sidebar and a shortcut back to Video settings.
 - BetterHuddles opens More below compact picture-in-picture controls and hides the duplicate sidebar card.
 - BetterHuddles adds a Stickers button and lets you Shift-click to send several reactions from the toolbar.

@@ -27,6 +27,12 @@ function fixture() {
 }
 
 describe('findHuddleThread', () => {
+  it('uses the original thread root when a huddle restarts', async () => {
+    const f = fixture();
+    f.dependencies.getRoom = async () => ({ thread_root_ts: '123.456', channels: ['C1'] });
+    assert.deepEqual(await findHuddleThread(f.dependencies), { channelId: 'C1', threadTs: '123.456', roomId: 'R1' });
+  });
+
   it('uses Slack’s cached huddle thread without an API call', async () => {
     const f = fixture();
     f.dependencies.getCachedThread = () => ({ channelId: 'D2', ts: '1234567890.000002' });

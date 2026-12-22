@@ -139,7 +139,7 @@ function useCallMeta(): string {
   const state = useCallState();
   const now = useNow(DURATION_TICK_MS, state.status === 'connected');
   if (state.status === 'failed') return 'Not connected';
-  if (state.status !== 'connected') return 'Connecting…';
+  if (state.status !== 'connected') return state.rejoining ? 'Rejoining…' : 'Connecting…';
   if (state.reconnecting) return 'Reconnecting…';
   return `${peopleCountLabel(callAttendees(state).length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
 }

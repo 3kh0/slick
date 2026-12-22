@@ -68,6 +68,7 @@ export const settings = {
   showGifs: pin('Show GIFs from GIPHY', true),
   allowMute: pin('Allow other participants to mute me', true),
   showMuter: pin('Show who muted me'),
+  autoRejoin: pin('Automatically rejoin at the 24-hour limit'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   globalMute: pin('Mute and unmute while Slack is in the background'),
   muteShortcut: {
