@@ -1,6 +1,6 @@
 {
   "name": "i hate myself",
-  "description": "graphic design is my passion",
+  "description": "graphic design is my passion (photosensitivity warning: bright colors and fast-moving patterns)",
   "palette": {
     "aubergine": {
       "0": "255,0,204",
@@ -166,7 +166,10 @@
     "@keyframes slick-i-hate-myself-scroll { from { --slick-i-hate-myself-position: calc(0px - var(--slick-i-hate-myself-period)); } to { --slick-i-hate-myself-position: 0px; } }",
     ".p-theme_background { --slick-i-hate-myself-period: calc(60px / sin(135deg)); background-position-x: var(--slick-i-hate-myself-position) !important; background-size: calc(100% + var(--slick-i-hate-myself-period)) 100% !important; }",
     ".p-view_contents--sidebar { --slick-i-hate-myself-period: calc(114px / cos(18deg)); background-position-y: var(--slick-i-hate-myself-position) !important; background-size: 100% calc(100% + var(--slick-i-hate-myself-period)) !important; }",
-    ".p-theme_background,.p-view_contents--sidebar{background-repeat:no-repeat !important;animation:slick-i-hate-myself-scroll var(--slick-theme-animation-duration) linear infinite;}"
+    "body::before { --slick-i-hate-myself-period: 28px; background-position: var(--slick-i-hate-myself-position) var(--slick-i-hate-myself-position); }",
+    ".p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page { --slick-i-hate-myself-period: 29px; background-position-y: var(--slick-i-hate-myself-position) !important; background-size: 100% calc(100% + var(--slick-i-hate-myself-period)) !important; }",
+    ".p-theme_background,.p-view_contents--sidebar,.p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page { background-repeat: no-repeat !important; }",
+    "body::before,.p-theme_background,.p-view_contents--sidebar,.p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page { animation: slick-i-hate-myself-scroll var(--slick-theme-animation-duration) linear infinite; }"
   ],
   "css": [
     "body{font-family:Papyrus,\"Comic Sans MS\",\"Chalkboard SE\",fantasy !important;font-size:17px !important;}",
