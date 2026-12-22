@@ -8,6 +8,7 @@ export const PLUGINS = [
   'BetterBlock',
   'BetterGifs',
   'BetterHuddles',
+  'BetterMentions',
   'BetterMessageMenu',
   'BetterTypingIndicator',
   'CallTimer',
