@@ -606,7 +606,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-pill strong { font-weight: 700; }
 .sbh-pill-pronouns { flex-shrink: 1000; }
 .sbh-pill-invite { flex: none; opacity: 0.7; }
-.sbh-tile--invited > .sbh-photo, .sbh-tile--invited > .sbh-initial { opacity: 0.4; }
+.sbh-tile--invited > .sbh-photo-link { opacity: 0.4; }
 .sbh-pill-muted { display: grid; color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .sbh-bars i {
@@ -1102,6 +1102,12 @@ export const CALL_WINDOW_CSS = `
 .sbh-tx-name:hover { text-decoration: underline; }
 .sbh-tx-head .sbh-tx-name { overflow: hidden; font-size: 15px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
 .sbh-tx-event .sbh-tx-name { font-weight: 700; }
+.sbh-person-profile { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; text-align: left; }
+.sbh-profile-link.sbh-photo-link { display: block; width: 100%; height: 100%; outline-offset: -3px; }
+.sbh-photo-link ~ .sbh-caption { pointer-events: none; }
+.sbh-pill .sbh-profile-link { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sbh-person-profile:hover strong, .sbh-pill .sbh-profile-link:hover, .sbh-speaker-name:hover { text-decoration: underline; }
+.sbh-mini-profile, .sbh-card-profile { display: flex; }
 .sbh-tx-gutter > .sbh-profile-link { display: flex; border-radius: 22%; }
 .sbh-captions-saved {
   display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 4px 4px 4px 10px; border-radius: 8px;

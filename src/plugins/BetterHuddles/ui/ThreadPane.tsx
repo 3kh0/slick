@@ -150,6 +150,7 @@ export function ThreadChat() {
     useReplyCount,
     markThreadSeen,
     showSidebar,
+    showProfile,
     showThreadInSlack,
     getSlackThread,
     document: uiDocument,
@@ -164,8 +165,27 @@ export function ThreadChat() {
   const SlackThread = getSlackThread();
   if (!thread || !SlackThread) return null;
   const Boundary = sidebarBoundary();
+  // The embedded thread has no profile pane of its own.
+  const openMember = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    const sender =
+      target.closest('[data-message-sender]') ??
+      target
+        .closest('.c-message_kit__avatar')
+        ?.closest('.c-message_kit__gutter')
+        ?.querySelector('[data-message-sender]');
+    const id =
+      sender?.getAttribute('data-message-sender') ??
+      target.closest('a[data-member-id]')?.getAttribute('data-member-id');
+    if (!id || !/^[UW][A-Z0-9]+$/.test(id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showProfile(id);
+  };
   return (
-    <div ref={pane} className="sbh-thread" aria-label="Huddle chat" role="region">
+    <div ref={pane} className="sbh-thread" aria-label="Huddle chat" role="region" onClickCapture={openMember}>
       <button
         type="button"
         className="sbh-thread-close"

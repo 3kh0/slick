@@ -8,6 +8,7 @@ import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stage
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
 import { stickers, type Sticker } from '../media/stickers.ts';
+import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 
 interface VideoTileProps {
@@ -47,6 +48,7 @@ function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
 }
 
 interface NamePillProps {
+  userId: string | null;
   name: string;
   pronouns: string;
   speaking: boolean;
@@ -57,7 +59,8 @@ interface NamePillProps {
 }
 
 /** "▮▮▮ Sofia Egan (they/them)"; bars animate while they talk. */
-function NamePill({ name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
+function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
+  const title = screenShare ? `${name}'s screen` : name;
   let indicator: React.ReactNode = null;
   if (invite) indicator = <Icon name="user-plus" size={14} />;
   else if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
@@ -79,7 +82,15 @@ function NamePill({ name, pronouns, speaking, muted, screenShare, invite }: Name
   return (
     <span className="sbh-pill" title={pronouns ? `${name} ${pronouns}` : name}>
       {indicator}
-      <strong>{screenShare ? `${name}'s screen` : name}</strong>
+      <strong>
+        {userId ? (
+          <ProfileLink userId={userId} label={`${name}’s profile`}>
+            {title}
+          </ProfileLink>
+        ) : (
+          title
+        )}
+      </strong>
       {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
       {invite && <span className="sbh-pill-invite">{invite}</span>}
     </span>
@@ -168,7 +179,7 @@ export function StageTile({
   } else {
     // No photo: the person's colour fills the whole tile, like a photo would, with initials sized to it.
     media = (
-      <div
+      <span
         className="sbh-initial"
         aria-hidden="true"
         style={{
@@ -177,7 +188,7 @@ export function StageTile({
         }}
       >
         {avatarInitials(label.name)}
-      </div>
+      </span>
     );
   }
 
@@ -186,7 +197,13 @@ export function StageTile({
       className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
-      {media}
+      {entry.kind === 'video' ? (
+        media
+      ) : (
+        <ProfileLink userId={entry.userId} className="sbh-photo-link" label={`${label.name}’s profile`}>
+          {media}
+        </ProfileLink>
+      )}
       {entry.kind === 'video' && onToggleExpanded && (
         <button
           type="button"
@@ -222,6 +239,7 @@ export function StageTile({
           </span>
         )}
         <NamePill
+          userId={entry.kind === 'video' ? entry.userId : null}
           name={label.name}
           pronouns={label.pronouns}
           speaking={talking}

@@ -19,6 +19,7 @@ import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
 import type { CallDialogs } from './dialogs.ts';
 import { cardFace, miniView } from './featured.ts';
+import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
 import { useTileVideo } from './useTileVideo.ts';
@@ -99,10 +100,10 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-function CardFace() {
+function CardFace({ link }: { link: boolean }) {
   const { userId, speaking, camera } = cardFace(useCallState());
   const mirrorOwn = useMirrorOwnVideo();
-  return (
+  const face = (
     <span className="sbh-card-face">
       <Avatar userId={userId} size={32} speaking={speaking} />
       {camera && (
@@ -111,6 +112,13 @@ function CardFace() {
         </span>
       )}
     </span>
+  );
+  return link && userId ? (
+    <ProfileLink className="sbh-card-profile" userId={userId} label="Open speaker profile">
+      {face}
+    </ProfileLink>
+  ) : (
+    face
   );
 }
 
@@ -133,13 +141,15 @@ function MiniCell({ entry, you, speaking, muted, mirrorOwn, avatarSize }: MiniCe
       {entry.kind === 'video' ? (
         <StreamVideo tile={entry.tile} mirrored={entry.tile.isLocal && !share && mirrorOwn} />
       ) : (
-        <Avatar userId={entry.userId} size={avatarSize} speaking={false} />
+        <ProfileLink className="sbh-mini-profile" userId={entry.userId} label="Open profile">
+          <Avatar userId={entry.userId} size={avatarSize} speaking={false} />
+        </ProfileLink>
       )}
       {entry.userId && (
-        <span className="sbh-speaker-name">
+        <ProfileLink userId={entry.userId} className="sbh-speaker-name">
           {share ? <Icon name="monitor-up" size={14} /> : muted && <Icon name="mic-off" size={12} />}
           <SpeakerName userId={entry.userId} you={you} />
-        </span>
+        </ProfileLink>
       )}
     </div>
   );
@@ -291,7 +301,7 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
   ) : (
     <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
   );
-  const face = <CardFace />;
+  const face = <CardFace link={!onToggle} />;
   return (
     <>
       <div

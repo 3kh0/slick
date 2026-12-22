@@ -5,6 +5,7 @@ import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from
 import { CaptionsPage } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
+import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { sidebarBoundary, ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
@@ -28,14 +29,16 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
   const speaking = state.speakingAttendees.has(attendeeId) && !muted;
   return (
     <li className={`sbh-person${speaking ? ' sbh-person--speaking' : ''}`}>
-      <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
-      <span className="sbh-person-name">
-        <strong>
-          {name}
-          {you ? ' (you)' : userId === state.localUserId && ' (you, another device)'}
-        </strong>
-        {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
-      </span>
+      <ProfileLink userId={userId} className="sbh-person-profile" label={`${name}’s profile`}>
+        <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
+        <span className="sbh-person-name">
+          <strong>
+            {name}
+            {you ? ' (you)' : userId === state.localUserId && ' (you, another device)'}
+          </strong>
+          {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
+        </span>
+      </ProfileLink>
       <span className="sbh-person-status">
         {sticker && (
           <span
@@ -83,11 +86,13 @@ function Invitee({ invitee: { userId, status } }: { invitee: PendingInvitee }) {
   const pronouns = memberPronouns(member);
   return (
     <li className="sbh-person sbh-person--invited">
-      <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
-      <span className="sbh-person-name">
-        <strong>{name}</strong>
-        {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
-      </span>
+      <ProfileLink userId={userId} className="sbh-person-profile" label={`${name}’s profile`}>
+        <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
+        <span className="sbh-person-name">
+          <strong>{name}</strong>
+          {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
+        </span>
+      </ProfileLink>
       <span className="sbh-person-status sbh-person-invite">
         {status === 'joining-soon' ? 'Joining soon' : 'Invited'}
       </span>

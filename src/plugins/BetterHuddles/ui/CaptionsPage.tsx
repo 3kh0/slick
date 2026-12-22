@@ -1,3 +1,4 @@
+import { ProfileLink, InSlackScope } from './ProfileLink.tsx';
 import { captionLines, partialWords } from '../captions.ts';
 import {
   eventParts,
@@ -79,50 +80,6 @@ function Line({ line, query, first }: { line: TranscriptLine; query: string; fir
 }
 
 type SpeakerRow = Extract<TranscriptRow, { kind: 'speaker' }>;
-
-// Slack's hover card crashes outside its store, so only links inside InSlackScope get it.
-let inScope: React.Context<boolean> | undefined;
-const InScope = () => (inScope ??= React.createContext(false));
-
-/** A name or photo that opens the person's profile in Slack, like a message's sender. */
-export function ProfileLink({
-  userId,
-  className = '',
-  label,
-  children,
-}: {
-  userId: string;
-  className?: string;
-  label?: string;
-  children: React.ReactNode;
-}) {
-  const { showProfile, getProfileHover } = useHuddleUi();
-  const hover = React.useContext(InScope()) ? getProfileHover() : null;
-  const link = (
-    <button
-      type="button"
-      className={`sbh-profile-link ${className}`}
-      aria-label={label}
-      onClick={() => showProfile(userId)}
-    >
-      {children}
-    </button>
-  );
-  return hover ? <hover.Trigger memberId={userId}>{link}</hover.Trigger> : link;
-}
-
-/** Slack's hover cards need its store and window around them. */
-function InSlackScope({ children }: { children: React.ReactNode }) {
-  const { getProfileHover, document: uiDocument } = useHuddleUi();
-  const Scope = getProfileHover()?.Scope;
-  if (!Scope) return <>{children}</>;
-  const Provider = InScope().Provider;
-  return (
-    <Scope view={uiDocument.defaultView!}>
-      <Provider value>{children}</Provider>
-    </Scope>
-  );
-}
 
 function SpeakerGroupView({ row, query }: GroupProps) {
   const { useMember } = useHuddleUi();

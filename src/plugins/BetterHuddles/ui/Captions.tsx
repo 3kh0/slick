@@ -1,7 +1,7 @@
 import { overlayLines, type CaptionLine } from '../captions.ts';
 import { memberDisplayName } from './callText.ts';
 import { CaptionText } from './CaptionText.tsx';
-import { ProfileLink } from './CaptionsPage.tsx';
+import { ProfileLink } from './ProfileLink.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 
 function CaptionLineView({ line }: { line: CaptionLine }) {
