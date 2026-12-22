@@ -8,7 +8,7 @@ export const style = `
   border:1px solid var(--line);
   border-radius:10px;
   max-width:620px;
-  margin:6px 18px 8px 64px;
+  margin:6px 0 4px;
   container-type:inline-size;
   font-size:14px;
   font-weight:400;
@@ -16,7 +16,6 @@ export const style = `
   white-space:normal;
   overflow-wrap:anywhere;
 }
-.p-threads_view .slick-bm, .p-threads_flexpane .slick-bm, .c-message_list--compact .slick-bm {margin-left:16px}
 .slick-bm button {
   display:inline-flex; align-items:center; justify-content:center; gap:6px;
   background:none; border:0; border-radius:6px; color:inherit; cursor:pointer;

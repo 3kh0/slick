@@ -56,10 +56,14 @@ function fixture() {
   let send!: (args: SlackMessage) => () => Promise<unknown>;
   let response: unknown = { message, ts: message.ts };
   const channel = { is_private: false, name: 'testing' };
+  const patches = new Map<string, (original: string) => (props: object) => any>();
   const api = {
     signal: signal.signal,
     setStyle() {},
-    patchComponent() {},
+    react: { createContext: () => ({ Provider: 'NoticeProvider' }) },
+    patchComponent(name: string, patch: (original: string) => (props: object) => any) {
+      patches.set(name, patch);
+    },
     rtm: { on() {} },
     modal: { confirm: () => confirm },
     userAPI: (method: string, args: object) => calls.push([method, args]),
@@ -98,6 +102,7 @@ function fixture() {
   plugin.start();
   return {
     plugin,
+    render: (name: string, props: object) => patches.get(name)!(name)(props),
     api,
     signal,
     channel,
@@ -114,6 +119,45 @@ function fixture() {
     notice: (): Notice => plugin.notices.get('C1:' + message.ts),
   };
 }
+
+test('removes matched rows from the channel list and puts the card inside the sending message', async (t) => {
+  const f = fixture();
+  const prev = (globalThis as any).React;
+  let context: Notice | undefined;
+  (globalThis as any).React = {
+    createElement: (type: string, props: object, ...children: unknown[]) => ({ type, props, children }),
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
+    useMemo: (read: () => unknown) => read(),
+    useEffect: () => {},
+    useContext: () => context,
+  };
+  t.after(() => {
+    (globalThis as any).React = prev;
+  });
+  const timestamps = [message.ts, prompt.ts, reply.ts, '1797912407.000000'];
+  const list = (channelId: string) => f.render('BaseMessageList', { channelId, timestamps }).props.timestamps;
+  await f.send();
+  assert.equal(list('C1'), timestamps);
+  f.plugin.observe(prompt);
+  f.plugin.observe(reply);
+  assert.deepEqual(list('C1'), [message.ts, timestamps[3]]);
+  assert.equal(list('C2'), timestamps);
+  assert.equal(f.render('Blocks', { msg: message }).type, 'Blocks');
+  for (const row of ['MessageWrapper', 'ThreadRootGeneric', 'ThreadReplyGeneric']) {
+    const wrapper = f.render(row, { msg: message });
+    assert.equal(wrapper.children.length, 1);
+    context = wrapper.props.value;
+    assert.equal(f.render('Blocks', { msg: reply }).type, 'Blocks');
+    const body = f.render('Blocks', { msg: message });
+    assert.equal(body.children[0].type, 'Blocks');
+    assert.equal(body.children[1].props.notice, f.notice());
+  }
+  f.render('Blocks', { msg: message }).children[1].props.dismiss();
+  assert.equal(f.render('MessageWrapper', { msg: message }).props.value, undefined);
+  assert.deepEqual(list('C1'), [message.ts, timestamps[3]]);
+  f.plugin.stop();
+  assert.equal(list('C1'), timestamps);
+});
 
 test('resolves paginated groups, deduplicates people and ignores unknown membership', async () => {
   const f = fixture();

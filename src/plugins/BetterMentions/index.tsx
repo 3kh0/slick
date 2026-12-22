@@ -5,6 +5,7 @@ import * as meta from './meta.ts';
 import { style } from './style.ts';
 
 type Row = { msg?: SlackMessage; channelId?: string; ts?: string };
+type List = { channelId?: string; timestamps?: string[]; ref?: React.Ref<unknown> };
 type Response = { message?: SlackMessage; ts?: string; ok?: boolean };
 const key = ({ channel, ts }: SlackMessage) => `${channel}:${ts}`;
 
@@ -16,6 +17,7 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     'members',
     'messages',
     'modal',
+    'react',
     'redux',
     'rtm',
   ] as const;
@@ -66,6 +68,26 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
     this.api.rtm.on('message', (msg) => {
       if (msg.is_ephemeral) this.observe(msg);
     });
+    this.patchTimeline();
+    this.patchRows();
+  }
+
+  private patchTimeline() {
+    // A null message still leaves a focusable, zero-height item in Slack's virtual list.
+    this.api.patchComponent<List>('BaseMessageList', (Original) => (props) => {
+      const { channelId, timestamps } = props;
+      const size = React.useSyncExternalStore(this.subscribe, () => this.hidden.size);
+      const visible = React.useMemo(() => {
+        if (!size || !channelId || !Array.isArray(timestamps)) return timestamps;
+        const kept = timestamps.filter((ts) => !this.hidden.has(key({ channel: channelId, ts })));
+        return kept.length === timestamps.length ? timestamps : kept;
+      }, [channelId, timestamps, size]);
+      return <Original {...props} timestamps={visible} />;
+    });
+  }
+
+  private patchRows() {
+    const NoticeContext = this.api.react.createContext<Notice | undefined>(undefined);
     for (const name of ['MessageWrapper', 'ThreadReplyGeneric', 'ThreadRootGeneric']) {
       this.api.patchComponent<Row>(name, (Original) => (props) => {
         const { msg } = props;
@@ -77,27 +99,36 @@ export default class BetterMentions extends SlickPlugin<typeof meta.settings> {
           if (msg?.is_ephemeral) this.observe(msg);
         }, [msg]);
         if (notice === null) return null;
-        if (!notice) return <Original {...props} />;
         return (
-          <>
+          <NoticeContext.Provider value={notice}>
             <Original {...props} />
-            <Card
-              key={id}
-              api={this.api}
-              notice={notice}
-              expandMissing={this.config.expandMissing}
-              expandAway={this.config.expandAway}
-              dismiss={() => {
-                this.dismissed.add(id);
-                this.refresh();
-              }}
-              invite={(people) => void this.act(notice, people)}
-              notify={() => void this.act(notice)}
-            />
-          </>
+          </NoticeContext.Provider>
         );
       });
     }
+    this.api.patchComponent<Row>('Blocks', (Original) => (props) => {
+      const notice = React.useContext(NoticeContext);
+      if (!notice || props.msg?.ts !== notice.ts) return <Original {...props} />;
+      const id = key(notice);
+      return (
+        <>
+          <Original {...props} />
+          <Card
+            key={id}
+            api={this.api}
+            notice={notice}
+            expandMissing={this.config.expandMissing}
+            expandAway={this.config.expandAway}
+            dismiss={() => {
+              this.dismissed.add(id);
+              this.refresh();
+            }}
+            invite={(people) => void this.act(notice, people)}
+            notify={() => void this.act(notice)}
+          />
+        </>
+      );
+    });
   }
 
   stop() {
