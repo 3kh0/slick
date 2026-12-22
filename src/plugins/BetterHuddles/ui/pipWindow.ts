@@ -3,11 +3,11 @@
 // above other apps.
 
 import {
-  expandedPipSize,
+  pipSize,
   initialPipRect,
   parsePipMemory,
-  PIP_CARD_SIZE,
-  PIP_MIN_EXPANDED,
+  PIP_MIN_SIZE,
+  PIP_MENU_HEIGHT,
   resizePipRect,
   type PipMemory,
   type Size,
@@ -19,7 +19,7 @@ const READY_ATTEMPTS = 40;
 const READY_DELAY_MS = 25;
 
 /** Desktop only: floats the window and applies `bounds`; false when the main half can't find it. */
-export type FloatPip = (frameName: string, bounds: WindowRect, minimum: Size, resizable: boolean) => Promise<boolean>;
+export type FloatPip = (frameName: string, bounds: WindowRect, minimum: Size) => Promise<boolean>;
 
 type ScreenWithOrigin = Screen & { availLeft?: number; availTop?: number };
 
@@ -33,7 +33,13 @@ function screenArea(view: Window): WindowRect {
   };
 }
 
-export function createPipWindow({ storage, float }: { storage: Storage; float?: FloatPip }) {
+export function createPipWindow({
+  storage,
+  float,
+}: {
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  float?: FloatPip;
+}) {
   function memory(): PipMemory | null {
     try {
       return parsePipMemory(JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null'));
@@ -42,23 +48,25 @@ export function createPipWindow({ storage, float }: { storage: Storage; float?: 
     }
   }
 
-  function fit(view: Window, expanded: boolean, attempt = 0) {
+  function fit(view: Window, forMenu: boolean, attempt = 0) {
     if (view.closed) return;
     // A window that was just opened reports zero sizes for a moment.
     if (!view.innerWidth || !view.innerHeight || !view.outerWidth || !view.outerHeight || !view.screen.availWidth) {
-      if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, expanded, attempt + 1), READY_DELAY_MS);
+      if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, forMenu, attempt + 1), READY_DELAY_MS);
       return;
     }
     const chrome = { width: view.outerWidth - view.innerWidth, height: view.outerHeight - view.innerHeight };
     const outer = (size: Size) => ({ width: size.width + chrome.width, height: size.height + chrome.height });
     const current = { left: view.screenX, top: view.screenY, width: view.outerWidth, height: view.outerHeight };
-    const rect = resizePipRect(current, outer(expanded ? expandedPipSize(memory()) : PIP_CARD_SIZE), screenArea(view));
+    const size = pipSize(memory());
+    const target = forMenu ? { width: view.innerWidth, height: Math.max(view.innerHeight, PIP_MENU_HEIGHT) } : size;
+    const rect = resizePipRect(current, outer(target), screenArea(view));
     const inPage = () => {
       view.resizeTo(rect.width, rect.height);
       view.moveTo(rect.left, rect.top);
     };
     if (!float) return inPage();
-    float(view.name, rect, outer(expanded ? PIP_MIN_EXPANDED : PIP_CARD_SIZE), expanded).then(
+    float(view.name, rect, outer(PIP_MIN_SIZE)).then(
       (found) => found || inPage(),
       (error) => {
         console.warn('[slick] [Better Huddles] the picture-in-picture window could not float:', error);
@@ -79,9 +87,9 @@ export function createPipWindow({ storage, float }: { storage: Storage; float?: 
 
     fit,
 
-    remember(view: Window, expanded: boolean) {
-      if (view.closed) return;
-      const size = expanded ? { width: view.innerWidth, height: view.innerHeight } : expandedPipSize(memory());
+    remember(view: Window) {
+      if (view.closed || !view.innerWidth || !view.innerHeight) return;
+      const size = { width: view.innerWidth, height: view.innerHeight };
       try {
         storage.setItem(
           STORAGE_KEY,

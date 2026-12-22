@@ -574,19 +574,20 @@ function LeaveButton() {
 }
 
 interface MoreMenuProps extends ControlsProps {
-  onOpen?: () => void;
+  onMenuChange?: (open: boolean) => void;
   specs: Record<ToolbarButton, ControlSpec>;
   keys: ToolbarButton[];
   /** The huddle card's square buttons rather than the toolbar's round ones. */
   card?: boolean;
 }
 
-export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onOpen }: MoreMenuProps) {
+export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, onMenuChange }: MoreMenuProps) {
   const [picker, setPicker] = React.useState<ToolbarButton | null>(null);
   const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
   const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
 
   const { open, setOpen, ref } = usePopover();
+  React.useLayoutEffect(() => onMenuChange?.(open), [open, onMenuChange]);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
@@ -604,7 +605,6 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
         aria-expanded={open}
         onClick={() => {
           setPicker(null);
-          if (!open) onOpen?.();
           setOpen(!open);
         }}
       >

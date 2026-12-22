@@ -13,9 +13,10 @@ export interface WindowRect extends Size {
 
 /** The huddle card on its own: who's talking, and a row of controls. */
 export const PIP_CARD_SIZE: Size = { width: 380, height: 102 };
-export const PIP_MIN_EXPANDED: Size = { width: 320, height: 280 };
-const PIP_DEFAULT_EXPANDED: Size = { width: 480, height: 360 };
-/** From this size up, expanded picture in picture shows everyone instead of one speaker. */
+export const PIP_MIN_SIZE: Size = { width: 320, height: PIP_CARD_SIZE.height };
+export const PIP_MENU_HEIGHT = 360;
+export const pipShowsMedia = (height: number) => height >= 240;
+/** At larger sizes, use the full stage instead of the four-person preview. */
 export const PIP_GRID_SIZE: Size = { width: 640, height: 420 };
 const EDGE_GAP = 16;
 
@@ -38,7 +39,7 @@ export function resizePipRect(rect: WindowRect, size: Size, area: WindowRect): W
   };
 }
 
-/** What's remembered between huddles: where the card's bottom-left corner was, and the expanded size. */
+/** What's remembered between huddles: the card's bottom-left corner and its last size. */
 export interface PipMemory {
   left: number;
   bottom: number;
@@ -46,7 +47,7 @@ export interface PipMemory {
   height: number;
 }
 
-/** The collapsed card: where it was last time, else the bottom-right of `area` (Slack's screen). */
+/** Start at the last size and position, or in the bottom-right of Slack's screen. */
 export function initialPipRect(memory: PipMemory | null, area: WindowRect): WindowRect {
   if (!memory)
     return {
@@ -54,14 +55,15 @@ export function initialPipRect(memory: PipMemory | null, area: WindowRect): Wind
       top: area.top + area.height - PIP_CARD_SIZE.height - EDGE_GAP,
       ...PIP_CARD_SIZE,
     };
-  return { left: memory.left, top: memory.bottom - PIP_CARD_SIZE.height, ...PIP_CARD_SIZE };
+  const size = pipSize(memory);
+  return { left: memory.left, top: memory.bottom - size.height, ...size };
 }
 
-export function expandedPipSize(memory: PipMemory | null): Size {
-  if (!memory) return PIP_DEFAULT_EXPANDED;
+export function pipSize(memory: PipMemory | null): Size {
+  if (!memory) return PIP_CARD_SIZE;
   return {
-    width: Math.max(PIP_MIN_EXPANDED.width, memory.width),
-    height: Math.max(PIP_MIN_EXPANDED.height, memory.height),
+    width: Math.max(PIP_MIN_SIZE.width, memory.width),
+    height: Math.max(PIP_MIN_SIZE.height, memory.height),
   };
 }
 

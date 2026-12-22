@@ -244,13 +244,11 @@ export function MiniStage({ source }: { source: string }) {
 
 interface HuddleCardProps {
   expanded: boolean;
-  onToggle: () => void;
-  /** Picture in picture drags its window by the card; true when the press became a drag, not a click. */
-  wasDragged?: () => boolean;
+  onToggle?: () => void;
   dialogs: CallDialogs;
   onControlError: ControlError;
   errorNotice?: string;
-  onMenuOpen?: () => void;
+  onMenuChange?: (open: boolean) => void;
 }
 
 /** The open button: the full call in Slack, the call's own window, or (in picture in picture) back to Slack. */
@@ -287,11 +285,7 @@ function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled 
   );
 }
 
-function CardControls({
-  dialogs,
-  onControlError,
-  onMenuOpen,
-}: Omit<HuddleCardProps, 'expanded' | 'onToggle' | 'wasDragged'>) {
+function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCardProps, 'expanded' | 'onToggle'>) {
   const { call } = useHuddleUi();
   const specs = useControlSpecs(onControlError, dialogs);
   const keys = cardButtons(useHuddleUi().useSettings().cardButtons);
@@ -306,14 +300,14 @@ function CardControls({
         card
         dialogs={dialogs}
         onControlError={onControlError}
-        onOpen={onMenuOpen}
+        onMenuChange={onMenuChange}
       />
       <CardButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />
     </div>
   );
 }
 
-export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: HuddleCardProps) {
+export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps) {
   const { conversationLabel, openThreadInSlack } = useHuddleUi();
   const open = useOpenAction();
   const state = useCallState();
@@ -324,61 +318,53 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
   const callNotice = useHuddleUi().useCallNotice();
   const notice = controls.errorNotice || callNotice;
   const subtitle = connected ? `${where} · ${formatElapsed((now - state.connectedAt) / 1000)}` : where;
-  const toggle = () => {
-    if (wasDragged?.()) return;
-    onToggle();
-  };
+  const title = notice ? (
+    <strong role="status" title={notice}>
+      {notice}
+    </strong>
+  ) : connected ? (
+    <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
+  ) : (
+    <strong>Connecting…</strong>
+  );
+  const face = <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />;
   return (
     <>
       <div
         className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
-        onClick={(event) => {
-          if (!(event.target as Element).closest('.sbh-card-action')) toggle();
-        }}
+        onClick={
+          onToggle
+            ? (event) => {
+                if (!(event.target as Element).closest('button')) onToggle();
+              }
+            : undefined
+        }
       >
         <div className="sbh-card-main">
-          {!expanded && (
-            <button
-              type="button"
-              className="sbh-card-avatar-button"
-              aria-label="Show video"
-              onClick={(event) => {
-                event.stopPropagation();
-                toggle();
-              }}
-            >
-              <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />
-            </button>
-          )}
+          {!expanded &&
+            (onToggle ? (
+              <button type="button" className="sbh-card-avatar-button" aria-label="Show video" onClick={onToggle}>
+                {face}
+              </button>
+            ) : (
+              face
+            ))}
           <span className="sbh-card-text">
-            <button
-              type="button"
-              aria-expanded={expanded}
-              onClick={(event) => {
-                event.stopPropagation();
-                toggle();
-              }}
-            >
-              {notice ? (
-                <strong role="status" title={notice}>
-                  {notice}
-                </strong>
-              ) : connected ? (
-                <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
-              ) : (
-                <strong>Connecting…</strong>
-              )}
-            </button>
+            {onToggle ? (
+              <button type="button" aria-expanded={expanded} onClick={onToggle}>
+                {title}
+              </button>
+            ) : (
+              title
+            )}
             <button
               type="button"
               className="sbh-subtitle"
               title="Open huddle thread"
               disabled={!connected}
-              onClick={(event) => {
-                event.stopPropagation();
-                if (!wasDragged?.())
-                  void openThreadInSlack().catch((error) => controls.onControlError("Couldn't open the thread", error));
-              }}
+              onClick={() =>
+                void openThreadInSlack().catch((error) => controls.onControlError("Couldn't open the thread", error))
+              }
             >
               {subtitle}
             </button>

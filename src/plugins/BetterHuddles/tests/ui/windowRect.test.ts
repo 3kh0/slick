@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createPipWindow } from '../../ui/pipWindow.ts';
 import {
-  expandedPipSize,
+  pipSize,
   initialPipRect,
   isPipFrameName,
   isWindowRect,
   parsePipMemory,
   PIP_CARD_SIZE,
-  PIP_MIN_EXPANDED,
+  PIP_MIN_SIZE,
   pipShowsGrid,
+  pipShowsMedia,
   resizePipRect,
 } from '../../ui/windowRect.ts';
 
@@ -25,7 +27,7 @@ describe('initialPipRect', () => {
 
   it('opens where the card was last time, its bottom edge in the same place', () => {
     const memory = { left: 200, bottom: 700, width: 600, height: 400 };
-    assert.deepEqual(initialPipRect(memory, area), { left: 200, top: 700 - PIP_CARD_SIZE.height, ...PIP_CARD_SIZE });
+    assert.deepEqual(initialPipRect(memory, area), { left: 200, top: 300, width: 600, height: 400 });
   });
 });
 
@@ -71,12 +73,50 @@ describe('resizePipRect', () => {
   });
 });
 
-describe('expandedPipSize', () => {
-  it('defaults, and never goes below the expanded minimum', () => {
-    assert.deepEqual(expandedPipSize(null), { width: 480, height: 360 });
-    assert.deepEqual(expandedPipSize({ left: 0, bottom: 0, width: 700, height: 500 }), { width: 700, height: 500 });
-    assert.deepEqual(expandedPipSize({ left: 0, bottom: 0, width: 100, height: 64 }), PIP_MIN_EXPANDED);
+describe('pipSize', () => {
+  it('starts compact, remembers the last size and always leaves room for controls', () => {
+    assert.deepEqual(pipSize(null), PIP_CARD_SIZE);
+    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 700, height: 500 }), { width: 700, height: 500 });
+    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 100, height: 64 }), PIP_MIN_SIZE);
   });
+});
+
+it('restores the compact height after opening a menu and keeps the same resize limits at every size', () => {
+  let saved: string | null = null;
+  const storage = {
+    getItem: () => saved,
+    setItem: (_key: string, value: string) => {
+      saved = value;
+    },
+  };
+  const sizes: number[][] = [];
+  const pip = createPipWindow({
+    storage,
+    float: async (_, bounds, min) => {
+      sizes.push([bounds.width, bounds.height, min.width, min.height]);
+      return true;
+    },
+  });
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 180,
+    screenY: 450,
+    innerWidth: 420,
+    outerWidth: 420,
+    innerHeight: 130,
+    outerHeight: 130,
+  } as Window;
+  pip.remember(view);
+  pip.fit(view, true);
+  pip.fit(view, false);
+  Object.assign(view, { innerHeight: 475, outerHeight: 475 });
+  pip.remember(view);
+  pip.fit(view, false);
+  assert.deepEqual(sizes, [
+    [420, 360, 320, 102],
+    [420, 130, 320, 102],
+    [420, 475, 320, 102],
+  ]);
 });
 
 describe('parsePipMemory', () => {
@@ -91,6 +131,13 @@ describe('parsePipMemory', () => {
     assert.equal(parsePipMemory({ left: '1', bottom: 2, width: 3, height: 4 }), null);
     assert.equal(parsePipMemory(null), null);
   });
+});
+
+it('shows the participant previews only once the card has room above it', () => {
+  assert.equal(pipShowsMedia(PIP_CARD_SIZE.height), false);
+  assert.equal(pipShowsMedia(239), false);
+  assert.equal(pipShowsMedia(240), true);
+  assert.equal(pipShowsMedia(420), true);
 });
 
 describe('pipShowsGrid', () => {

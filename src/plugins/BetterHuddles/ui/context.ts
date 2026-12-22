@@ -59,10 +59,10 @@ export interface HuddleUiServices {
   openThreadInSlack: () => Promise<void>;
   /** Moves the call to another surface and opens the next huddle there too. */
   moveCall: (surface: CallSurface) => void;
-  /** Picture in picture: sizes its window for the card, or for the card with video above it. */
-  fitPip: (view: Window, expanded: boolean) => void;
-  /** Picture in picture: remembers where its window is, and its expanded size. */
-  rememberPip: (view: Window, expanded: boolean) => void;
+  /** Picture in picture: restores the window or gives a menu room temporarily. */
+  fitPip: (view: Window, forMenu: boolean) => void;
+  /** Picture in picture: remembers the current size and position. */
+  rememberPip: (view: Window) => void;
   openChannel: () => Promise<void>;
   useTopic: () => string;
   setPins: (keys: ToolbarButton[], card: boolean) => Promise<void>;

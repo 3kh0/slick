@@ -1106,6 +1106,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
 .sbh-pip-media .sbh-mini, .sbh-pip-media .sbh-stage { position: absolute; inset: 0; }
 .sbh-pip .sbh-card { height: 56px; padding: 0 10px 0 6px; border-radius: 0; background: var(--sbh-stage-bg); box-shadow: none; }
+.sbh-pip:not(.sbh-pip--expanded) .sbh-card { flex: 1; }
 .sbh-pip .sbh-card-controls { padding: 0 10px 10px; background: var(--sbh-stage-bg); }
 .sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
 /* Room above the controls in the small window, so the More menu doesn't scroll. */

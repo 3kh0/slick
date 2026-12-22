@@ -17,54 +17,36 @@ import { Stage } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { useFullscreen } from './useFullscreen.ts';
-import { pipShowsGrid } from './windowRect.ts';
+import { pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
 
-// A press that moves less than this is a click on the card, not a drag.
 const DRAG_THRESHOLD = 4;
 const DURATION_TICK_MS = 15_000;
 
-/**
- * Picture in picture moves its own window: a press on the card only becomes a
- * drag once it moves, so a plain click still expands or collapses it.
- */
 function useWindowDrag(view: Window, onMoved: () => void) {
-  const dragged = React.useRef(false);
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (
-      event.button !== 0 ||
-      (event.target as Element).closest('.sbh-card-action, .sbh-subtitle, .sbh-menu, .sbh-stage, dialog')
-    )
-      return;
+    if (event.button !== 0 || (event.target as Element).closest('button, .sbh-menu, .sbh-stage, dialog')) return;
     const start = { x: event.screenX, y: event.screenY, left: view.screenX, top: view.screenY };
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
-    dragged.current = false;
+    let dragged = false;
     const onMove = (move: PointerEvent) => {
       const deltaX = move.screenX - start.x;
       const deltaY = move.screenY - start.y;
-      if (!dragged.current && Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD) return;
-      dragged.current = true;
+      if (!dragged && Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD) return;
+      dragged = true;
       view.moveTo(Math.round(start.left + deltaX), Math.round(start.top + deltaY));
     };
     const onUp = () => {
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
-      if (dragged.current) onMoved();
+      if (dragged) onMoved();
     };
     target.addEventListener('pointermove', onMove);
     target.addEventListener('pointerup', onUp);
     target.addEventListener('pointercancel', onUp);
   };
-  return {
-    onPointerDown,
-    /** True once after a press that moved the window, so its click is ignored. */
-    wasDragged: () => {
-      const moved = dragged.current;
-      dragged.current = false;
-      return moved;
-    },
-  };
+  return onPointerDown;
 }
 
 function useViewSize(view: Window) {
@@ -328,26 +310,38 @@ function PipWindow() {
   const { call, conversationLabel, document: uiDocument, fitPip, rememberPip } = useHuddleUi();
   const state = useCallState();
   const view = uiDocument.defaultView!;
-  const [expanded, setExpanded] = React.useState(false);
-  const expandedRef = React.useRef(expanded);
-  expandedRef.current = expanded;
   const size = useViewSize(view);
-  const { onPointerDown, wasDragged } = useWindowDrag(view, () => rememberPip(view, expandedRef.current));
+  const expanded = pipShowsMedia(size.height);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const temporary = React.useRef(false);
+  const remember = React.useCallback(() => {
+    if (!temporary.current) rememberPip(view);
+  }, [view, rememberPip]);
+  const onPointerDown = useWindowDrag(view, remember);
   const { report, notice } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
-  React.useLayoutEffect(() => fitPip(view, expanded), [view, expanded, fitPip]);
+  React.useLayoutEffect(() => fitPip(view, false), [view, fitPip]);
   React.useEffect(() => {
-    const remember = () => rememberPip(view, expandedRef.current);
-    const resized = () => expandedRef.current && remember();
-    view.addEventListener('resize', resized);
+    const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open]'));
+    uiDocument.addEventListener('toggle', toggle, true);
+    view.addEventListener('resize', remember);
     view.addEventListener('pagehide', remember);
     return () => {
-      view.removeEventListener('resize', resized);
+      uiDocument.removeEventListener('toggle', toggle, true);
+      view.removeEventListener('resize', remember);
       view.removeEventListener('pagehide', remember);
     };
-  }, [view, rememberPip]);
+  }, [view, uiDocument, remember]);
+  React.useLayoutEffect(() => {
+    const needed = menuOpen || dialogOpen || !!uiDocument.querySelector('dialog[open]');
+    if (needed === temporary.current || (needed && view.innerHeight >= PIP_MENU_HEIGHT)) return;
+    if (needed) remember();
+    temporary.current = needed;
+    fitPip(view, needed);
+  }, [menuOpen, dialogOpen, fitPip, view, uiDocument, remember]);
 
   return (
     <section
@@ -368,12 +362,10 @@ function PipWindow() {
       )}
       <HuddleCard
         expanded={expanded}
-        onToggle={() => setExpanded(!expanded)}
-        wasDragged={wasDragged}
         dialogs={dialogs}
         onControlError={report}
         errorNotice={notice}
-        onMenuOpen={() => setExpanded(true)}
+        onMenuChange={setMenuOpen}
       />
       {markup}
     </section>

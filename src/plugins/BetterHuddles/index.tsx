@@ -184,8 +184,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     storage: localStorage,
     float:
       this.api.loader === 'electron'
-        ? (frameName, bounds, minimum, resizable) =>
-            this.api.main.call<boolean>('fitPip', frameName, bounds, minimum, resizable)
+        ? (frameName, bounds, minimum) => this.api.main.call<boolean>('fitPip', frameName, bounds, minimum)
         : undefined,
   });
   private readonly railTab = createValueStore<RailTabState>('hidden');
@@ -1180,8 +1179,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       document: doc,
       surface,
       moveCall: this.moveCall,
-      fitPip: (view, expanded) => this.pipWindow.fit(view, expanded),
-      rememberPip: (view, expanded) => this.pipWindow.remember(view, expanded),
+      fitPip: this.pipWindow.fit,
+      rememberPip: this.pipWindow.remember,
       openChannel: async () => {
         const { channelId } = call.state.get();
         if (!channelId) return;

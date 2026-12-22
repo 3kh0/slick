@@ -110,9 +110,8 @@ export default {
       shell.showItemInFolder(file);
     },
     /** Floats the window above other apps (and on every desktop), then sizes it on its display. */
-    fitPip(_ctx, [frameName, bounds, minimum, resizable], sender) {
-      if (!isPipFrameName(frameName) || !isWindowRect(bounds) || !isSize(minimum) || typeof resizable !== 'boolean')
-        throw new Error('bad arguments');
+    fitPip(_ctx, [frameName, bounds, minimum], sender) {
+      if (!isPipFrameName(frameName) || !isWindowRect(bounds) || !isSize(minimum)) throw new Error('bad arguments');
       const window = findPipWindow(sender, frameName);
       if (!window) return false;
       if (!floating.has(window)) {
@@ -137,7 +136,7 @@ export default {
         height: display.height,
       });
       window.setMinimumSize(1, 1);
-      window.setResizable(resizable);
+      window.setResizable(true);
       window.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
       window.setMinimumSize(Math.round(minimum.width), Math.round(minimum.height));
       if (mac) window.invalidateShadow();
