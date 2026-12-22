@@ -73,6 +73,88 @@ function harness({
   return { streams, started, processing, make, resolveReady, rejectReady, settle };
 }
 
+describe('listen-only huddles', () => {
+  function devices() {
+    const changes = new EventTarget();
+    const events: string[] = [];
+    const tracks: (EventTarget & { enabled: boolean })[] = [];
+    let failure = 'NotFoundError';
+    const controls = createAudioDeviceControls(
+      {
+        realtimeMuteLocalAudio: () => events.push('muted'),
+        realtimeUnmuteLocalAudio: () => assert.fail('recovery must not unmute'),
+        realtimeIsLocalAudioMuted: () => true,
+        startAudioInput: async () => {
+          events.push('started');
+        },
+      } as unknown as AudioVideoFacade,
+      {} as HTMLAudioElement,
+      () => false,
+      {
+        deviceChanges: changes,
+        noiseSuppression: 'browser',
+        capture: async () => {
+          events.push('capture');
+          if (failure) throw new DOMException('capture failed', failure);
+          const track = Object.assign(new EventTarget(), { enabled: true });
+          tracks.push(track);
+          return { getAudioTracks: () => [track] } as unknown as MediaStream;
+        },
+        onMicUnavailable: (hint) => events.push(hint),
+        onMicRecovered: () => events.push('recovered'),
+      },
+    );
+    const change = () => changes.dispatchEvent(new Event('devicechange'));
+    return {
+      controls,
+      events,
+      tracks,
+      change,
+      setFailure: (name: string) => {
+        failure = name;
+      },
+    };
+  }
+
+  it('waits through unrelated device changes, recovers once and keeps the source track enabled', async () => {
+    const { controls, events, tracks, change, setFailure } = devices();
+    await controls.startMicrophone('default');
+    assert.deepEqual(events, ['capture', 'muted', 'No microphone was found. Plug one in to talk.']);
+    change();
+    await new Promise(setImmediate);
+    setFailure('');
+    change();
+    change();
+    await new Promise(setImmediate);
+    change();
+    await new Promise(setImmediate);
+    assert.deepEqual(events.slice(3), ['capture', 'capture', 'started', 'recovered']);
+    assert.equal(tracks[0].enabled, true);
+  });
+
+  it('stops retrying when a blocked mic is selected manually or the call ends', async () => {
+    const { controls, events, tracks, change, setFailure } = devices();
+    setFailure('NotAllowedError');
+    await controls.startMicrophone('default');
+    assert.match(events[2], /access was blocked/);
+    setFailure('');
+    await controls.setAudioInput('usb');
+    change();
+    await new Promise(setImmediate);
+    assert.equal(tracks.length, 1);
+    assert.equal(events.at(-1), 'recovered');
+    setFailure('NotFoundError');
+    tracks[0].dispatchEvent(new Event('ended'));
+    await new Promise(setImmediate);
+    assert.ok(events.at(-2)?.includes('disconnected'));
+    await controls.stop();
+    setFailure('');
+    change();
+    await new Promise(setImmediate);
+    assert.equal(tracks.length, 1);
+  });
+});
+
 describe('microphone noise suppression', () => {
   it('starts on browser suppression, then swaps to Voice Focus once it has loaded', async () => {
     const h = harness();

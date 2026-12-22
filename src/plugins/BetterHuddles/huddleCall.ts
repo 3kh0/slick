@@ -58,6 +58,7 @@ export interface CallState {
   channelId: string;
   roomId: string;
   muted: boolean;
+  micHint: string;
   /** Slack user ids currently talking, on any of their devices. */
   speaking: Set<string>;
   lastSpeaker: string | null;
@@ -124,6 +125,7 @@ export const IDLE_CALL: CallState = {
   channelId: '',
   roomId: '',
   muted: false,
+  micHint: '',
   speaking: new Set(),
   lastSpeaker: null,
   speakingAttendees: new Set(),
@@ -334,6 +336,8 @@ export function createHuddleCall({
       startMuted: muted,
       log: log.add,
       callbacks: {
+        onMicUnavailable: (hint) => patch({ micHint: hint, muted: true }),
+        onMicRecovered: () => patch({ micHint: '' }),
         onPeerEvent: ({ attendeeId, userId, message }) => {
           const current = state.get();
           if (
@@ -556,7 +560,7 @@ export function createHuddleCall({
         rejoining: false,
         roomId,
         mediaRegion,
-        muted,
+        muted: connecting.muted || muted,
         connectedAt: Date.now(),
       }));
       // The setting may have changed while audio was connecting.
@@ -633,7 +637,7 @@ export function createHuddleCall({
 
   function toggleMute(): void {
     const current = state.get();
-    if (current.status !== 'connected' || !media) return;
+    if (current.status !== 'connected' || current.micHint || !media) return;
     media.setMuted(!current.muted);
     state.set({ ...current, muted: !current.muted });
   }
@@ -729,8 +733,9 @@ export function createHuddleCall({
       return updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
     if (state.get().status !== 'connected' || !session) return;
     await (kind === 'input' ? session.setAudioInput(deviceId) : session.setAudioOutput(deviceId));
-    if (thisAttempt === attempt)
-      updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    if (thisAttempt !== attempt) return;
+    updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    if (kind === 'input' && state.get().micHint) state.update((latest) => ({ ...latest, micHint: '' }));
   }
 
   /** Applies the noise suppression setting, live if you're in a call. */

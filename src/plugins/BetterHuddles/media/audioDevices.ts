@@ -16,6 +16,9 @@ export interface AudioDeviceOptions {
   /** Null where Voice Focus can't be loaded at all. */
   voiceFocus?: VoiceFocus | null;
   onProcessing?: (processing: AudioProcessing) => void;
+  deviceChanges?: EventTarget;
+  onMicUnavailable?: (hint: string) => void;
+  onMicRecovered?: () => void;
   log?: (level: 'info' | 'warn', message: string) => void;
   capture?: Capture;
 }
@@ -39,6 +42,9 @@ export function createAudioDeviceControls(
     autoGain = true,
     voiceFocus = null,
     onProcessing = () => {},
+    deviceChanges,
+    onMicUnavailable,
+    onMicRecovered,
     log = () => {},
     capture = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
   }: AudioDeviceOptions = {},
@@ -51,6 +57,7 @@ export function createAudioDeviceControls(
   let generation = 0;
   let queue: Promise<unknown> = Promise.resolve();
   let current: MediaStream | null = null;
+  let missing = false;
   const meter = createLevelMeter();
 
   const serially = <T>(task: () => Promise<T>): Promise<T> => {
@@ -83,6 +90,19 @@ export function createAudioDeviceControls(
       throw error;
     }
     current = stream;
+    if (deviceChanges)
+      stream.getAudioTracks()[0]?.addEventListener(
+        'ended',
+        () => {
+          if (stream !== current || isStopped()) return;
+          generation++;
+          current = null;
+          meter.setStream(null);
+          unavailable('The microphone disconnected. Plug one in to talk.');
+          retry();
+        },
+        { once: true },
+      );
     meter.setStream(stream);
     if (isStopped()) await audioVideo.stopAudioInput();
     return true;
@@ -150,21 +170,50 @@ export function createAudioDeviceControls(
     if (wantsVoiceFocus && voiceFocus && !fallback) void upgrade(thisGeneration);
   }
 
+  function unavailable(hint: string) {
+    audioVideo.realtimeMuteLocalAudio();
+    missing = true;
+    onMicUnavailable?.(hint);
+    deviceChanges?.addEventListener('devicechange', retry);
+  }
+
+  function retry() {
+    void serially(async () => {
+      if (!missing || isStopped()) return;
+      // Cameras and speakers also fire devicechange, so keep listening if capture still fails.
+      await select('default').catch(() => {});
+    });
+  }
+
+  async function select(nextDeviceId: string) {
+    if (isStopped()) return;
+    const previous = deviceId;
+    deviceId = nextDeviceId;
+    if (fallback === 'failed') fallback = '';
+    try {
+      await apply();
+    } catch (error) {
+      deviceId = previous;
+      throw mediaDeviceError('microphone', error);
+    }
+    if (missing && !isStopped()) {
+      missing = false;
+      deviceChanges?.removeEventListener('devicechange', retry);
+      onMicRecovered?.();
+    }
+  }
+
   return {
-    async setAudioInput(nextDeviceId: string) {
-      return serially(async () => {
-        if (isStopped()) return;
-        const previous = deviceId;
-        deviceId = nextDeviceId;
-        if (fallback === 'failed') fallback = '';
-        try {
-          await apply();
-        } catch (error) {
-          deviceId = previous;
-          throw mediaDeviceError('microphone', error);
-        }
-      });
+    async startMicrophone(id: string) {
+      try {
+        await select(id);
+      } catch (error) {
+        const hint = (error as Error).message;
+        log('warn', `Joining without a microphone. ${hint}`);
+        unavailable(hint);
+      }
     },
+    setAudioInput: (id: string) => serially(() => select(id)),
     async setAutoGain(enabled: boolean) {
       return serially(async () => {
         if (isStopped() || enabled === autoGain) return;
@@ -179,6 +228,7 @@ export function createAudioDeviceControls(
         if (isStopped() || next === mode) return;
         mode = next;
         if (next !== 'voiceFocus') fallback = '';
+        if (!current) return;
         try {
           await apply();
         } catch (error) {
@@ -203,6 +253,7 @@ export function createAudioDeviceControls(
     },
     async stop() {
       generation++;
+      deviceChanges?.removeEventListener('devicechange', retry);
       meter.setStream(null);
       await voiceFocus?.destroy();
     },

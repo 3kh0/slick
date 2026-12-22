@@ -32,6 +32,8 @@ export interface PingSample {
 }
 
 export interface MediaCallbacks {
+  onMicUnavailable: (hint: string) => void;
+  onMicRecovered: () => void;
   onPeerEvent?: (event: PeerEvent) => void;
   /** Attendee ids currently talking (including yours). */
   onSpeaking: (attendeeIds: Set<string>) => void;
@@ -303,8 +305,8 @@ export type MediaDevice = 'microphone' | 'camera' | 'screen';
 
 const DEVICE_HINTS: Record<MediaDevice, { blocked: string; missing: string }> = {
   microphone: {
-    blocked: 'Microphone access was blocked. Allow the microphone for this site in your browser, then join again.',
-    missing: 'No microphone was found. Plug one in, then join again.',
+    blocked: 'Microphone access was blocked. Allow microphone access to talk.',
+    missing: 'No microphone was found. Plug one in to talk.',
   },
   camera: {
     blocked: 'Camera access was blocked. Allow the camera for this site in your browser, then try again.',

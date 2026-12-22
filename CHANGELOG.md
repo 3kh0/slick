@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles lets you join without a microphone and stays muted when you plug one in.
 - BetterHuddles can show picture in picture when you switch away from a huddle on desktop.
 - BetterHuddles plays Slack’s mute and unmute sounds for keyboard shortcuts, with separate switches for each.
 - BetterHuddles shows Reactions and Raise hand on the default toolbar and moves Stickers to More.

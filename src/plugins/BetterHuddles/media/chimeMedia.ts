@@ -222,6 +222,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   };
   let stopSpeakers: (() => void) | null = null;
   let stopped = false;
+  let startMuted = options.startMuted;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
     autoGain: options.autoGain,
     noiseSuppression: options.noiseSuppression,
@@ -231,6 +232,12 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       logger,
     }),
     onProcessing: options.callbacks.onAudioProcessing,
+    deviceChanges: navigator.mediaDevices,
+    onMicUnavailable: (hint) => {
+      startMuted = true;
+      options.callbacks.onMicUnavailable(hint);
+    },
+    onMicRecovered: options.callbacks.onMicRecovered,
     log: options.log,
   });
   const onTranscriptEvent = (event: unknown) => {
@@ -270,10 +277,10 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
 
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
     const available = (kind: MediaDeviceKind, id?: string) =>
       devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
-    await audio.setAudioInput(available('audioinput', options.audioInputId));
+    await audio.startMicrophone(available('audioinput', options.audioInputId));
     await audioVideo.bindAudioElement(speakerOutput);
     await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
       logger.warn(message),
@@ -289,11 +296,11 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       void stop();
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (startMuted) audioVideo.realtimeMuteLocalAudio();
     audioVideo.start();
     await started;
     hands.start();
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (startMuted) audioVideo.realtimeMuteLocalAudio();
     else audioVideo.realtimeUnmuteLocalAudio();
   } catch (error) {
     await stop();

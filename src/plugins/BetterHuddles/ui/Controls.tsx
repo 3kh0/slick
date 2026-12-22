@@ -116,11 +116,11 @@ export function useControlSpecs(
   const raised = state.raisedHands.has(state.localAttendeeId);
   return {
     pinMic: {
-      label: state.muted ? 'Unmute microphone' : 'Mute microphone',
+      label: state.micHint || (state.muted ? 'Unmute microphone' : 'Mute microphone'),
       icon: state.muted ? 'mic-off' : 'mic',
-      pressed: state.muted,
+      pressed: state.muted && !state.micHint,
       tone: state.muted ? 'off' : 'default',
-      disabled: !connected,
+      disabled: !connected || Boolean(state.micHint),
       onClick: call.toggleMute,
     },
     pinCamera: {
@@ -360,6 +360,7 @@ function NoiseSuppressionSwitch() {
       role="menuitemcheckbox"
       aria-checked={on}
       className="sbh-menu-item sbh-menu-switch"
+      disabled={Boolean(state.micHint)}
       tabIndex={-1}
       onClick={() => setNoiseSuppression(toggledNoiseSuppression(mode, preferences.noiseSuppressionOn))}
       title={fellBack ? "Voice Focus isn't available here, so the browser's noise suppression is used." : undefined}
@@ -382,6 +383,7 @@ function AudioMenu({
   dialogs: CallDialogs;
 }) {
   const { options, choose } = useAudioDevices(onControlError);
+  const { micHint } = useCallState();
   const picker = (kind: 'audioinput' | 'audiooutput', label: string, icon: IconName) => {
     const { choices, selected, disabled } = options(kind);
     return (
@@ -400,8 +402,9 @@ function AudioMenu({
       <div className="sbh-menu-section">
         <div className="sbh-menu-section-label">
           <span>Microphone</span>
-          <InputLevel />
+          {!micHint && <InputLevel />}
         </div>
+        {micHint && <span className="sbh-hint">{micHint}</span>}
         {picker('audioinput', 'Microphone', 'mic')}
       </div>
       <div className="sbh-menu-section">

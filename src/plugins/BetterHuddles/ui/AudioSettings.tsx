@@ -83,6 +83,7 @@ export function useAudioDevices(onControlError: (prefix: string, error: unknown)
 
 export function AudioSettings({ onControlError }: { onControlError: (prefix: string, error: unknown) => void }) {
   const { options, choose } = useAudioDevices(onControlError);
+  const { micHint } = useCallState();
 
   const select = (kind: AudioKind, label: string) => {
     const { choices, selected, supported, disabled } = options(kind);
@@ -102,6 +103,19 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
             </option>
           ))}
         </select>
+        {kind === 'audioinput' && micHint && (
+          <span className="sbh-hint" role="status">
+            {micHint}{' '}
+            <button
+              type="button"
+              className="sbh-text-button"
+              disabled={disabled}
+              onClick={() => void choose(kind, selected)}
+            >
+              Retry
+            </button>
+          </span>
+        )}
         {!supported && <span className="sbh-hint">This browser uses the system speaker.</span>}
       </label>
     );

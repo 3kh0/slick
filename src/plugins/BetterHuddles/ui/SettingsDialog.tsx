@@ -65,6 +65,7 @@ function NoiseSuppressionField() {
       <select
         className="sbh-select"
         value={mode}
+        disabled={Boolean(state.micHint)}
         aria-describedby={mode === 'voiceFocus' ? `${id}-hint` : undefined}
         onChange={(event) => setNoiseSuppression(parseNoiseSuppression(event.currentTarget.value))}
       >
@@ -201,7 +202,7 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
   const input = prefs.audioInputId || 'default';
   const output = prefs.audioOutputId || 'default';
   const watch = useMicLevel(state.status === 'idle', input, setError, preview);
-  const canTest = state.status === 'idle' || (state.status === 'connected' && state.muted);
+  const canTest = state.status === 'idle' || (state.status === 'connected' && state.muted && !state.micHint);
   return (
     <>
       <AudioSettings onControlError={report} />
@@ -223,9 +224,11 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
           <SpeakerTest full sinkId={output} onControlError={report} />
         </div>
         <span className="sbh-hint">
-          {canTest
-            ? 'Record four seconds, then hear yourself through your selected speaker. The clip stays on this device and is discarded after playback.'
-            : 'Mute yourself to test the microphone privately.'}
+          {state.micHint
+            ? 'You can listen while your microphone is unavailable.'
+            : canTest
+              ? 'Record four seconds, then hear yourself through your selected speaker. The clip stays on this device and is discarded after playback.'
+              : 'Mute yourself to test the microphone privately.'}
         </span>
       </div>
       {error && <span role="alert">{error}</span>}
