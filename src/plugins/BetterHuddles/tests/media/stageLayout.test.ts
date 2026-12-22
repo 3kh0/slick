@@ -63,6 +63,45 @@ describe('buildStageEntries', () => {
     expect(entries.map((entry) => entry.key)).toEqual(['tile-3', 'photo-U3', 'photo-U1']);
   });
 
+  it('shows camera-off participants who are talking only when showTalking is on', () => {
+    const tiles = [camera(3, 'U2')];
+    const participants = ['U2', 'U3', 'U4'];
+    const speaking = new Set(['U1', 'U3']);
+    expect(
+      buildStageEntries(tiles, participants, 'U1', { hideNonVideo: true, speaking }).map((entry) => entry.key),
+    ).toEqual(['tile-3']);
+    expect(
+      buildStageEntries(tiles, participants, 'U1', {
+        hideNonVideo: true,
+        showTalking: true,
+        speaking,
+      }).map((entry) => entry.key),
+    ).toEqual(['tile-3', 'photo-U3', 'photo-U1']);
+    expect(
+      buildStageEntries(tiles, participants, 'U1', {
+        hideNonVideo: false,
+        showTalking: false,
+        speaking,
+      }).map((entry) => entry.key),
+    ).toEqual(['tile-3', 'photo-U3', 'photo-U4', 'photo-U1']);
+  });
+
+  it('shows and hides camera-off participants as they start and stop talking', () => {
+    const speaking = new Set<string>();
+    const options = { hideNonVideo: true, showTalking: true, speaking };
+    const participants = ['U2', 'U3'];
+    expect(buildStageEntries([], participants, 'U1', options)).toEqual([]);
+    speaking.add('U2');
+    expect(buildStageEntries([], participants, 'U1', options).map((entry) => entry.key)).toEqual(['photo-U2']);
+    speaking.add('U1');
+    expect(buildStageEntries([], participants, 'U1', options).map((entry) => entry.key)).toEqual([
+      'photo-U2',
+      'photo-U1',
+    ]);
+    speaking.clear();
+    expect(buildStageEntries([], participants, 'U1', options)).toEqual([]);
+  });
+
   it('returns an empty stage for audio-only participants without raised hands', () => {
     expect(buildStageEntries([], ['U2', 'U3'], 'U1', { hideNonVideo: true })).toEqual([]);
     expect(buildStageEntries([], ['U2', 'U3'], 'U1', { hideNonVideo: true, raisedHands: new Set() })).toEqual([]);

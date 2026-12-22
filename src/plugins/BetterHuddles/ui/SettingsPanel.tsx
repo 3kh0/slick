@@ -13,11 +13,13 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanelProps) {
-  const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
+  const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo, useShowTalking, setShowTalking } =
+    useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
   const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
   const hideNonVideo = useHideNonVideo();
+  const showTalking = useShowTalking();
   return (
     <aside
       className="sbh-settings"
@@ -57,6 +59,19 @@ export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanel
         </span>
         <span className="sbh-hint">Raised hands and screen shares stay visible.</span>
       </label>
+      {hideNonVideo && (
+        <label className="sbh-settings-section">
+          <span>
+            <input
+              type="checkbox"
+              checked={showTalking}
+              onChange={(event) => setShowTalking(event.currentTarget.checked)}
+            />{' '}
+            Show talking participants
+          </span>
+          <span className="sbh-hint">Camera-off participants stay visible while they talk.</span>
+        </label>
+      )}
       <label className="sbh-settings-section">
         <span>
           <input

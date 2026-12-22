@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- BetterHuddles keeps people who are talking visible when **Hide non-video participants** is on; turn off **Show talking participants** in Huddle settings to hide them again.
+
 ### Fixed
 
 - BetterHuddles joins a huddle with no microphone plugged in; the mic button greys out until one turns up.

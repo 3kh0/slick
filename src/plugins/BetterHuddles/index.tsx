@@ -52,6 +52,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     'compactNoVideo',
     'participantSide',
     'hideNonVideo',
+    'showTalking',
     'compactControls',
     'autoHideControls',
     ...meta.buttonKeys,
@@ -73,6 +74,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
+  private readonly showTalking = createValueStore(true);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
@@ -87,6 +89,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showTalking.set(this.config.showTalking);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
@@ -190,6 +193,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       pinned: meta.pinnedButtons(this.config),
     });
     this.hideNonVideo.set(this.config.hideNonVideo);
+    this.showTalking.set(this.config.showTalking);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
     if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
@@ -439,6 +443,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useHideNonVideo: () => React.useSyncExternalStore(this.hideNonVideo.subscribe, this.hideNonVideo.get),
       setHideNonVideo: (hide) => {
         void this.api.settings.set('hideNonVideo', hide);
+      },
+      useShowTalking: () => React.useSyncExternalStore(this.showTalking.subscribe, this.showTalking.get),
+      setShowTalking: (show) => {
+        void this.api.settings.set('showTalking', show);
       },
     };
   }

@@ -46,6 +46,8 @@ export interface HuddleUiServices {
   useCompactNoVideo: () => boolean;
   useHideNonVideo: () => boolean;
   setHideNonVideo: (hide: boolean) => void;
+  useShowTalking: () => boolean;
+  setShowTalking: (show: boolean) => void;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.

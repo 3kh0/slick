@@ -67,6 +67,12 @@ export const settings = {
     description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
     default: false,
   },
+  showTalking: {
+    type: 'boolean',
+    label: 'Show talking participants',
+    description: 'When non-video participants are hidden, keep anyone who is talking visible.',
+    default: true,
+  },
   compactControls: {
     type: 'boolean',
     label: 'Compact huddle controls',

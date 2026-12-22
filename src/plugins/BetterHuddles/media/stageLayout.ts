@@ -20,7 +20,12 @@ export function buildStageEntries(
   tiles: VideoTile[],
   participantIds: string[],
   localUserId: string,
-  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string> } = {},
+  options: {
+    hideNonVideo?: boolean;
+    raisedHands?: ReadonlySet<string>;
+    showTalking?: boolean;
+    speaking?: ReadonlySet<string>;
+  } = {},
 ): StageEntry[] {
   const people =
     participantIds.includes(localUserId) || !localUserId ? [...participantIds] : [...participantIds, localUserId];
@@ -39,7 +44,11 @@ export function buildStageEntries(
     .filter((tile) => !placed.has(tile.tileId))
     .map((tile) => ({ kind: 'video', key: `tile-${tile.tileId}`, tile, userId: tile.userId }));
   const visibleParticipants = participants.filter(
-    (entry) => entry.kind === 'video' || !options.hideNonVideo || options.raisedHands?.has(entry.userId),
+    (entry) =>
+      entry.kind === 'video' ||
+      !options.hideNonVideo ||
+      options.raisedHands?.has(entry.userId) ||
+      (options.showTalking && options.speaking?.has(entry.userId)),
   );
   return [...shares, ...visibleParticipants, ...unmatched];
 }
