@@ -5,7 +5,7 @@ function asLines(ops, lineAttrs = {}) {
 
   for (const op of ops) {
     if (typeof op.insert !== "string") { out.push(op); continue }
-    op.insert.split("\n").forEach((text, i) => {
+    op.insert.replaceAll("\u200b", '').split("\n").forEach((text, i) => {
       if (i) newline(op.attributes)
       if (text) out.push({ insert: text, attributes: op.attributes })
     })
@@ -103,6 +103,26 @@ function unparseBlocks(mdp, fence, blocks) {
               ...asLines(unparseBlocks(mdp, fence+'!', c.blocks)),
             )
           }
+        }
+        end.push({ insert: fence+'\n' })
+        break
+      case "card":
+      case "carousel":
+        var fst = true
+        console.log(b)
+        for (const c of b.elements ?? [b]) {
+          end.push(
+            { insert: fence+(fst? 'card' : '&')+'\n' },
+            ...(c.body? asLines(unparseSectionParts(mdp, [c.body])) : []),
+            ...(c.title? [ { insert: fence+"+title\n" },
+              ...asLines(unparseSectionParts(mdp, [c.title]))] : []),
+            ...(c.subtitle? [ { insert: fence+"+subtitle\n" },
+              ...asLines(unparseSectionParts(mdp, [c.subtitle]))] : []),
+            ...(c.hero_image? [ { insert: fence+"+image\n" }, { insert: c.hero_image.image_url+"\n" } ] : []),
+            ...(c.subtext? [ { insert: fence+"+subtext\n" },
+              ...asLines(unparseSectionParts(mdp, [c.subtext]))] : []),
+          )
+          fst = false
         }
         end.push({ insert: fence+'\n' })
         break
