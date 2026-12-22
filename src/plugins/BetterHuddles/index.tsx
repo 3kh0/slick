@@ -629,10 +629,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   /** The full call over Slack's content area, or its own window (popped out or picture in picture) brought forward. */
   private openCall = () => {
     if (!this.call || !isActiveCall(this.call.state.get().status)) return;
-    const surface = this.callSurface.get();
-    if (surface !== 'slack') return this.presentation?.show(surface);
     this.inlineLayout.set('page');
-    this.presentation?.show('slack');
+    this.presentation?.restore();
+  };
+
+  private openFullCall = () => {
+    if (!this.call || !isActiveCall(this.call.state.get().status)) return;
+    const from = this.callSurface.get();
+    this.inlineLayout.set('page');
+    this.presentation?.restoreFull();
+    if (from === 'pip' && this.callSurface.get() === 'slack') this.focusSlack();
   };
 
   /** From the call's own buttons: the next huddle opens where this one goes. */
@@ -729,7 +735,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         'aria-label': 'Huddle',
         'data-qa': 'tab_rail_slick_huddle_button',
         className: 'p-tab_rail__button',
-        onClick: openCall,
+        onClick: state === 'selected' ? leaveCall : openCall,
       };
       return (
         <Original
@@ -1075,6 +1081,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     };
     const fetchRoom = async (roomId: string) =>
       (await callWithFallback<{ room?: unknown }>(roomTeams(), 'screenhero.rooms.info', { room: roomId })).result.room;
+    const resolveThread = () =>
+      findHuddleThread({
+        getCall: call.state.get,
+        getCachedThread: (roomId) => this.api.redux.getRawState()?.huddlesCanvas?.byHuddleId?.[roomId]?.thread,
+        getRoom: fetchRoom,
+      });
     return {
       desktop: this.api.loader === 'electron',
       effectDrafts: this.effectDrafts,
@@ -1096,6 +1108,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       useCallSurface: () => React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get),
       openCall: this.openCall,
+      openFullCall: this.openFullCall,
       document: doc,
       surface,
       moveCall: this.moveCall,
@@ -1195,11 +1208,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           this.sidebar.set('chat');
           return;
         }
-        const found = await findHuddleThread({
-          getCall: call.state.get,
-          getCachedThread: (roomId) => this.api.redux.getRawState()?.huddlesCanvas?.byHuddleId?.[roomId]?.thread,
-          getRoom: fetchRoom,
-        });
+        const found = await resolveThread();
         if (!found) return;
         if (!this.findSlackThread()) return showThreadInSlack(found);
         this.focusThreadComposer = true;
@@ -1220,6 +1229,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           thread ? state?.messages?.[thread.channelId]?.[thread.threadTs]?.reply_count : undefined,
         ),
       showThreadInSlack,
+      openThreadInSlack: async () => {
+        const found = this.thread.get() ?? (await resolveThread());
+        if (found) await showThreadInSlack(found);
+      },
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
       getPicker: this.findPicker,
       useBursts: () => React.useSyncExternalStore(this.bursts.subscribe, this.bursts.get),

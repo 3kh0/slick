@@ -55,6 +55,8 @@ export interface HuddleUiServices {
   useCallSurface: () => CallSurface;
   /** Shows the full call: inside Slack's content area, or by bringing its own window forward. */
   openCall: () => void;
+  openFullCall: () => void;
+  openThreadInSlack: () => Promise<void>;
   /** Moves the call to another surface and opens the next huddle there too. */
   moveCall: (surface: CallSurface) => void;
   /** Picture in picture: sizes its window for the card, or for the card with video above it. */

@@ -47,6 +47,30 @@ function setup({ blocked = false } = {}) {
 }
 
 describe('createCallPresentation', () => {
+  it('reopens a closed window, then forgets it when explicitly moved into Slack', () => {
+    const { presentation, opened } = setup();
+    presentation.show('popout');
+    opened.popout[0].hide();
+    assert.equal(presentation.surface(), 'slack');
+    presentation.restore();
+    assert.equal(opened.popout.length, 2);
+    presentation.restore();
+    assert.equal(opened.popout[1].focused, 2);
+    presentation.show('slack');
+    presentation.restore();
+    assert.equal(presentation.surface(), 'slack');
+  });
+
+  it('returns from picture in picture to the previous full view', () => {
+    const { presentation } = setup();
+    for (const full of ['popout', 'slack'] as const) {
+      presentation.show(full);
+      presentation.show('pip');
+      presentation.restoreFull();
+      assert.equal(presentation.surface(), full);
+    }
+  });
+
   it('shows the call on one surface at a time', () => {
     const { presentation, log, opened } = setup();
     presentation.show('slack');

@@ -25,6 +25,8 @@ export function createCallPresentation({
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
   let surface: CallSurface = 'slack';
+  let preferred: CallSurface = 'slack';
+  let lastFull: CallSurface = 'slack';
 
   function release() {
     unmount?.();
@@ -51,24 +53,29 @@ export function createCallPresentation({
 
   function dispose() {
     release()?.close();
-    surface = 'slack';
+    preferred = lastFull = surface = 'slack';
     onSurfaceChange('slack');
   }
 
   /** Never focuses Slack's own window: only a popped-out or picture-in-picture window comes forward. */
   function show(next: CallSurface) {
+    preferred = next;
+    if (next !== 'pip') lastFull = next;
     if (unmount && next === surface) {
       popup?.focus();
       return;
     }
     const window = next === 'slack' ? null : open(next);
-    if (next !== 'slack' && !window) onBlocked();
+    if (next !== 'slack' && !window) {
+      preferred = lastFull = 'slack';
+      onBlocked();
+    }
     release()?.close();
     attach(next, window);
     popup?.focus();
   }
 
-  return { show, dispose, surface: () => surface };
+  return { show, dispose, surface: () => surface, restore: () => show(preferred), restoreFull: () => show(lastFull) };
 }
 
 export function prepareCallDocument(source: Document, target: Document): () => void {

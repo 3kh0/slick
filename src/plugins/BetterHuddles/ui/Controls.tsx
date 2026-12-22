@@ -105,9 +105,8 @@ export function useControlSpecs(
       onControlError(prefix, error);
     }
   };
-  const { openChannel, showSidebar, openCall, copyHuddleLink, useTopic, moveCall, useCallSurface } = useHuddleUi();
+  const { openChannel, showSidebar, openFullCall, copyHuddleLink, useTopic } = useHuddleUi();
   const hasTopic = useTopic();
-  const surface = useCallSurface();
   const raised = state.raisedHands.has(state.localUserId);
   return {
     pinMic: {
@@ -165,8 +164,7 @@ export function useControlSpecs(
       icon: 'message-square',
       disabled: !inRoom,
       onClick: run("Couldn't open the thread", async () => {
-        if (surface === 'pip') moveCall('slack');
-        else openCall();
+        openFullCall();
         await showSidebar('chat');
       }),
     },

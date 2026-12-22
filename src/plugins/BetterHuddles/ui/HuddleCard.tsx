@@ -265,10 +265,10 @@ interface HuddleCardProps {
 
 /** The open button: the full call in Slack, the call's own window, or (in picture in picture) back to Slack. */
 function useOpenAction() {
-  const { surface, useCallSurface, moveCall, openCall } = useHuddleUi();
+  const { surface, useCallSurface, openFullCall, openCall } = useHuddleUi();
   const callSurface = useCallSurface();
   if (surface === 'pip')
-    return { label: 'Return to Slack', title: 'Return to Slack', onClick: () => moveCall('slack') };
+    return { label: 'Return to full huddle', title: 'Return to full huddle', onClick: openFullCall };
   if (callSurface === 'slack') return { label: 'Open huddle', title: 'Open huddle (Control-H)', onClick: openCall };
   const label = callSurface === 'pip' ? 'Show picture in picture' : 'Show huddle window';
   return { label, title: `${label} (Control-H)`, onClick: openCall };
@@ -324,9 +324,8 @@ function CardControls({
 }
 
 export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: HuddleCardProps) {
-  const { conversationLabel } = useHuddleUi();
+  const { conversationLabel, openThreadInSlack } = useHuddleUi();
   const open = useOpenAction();
-  const specs = useControlSpecs(controls.onControlError, controls.dialogs);
   const state = useCallState();
   const connected = state.status === 'connected';
   const now = useNow(1000, connected);
@@ -387,7 +386,8 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
               disabled={!connected}
               onClick={(event) => {
                 event.stopPropagation();
-                if (!wasDragged?.()) specs.pinThread.onClick();
+                if (!wasDragged?.())
+                  void openThreadInSlack().catch((error) => controls.onControlError("Couldn't open the thread", error));
               }}
             >
               {subtitle}
