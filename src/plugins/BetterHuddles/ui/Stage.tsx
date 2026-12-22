@@ -118,6 +118,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
     );
   };
   const captions = surface !== 'pip' && state.captionsOn;
+  const [captionHeight, setCaptionHeight] = React.useState(0);
 
   const stacked = sidebar.length > 0 && stageSize.width < 640;
   const ratioOf = (entry: StageEntry) =>
@@ -149,6 +150,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
     large || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
     large ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
     captions && reserveCaptions,
+    captionHeight,
   );
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
   const scrolls = gridHeight > mainHeight;
@@ -232,7 +234,8 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
         >
           {captions && (
             <Captions
-              slot={slot ? { left: slot.x, bottom: 0, maxHeight: slot.height, width: slot.width } : { bottom: 8 }}
+              onHeight={setCaptionHeight}
+              slot={slot ? { left: slot.x, bottom: 0, maxHeight: slot.maxHeight, width: slot.width } : { bottom: 8 }}
             />
           )}
           {rects.map(({ x, y, width, height }, index) => {

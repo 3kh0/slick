@@ -248,6 +248,19 @@ it('shifts one row only as much as required and keeps its original stream shapes
   assert.ok(rects[0].width > rects[1].width);
 });
 
+it('reserves only the height of visible captions and keeps the newest line clear of the controls', () => {
+  const layout = (height: number) => captionGrid([16 / 9], 1060, 600, 12, 0, Infinity, true, height);
+  assert.deepEqual(layout(0), { rects: fitGrid([16 / 9], 1060, 600, 12), slot: null });
+  for (const h of [43, 68, 111, 220]) {
+    const { slot, rects } = layout(h);
+    assert.ok(slot);
+    assert.equal(slot.height, Math.min(152, h));
+    assert.equal(slot.maxHeight, 152);
+    assert.equal(rects[0].height + rects[0].y + 12, slot.y);
+    assert.equal(slot.height + slot.y, 600);
+  }
+});
+
 it('packs portrait, wide and square videos beside bottom-anchored captions', () => {
   for (const [w, h] of [
     [370, 420],

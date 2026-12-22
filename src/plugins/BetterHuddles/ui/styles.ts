@@ -83,7 +83,13 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-pip .sbh-backdrop-image { mask-image: none; }
 .sbh-reaction-chips { position:absolute; bottom:calc(12px + var(--sbh-footer-height, 0px)); right:14px; z-index:5; display:flex; gap:5px; max-width:calc(100% - 28px); overflow:hidden; }
-.sbh-reaction-chips:has(~ .sbh-stage .sbh-cc) { bottom:auto; top:12px; }
+.sbh-body { container-type:inline-size; }
+@container (width < 960px) {
+  .sbh-reaction-chips:has(~ .sbh-stage .sbh-cc) { bottom:auto; top:12px; }
+}
+@container (width >= 960px) {
+  .sbh-reaction-chips:has(~ .sbh-stage .sbh-cc) { max-width:38%; }
+}
 .sbh-reaction-chips button { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; font-size:13px; font-weight:700; color:var(--sbh-control-text); background:var(--sbh-stage-bg); border:1px solid var(--sbh-panel-border); border-radius:18px; cursor:pointer; }
 .sbh-reaction-chips button { min-width:0; }
 .sbh-reaction-chips button > img { width:22px; height:22px; border-radius:5px; object-fit:cover; }

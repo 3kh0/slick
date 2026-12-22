@@ -207,31 +207,34 @@ export function captionGrid(
   minHeight: number,
   maxHeight: number,
   reserve: boolean,
+  captionHeight = 152,
 ) {
   const fit = (values: number[], h = height, minimum = minHeight) =>
     fitGrid(values, width, h, gap, { minTileHeight: minimum, maxTileHeight: maxHeight });
   const full = fit(ratios);
-  if (!reserve) return { rects: full, slot: null };
-  const h = Math.min(152, Math.floor(height * 0.3));
+  if (!reserve || !captionHeight) return { rects: full, slot: null };
+  const maxCaption = Math.min(152, Math.floor(height * 0.3));
+  const h = Math.min(maxCaption, captionHeight);
   const limit = Math.max(0, height - h - gap);
-  const below = { width: Math.min(485, width), height: h, x: 0, y: height - h };
+  const below = { width: Math.min(485, width), height: h, maxHeight: maxCaption, x: 0, y: height - h };
   const bottom = full.at(-1);
-  const shift = bottom ? Math.max(0, bottom.y + bottom.height - limit) : 0;
-  if (!bottom || shift <= full[0].y) {
-    return { rects: full.map((r) => ({ ...r, y: r.y - shift })), slot: below };
-  }
-  const above = fit(ratios, limit, 0);
-  if (full[0].y !== bottom.y) {
+  if (!bottom) return { rects: full, slot: below };
+  const edge = bottom.y + bottom.height;
+  // Choose the caption column independently of text wrapping, so it can't oscillate with the width.
+  if (full[0].y !== bottom.y && edge - full[0].y + maxCaption + gap > height) {
+    const above = fit(ratios, height - maxCaption - gap, 0);
     const packed = fit([...ratios, 1.4], height, 0);
     const last = packed.at(-1);
     if (last && last.width >= 190 && last.height >= 108 && last.height >= (above[0]?.height ?? 0)) {
       const first = packed.findIndex((r) => r.y === last.y);
       if (first < ratios.length) {
-        const slot = { ...last, x: packed[first].x, height: height - last.y };
+        const slot = { ...last, x: packed[first].x, height: height - last.y, maxHeight: height - last.y };
         const rects = packed.slice(0, -1).map((r, i) => (i < first ? r : { ...r, x: r.x + last.width + gap }));
         return { rects, slot };
       }
     }
   }
-  return { rects: above, slot: below };
+  const shift = Math.max(0, edge - limit);
+  const rects = shift <= full[0].y ? full.map((r) => ({ ...r, y: r.y - shift })) : fit(ratios, limit, 0);
+  return { rects, slot: below };
 }

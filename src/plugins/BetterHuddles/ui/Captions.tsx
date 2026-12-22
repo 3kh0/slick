@@ -18,13 +18,26 @@ function CaptionLineView({ line }: { line: CaptionLine }) {
 }
 
 /** The last few things people said, bottom left of the stage while your captions are on. */
-export function Captions({ slot }: { slot?: React.CSSProperties }) {
+export function Captions({ slot, onHeight }: { slot?: React.CSSProperties; onHeight: (height: number) => void }) {
   const size = useHuddleUi().useSettings().captionSize;
   const state = useCallState();
   const lines = overlayLines(state.captions, state.captionsSince);
-  if (!lines.length) return null;
+  const ref = React.useRef<HTMLDivElement>(null);
+  const visible = lines.length > 0;
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return onHeight(0);
+    const measure = () => onHeight(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const observer = new view.ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, onHeight]);
+  if (!visible) return null;
   return (
     <div
+      ref={ref}
       className="sbh-cc"
       style={{ fontSize: size === 'Small' ? 14 : size === 'Large' ? 20 : 16, ...slot }}
       role="region"

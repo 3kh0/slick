@@ -1,3 +1,4 @@
+import { useHeld } from './useHeld.ts';
 import { useControlTip } from './useControlTip.ts';
 // The mini huddle card (picture in picture and the bottom of Slack's sidebar):
 // who's talking, how long you've been in, the main controls, and on click a
@@ -128,17 +129,6 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
       muted
     />
   );
-}
-
-/** True while `on`, and for `ms` after it goes off. */
-function useHeld(on: boolean, ms: number): boolean {
-  const [held, setHeld] = React.useState(on);
-  React.useEffect(() => {
-    if (on) return setHeld(true);
-    const timer = setTimeout(() => setHeld(false), ms);
-    return () => clearTimeout(timer);
-  }, [on, ms]);
-  return on || held;
 }
 
 /** Who the collapsed card features; while that's you talking with your camera on, your camera fades in over your photo. */

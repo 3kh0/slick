@@ -2,6 +2,7 @@
 // profile photo while the camera is off, with a name pill and a glowing ring
 // while they talk.
 
+import { useHeld } from './useHeld.ts';
 import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
@@ -150,16 +151,7 @@ export function StageTile({
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
 
-  const [held, setHeld] = React.useState(false);
-  React.useEffect(() => {
-    if (speaking) {
-      setHeld(true);
-      return;
-    }
-    const timeout = setTimeout(() => setHeld(false), 450);
-    return () => clearTimeout(timeout);
-  }, [speaking]);
-  const talking = (speaking || held) && !muted && !isScreenShare;
+  const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
   const hasFloor = activeSpeaker && !isScreenShare;
   const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
