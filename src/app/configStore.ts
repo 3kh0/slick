@@ -3,7 +3,7 @@
 
 import { type PluginSettings, resolveSettings, type SettingsSchema } from '../shared/settings.ts';
 import type { SlickBridge } from './bridge.ts';
-import { RENAMED_THEMES, importedThemes, isThemeJson, type ThemeJson } from '../shared/themes.ts';
+import { RENAMED_THEMES, importedThemes, isThemeJson, themeAnimationSpeed, type ThemeJson } from '../shared/themes.ts';
 import {
   appWideReason,
   workspaceAllowed,
@@ -16,6 +16,7 @@ export type StoredConfig = {
   /** Global kill switch; false means Slick loads but does nothing. */
   enabled?: boolean;
   theme?: string;
+  themeAnimationSpeed?: number;
   importedThemes?: Record<string, ThemeJson>;
   plugins?: Record<string, Record<string, unknown>>;
   pluginWorkspaces?: PluginWorkspaces;
@@ -120,6 +121,10 @@ export class ConfigStore {
   get theme(): string {
     const theme = typeof this.stored.theme === 'string' ? this.stored.theme : '';
     return RENAMED_THEMES[theme] ?? theme;
+  }
+
+  get themeAnimationSpeed(): number {
+    return themeAnimationSpeed(this.stored.themeAnimationSpeed);
   }
 
   getUserCss(): string {
@@ -272,6 +277,12 @@ export class ConfigStore {
   setWhatsNewPopup(enabled: boolean) {
     return this.update((config) => {
       config.whatsNewPopup = enabled;
+    });
+  }
+
+  setThemeAnimationSpeed(speed: number) {
+    return this.update((config) => {
+      config.themeAnimationSpeed = themeAnimationSpeed(speed);
     });
   }
 
