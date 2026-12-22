@@ -385,13 +385,13 @@ function useFooterHeight(ref: React.RefObject<HTMLElement | null>, view: Window 
   const [height, setHeight] = React.useState(0);
   React.useLayoutEffect(() => {
     const element = ref.current;
-    setHeight(element?.offsetHeight ?? 0);
-    if (!element) return;
+    if (!shown || !element) return;
+    setHeight(element.offsetHeight);
     const observer = new view.ResizeObserver(() => setHeight(element.offsetHeight));
     observer.observe(element);
     return () => observer.disconnect();
   }, [ref, view, shown]);
-  return height;
+  return shown ? height : 0;
 }
 
 function FullWindow() {
@@ -401,8 +401,9 @@ function FullWindow() {
   const view = uiDocument.defaultView!;
   const windowRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
-  const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
   const { autoHideControls, gridShares, firstShare } = useSettings();
+  const overlayControls = autoHideControls && state.status === 'connected';
+  const footerHeight = useFooterHeight(footerRef, view, !overlayControls && state.status !== 'failed');
   const [selection, setSelection] = React.useState('');
   const shares = state.tiles.filter((tile) => tile.isContent);
   const selected = sharingView(selection, shares, gridShares, firstShare);
@@ -410,7 +411,7 @@ function FullWindow() {
     if (!shares.length && !selection.startsWith('tile-')) setSelection('');
   }, [shares.length, selection]);
 
-  useIdleControls(windowRef, autoHideControls && state.status === 'connected');
+  useIdleControls(windowRef, overlayControls);
   const { notice: errorNotice, report } = useNotice(call.log);
   const peerNotice = useHuddleUi().useCallNotice();
   const notice = errorNotice || peerNotice;
@@ -425,6 +426,7 @@ function FullWindow() {
   const showSidebarPane = !!sidebarPage && state.status === 'connected';
   const classes = ['sbh-window', 'sbh-window--filled'];
   if (bounds) classes.push('sbh-window--docked');
+  if (overlayControls) classes.push('sbh-window--auto');
   if (showSidebarPane && !sidebarLayout.overlay) classes.push('sbh-window--sidebar');
 
   return (

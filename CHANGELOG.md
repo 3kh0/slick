@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles keeps tiles still as controls appear and shows more of your shared theme.
 - BetterHuddles lets you use Back and Forward to return to an active huddle inside Slack.
 - BetterHuddles shows who reacted in a huddle and lets you click a reaction to send it again.
 - BetterHuddles has a separate settings dialog where you can customise the sidebar, toolbar and mini card before joining.

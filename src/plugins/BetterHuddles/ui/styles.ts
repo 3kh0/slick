@@ -76,12 +76,20 @@ export const CALL_WINDOW_CSS = `
 .sbh-quick button:hover, .sbh-themes button:hover { background: var(--sbh-control-hover); }
 .sbh-themes button[aria-pressed=true] { border-color: var(--sbh-success); }
 .sbh-backdrop-image, .sbh-bursts { position: absolute; pointer-events: none; inset: 0; width: 100%; height: 100%; }
-.sbh-backdrop-image {
-  object-fit: cover;
-  z-index: -1;
-  mask-image: linear-gradient(to bottom, transparent, #0003 40px, black 125px, black calc(100% - var(--sbh-footer-height, 0px) - 88px), #0003 calc(100% - var(--sbh-footer-height, 0px)), transparent);
+.sbh-backdrop-image { object-fit: cover; z-index: -1; }
+.sbh-backdrop-image ~ .sbh-header > :is(.sbh-where, .sbh-header-end):not(:empty),
+.sbh-backdrop-image ~ .sbh-footer .sbh-controls:not(:empty),
+.sbh-window--auto .sbh-footer .sbh-controls:not(:empty) {
+  background: color-mix(in srgb, var(--sbh-stage-bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px var(--sbh-panel-border), 0 2px 8px #0002;
+  border-radius: 14px;
 }
-.sbh-pip .sbh-backdrop-image { mask-image: none; }
+.sbh-backdrop-image ~ .sbh-header > .sbh-where { min-height:32px; margin: -3px 0 -3px -6px; padding: 3px 12px; }
+.sbh-backdrop-image ~ .sbh-header > .sbh-header-end:not(:empty) { margin: -3px 0; padding: 3px 5px; }
+.sbh-backdrop-image ~ .sbh-footer, .sbh-window--auto .sbh-footer { gap: 20px; }
+.sbh-backdrop-image ~ .sbh-footer .sbh-controls:not(:empty),
+.sbh-window--auto .sbh-footer .sbh-controls:not(:empty) { padding: 6px; margin: -6px; border-radius: 28px; }
 .sbh-reaction-chips { position:absolute; bottom:calc(12px + var(--sbh-footer-height, 0px)); right:14px; z-index:5; display:flex; gap:5px; max-width:calc(100% - 28px); overflow:hidden; }
 .sbh-body { container-type:inline-size; }
 @container (width < 960px) {
@@ -590,9 +598,11 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .sbh-window[data-idle] .sbh-footer:not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
-  height: 0;
-  padding: 0;
-  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .sbh-window--auto .sbh-footer { transition: opacity 140ms ease, visibility 140ms; }
 }
 .sbh-control {
   position: relative;
@@ -867,6 +877,9 @@ export const CALL_WINDOW_CSS = `
 /* Isolated, so tile rings and captions can't stack over the controls. */
 .sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; isolation: isolate; }
 .sbh-window > .sbh-footer { grid-area: 3 / 1 / 4 / -1; pointer-events: none; }
+.sbh-window--auto > .sbh-footer { grid-area: 2 / 1 / 4 / 2; position: absolute; inset: auto 0 0; }
+.sbh-window--auto > .sbh-sidebar { margin-bottom: 12px; }
+.sbh-window--auto .sbh-stage-fade, .sbh-backdrop-image ~ .sbh-body .sbh-stage-fade { display: none; }
 /* While the grid scrolls: tiles ease out over a band starting above the controls. */
 .sbh-stage-fade {
   position: absolute;
