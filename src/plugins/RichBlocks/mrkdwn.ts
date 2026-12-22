@@ -4,8 +4,8 @@ export function toPlain(blocks) {
   return blocks
     .map(blockToPlain)
     .filter((s) => s && s.trim().length > 0)
-    .join("\n\n")
-    .trim().replace(/\n/g, "");
+    .join("\n")
+    .trim();
 }
 
 function blockToPlain(block) {
@@ -35,7 +35,10 @@ function blockToPlain(block) {
       return block.text || "";
 
     case "rich_text":
-      return (block.elements || []).map((el) => (el.elements || []).map(plainText).join("")).filter(Boolean).join("\n");
+      return (block.elements || [])
+        .map((el) => (el.type === "rich_text_list" ? plainText(el) : (el.elements || []).map(plainText).join("")).replace(/\n$/, ""))
+        .filter(Boolean)
+        .join("\n");
 
     default:
       return ""; // non-text block
@@ -107,7 +110,7 @@ function richTextElementToMrkDwn(el, indent = 0) {
       const pad = "    ".repeat(level);
       return (el.elements || [])
         .map((item, i) => {
-          const marker = el.style === "ordered" ? `${i + 1}.` : "•";
+          const marker = el.style === "ordered" ? `${(el.offset ?? 0) + i + 1}.` : "•";
           return `${pad}${marker} ${inlineElementsToMrkDwn(item.elements)}`;
         })
         .join("\n");
@@ -119,7 +122,7 @@ function richTextElementToMrkDwn(el, indent = 0) {
 }
 
 function inlineElementsToMrkDwn(elements) {
-  return (elements || []).map(inlineElementToMrkDwn).join("");
+  return (elements || []).map(inlineElementToMrkDwn).join("").replace(/\n$/, "");
 }
 function inlineElementToMrkDwn(el) {
   switch (el.type) {
@@ -153,6 +156,8 @@ function plainText(el) {
     case "usergroup": return '@'+el.usergroup_id;
     case "broadcast": return '@'+el.range;
     case "channel": return '#'+el.channel_id
+    case "rich_text_section": return (el.elements || []).map(plainText).join("");
+    case "rich_text_list": return el.elements.map(plainText).join("\n");
     default:
       return "";
   }

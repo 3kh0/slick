@@ -47,10 +47,11 @@ function parseChangeBlocks(blocks, type) {
       }]}]
     case "expand":
     case "collapse":
+      const subtitle = toMrkDwn(blocks['subtitle'] ?? [])
       return [{ type: "container",
         rich_text_title: { type: "rich_text", elements:
           (blocks['']??[]).filter(item => item.type === "rich_text").flatMap(item => item.elements)
-        }, subtitle: { type: "mrkdwn", text: toMrkDwn(blocks['subtitle']??[]) || EMPTY },
+        }, ...(subtitle && { subtitle: { type: "mrkdwn", text: subtitle } }),
         child_blocks: ensureNotEmpty(blocks['contents']??[]),
         is_collapsible: true, default_collapsed: nam == "collapse"
       }]
@@ -95,7 +96,7 @@ function parseChangeBlocks(blocks, type) {
     case "json":
       let data;
       try { data = JSON.parse(toPlain(blocks['']??[])) }
-      catch { return [] }
+      catch { return blocks['']??[] }
       if (Array.isArray(data)) return data
       if (data.blocks) return data.blocks
       return [data]
@@ -169,36 +170,56 @@ export function parseSendBlocks(blocks, fenceRe) {
     else {
       var sub = []
       function subfinish() {
-        if (sub.length) {
-          out.push({ type: "rich_text", elements: sub })
-          sub = []
-        }
+        if (!sub.length) return
+        out.push({ type: "rich_text", elements: sub })
+        sub = []
       }
       for (const subit of it.elements) {
         if (subit.type !== "rich_text_section") sub.push(subit)
         else {
           var subsub = []
           function subsubfinish() {
-            if (subsub.length) {
-              sub.push({ type: "rich_text_section", elements: subsub })
-              subsub = []
+            if (!subsub.length) return
+            sub.push({ type: "rich_text_section", elements: subsub })
+            subsub = []
+          }
+          var subsubsub = []
+          var skip = false
+          // skip needs to be reset after this function is called
+          function subsubsubfinish() {
+            if (!subsubsub.length) return
+            const m = !skip && fenceRe.exec(subsubsub.reduce((acc, e) => acc + e.text, ''))
+            if (m) {
+              // drop the newline before the fence
+              const last = subsub.at(-1)
+              if (last?.type === "text" && last.text.endsWith("\n")) {
+                subsub.pop()
+                if (last.text.length > 1) subsub.push({ ...last, text: last.text.slice(0, -1) })
+              }
+              subsubfinish()
+              subfinish()
+              finish(m[1].trim().toLowerCase())
+            } else {
+              subsub.push(...subsubsub)
             }
+            subsubsub = []
           }
           for (const subsubit of subit.elements) {
-            if (subsubit.type !== "text") subsub.push(subsubit)
-            else {
-              const parts = subsubit.text.split(fenceRe)
-              while (parts.length) {
-                const txt = parts.shift()
-                if (txt) subsub.push({ type: "text", text: txt, style: subsubit.style })
-                if (parts.length) {
-                  subsubfinish()
-                  subfinish()
-                  finish(parts.shift().trim().toLowerCase())
+            if (subsubit.type !== "text" || subsubit.style?.code) {
+              subsubsubfinish()
+              subsub.push(subsubit)
+              skip = subsubit.type === "text" && !subsubit.text.endsWith("\n")
+            } else {
+              for (const text of subsubit.text.split(/(?<=\n)/)) {
+                subsubsub.push({ ...subsubit, text })
+                if (text.endsWith("\n")) {
+                  subsubsubfinish()
+                  skip = false
                 }
               }
             }
           }
+          subsubsubfinish()
           subsubfinish()
         }
       }
@@ -211,12 +232,16 @@ export function parseSendBlocks(blocks, fenceRe) {
 
 
 export function getSuggestions(quill, fenceRe) {
+
   const range = quill.getSelection();
   if (!range || range.length) return null;
   const [line, offset] = quill.getLine(range.index);
   if (!line) return null;
 
   const lineStart = range.index - offset;
+  const f = quill.getFormat(lineStart, 1)
+  if (f.list || f.blockquote || f["code-block"] || f.code) return null
+
   const before = quill.getText(lineStart, offset+1);
   if (!before.endsWith('\n')) return null
   const m = fenceRe.exec(before.substring(0, before.length-1));

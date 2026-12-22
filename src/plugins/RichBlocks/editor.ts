@@ -13,7 +13,8 @@ export function markFences(editor, fenceRe) {
   var fenced = null
   for (const el of editor.children) {
     var type = fenced? "normal" : null
-    const m = fenceRe.exec(el.textContent);
+    const plain = el.tagName === "P" && el.firstChild?.tagName !== "CODE"
+    const m = plain ? fenceRe.exec(el.textContent) : null;
     if (m) {
       const nam = m[1].trim().toLowerCase()
       if (nam === '&') {

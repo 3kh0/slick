@@ -121,7 +121,7 @@ function accept(item) {
   const range = curQuill.getSelection();
   if (!range) return;
   const at = range.index - remove;
-  if (item.replace) curQuill.deleteText(at, remove, "user");
+  if (remove) curQuill.deleteText(at, remove, "user");
   curQuill.insertText(at, item, "user");
   curQuill.setSelection(at + item.length, 0, "user");
   popupHide(curEditor)

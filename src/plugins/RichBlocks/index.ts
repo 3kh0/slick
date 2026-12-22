@@ -25,7 +25,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   private mrkdwnToDelta?: (state: unknown, text: string) => { ops: any[] };
 
   get fence() { return String(this.config.fence ?? "").trim() || ";;;"; }
-  private getFenceRegex(flags) { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)(?:\n|$)`, flags); }
+  private getFenceRegex() { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)(?:\n|$)`, 'i'); }
 
   start() {
     this.api.waitForExport<any>((e: any) => typeof e === "function" && e.name === "convertMrkdwnToDelta")
@@ -35,7 +35,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
       const kept = blocks.filter((b) => !this.drop.has(b.block_id));
-      return parseSendBlocks(kept, this.getFenceRegex('gmi'));
+      return parseSendBlocks(kept, this.getFenceRegex());
     });
     this.api.patchComponent("BaseEditMessage", (Original) => (props) => {
       const ref = React.useRef(null);
@@ -58,7 +58,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         let quill;
         const fill = () => queueMicrotask(() => {
           quill.setContents(ops, "user");
-          blocks.forEach((b) => { if (b.type !== "rich_text") this.drop.add(b.block_id); });
+          blocks.forEach((b) => { if (b.type !== "rich_text" && b.block_id) this.drop.add(b.block_id); });
         });
 
         const check = () => {
@@ -150,7 +150,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       if (!editor.contains(editor.ownerDocument.activeElement)) {
         popupHide(editor); return;
       }
-      popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex("i")));
+      popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex()));
     };
     const onChange = () => { this.refresh(editor); suggest(); };
     const onSel = (range) => (range ? suggest() : popupHide(editor));
@@ -173,7 +173,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     cancelAnimationFrame(this.raf.get(editor) ?? 0);
     this.raf.set(editor, requestAnimationFrame(() => {
       this.raf.delete(editor);
-      if (editor.isConnected) markFences(editor, this.getFenceRegex("i"));
+      if (editor.isConnected) markFences(editor, this.getFenceRegex());
     }));
   }
 }

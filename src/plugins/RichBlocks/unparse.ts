@@ -109,7 +109,6 @@ function unparseBlocks(mdp, fence, blocks) {
       case "card":
       case "carousel":
         var fst = true
-        console.log(b)
         for (const c of b.elements ?? [b]) {
           end.push(
             { insert: fence+(fst? 'card' : '&')+'\n' },
@@ -148,7 +147,7 @@ function unparseBlocks(mdp, fence, blocks) {
           )
           if (btn.visible_to_user_ids) lns.push(
             { insert: fence+"+whitelist\n" },
-            ...mdp(btn.visible_to_user_ids.map((usr)=>`<@${usr}>`).join(' '))
+            ...asLines(mdp(btn.visible_to_user_ids.map((usr)=>`<@${usr}>`).join(' ')))
           )
           end.push(
             { insert: fence+(fst? 'button\n' : '&\n') },
@@ -162,7 +161,7 @@ function unparseBlocks(mdp, fence, blocks) {
       default:
         end.push(
           { insert: fence+'json\n' },
-          ...asLines([{ insert: JSON.stringify(b, null, 2) }], { 'code-block': true }),
+          ...asLines([{ insert: JSON.stringify(b, (key, value) => key === "block_id" ? undefined : value, 2) }], { 'code-block': true }),
           { insert: fence+'\n' },
         )
         break
