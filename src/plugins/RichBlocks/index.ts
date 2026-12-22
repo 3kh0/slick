@@ -1,5 +1,6 @@
 import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
+import { toMrkDwn } from './mrkdwn.ts';
 import { unparse } from './unparse.ts';
 import { parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
@@ -66,7 +67,9 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
           if (!quill) return;  // Not found
           observer.disconnect();  // Found
 
-          const expectsText = blocks.some((b) => b.type === "rich_text");
+          const expectsText = blocks.some((b) =>
+            b.type === "rich_text" && toMrkDwn([b]).replaceAll("\u200B", "").trim()
+          );
           if (quill.getText().trim() || !expectsText) fill();
             else quill.once("text-change", fill);
         };

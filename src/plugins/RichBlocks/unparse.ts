@@ -87,6 +87,58 @@ function unparseBlocks(mdp, fence, blocks) {
           { insert: fence+'\n' },
         )
         break
+      case "condition":
+        end.push(
+          { insert: fence+'client\n' },
+          ...asLines(unparseBlocks(mdp, fence+'!', b.default)),
+        )
+        for (const c of b.cases) {
+          if (c.conditions?.length !== 1) continue
+          const cond = c.conditions[0]
+          if (cond.type === "client" &&
+              cond.op === "=" &&
+              ['desktop', 'ios', 'android'].includes(cond.value)) {
+            end.push(
+              { insert: fence+'+'+cond.value+'\n' },
+              ...asLines(unparseBlocks(mdp, fence+'!', c.blocks)),
+            )
+          }
+        }
+        end.push({ insert: fence+'\n' })
+        break
+      case "actions":
+        var fst = true
+        for (const btn of b.elements) {
+          const lns = []
+          if (btn.disabled) {
+            // When disabled, there is no url (in our parser at least)
+            if (btn.disabled_reason) lns.push(
+              { insert: fence+"+hover\n" },
+              ...asLines(unparseSectionParts(mdp, [btn.disabled_reason])),
+            )
+          } else {
+            if (btn.url) lns.push(
+              { insert: fence+"+url\n" },
+              { insert: btn.url+"\n" },
+            )
+          }
+          if (btn.style) lns.push(
+            { insert: fence+"+style\n" },
+            { insert: btn.style+"\n" },
+          )
+          if (btn.visible_to_user_ids) lns.push(
+            { insert: fence+"+whitelist\n" },
+            ...mdp(btn.visible_to_user_ids.map((usr)=>`<@${usr}>`).join(' '))
+          )
+          end.push(
+            { insert: fence+(fst? 'button\n' : '&\n') },
+            ...asLines(unparseSectionParts(mdp, [btn.text])),
+            ...lns,
+          )
+          fst = false
+        }
+        end.push({ insert: fence+'\n' })
+        break
       default:
         end.push(
           { insert: fence+'json\n' },
