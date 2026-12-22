@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- The i hate myself theme can scroll its stripes with the new Animation speed slider.
+
 ## Build 177
 
 ### Fixed
