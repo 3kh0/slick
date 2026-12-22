@@ -40,12 +40,9 @@ export function resizePipRect(
   };
 }
 
-/** What's remembered between huddles: the card's bottom-left corner and its last size. */
-export interface PipMemory {
+export interface PipMemory extends Size {
   left: number;
   bottom: number;
-  width: number;
-  height: number;
 }
 
 /** Start at the last size and position, or in the bottom-right of Slack's screen. */
@@ -68,12 +65,12 @@ export function pipSize(memory: PipMemory | null): Size {
   };
 }
 
-/** Reads a saved memory; anything malformed means none. */
+// Older versions persisted the size too. Each new huddle starts compact.
 export function parsePipMemory(saved: unknown): PipMemory | null {
-  const memory = saved as Partial<PipMemory> | null;
-  const numeric =
-    !!memory && (['left', 'bottom', 'width', 'height'] as const).every((key) => Number.isFinite(memory[key]));
-  return numeric ? (memory as PipMemory) : null;
+  const { left, bottom } = (saved ?? {}) as Partial<PipMemory>;
+  if (typeof left !== 'number' || !Number.isFinite(left) || typeof bottom !== 'number' || !Number.isFinite(bottom))
+    return null;
+  return { left, bottom, ...PIP_CARD_SIZE };
 }
 
 /** Window names for picture in picture start with this, so the desktop half only touches those. */

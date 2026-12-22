@@ -40,7 +40,9 @@ export function createPipWindow({
   storage: Pick<Storage, 'getItem' | 'setItem'>;
   float?: FloatPip;
 }) {
+  let currentCall: PipMemory | null = null;
   function memory(): PipMemory | null {
+    if (currentCall) return currentCall;
     try {
       return parsePipMemory(JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null'));
     } catch {
@@ -96,14 +98,16 @@ export function createPipWindow({
 
     fit,
 
+    resetSize() {
+      currentCall = null;
+    },
+
     remember(view: Window) {
       if (view.closed || !view.innerWidth || !view.innerHeight) return;
-      const size = { width: view.innerWidth, height: view.innerHeight };
+      const position = { left: view.screenX, bottom: view.screenY + view.outerHeight };
+      currentCall = { ...position, width: view.innerWidth, height: view.innerHeight };
       try {
-        storage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ left: view.screenX, bottom: view.screenY + view.outerHeight, ...size }),
-        );
+        storage.setItem(STORAGE_KEY, JSON.stringify(position));
       } catch (error) {
         // Losing it only means the next huddle's window opens in the default spot.
         console.warn(

@@ -1112,6 +1112,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.inlineLayout.set('page');
         this.presentation?.show('slack');
       }
+      if (!isActiveCall(status)) this.pipWindow.resetSize();
     });
   }
 

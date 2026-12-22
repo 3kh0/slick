@@ -16,7 +16,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles opens More below compact picture-in-picture controls and hides the duplicate sidebar card.
 - BetterHuddles adds a Stickers button and lets you Shift-click to send several reactions from the toolbar.
 - BetterHuddles shows the speaker’s camera in both mini cards and keeps their photo in view during pauses.
-- BetterHuddles shows participants as you make picture in picture taller and remembers your window size.
+- BetterHuddles starts picture in picture compact for each huddle and remembers your size until you leave.
 - BetterHuddles can hide both toolbars without moving tiles and adapts the controls to light and dark backgrounds.
 - BetterHuddles lets you use Back and Forward to return to an active huddle inside Slack.
 - BetterHuddles shows who reacted in a huddle and lets you click a reaction to send it again.

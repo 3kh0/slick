@@ -147,17 +147,42 @@ it('grows compact menus downward, clamps at the screen edge and restores the ori
 });
 
 describe('parsePipMemory', () => {
-  it('keeps only complete, numeric memories', () => {
-    assert.deepEqual(parsePipMemory({ left: 1, bottom: 2, width: 3, height: 4 }), {
-      left: 1,
-      bottom: 2,
-      width: 3,
-      height: 4,
-    });
-    assert.equal(parsePipMemory({ left: 1, bottom: 2, width: 3 }), null);
+  it('keeps only the position from older huddles', () => {
+    const position = { left: 1, bottom: 2 };
+    assert.deepEqual(parsePipMemory({ ...position, width: 700, height: 500 }), { ...position, ...PIP_CARD_SIZE });
+    assert.deepEqual(parsePipMemory(position), { ...position, ...PIP_CARD_SIZE });
+    assert.equal(parsePipMemory({ left: 1 }), null);
     assert.equal(parsePipMemory({ left: '1', bottom: 2, width: 3, height: 4 }), null);
     assert.equal(parsePipMemory(null), null);
   });
+});
+
+it('restores a resize within one huddle and starts the next compact at the same corner', () => {
+  let saved: string | null = null;
+  const pip = createPipWindow({
+    storage: {
+      getItem: () => saved,
+      setItem: (_, value) => {
+        saved = value;
+      },
+    },
+  });
+  const opens: string[] = [];
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 100,
+    screenY: 200,
+    innerWidth: 700,
+    innerHeight: 500,
+    outerHeight: 500,
+    open: (_url: string, _name: string, features: string) => opens.push(features),
+  } as unknown as Window;
+  pip.remember(view);
+  pip.open(view, 'pip');
+  pip.resetSize();
+  pip.open(view, 'pip');
+  assert.match(opens[0], /left=100,top=200,width=700,height=500/);
+  assert.match(opens[1], /left=100,top=598,width=380,height=102/);
 });
 
 it('shows the participant previews only once the card has room above it', () => {
