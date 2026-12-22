@@ -520,7 +520,7 @@ function ToolbarSettings() {
               </label>
             ))}
           </div>
-          {!card && <Switch option="autoHideControls" label="Hide controls after three seconds" />}
+          {!card && <Switch option="autoHideControls" label="Hide the header and controls after three seconds" />}
         </>
       )}
     </>

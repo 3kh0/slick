@@ -617,12 +617,12 @@ export const CALL_WINDOW_CSS = `
   color: var(--dt_color-content-imp, #ffd6e0);
 }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.sbh-window[data-idle] .sbh-footer:not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
+.sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
   visibility: hidden;
   opacity: 0;
 }
 @media (prefers-reduced-motion:no-preference) {
-  .sbh-window--auto .sbh-footer { transition: opacity 140ms ease, visibility 140ms; }
+  .sbh-window--auto > :is(.sbh-header, .sbh-footer) { transition: opacity 140ms ease, visibility 140ms; }
 }
 .sbh-control {
   position: relative;
@@ -893,12 +893,12 @@ export const CALL_WINDOW_CSS = `
   user-select: text;
 }
 .sbh-window > .sbh-header { grid-area: 1 / 1 / 2 / -1; }
-/* The stage runs under the controls, which fade it out; its tiles stay clear of them until it scrolls. */
-/* Isolated, so tile rings and captions can't stack over the controls. */
 .sbh-window > .sbh-body { grid-area: 2 / 1 / 4 / 2; isolation: isolate; }
 .sbh-window > .sbh-footer { grid-area: 3 / 1 / 4 / -1; pointer-events: none; }
-.sbh-window--auto > .sbh-footer { grid-area: 2 / 1 / 4 / 2; position: absolute; inset: auto 0 0; }
-.sbh-window--auto > .sbh-sidebar { margin-bottom: 12px; }
+/* Only floating controls need their gradients over the tiles. */
+.sbh-window--auto > .sbh-body { grid-row: 1 / -1; z-index: -2; }
+.sbh-window--auto > .sbh-header { pointer-events: none; }
+.sbh-window--auto > .sbh-header > * { pointer-events: auto; }
 .sbh-window--auto .sbh-stage-fade, .sbh-backdrop-image ~ .sbh-body .sbh-stage-fade { display: none; }
 /* While the grid scrolls: tiles ease out over a band starting above the controls. */
 .sbh-stage-fade {
@@ -938,7 +938,7 @@ export const CALL_WINDOW_CSS = `
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin: 4px 16px 0 0;
+  margin: 4px 12px 6px 0;
   overflow: hidden;
   border: 1px solid var(--sbh-panel-border);
   border-radius: 14px;
@@ -949,7 +949,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-sidebar--overlay {
   z-index: 3;
   grid-column: 1 / -1;
-  margin: 4px 12px 0;
+  margin: 4px 12px 6px;
   box-shadow: 0 12px 32px #0006;
 }
 .sbh-thread { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
