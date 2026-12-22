@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- "i hate myself" (theme)'s stripes now move barber spinny thing style. I really hate myself.
+
 ## Build 177
 
 ### Fixed

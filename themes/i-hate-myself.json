@@ -1,6 +1,6 @@
 {
   "name": "i hate myself",
-  "description": "graphic design is my passion",
+  "description": "graphic design is my passion (epilepsy warning!!!!!)",
   "palette": {
     "aubergine": {
       "0": "255,0,204",
@@ -163,10 +163,15 @@
   },
   "css": [
     "body{font-family:Papyrus,\"Comic Sans MS\",\"Chalkboard SE\",fantasy !important;font-size:17px !important;}",
-    "body::before{content:\"\";position:fixed;inset:0;pointer-events:none;background:repeating-conic-gradient(#ff00cc 0% 25%,#00ffff 0% 50%) 0 0/28px 28px;}",
-    ".p-theme_background{background:repeating-linear-gradient(135deg,#ff00cc 0 20px,#ffff00 20px 40px,#00ffff 40px 60px) !important;}",
+    "@keyframes slick-i-hate-myself-conic{to{background-position:28px 28px;}}",
+    "@keyframes slick-i-hate-myself-diagonal{to{background-position:84.853px 0;}}",
+    "@keyframes slick-i-hate-myself-sidebar{to{background-position:161.22px 0;}}",
+    "@keyframes slick-i-hate-myself-horizontal{to{background-position:0 29px;}}",
+    "@media (prefers-reduced-motion:reduce){.p-theme_background,.p-view_contents--sidebar,.p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page,body::before{animation:none !important;}}",
+    "body::before{content:\"\";position:fixed;inset:0;pointer-events:none;background:repeating-conic-gradient(#ff00cc 0% 25%,#00ffff 0% 50%) 0 0/28px 28px;animation:slick-i-hate-myself-conic .8s linear infinite;}",
+    ".p-theme_background{background-image:linear-gradient(135deg,#ff00cc 0 16.667%,#ffff00 0 33.333%,#00ffff 0 50%,#ff00cc 0 66.667%,#ffff00 0 83.333%,#00ffff 0) !important;background-size:84.853px 84.853px !important;animation:slick-i-hate-myself-diagonal 1.2s linear infinite;}",
     ".p-theme_background:after{background:transparent !important;backdrop-filter:none !important;}",
-    ".p-view_contents--sidebar{background:repeating-linear-gradient(18deg,#b6ff00 0 38px,#00ffff 38px 76px,#ff69b4 76px 114px) !important;border:7px ridge #9900ff !important;border-radius:45px 3px 70px 12px !important;}",
+    ".p-view_contents--sidebar{background-image:linear-gradient(45deg,#b6ff00 0 16.667%,#00ffff 0 33.333%,#ff69b4 0 50%,#b6ff00 0 66.667%,#00ffff 0 83.333%,#ff69b4 0) !important;background-size:161.22px 161.22px !important;animation:slick-i-hate-myself-sidebar 1.8s linear infinite;border:7px ridge #9900ff !important;border-radius:45px 3px 70px 12px !important;}",
     ".p-channel_sidebar{font-family:\"Comic Sans MS\",\"Chalkboard SE\",cursive !important;}",
     ".p-channel_sidebar__channel,.p-channel_sidebar__link{font-size:17px !important;border-radius:3px 24px 6px 35px !important;}",
     ".p-channel_sidebar__channel:nth-of-type(3n){font-family:Papyrus,fantasy !important;font-size:22px !important;color:#9900cc !important;}",
@@ -176,7 +181,7 @@
     ".p-top_nav__search{background:#ffff00 !important;color:#9900cc !important;border:4px dashed #ff00cc !important;border-radius:50% 9px 35% 6px !important;font-family:\"Comic Sans MS\",cursive !important;}",
     ".p-view_header,.p-outbox_page__tab-menu{background:linear-gradient(90deg,#00ffff,#ff69b4,#ffff00) !important;border-bottom:6px dotted #9900ff !important;}",
     ".p-view_header{font-family:Papyrus,fantasy !important;text-shadow:2px 2px #b6ff00 !important;}",
-    ".p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page{background:repeating-linear-gradient(0deg,#fff1a8 0 27px,#ffffc7 27px 29px) !important;}",
+    ".p-message_pane,.p-threads_view,.p-drafts_page,.p-sent_page{background-image:repeating-linear-gradient(0deg,#fff1a8 0 27px,#ffffc7 27px 29px) !important;background-size:100% 29px !important;animation:slick-i-hate-myself-horizontal 1s linear infinite;}",
     ".c-message_kit__message,.c-message{border-left:5px dotted #ff00cc !important;}",
     ".c-virtual_list__item:nth-child(3n) .c-message_kit__text{font-family:\"Comic Sans MS\",cursive !important;font-size:19px !important;color:#9900cc !important;}",
     ".c-virtual_list__item:nth-child(3n + 1) .c-message_kit__text{font-family:Papyrus,fantasy !important;font-size:16px !important;color:#0000cc !important;}",

@@ -49,6 +49,15 @@ test('imported built-in JSON produces identical CSS and preserves its name', () 
   assert.equal(themeToCss(theme), themeToCss(JSON.parse(text)));
 });
 
+test('i hate myself theme animates its stripes with a reduced-motion fallback', () => {
+  const text = readFileSync(new URL('../../themes/i-hate-myself.json', import.meta.url), 'utf8');
+  const theme = parseThemeJson(text, 'i-hate-myself.json');
+  const css = themeToCss(theme);
+  assert.match(css, /@keyframes slick-i-hate-myself-diagonal/);
+  assert.match(css, /\.p-theme_background\{[^}]*animation:slick-i-hate-myself-diagonal/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{[^}]*animation:none/);
+});
+
 test('theme imports reject malformed field shapes before CSS conversion', () => {
   for (const value of [
     null,
