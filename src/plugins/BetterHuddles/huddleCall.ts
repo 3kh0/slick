@@ -70,6 +70,7 @@ export interface CallState {
   mutedAttendees: Set<string>;
   stickers: Map<string, Sticker>;
   raisedHands: Set<string>;
+  pinnedAttendees: ReadonlySet<string>;
   /** Slack user ids connected to the call (from Chime presence), each once. */
   participants: string[];
   /** Each connection to the call (someone on two devices is two), in join order. */
@@ -133,6 +134,7 @@ export const IDLE_CALL: CallState = {
   mutedAttendees: new Set(),
   stickers: new Map(),
   raisedHands: new Set(),
+  pinnedAttendees: new Set(),
   participants: [],
   attendees: [],
   localAttendeeId: '',
@@ -371,7 +373,10 @@ export function createHuddleCall({
           isCurrent() &&
           state.update((current) => {
             const participants = [...new Set(attendees.map((attendee) => attendee.userId))];
-            return withSpeakers({ ...current, attendees, participants }, current.speakingAttendees);
+            const present = new Set(attendees.map(({ attendeeId }) => attendeeId));
+            present.add(current.localAttendeeId);
+            const pinnedAttendees = new Set([...current.pinnedAttendees].filter((id) => present.has(id)));
+            return withSpeakers({ ...current, attendees, participants, pinnedAttendees }, current.speakingAttendees);
           }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
         onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
@@ -806,6 +811,14 @@ export function createHuddleCall({
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
+    togglePin(attendeeId: string) {
+      const s = state.get();
+      if (s.status !== 'connected' || !attendeeId) return;
+      if (attendeeId !== s.localAttendeeId && !s.attendees.some((a) => a.attendeeId === attendeeId)) return;
+      const pinnedAttendees = new Set(s.pinnedAttendees);
+      if (!pinnedAttendees.delete(attendeeId)) pinnedAttendees.add(attendeeId);
+      state.set({ ...s, pinnedAttendees });
+    },
     requestMute(target: string) {
       const s = state.get();
       if (s.status === 'connected' && target !== s.localAttendeeId && s.attendees.some((a) => a.attendeeId === target))

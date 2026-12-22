@@ -705,6 +705,28 @@ describe('huddleCall in a call', () => {
     assert.equal(call.state.get().muted, false);
   });
 
+  it('pins only connected devices for this call and drops pins as people leave', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    const me = call.state.get().localAttendeeId;
+    const phone = { attendeeId: 'phone', userId: 'U2' };
+    const laptop = { attendeeId: 'laptop', userId: 'U2' };
+    const pins = () => [...call.state.get().pinnedAttendees];
+    callbacks().onParticipantsChanged([phone, laptop]);
+    call.togglePin('absent');
+    call.togglePin('phone');
+    call.togglePin(me);
+    assert.deepEqual(pins(), ['phone', me]);
+    call.togglePin('laptop');
+    call.togglePin('phone');
+    assert.deepEqual(pins(), [me, 'laptop']);
+    callbacks().onParticipantsChanged([phone]);
+    assert.deepEqual(pins(), [me]);
+    await call.leave();
+    call.togglePin(me);
+    assert.deepEqual(pins(), []);
+  });
+
   it('records speakers, muted people, participants and tiles from the media session', async () => {
     const harness = setup();
     await harness.call.join('C1');

@@ -2,8 +2,10 @@ import { describe, it } from 'node:test';
 import { expect } from '../expect.ts';
 import {
   buildStageEntries,
+  groupParticipants,
   hiddenAttendees,
   nameWithPronouns,
+  prioritizeHands,
   stageSections,
   sharingView,
 } from '../../media/stageLayout.ts';
@@ -35,6 +37,43 @@ it('selects one or both screens only while the matching layout is active', () =>
   expect(sharingView('tile-2', screens, true, false)).toEqual('tile-2');
   expect(sharingView('shares', screens, false, true)).toEqual('shares');
   expect(sharingView('', screens.slice(1), false, true)).toEqual('shares');
+  expect(sharingView('', screens, true, true, true)).toEqual('shares');
+  expect(sharingView('grid', screens, false, false, true)).toEqual('grid');
+});
+
+it('keeps a pin and a screen from the same person separately selectable as their camera changes', () => {
+  const people = [...attendees('U2', 'U3'), { userId: 'U2', attendeeId: 'phone' }];
+  const screen = { ...share(7, 'U2'), attendeeId: 'a-U2' };
+  const options = { pinnedAttendees: new Set(['a-U2', 'a-U3']) };
+  for (const tiles of [[screen], [screen, camera(8, 'U2', false, 'a-U2')]]) {
+    const entries = buildStageEntries(tiles, people, ME, options);
+    const { main, sidebar, featured } = stageSections(entries, 'shares');
+    expect(main.map((e) => e.key)).toEqual(['tile-7', 'pin-a-U2', 'pin-a-U3']);
+    expect(main[1].kind).toEqual(tiles.length === 1 ? 'photo' : 'video');
+    expect(featured).toEqual(main);
+    expect(sidebar.map((e) => e.key)).toEqual(['photo-phone', 'photo-a-U1']);
+    expect(stageSections(entries, 'pin-a-U2').main).toEqual([main[1]]);
+    expect(stageSections(entries, 'tile-7').main).toEqual([main[0]]);
+    const grid = stageSections(entries, 'grid');
+    expect(grid.main).toEqual(entries);
+    expect(grid.sidebar).toEqual([]);
+    expect(grid.featured).toEqual(featured);
+    expect(groupParticipants(main, new Set(), true)).toEqual(main.map((e) => [e]));
+  }
+});
+
+it('keeps pinned photos large without shares and visible when photos are hidden or hands go up', () => {
+  const people = attendees('U2', 'U3', 'U4');
+  const hands = new Set(['a-U2']);
+  const entries = buildStageEntries([camera(1, 'U4')], people, ME, {
+    pinnedAttendees: new Set(['a-U3']),
+    hideNonVideo: true,
+    raisedHands: hands,
+  });
+  const { main, sidebar } = stageSections(prioritizeHands(entries, hands), 'shares');
+  expect(main.map((e) => e.key)).toEqual(['pin-a-U3']);
+  expect(sidebar.map((e) => e.key)).toEqual(['photo-a-U2', 'tile-1']);
+  expect(hiddenAttendees(entries, people)).toEqual([]);
 });
 describe('buildStageEntries', () => {
   it('shows a photo for everyone with their camera off, and video for those with it on, you last', () => {

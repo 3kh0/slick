@@ -8,15 +8,16 @@ import type { CallAttendee, VideoTile } from './mediaSession.ts';
  * at the biggest size that fits the window. Pure, so the layout is testable.
  */
 
-export type StageEntry =
+export type StageEntry = { pinned?: boolean } & (
   | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
   | { kind: 'photo'; key: string; userId: string; attendeeId: string }
-  | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus };
+  | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus }
+);
 
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
 
 /**
- * Screen shares first, then everyone with their camera on, then any camera Chime
+ * Screen shares and pins first, then everyone with their camera on, then any camera Chime
  * couldn't match to an attendee (so no video is ever dropped), then photos, then
  * anyone invited who hasn't joined yet. You're last of the cameras or the photos.
  */
@@ -24,7 +25,12 @@ export function buildStageEntries(
   tiles: VideoTile[],
   attendees: CallAttendee[],
   local: CallAttendee | null,
-  options: { hideNonVideo?: boolean; raisedHands?: ReadonlySet<string>; invitees?: readonly PendingInvitee[] } = {},
+  options: {
+    hideNonVideo?: boolean;
+    raisedHands?: ReadonlySet<string>;
+    pinnedAttendees?: ReadonlySet<string>;
+    invitees?: readonly PendingInvitee[];
+  } = {},
 ): StageEntry[] {
   const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
   if (local) people.push(local);
@@ -42,14 +48,21 @@ export function buildStageEntries(
     tile.attendeeId ? tile.attendeeId === attendee.attendeeId : tile.userId === attendee.userId;
   const participants = people.map((attendee): StageEntry => {
     const camera = cameras.find((tile) => owns(tile, attendee) && !placed.has(tile.tileId));
-    if (!camera) return { kind: 'photo', key: `photo-${attendee.attendeeId}`, ...attendee };
-    placed.add(camera.tileId);
-    return { ...videoEntry(camera), userId: attendee.userId, attendeeId: attendee.attendeeId };
+    if (camera) placed.add(camera.tileId);
+    const entry: StageEntry = camera
+      ? { ...videoEntry(camera), ...attendee }
+      : { kind: 'photo', key: `photo-${attendee.attendeeId}`, ...attendee };
+    // A pin follows the attendee through camera changes, independently of their screen share.
+    return options.pinnedAttendees?.has(attendee.attendeeId)
+      ? { ...entry, pinned: true, key: `pin-${attendee.attendeeId}` }
+      : entry;
   });
   const unmatched = cameras.filter((tile) => !placed.has(tile.tileId)).map(videoEntry);
-  const withVideo = participants.filter((entry) => entry.kind === 'video');
+  const pinned = participants.filter((entry) => entry.pinned);
+  const withVideo = participants.filter((entry) => entry.kind === 'video' && !entry.pinned);
   const photos = participants.filter(
-    (entry) => entry.kind === 'photo' && (!options.hideNonVideo || options.raisedHands?.has(entry.attendeeId)),
+    (entry) =>
+      entry.kind === 'photo' && !entry.pinned && (!options.hideNonVideo || options.raisedHands?.has(entry.attendeeId)),
   );
   const invited = options.hideNonVideo
     ? []
@@ -60,7 +73,7 @@ export function buildStageEntries(
         attendeeId: null,
         status,
       }));
-  return [...shares, ...withVideo, ...unmatched, ...photos, ...invited];
+  return [...shares, ...pinned, ...withVideo, ...unmatched, ...photos, ...invited];
 }
 
 export function hiddenAttendees(entries: StageEntry[], attendees: CallAttendee[]) {
@@ -151,8 +164,7 @@ export function fitGrid(
 
 export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string>) {
   if (!hands.size) return entries;
-  const rank = (e: StageEntry) =>
-    e.kind === 'video' && e.tile.isContent ? 0 : e.attendeeId && hands.has(e.attendeeId) ? 1 : 2;
+  const rank = (e: StageEntry) => (isFeatured(e) ? 0 : e.attendeeId && hands.has(e.attendeeId) ? 1 : 2);
   return entries.toSorted((a, b) => rank(a) - rank(b));
 }
 
@@ -165,7 +177,7 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
     photos = [];
   };
   for (const entry of entries) {
-    if (entry.kind === 'photo' && !hands.has(entry.attendeeId)) {
+    if (entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId)) {
       photos.push(entry);
       if (photos.length === 4) flush();
     } else {
@@ -177,20 +189,36 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
   return groups;
 }
 
-export function sharingView(selection: string, shares: readonly { tileId: number }[], grid: boolean, first: boolean) {
+function isFeatured(entry: StageEntry) {
+  return entry.pinned || (entry.kind === 'video' && entry.tile.isContent);
+}
+
+export function sharingView(
+  selection: string,
+  shares: readonly { tileId: number }[],
+  grid: boolean,
+  first: boolean,
+  hasPins = false,
+) {
   if (selection) return selection;
+  if (hasPins) return 'shares';
   if (grid) return 'grid';
   return first && shares.length > 1 ? 'tile-' + shares[0].tileId : 'shares';
 }
 
 export function stageSections(entries: StageEntry[], expandedKey: string | null, compactKeys: readonly string[] = []) {
-  const shares = entries.filter((entry) => entry.kind === 'video' && entry.tile.isContent);
-  const expanded = entries.find((entry) => entry.kind === 'video' && entry.key === expandedKey);
-  const featured = expanded ? [expanded] : shares.filter((entry) => !compactKeys.includes(entry.key));
+  const featured = entries.filter(isFeatured);
+  const expanded = entries.find((entry) => (entry.kind === 'video' || entry.pinned) && entry.key === expandedKey);
+  const focus = expanded
+    ? [expanded]
+    : expandedKey === 'grid'
+      ? []
+      : featured.filter((entry) => !compactKeys.includes(entry.key));
   return {
     expanded,
-    main: featured.length ? featured : entries,
-    sidebar: featured.length ? entries.filter((entry) => !featured.includes(entry)) : [],
+    featured,
+    main: focus.length ? focus : entries,
+    sidebar: focus.length ? entries.filter((entry) => !focus.includes(entry)) : [],
   };
 }
 
