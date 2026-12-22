@@ -31,21 +31,21 @@ export function useNotice(log: CallLog) {
 /** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */
 function useCallDialogs() {
   const theme = React.useRef<DialogHandle>(null);
-  const reaction = React.useRef<DialogHandle>(null);
-  const stickers = React.useRef<DialogHandle>(null);
+  const reaction = React.useId();
+  const stickers = React.useId();
   const invite = React.useRef<DialogHandle>(null);
   const topic = React.useRef<DialogHandle>(null);
   const { openSettings } = useHuddleUi();
   const dialogs = React.useMemo<CallDialogs>(
     () => ({
-      reaction: () => reaction.current?.open(),
-      stickers: () => stickers.current?.open(),
+      reaction,
+      stickers,
       theme: () => theme.current?.open(),
       invite: () => invite.current?.open(),
       topic: () => topic.current?.open(),
       settings: openSettings,
     }),
-    [openSettings],
+    [openSettings, reaction, stickers],
   );
   return { dialogs, invite, topic, theme, reaction, stickers };
 }
@@ -57,8 +57,8 @@ export function useCallDialogsMarkup() {
     <>
       <InvitePeople handle={invite} />
       <ThemeDialog handle={theme} />
-      <ToolbarPicker handle={reaction} mode="reaction" />
-      <ToolbarPicker handle={stickers} mode="stickers" />
+      <ToolbarPicker id={reaction} mode="reaction" />
+      <ToolbarPicker id={stickers} mode="stickers" />
       <HuddleTopic handle={topic} />
     </>
   );

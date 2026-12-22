@@ -141,7 +141,7 @@ function ReactionChip({
   );
 }
 
-export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers'; handle: React.Ref<DialogHandle> }) {
+export function ToolbarPicker({ mode, id }: { mode: 'reaction' | 'stickers'; id: string }) {
   const { call, document: doc } = useHuddleUi();
   const state = useCallState();
   const selected = state.stickers.get(state.localAttendeeId);
@@ -150,13 +150,6 @@ export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers';
   const [error, setError] = React.useState('');
   const label = mode === 'reaction' ? 'Send a reaction' : 'Stickers';
   const close = React.useCallback(() => panel.current?.hidePopover(), []);
-  React.useImperativeHandle(handle, () => ({
-    open: () => {
-      setError('');
-      panel.current?.showPopover();
-      setOpen(true);
-    },
-  }));
   React.useEffect(() => {
     if (state.status !== 'connected') close();
   }, [state.status, close]);
@@ -170,7 +163,7 @@ export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers';
     footer?.setAttribute('data-picker', '');
     const position = () => {
       const anchor =
-        bar.querySelector<HTMLElement>(`button[aria-label="${label}"]`) ??
+        bar.querySelector<HTMLElement>(`button[popovertarget="${id}"]`) ??
         bar.querySelector<HTMLElement>('button[aria-label="More options"]') ??
         bar;
       const rect = anchor.getBoundingClientRect();
@@ -192,7 +185,7 @@ export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers';
       view.removeEventListener('resize', position);
       footer?.removeAttribute('data-picker');
     };
-  }, [open, doc, label]);
+  }, [open, doc, id]);
   const choose = (name: Sticker) => {
     try {
       call.toggleSticker(name);
@@ -203,12 +196,16 @@ export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers';
   };
   return (
     <div
+      id={id}
       ref={panel}
       popover="auto"
       role="dialog"
       aria-label={label}
       className={'sbh-toolbar-picker sbh-' + mode}
-      onToggle={(e) => setOpen(e.currentTarget.matches(':popover-open'))}
+      onToggle={(e) => {
+        setError('');
+        setOpen(e.currentTarget.matches(':popover-open'));
+      }}
     >
       {open &&
         (mode === 'reaction' ? (

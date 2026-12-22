@@ -253,7 +253,7 @@ const TONE_CLASS: Record<Tone, string> = {
   danger: ' sbh-card-action--danger',
 };
 
-function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled }: ControlSpec) {
+function CardButton({ label, icon, onClick, popoverTarget, pressed, tone = 'default', disabled }: ControlSpec) {
   return (
     <button
       type="button"
@@ -262,7 +262,8 @@ function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled 
       {...useControlTip(label)}
       aria-pressed={pressed}
       disabled={disabled}
-      onClick={onClick}
+      popoverTarget={popoverTarget}
+      onClick={popoverTarget ? undefined : onClick}
     >
       <Icon name={icon} size={18} />
     </button>

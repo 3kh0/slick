@@ -35,6 +35,7 @@ interface ControlButtonProps {
   label: string;
   icon: IconName;
   onClick: () => void;
+  popoverTarget?: string;
   pressed?: boolean;
   tone?: Tone;
   disabled?: boolean;
@@ -58,6 +59,7 @@ export function ControlButton({
   label,
   icon,
   onClick,
+  popoverTarget,
   pressed,
   tone = 'default',
   disabled = false,
@@ -68,7 +70,8 @@ export function ControlButton({
     <button
       type="button"
       className={`sbh-control sbh-control--${tone}`}
-      onClick={onClick}
+      onClick={popoverTarget ? undefined : onClick}
+      popoverTarget={popoverTarget}
       disabled={disabled}
       aria-pressed={pressed}
       aria-label={label}
@@ -85,6 +88,7 @@ export interface ControlSpec {
   label: string;
   icon: IconName;
   onClick: () => void;
+  popoverTarget?: string;
   pressed?: boolean;
   tone?: Tone;
   disabled?: boolean;
@@ -107,6 +111,8 @@ export function useControlSpecs(
   };
   const { openChannel, showSidebar, openFullCall, copyHuddleLink, useTopic } = useHuddleUi();
   const hasTopic = useTopic();
+  const { document: doc } = useHuddleUi();
+  const picker = (id: string) => ({ popoverTarget: id, onClick: () => doc.getElementById(id)?.showPopover() });
   const raised = state.raisedHands.has(state.localAttendeeId);
   return {
     pinMic: {
@@ -161,10 +167,10 @@ export function useControlSpecs(
       label: 'Stickers',
       icon: 'sticker',
       disabled: !inRoom,
-      onClick: dialogs.stickers,
+      ...picker(dialogs.stickers),
       tone: state.stickers.has(state.localAttendeeId) ? 'active' : 'default',
     },
-    pinReact: { label: 'Send a reaction', icon: 'smile', disabled: !inRoom, onClick: dialogs.reaction },
+    pinReact: { label: 'Send a reaction', icon: 'smile', disabled: !inRoom, ...picker(dialogs.reaction) },
     pinTheme: { label: 'Choose a theme', icon: 'palette', disabled: !inRoom, onClick: dialogs.theme },
     pinThread: {
       label: 'Open thread',
