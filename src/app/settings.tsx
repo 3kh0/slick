@@ -11,7 +11,7 @@ import type { ConfigStore } from './configStore.ts';
 import type { PluginManager } from './pluginManager.ts';
 import { patchComponent, reactReady } from './slack/react.tsx';
 import { builtinThemes, type ThemeJson } from './theme.ts';
-import { parseThemeJson } from '../shared/themes.ts';
+import { MAX_THEME_ANIMATION_SPEED, parseThemeJson, themeAnimationSpeedLabel } from '../shared/themes.ts';
 import { currentWorkspaceId, knownWorkspaces } from './workspaces.ts';
 import { ReleaseLinks, ReleaseTimeline, UpdatePanel } from './whatsNew.tsx';
 import { HACK_CLUB_PATH } from '../shared/icons.ts';
@@ -2186,7 +2186,11 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
   const [status, setStatus] = React.useState('');
   const [importing, setImporting] = React.useState(false);
   const themes = builtinThemes();
-  const known = new Set(['', 'custom', ...Object.keys(themes), ...Object.keys(config.importedThemes)]);
+  const imported = config.importedThemes;
+  const [draftSpeed, setDraftSpeed] = React.useState<number | null>(null);
+  const pendingSpeed = React.useRef(0);
+  const speed = draftSpeed ?? config.themeAnimationSpeed;
+  const known = new Set(['', 'custom', ...Object.keys(themes), ...Object.keys(imported)]);
   const current = known.has(config.theme) ? config.theme : '';
   const select = (theme: string) => queueConfigWrite(config, () => config.setTheme(theme));
   const remove = async (id: string) =>
@@ -2243,7 +2247,7 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
               onSelect={() => select(id)}
             />
           ))}
-          {Object.entries(config.importedThemes).map(([id, theme]) => (
+          {Object.entries(imported).map(([id, theme]) => (
             <ThemeCard
               key={id}
               name={theme.name || id}
@@ -2262,6 +2266,34 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
             onSelect={() => select('custom')}
           />
         </div>
+        {(imported[current] ?? themes[current])?.animatedCss && (
+          <Field label="Animation speed" htmlFor="slick-theme-animation-speed" description="Off keeps the theme still.">
+            <div className="slick-settings__inline">
+              <input
+                id="slick-theme-animation-speed"
+                type="range"
+                min={0}
+                max={MAX_THEME_ANIMATION_SPEED}
+                value={speed}
+                aria-valuetext={themeAnimationSpeedLabel(speed)}
+                onChange={(event) => {
+                  const next = event.currentTarget.valueAsNumber;
+                  const generation = ++pendingSpeed.current;
+                  setDraftSpeed(next);
+                  queueConfigWrite(config, async () => {
+                    if (generation !== pendingSpeed.current) return false;
+                    try {
+                      return await config.setThemeAnimationSpeed(next);
+                    } finally {
+                      if (generation === pendingSpeed.current) setDraftSpeed(null);
+                    }
+                  });
+                }}
+              />
+              <span aria-hidden="true">{themeAnimationSpeedLabel(speed)}</span>
+            </div>
+          </Field>
+        )}
         <div role="status" className="slick-settings__hint">
           {status}
         </div>
