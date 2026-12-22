@@ -322,8 +322,10 @@ export function HuddleSettingsPanel({
         if (event.key !== 'Escape') event.stopPropagation();
       }}
     >
-      <div className={'sbh-settings' + (editor ? ' sbh-settings--editor' : '')}>
-        {!editor && (
+      {editor ? (
+        <ShaderEditor onControlError={report} error={error} />
+      ) : (
+        <div className="sbh-settings">
           <nav aria-label="Huddle settings">
             {(Object.keys(sections) as SettingsPage[]).map((key) => (
               <React.Fragment key={key}>
@@ -341,52 +343,40 @@ export function HuddleSettingsPanel({
               </React.Fragment>
             ))}
           </nav>
-        )}
-        <section key={page} className="sbh-settings-body">
-          <h2>
-            {editor ? (
+          <section key={page} className="sbh-settings-body">
+            <h2>{page}</h2>
+            {error && <span role="alert">{error}</span>}
+            {page === 'General' && <General report={report} />}
+            {page === 'Audio' && <Audio report={report} />}
+            {page === 'Video' && (
               <>
-                <button type="button" className="sbh-text-button" onClick={() => navigate('Video')}>
-                  <Icon name="back" size={16} /> Video
-                </button>{' '}
-                Effect editor
+                <CameraMenu
+                  panel
+                  close={() => {}}
+                  dialogs={{ settings: () => navigate('Effects') }}
+                  onControlError={report}
+                />
+                <button type="button" className="sbh-text-button" onClick={() => navigate('Effects')}>
+                  Manage effects
+                </button>
+                <Switch option="mirrorPreview" hint="Only changes what you see." />
               </>
-            ) : (
-              page
             )}
-          </h2>
-          {error && <span role="alert">{error}</span>}
-          {page === 'General' && <General report={report} />}
-          {page === 'Audio' && <Audio report={report} />}
-          {page === 'Video' && (
-            <>
-              <CameraMenu
-                panel
-                close={() => {}}
-                dialogs={{ settings: () => navigate('Effects') }}
-                onControlError={report}
-              />
-              <button type="button" className="sbh-text-button" onClick={() => navigate('Effects')}>
-                Manage effects
-              </button>
-              <Switch option="mirrorPreview" hint="Only changes what you see." />
-            </>
-          )}
-          {editor && <ShaderEditor onControlError={report} />}
-          {page === 'Layout' && <Layout />}
-          {page === 'Toolbar' && <ToolbarSettings />}
-          {page === 'Captions' && <CaptionSettings general={() => navigate('General')} />}
-          {page === 'Shortcuts' && (
-            <>
-              <Shortcuts />
-              <p>Show huddle · Control H</p>
-              <p>Join or leave · {navigator.platform.startsWith('Mac') ? '⌘ Shift H' : 'Ctrl Alt Shift H'}</p>
-              <p>Close sidebar · Ctrl/⌘ .</p>
-            </>
-          )}
-          {page === 'Diagnostics' && <Diagnostics />}
-        </section>
-      </div>
+            {page === 'Layout' && <Layout />}
+            {page === 'Toolbar' && <ToolbarSettings />}
+            {page === 'Captions' && <CaptionSettings general={() => navigate('General')} />}
+            {page === 'Shortcuts' && (
+              <>
+                <Shortcuts />
+                <p>Show huddle · Control H</p>
+                <p>Join or leave · {navigator.platform.startsWith('Mac') ? '⌘ Shift H' : 'Ctrl Alt Shift H'}</p>
+                <p>Close sidebar · Ctrl/⌘ .</p>
+              </>
+            )}
+            {page === 'Diagnostics' && <Diagnostics />}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -83,7 +83,13 @@ function editables(saved: readonly SavedEffect[]): Editable[] {
 
 const copyName = (effect: Editable) => (isBuiltInEffect(effect.id) ? `${effect.name} copy` : effect.name);
 
-export function ShaderEditor({ onControlError }: { onControlError: (prefix: string, error: unknown) => void }) {
+export function ShaderEditor({
+  onControlError,
+  error: controlError,
+}: {
+  error: string;
+  onControlError: (prefix: string, error: unknown) => void;
+}) {
   const { call, effectDrafts, document: uiDocument } = useHuddleUi();
   const preferences = usePreferences();
   const all = editables(preferences.effects);
@@ -145,36 +151,41 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
   };
 
   return (
-    <div className="sbh-editor">
+    <div className="sbh-settings sbh-editor">
       <nav aria-label="Video effects">
-        <button type="button" disabled={saving} onClick={() => open(all[all.length - 1])}>
+        <button
+          type="button"
+          aria-current={editing.id === 'builtin:blank'}
+          disabled={saving}
+          onClick={() => open(all[all.length - 1])}
+        >
           + New effect
         </button>
-        {['Your effects', 'Built in'].map((group, i) => (
-          <React.Fragment key={group}>
-            <h3>{group}</h3>
-            {all
-              .filter((e) => isBuiltInEffect(e.id) === !!i && e.id !== 'builtin:blank')
-              .map((e) => (
-                <button
-                  type="button"
-                  key={e.id}
-                  disabled={saving}
-                  aria-current={editing.id === e.id}
-                  onClick={() => open(e)}
-                >
-                  <i data-effect={e.id} />
-                  {e.name}
-                  {effectDrafts.has(e.id) ? ' •' : ''}
-                </button>
-              ))}
-          </React.Fragment>
-        ))}
+        {['Your effects', 'Built in'].map((group, i) =>
+          !i && !preferences.effects.length ? null : (
+            <React.Fragment key={group}>
+              <h3>{group}</h3>
+              {all
+                .filter((e) => isBuiltInEffect(e.id) === !!i && e.id !== 'builtin:blank')
+                .map((e) => (
+                  <button
+                    type="button"
+                    key={e.id}
+                    disabled={saving}
+                    aria-current={editing.id === e.id}
+                    onClick={() => open(e)}
+                  >
+                    <i data-effect={e.id} />
+                    {e.name}
+                    {effectDrafts.has(e.id) ? ' •' : ''}
+                  </button>
+                ))}
+            </React.Fragment>
+          ),
+        )}
       </nav>
-      <section className="sbh-settings-section">
-        <p className="sbh-hint">
-          Use <code>camera(uv)</code> to read your camera with the background applied.
-        </p>
+      <section className="sbh-settings-body">
+        {controlError && <span role="alert">{controlError}</span>}
         <div className="sbh-effect-fields">
           <label className="sbh-settings-field">
             <span>Effect</span>
@@ -223,9 +234,12 @@ export function ShaderEditor({ onControlError }: { onControlError: (prefix: stri
         </div>
         {builtIn && (
           <p id={`${id}-copy`} className="sbh-hint">
-            Built-in effects can't be changed; saving makes a copy of your own.
+            Saving a built-in effect creates your own copy.
           </p>
         )}
+        <p className="sbh-hint">
+          Use <code>camera(uv)</code> to read your camera with the background applied.
+        </p>
         <CodeEditor
           value={draft}
           onChange={(value) => {

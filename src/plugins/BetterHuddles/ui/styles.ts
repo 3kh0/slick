@@ -1367,6 +1367,10 @@ export const CALL_WINDOW_CSS = `
   grid-template-rows:minmax(0,1fr);min-height:0;height:100%;overflow:hidden;
   background:var(--sbh-stage-bg);color:var(--sbh-control-text);font-size:14px;line-height:1.4;
 }
+.sbh-customize { display:flex; align-items:center; flex-direction:column; gap:8px; text-align:center; padding:28px 20px; }
+.sbh-customize > span { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; margin-bottom:4px; background:var(--dt_color-base-sec, #8882); color:var(--dt_color-content-hgl-1,inherit); }
+.sbh-customize > strong { font-size:16px; }
+.sbh-customize > p { margin:0 0 10px; max-width:360px; color:var(--dt_color-content-sec,inherit); font-size:14px; line-height:1.45; }
 .sbh-settings-dialog{
   box-sizing:border-box; width:min(850px,calc(100vw - 24px));height:min(660px,calc(100dvh - 32px));
   max-width:none;max-height:none;margin:auto;padding:0;border:1px solid var(--sbh-panel-border);border-radius:14px;
@@ -1375,11 +1379,10 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-settings-dialog[open]{display:flex;flex-direction:column}
 .sbh-settings-dialog::backdrop{background:#0008}
-.sbh-settings-heading{display:flex;align-items:center;justify-content:space-between;padding:15px 18px 15px 22px;border-bottom:1px solid var(--sbh-panel-border)}
-.sbh-settings-heading h1{margin:0;font-size:20px;line-height:1.3;font-weight:900}
+.sbh-settings-heading{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:15px 18px 15px 22px;border-bottom:1px solid var(--sbh-panel-border)}
+.sbh-settings-heading h1{flex:1;margin:0;font-size:20px;line-height:1.3;font-weight:900}
 .sbh-prefs{container-type:inline-size;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
 .sbh-settings-body{overscroll-behavior:contain}
-.sbh-settings-body h2 .sbh-text-button{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-right:8px}
 .sbh-pins label:has(input:disabled){opacity:.5;cursor:default}
 .sbh-settings-body select{padding:7px 10px;box-sizing:border-box;border:1px solid var(--sbh-field-border);background:var(--sbh-field-bg);color:inherit;border-radius:7px;font:inherit;min-width:0;max-width:100%}
 
@@ -1418,9 +1421,13 @@ export const CALL_WINDOW_CSS = `
 .sbh-mode i:nth-child(2){background:#948ac0}
 .sbh-mode i:nth-child(3){background:#c98779}
 .sbh-mode i:last-child{background:#658fb6}
-.sbh-settings--editor{display:block;overflow:auto}
-.sbh-editor{display:grid;grid-template-columns:155px minmax(0,1fr);gap:16px}
-.sbh-editor nav{max-height:415px;border-radius:8px}
+.sbh-editor { grid-template-columns: 205px minmax(0,1fr); }
+.sbh-editor nav button { flex-shrink:0; }
+.sbh-editor .sbh-settings-body { gap:12px; }
+.sbh-editor .sbh-code { flex:1 0 auto; }
+.sbh-editor .sbh-effect-actions button:last-child { background: var(--sbh-success); color:white; }
+.sbh-editor .sbh-effect-actions button:disabled { opacity:0.6; }
+.sbh-editor .sbh-code-gutter { border:0; border-radius:0; border-right:1px solid var(--sbh-field-border); }
 .sbh-editor nav i{height:20px;width:20px;border-radius:5px;flex:none;background:linear-gradient(45deg,#ad70ae,#5d75c6)}
 .sbh-editor [data-effect="builtin:tunnel"]{background:repeating-conic-gradient(#ce6fa9 0 30deg,#40346d 30deg 60deg)}
 .sbh-editor [data-effect="builtin:game-boy-camera"]{background:linear-gradient(45deg,#295026,#b5d545)}
@@ -1432,7 +1439,7 @@ export const CALL_WINDOW_CSS = `
  .sbh-settings>nav h3,.sbh-settings>nav hr,.sbh-editor nav{display:none}
  .sbh-settings>nav button{font-size:13px;padding:6px;gap:4px}
  .sbh-settings-body{padding:14px;overflow:visible}
- .sbh-editor{display:block}
+ .sbh-editor .sbh-code{flex:none}
  .sbh-editor .sbh-effect-fields label:first-child{display:grid}
 }
 @container (max-width:360px){.sbh-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.sbh-settings nav svg{display:none}}
@@ -1441,7 +1448,6 @@ export const CALL_WINDOW_CSS = `
 .sbh-settings-toggle input { margin: 3px 0 0; }
 .sbh-settings-toggle > span { display: grid; gap: 2px; }
 .sbh-toolbar-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; padding-left: 26px; }
-.sbh-settings-section { display: flex; flex-direction: column; gap: 12px; }
 .sbh-effect-fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .sbh-effect-fields .sbh-settings-field { flex: 1 1 200px; }
 .sbh-effect-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

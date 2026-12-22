@@ -126,7 +126,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       return (
         <Provider value={ui}>
           <header className="sbh-settings-heading">
-            <h1>Better Huddles</h1>
+            {page === 'Effects' && (
+              <button
+                type="button"
+                className="sbh-icon-button"
+                aria-label="Back to Video"
+                title="Back to Video"
+                onClick={() => this.settingsPage.set('Video')}
+              >
+                <Icon name="back" size={18} />
+              </button>
+            )}
+            <h1>{page === 'Effects' ? 'Effect editor' : 'Better Huddles'}</h1>
             <button
               className="sbh-icon-button"
               type="button"
@@ -349,9 +360,20 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     call.setVideoStats(this.config.videoStats);
     void call.setAutoGain(this.config.autoGain);
     this.api.settings.panel(() => (
-      <button type="button" className="c-button c-button--outline c-button--small" onClick={() => this.openSettings()}>
-        Open huddle settings
-      </button>
+      <div className="sbh-customize">
+        <span aria-hidden="true">
+          <Icon name="settings" size={22} />
+        </span>
+        <strong>Huddle settings have their own window</strong>
+        <p>Choose your audio and video devices, edit effects, and customise your toolbar and sidebar.</p>
+        <button
+          type="button"
+          className="c-button c-button--primary c-button--small"
+          onClick={() => this.openSettings()}
+        >
+          Open huddle settings
+        </button>
+      </div>
     ));
     this.recordTranscript(call);
     window.addEventListener('keydown', this.muteKey, { capture: true, signal: this.api.signal });
