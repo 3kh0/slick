@@ -21,8 +21,8 @@ import type { CallDialogs } from './dialogs.ts';
 import { cardFace, miniView } from './featured.ts';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
+import { useTileVideo } from './useTileVideo.ts';
 
-const STREAM_CHECK_MS = 1_000;
 const MINI_GAP = 4;
 
 function useNow(intervalMs: number, active: boolean): number {
@@ -86,28 +86,8 @@ export function Avatar({ userId, size, speaking }: AvatarProps) {
   );
 }
 
-/**
- * A tile's video through its MediaStream rather than Chime's binding, so the
- * popped-out stage and the main window's card can show the same tile.
- */
 function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean }) {
-  const { call } = useHuddleUi();
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-  React.useEffect(() => {
-    const element = videoRef.current;
-    if (!element) return;
-    // Chime can swap a tile's stream (resubscribing, a new camera), so keep checking.
-    const attach = () => {
-      const stream = call.tileStream(tile.tileId);
-      if (element.srcObject !== stream) element.srcObject = stream;
-    };
-    attach();
-    const timer = setInterval(attach, STREAM_CHECK_MS);
-    return () => {
-      clearInterval(timer);
-      element.srcObject = null;
-    };
-  }, [call, tile.tileId]);
+  const videoRef = useTileVideo(tile.tileId, true);
   return (
     <video
       ref={videoRef}

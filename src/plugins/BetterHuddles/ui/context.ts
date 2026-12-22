@@ -51,6 +51,7 @@ export interface HuddleUiServices {
   document: Document;
   /** Where this UI renders. */
   surface: CallSurface;
+  automaticPip: boolean;
   /** Where the call is right now (a hook; the sidebar card uses it while the call is in another window). */
   useCallSurface: () => CallSurface;
   /** Shows the full call: inside Slack's content area, or by bringing its own window forward. */

@@ -16,10 +16,14 @@ A huddle shows in one of three places, and moves between them without reconnecti
 
 Inside Slack, the call fills Slack's content area, so the rail and top bar stay visible. While you're in a huddle, a **Huddle** tab sits at the top of Slack's rail, above Home: a green dot shows while someone is talking and a badge counts new chat replies. Clicking it, or pressing **Control-H** (Control on every platform, even macOS, where it otherwise deletes backwards in text fields), shows the call, or brings its popped-out or picture-in-picture window forward. Picking another rail tab, or jumping to another conversation, tucks the call away into the huddle card. The tab is never saved into Slack's rail order and can't be dragged.
 
-The huddle card shows who's talking ("Mia and Sam are talking", their photo with a green ring), the conversation and a timer, plus **Mute** and **Open huddle**. Click it to show the video of whoever is talking above it: a screen share first, then their camera, then any camera, then their photo. It appears in two places:
+The huddle card shows who's talking, the conversation and a timer. It shows the speaker's camera while they're talking and keeps their photo during pauses. It appears in two places.
 
-- **The picture-in-picture window**. Drag the card to move the window; a click expands it. Expanded, resize the window from its edges; from 640 × 420 it shows everyone instead of one speaker. **Return to Slack** shows the full call in Slack. The window's spot and expanded size are remembered.
-- **The bottom of Slack's channel sidebar**, where Slack's own huddle card goes, while the call is minimized, popped out or in picture in picture. It expands to the sidebar's width.
+- **Picture in picture** starts at 380 × 102 for each new huddle. Drag the card to move it, or resize from the edges to see more people. At 640 × 420 it shows the full grid. Slick remembers the position across huddles and the size until you leave.
+- **The bottom of Slack's channel sidebar** shows the card when you minimise or pop out the call. The card hides while picture in picture is open.
+
+On desktop, enable **Show picture in picture when I switch away** under **Huddle settings → General** to see a floating card when the huddle window loses focus. The card closes when you return. Your full huddle stays open where you left it.
+
+Choose a mute shortcut under **Huddle settings → Shortcuts**. Under **Audio → Sounds** you can turn off the keyboard mute and unmute sounds separately. Both follow Slack's main huddle sound preference.
 
 The call controls sit under the stage: microphone and camera (each with a menu beside it), screen sharing, captions, **More options**, and leave. The microphone's menu has a live level meter (it keeps moving while you're muted, so you can check your mic), a microphone picker, a speaker picker with **Test** (a short chime through that speaker), and a **Noise suppression** switch; the camera's is described under [Camera, backgrounds and effects](#camera-backgrounds-and-effects). Which buttons sit on the toolbar and which go under **More options** is set in **Huddle settings**, a dialog opened from **More options**, either menu, or the gear on your own tile. **Chat**, **People** and **Caption history** at the bottom right open the sidebar.
 

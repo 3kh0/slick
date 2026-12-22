@@ -75,6 +75,7 @@ export function parsePipMemory(saved: unknown): PipMemory | null {
 
 /** Window names for picture in picture start with this, so the desktop half only touches those. */
 export const PIP_FRAME_PREFIX = 'slick-huddle-pip-';
+export const AUTO_PIP_FRAME_PREFIX = PIP_FRAME_PREFIX + 'auto-';
 
 export const isPipFrameName = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith(PIP_FRAME_PREFIX) && value.length <= 120;

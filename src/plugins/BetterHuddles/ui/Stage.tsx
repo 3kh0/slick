@@ -165,11 +165,12 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
   );
 
   // Only download as much resolution as the tiles show.
+  const source = surface === 'pip' ? 'pip' : 'stage';
   React.useEffect(() => {
-    call.setVideoDisplayHeight(entries.length ? displayHeight : 0);
-  }, [call, entries.length, displayHeight]);
+    call.setVideoDisplayHeight(entries.length ? displayHeight : 0, source);
+  }, [call, entries.length, displayHeight, source]);
   // Hidden (the window collapsed to its bar): ask for the smallest video layer.
-  React.useEffect(() => () => call.setVideoDisplayHeight(0), [call]);
+  React.useEffect(() => () => call.setVideoDisplayHeight(0, source), [call, source]);
 
   const isLocal = (entry: StageEntry) =>
     entry.attendeeId ? entry.attendeeId === state.localAttendeeId : entry.userId === state.localUserId;

@@ -132,6 +132,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
+      {desktop && <Switch option="autoPip" hint="Closes when you return to the huddle window." />}
       <Switch
         option="skipPreview"
         invert

@@ -5,7 +5,6 @@ type Surface = Pick<Window, 'document' | 'close' | 'focus' | 'addEventListener' 
 
 export type WindowSurface = Exclude<CallSurface, 'slack'>;
 
-/** Shows the call on one surface at a time: Slack's own document, the popped-out window, or picture in picture. */
 export function createCallPresentation({
   document,
   open,
@@ -13,22 +12,61 @@ export function createCallPresentation({
   onClose,
   onBlocked,
   onSurfaceChange = () => {},
+  onAutoPipChange = () => {},
 }: {
   document: Document;
-  open: (surface: WindowSurface) => Surface | null;
-  mount: (document: Document, surface: CallSurface) => () => void;
+  open: (surface: WindowSurface, automatic?: boolean) => Surface | null;
+  mount: (document: Document, surface: CallSurface, automatic?: boolean) => () => void;
   /** The call's own window was closed; the call moves into Slack right after. */
   onClose: () => void;
   onBlocked: () => void;
   onSurfaceChange?: (surface: CallSurface) => void;
+  onAutoPipChange?: (visible: boolean) => void;
 }) {
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
   let surface: CallSurface = 'slack';
   let preferred: CallSurface = 'slack';
   let lastFull: CallSurface = 'slack';
+  let autoPip = false;
+  let preview: { window: Surface; unmount: () => void } | null = null;
+  let pending: ReturnType<typeof setTimeout> | undefined;
+
+  function dismissPreview(event?: Event) {
+    clearTimeout(pending);
+    if (!preview) return;
+    const previous = preview;
+    preview = null;
+    previous.window.removeEventListener('pagehide', dismissPreview);
+    previous.unmount();
+    if (event?.type !== 'pagehide') previous.window.close();
+    onAutoPipChange(false);
+  }
+
+  // Keep the full view mounted so returning to it preserves the stage, sidebar and history.
+  function onBlur() {
+    if (!autoPip || preview || surface === 'pip') return;
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      if ((popup?.document ?? document).hasFocus()) return;
+      const window = open('pip', true);
+      if (!window) return;
+      preview = { window, unmount: mount(window.document, 'pip', true) };
+      window.addEventListener('pagehide', dismissPreview);
+      onAutoPipChange(true);
+    }, 150);
+  }
+
+  function setAutoPip(enabled: boolean) {
+    autoPip = enabled;
+    if (!enabled) dismissPreview();
+  }
 
   function release() {
+    const owner = popup ?? document.defaultView;
+    owner?.removeEventListener('blur', onBlur);
+    owner?.removeEventListener('focus', dismissPreview);
+    dismissPreview();
     unmount?.();
     unmount = null;
     const previous = popup;
@@ -41,6 +79,9 @@ export function createCallPresentation({
     popup = window;
     surface = window ? next : 'slack';
     popup?.addEventListener('pagehide', closed);
+    const owner = popup ?? document.defaultView;
+    owner?.addEventListener('blur', onBlur);
+    owner?.addEventListener('focus', dismissPreview);
     unmount = mount(popup?.document ?? document, surface);
     onSurfaceChange(surface);
   }
@@ -59,6 +100,7 @@ export function createCallPresentation({
 
   /** Never focuses Slack's own window: only a popped-out or picture-in-picture window comes forward. */
   function show(next: CallSurface) {
+    dismissPreview();
     preferred = next;
     if (next !== 'pip') lastFull = next;
     if (unmount && next === surface) {
@@ -75,7 +117,14 @@ export function createCallPresentation({
     popup?.focus();
   }
 
-  return { show, dispose, surface: () => surface, restore: () => show(preferred), restoreFull: () => show(lastFull) };
+  return {
+    show,
+    dispose,
+    setAutoPip,
+    surface: () => surface,
+    restore: () => show(preferred),
+    restoreFull: () => show(preview ? surface : lastFull),
+  };
 }
 
 export function prepareCallDocument(source: Document, target: Document): () => void {

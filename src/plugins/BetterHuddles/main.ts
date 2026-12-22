@@ -3,7 +3,7 @@ import path from 'node:path';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
-import { isPipFrameName, isSize, isWindowRect, resizePipRect } from './ui/windowRect.ts';
+import { AUTO_PIP_FRAME_PREFIX, isPipFrameName, isSize, isWindowRect, resizePipRect } from './ui/windowRect.ts';
 
 const floating = new WeakSet<Electron.BrowserWindow>();
 
@@ -65,6 +65,7 @@ export default {
     if (!isPipFrameName(frameName)) return;
     return {
       frame: false,
+      ...(frameName.startsWith(AUTO_PIP_FRAME_PREFIX) ? { show: false } : {}),
       // Transparent windows can't be resized on Windows and Linux, so only macOS gets the card's rounded corners.
       ...(mac ? { transparent: true, backgroundColor: '#00000000', type: 'panel' } : {}),
       hasShadow: true,
@@ -139,6 +140,7 @@ export default {
       window.setResizable(true);
       window.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
       window.setMinimumSize(Math.round(minimum.width), Math.round(minimum.height));
+      if (frameName.startsWith(AUTO_PIP_FRAME_PREFIX) && !window.isVisible()) window.showInactive();
       if (mac) window.invalidateShadow();
       return true;
     },

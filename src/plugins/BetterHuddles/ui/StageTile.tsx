@@ -3,6 +3,7 @@
 // while they talk.
 
 import { useHeld } from './useHeld.ts';
+import { useTileVideo } from './useTileVideo.ts';
 import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
@@ -18,15 +19,7 @@ interface VideoTileProps {
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
 function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
-  const { call } = useHuddleUi();
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-
-  React.useEffect(() => {
-    const element = videoRef.current;
-    if (!element) return;
-    call.bindTile(tileId, element);
-    return () => call.unbindTile(tileId);
-  }, [call, tileId]);
+  const videoRef = useTileVideo(tileId);
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
   const reportRatio = () => {

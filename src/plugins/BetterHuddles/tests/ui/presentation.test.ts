@@ -4,10 +4,10 @@ import type { CallSurface } from '../../ui/callNavigation.ts';
 import { createCallPresentation, type WindowSurface } from '../../ui/presentation.ts';
 
 function fakeWindow(name: string) {
-  const listeners = new Set<() => void>();
+  const events = new EventTarget();
   return {
     name,
-    document: { name } as unknown as Document,
+    document: { name, hasFocus: () => false } as unknown as Document,
     closed: false,
     focused: 0,
     close() {
@@ -16,22 +16,25 @@ function fakeWindow(name: string) {
     focus() {
       this.focused++;
     },
-    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    blur: () => events.dispatchEvent(new Event('blur')),
+    refocus: () => events.dispatchEvent(new Event('focus')),
     /** The user closes the window. */
-    hide: () => [...listeners].forEach((listener) => listener()),
+    hide: () => events.dispatchEvent(new Event('pagehide')),
   };
 }
 
 function setup({ blocked = false } = {}) {
-  const slackDocument = { name: 'slack' } as unknown as Document;
+  const slack = fakeWindow('slack');
+  const slackDocument = Object.assign(slack.document, { defaultView: slack });
   const log: string[] = [];
   const opened: Record<string, ReturnType<typeof fakeWindow>[]> = { popout: [], pip: [] };
   const presentation = createCallPresentation({
     document: slackDocument,
-    open: (surface: WindowSurface) => {
+    open: (surface: WindowSurface, automatic) => {
       if (blocked) return null;
-      const window = fakeWindow(surface);
+      const window = fakeWindow(automatic ? 'automatic' : surface);
       opened[surface].push(window);
       return window as unknown as Window;
     },
@@ -42,11 +45,85 @@ function setup({ blocked = false } = {}) {
     onClose: () => log.push('closed'),
     onBlocked: () => log.push('blocked'),
     onSurfaceChange: (surface: CallSurface) => log.push(`surface ${surface}`),
+    onAutoPipChange: (visible) => log.push(`preview ${visible}`),
   });
-  return { presentation, log, opened };
+  return { presentation, log, opened, slack };
 }
 
 describe('createCallPresentation', () => {
+  it('shows a second, unfocused card only while the huddle window is blurred', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const full of ['slack', 'popout'] as const) {
+      const { presentation, log, opened, slack } = setup();
+      presentation.show(full);
+      const owner = full === 'slack' ? slack : opened.popout[0];
+      owner.blur();
+      t.mock.timers.tick(500);
+      assert.equal(opened.pip.length, 0);
+      presentation.setAutoPip(true);
+      log.length = 0;
+      owner.blur();
+      t.mock.timers.tick(500);
+      owner.blur();
+      t.mock.timers.tick(500);
+      assert.equal(opened.pip.length, 1);
+      assert.equal(opened.pip[0].focused, 0);
+      assert.equal(presentation.surface(), full);
+      owner.refocus();
+      assert.equal(opened.pip[0].closed, true);
+      assert.deepEqual(log, ['mount automatic as pip', 'preview true', 'unmount pip', 'preview false']);
+      presentation.restore();
+      assert.equal(presentation.surface(), full);
+      assert.equal(owner.closed, false);
+      presentation.dispose();
+    }
+  });
+
+  it('cancels pending previews on focus, disable, moving to manual PiP and teardown', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { presentation, opened, slack } = setup();
+    presentation.show('slack');
+    presentation.setAutoPip(true);
+    slack.blur();
+    slack.refocus();
+    t.mock.timers.tick(500);
+    slack.blur();
+    presentation.setAutoPip(false);
+    t.mock.timers.tick(500);
+    assert.equal(opened.pip.length, 0);
+    presentation.setAutoPip(true);
+    slack.blur();
+    presentation.show('pip');
+    opened.pip[0].blur();
+    slack.refocus();
+    t.mock.timers.tick(500);
+    assert.equal(opened.pip[0].closed, false);
+    presentation.show('slack');
+    slack.blur();
+    presentation.dispose();
+    slack.blur();
+    t.mock.timers.tick(500);
+    assert.equal(opened.pip.length, 1);
+  });
+
+  it('can dismiss an automatic card without minimizing or closing the call', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { presentation, log, opened, slack } = setup();
+    presentation.show('slack');
+    presentation.setAutoPip(true);
+    slack.blur();
+    t.mock.timers.tick(500);
+    opened.pip[0].hide();
+    assert.equal(log.includes('closed'), false);
+    slack.refocus();
+    slack.blur();
+    t.mock.timers.tick(500);
+    presentation.setAutoPip(false);
+    assert.equal(opened.pip[1].closed, true);
+    assert.equal(presentation.surface(), 'slack');
+    assert.equal(log.filter((line) => line === 'preview false').length, 2);
+  });
+
   it('reopens a closed window, then forgets it when explicitly moved into Slack', () => {
     const { presentation, opened } = setup();
     presentation.show('popout');

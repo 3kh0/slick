@@ -41,7 +41,7 @@ import type { Reaction } from './media/peer.ts';
 import { HuddleSettingsPanel } from './ui/SettingsDialog.tsx';
 import { Icon } from './ui/icons.tsx';
 import type { SettingsPage } from './ui/context.ts';
-import { CallApp } from './ui/CallWindow.tsx';
+import { CallApp, CallWindow } from './ui/CallWindow.tsx';
 import {
   isActiveCall,
   isHuddleShortcut,
@@ -66,7 +66,7 @@ import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createPipWindow } from './ui/pipWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
-import { PIP_FRAME_PREFIX } from './ui/windowRect.ts';
+import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
 import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
@@ -167,8 +167,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   };
 
   private call: HuddleCall | null = null;
-  private root: ReactRoot | null = null;
-  private host: HTMLElement | null = null;
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
   private reactDom: ReactDomClient | null = null;
@@ -192,6 +190,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
   // Which window the call is in right now (not the setting).
   private readonly callSurface = createValueStore<CallSurface>('slack');
+  private readonly autoPipVisible = createValueStore(false);
   private readonly pipWindow = createPipWindow({
     storage: localStorage,
     float:
@@ -476,7 +475,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       { signal: this.api.signal },
     );
     this.mountWindow()
-      .then(() => this.root && this.resumeAfterReload(call, teams))
+      .then(() => this.presentation && this.resumeAfterReload(call, teams))
       .catch((error) =>
         console.error(
           '[slick] [Better Huddles] the call window could not be set up; Slack keeps its own huddles:',
@@ -523,6 +522,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!e.repeat && !this.registered) this.muteFromKey();
   };
   onSettingsChange(changed: string[]) {
+    if (changed.includes('autoPip')) this.syncAutoPip();
     if (changed.includes('autoRejoin') && !this.config.autoRejoin && this.call?.state.get().rejoining)
       void this.call.leave();
     this.syncShortcut(this.call?.state.get().status === 'connected');
@@ -565,10 +565,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     } catch (error) {
       console.warn('[slick] [Better Huddles] leaving the huddle on stop failed:', error);
     }
-    this.root?.unmount();
-    this.root = null;
-    this.host?.remove();
-    this.host = null;
   }
 
   /** Transcripts used to be saved per huddle; they're only kept for the session now. */
@@ -751,11 +747,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private openFullCall = () => {
     if (!this.call || !isActiveCall(this.call.state.get().status)) return;
-    const from = this.callSurface.get();
+    const fromPip = this.callSurface.get() === 'pip' || this.autoPipVisible.get();
     this.inlineLayout.set('page');
     this.presentation?.restoreFull();
     this.recordPage();
-    if (from === 'pip' && this.callSurface.get() === 'slack') this.focusSlack();
+    if (fromPip && this.callSurface.get() === 'slack') this.focusSlack();
   };
 
   /** From the call's own buttons: the next huddle opens where this one goes. */
@@ -1029,6 +1025,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (outcome === 'ended') console.info('[slick] [Better Huddles] the huddle ended while the page was reloading');
   }
 
+  private syncAutoPip() {
+    this.presentation?.setAutoPip(
+      this.api.loader === 'electron' && this.config.autoPip && this.call?.state.get().status === 'connected',
+    );
+  }
+
   private async mountWindow() {
     const reactDom = await this.api.waitForExport<ReactDomClient>(isReactDomClient);
     this.reactDom = reactDom;
@@ -1038,15 +1040,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = this.call;
     this.presentation = createCallPresentation({
       document,
-      open: (surface) =>
+      open: (surface, automatic) =>
         surface === 'pip'
-          ? this.pipWindow.open(window, `${PIP_FRAME_PREFIX}${routeTeamId(location.pathname)}`)
+          ? this.pipWindow.open(
+              window,
+              (automatic ? AUTO_PIP_FRAME_PREFIX : PIP_FRAME_PREFIX) + routeTeamId(location.pathname),
+            )
           : window.open(
               'about:blank',
               `slick-huddle-${routeTeamId(location.pathname)}`,
               'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
             ),
-      mount: (doc, surface) => {
+      mount: (doc, surface, automatic) => {
         const detached = surface !== 'slack';
         if (detached) doc.defaultView?.addEventListener('keydown', this.muteKey, true);
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
@@ -1062,19 +1067,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         const root = reactDom.createRoot(host);
         const Provider = huddleUiContext().Provider;
         root.render(
-          <Provider value={this.services(call, doc, surface)}>
-            <CallApp />
+          <Provider value={this.services(call, doc, surface, automatic)}>
+            {automatic ? <CallWindow /> : <CallApp />}
           </Provider>,
         );
-        this.host = host;
-        this.root = root;
         return () => {
           if (detached) doc.defaultView?.removeEventListener('keydown', this.muteKey, true);
           restore();
           root.unmount();
           host.remove();
-          this.root = null;
-          this.host = null;
         };
       },
       // Closing the window never leaves the huddle, and never pulls Slack forward.
@@ -1086,6 +1087,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         );
       },
       onSurfaceChange: (surface) => this.callSurface.set(surface),
+      onAutoPipChange: this.autoPipVisible.set,
     });
     this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');
@@ -1097,6 +1099,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       previous = next;
       if (next.rejoining) return;
       const { status, roomId } = next;
+      if (status !== before.status) this.syncAutoPip();
       const thread = this.thread.get();
       if (thread && before.rejoining && status === 'connected') this.thread.set({ ...thread, roomId });
       else if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);
@@ -1188,7 +1191,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.api.main.call('focusSlack').catch(() => window.focus());
   }
 
-  private services(call: HuddleCall, doc: Document, surface: CallSurface): HuddleUiServices {
+  private services(call: HuddleCall, doc: Document, surface: CallSurface, automaticPip = false): HuddleUiServices {
     const { members, channels } = this.api;
     const nameOf = (userId: string) => {
       const member = members.getCachedMember(userId);
@@ -1212,6 +1215,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       });
     return {
       desktop: this.api.loader === 'electron',
+      automaticPip,
       effectDrafts: this.effectDrafts,
       useSettings: () => React.useSyncExternalStore(this.huddleSettings.subscribe, this.huddleSettings.get),
       setSetting: async (key, value) => {
@@ -1229,7 +1233,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.presentation?.show('slack');
         void this.api.settings.set('layout', layout);
       },
-      useCallSurface: () => React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get),
+      useCallSurface: () => {
+        const current = React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get);
+        return React.useSyncExternalStore(this.autoPipVisible.subscribe, this.autoPipVisible.get) ? 'pip' : current;
+      },
       openCall: this.openCall,
       openFullCall: this.openFullCall,
       document: doc,
