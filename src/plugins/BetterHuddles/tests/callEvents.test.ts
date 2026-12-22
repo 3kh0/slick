@@ -10,6 +10,7 @@ const CONNECTED: CallState = {
   roomId: 'R1',
   channelId: 'C1',
   localUserId: 'U_ME',
+  attendees: [{ attendeeId: 'a1', userId: 'U_ADA' }],
   connectedAt: 0,
   participants: ['U_ME', 'U_ADA'],
 };
@@ -39,9 +40,9 @@ describe('callEvents', () => {
     };
     assert.deepEqual(step({ participants: ['U_ME', 'U_ADA', 'U_BOB'] }), ['joined U_BOB']);
     assert.deepEqual(step({ tiles: [share('U_BOB')] }), ['screen-share-started U_BOB']);
-    assert.deepEqual(step({ raisedHands: new Set(['U_ADA']) }), ['hand-raised U_ADA']);
+    assert.deepEqual(step({ raisedHands: new Set(['a1']) }), ['hand-raised U_ADA']);
     assert.deepEqual(step({ raisedHands: new Set() }), ['hand-lowered U_ADA']);
-    assert.deepEqual(step({ raisedHands: new Set(['U_ADA']) }), ['hand-raised U_ADA']);
+    assert.deepEqual(step({ raisedHands: new Set(['a1']) }), ['hand-raised U_ADA']);
     assert.deepEqual(step({ participants: ['U_ME', 'U_BOB'], raisedHands: new Set() }), ['left U_ADA']);
     assert.deepEqual(step({ tiles: [] }), ['screen-share-stopped U_BOB']);
   });

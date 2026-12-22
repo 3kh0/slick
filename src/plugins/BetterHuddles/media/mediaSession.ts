@@ -1,3 +1,4 @@
+import type { Sticker } from './stickers.ts';
 import type { PeerEvent, PeerMessage } from './peer.ts';
 import type { TranscriptionStatus, TranscriptResult } from '../captions.ts';
 import type { VideoPlan } from './videoEffects.ts';
@@ -38,7 +39,7 @@ export interface MediaCallbacks {
   onActiveSpeaker: (attendeeId: string | null) => void;
   /** Attendee ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (attendeeIds: Set<string>) => void;
-  onRaisedHandsChanged: (userIds: Set<string>) => void;
+  onStickersChanged: (stickers: Map<string, Sticker>) => void;
   /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
   onEnded: (reason: string) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
@@ -73,7 +74,7 @@ export interface VideoTile {
 }
 
 export interface MediaSession {
-  setHandRaised: (raised: boolean) => void;
+  setSticker: (sticker: Sticker | null) => void;
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;

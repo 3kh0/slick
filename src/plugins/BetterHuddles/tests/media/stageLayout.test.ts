@@ -74,10 +74,10 @@ describe('buildStageEntries', () => {
     const people = attendees('U2', 'U3');
     const expected = buildStageEntries(tiles, people, ME);
     expect(buildStageEntries(tiles, people, ME, {})).toEqual(expected);
-    expect(buildStageEntries(tiles, people, ME, { hideNonVideo: false, raisedHands: new Set(['U3']) })).toEqual(
+    expect(buildStageEntries(tiles, people, ME, { hideNonVideo: false, raisedHands: new Set(['a-U3']) })).toEqual(
       expected,
     );
-    expect(buildStageEntries(tiles, people, ME, { raisedHands: new Set(['U3']) })).toEqual(expected);
+    expect(buildStageEntries(tiles, people, ME, { raisedHands: new Set(['a-U3']) })).toEqual(expected);
   });
 
   it('hides camera-off attendees including your own photo, but keeps all cameras', () => {
@@ -90,10 +90,18 @@ describe('buildStageEntries', () => {
     ).toEqual(['tile-4']);
   });
 
+  it('only promotes the device with its hand up', () => {
+    const entries = buildStageEntries([], [{ ...ME, attendeeId: 'phone' }], ME, {
+      hideNonVideo: true,
+      raisedHands: new Set(['phone']),
+    });
+    expect(entries.map((e) => e.attendeeId)).toEqual(['phone']);
+  });
+
   it('keeps raised-hand photos including your own, without adding users outside the call', () => {
     const entries = buildStageEntries([camera(3, 'U2')], attendees('U2', 'U3', 'U4'), ME, {
       hideNonVideo: true,
-      raisedHands: new Set(['U1', 'U2', 'U3', 'U9']),
+      raisedHands: new Set(['a-U1', 'a-U2', 'a-U3', 'a-U9']),
     });
     expect(entries.map((entry) => entry.key)).toEqual(['tile-3', 'photo-a-U3', 'photo-a-U1']);
   });
@@ -113,7 +121,7 @@ describe('buildStageEntries', () => {
       buildStageEntries([camera(3, 'U2'), camera(4, 'U1', true)], people, ME, options).map((entry) => entry.key),
     ).toEqual(['tile-3', 'tile-4']);
     expect(buildStageEntries([], people, ME, options)).toEqual([]);
-    options.raisedHands.add('U2');
+    options.raisedHands.add('a-U2');
     expect(buildStageEntries([], people, ME, options).map((entry) => entry.key)).toEqual(['photo-a-U2']);
     expect(buildStageEntries([camera(3, 'U2')], people, ME, options).map((entry) => entry.key)).toEqual(['tile-3']);
     expect(buildStageEntries([], people, ME, options).map((entry) => entry.key)).toEqual(['photo-a-U2']);
@@ -148,7 +156,7 @@ describe('buildStageEntries', () => {
   it('does not mutate tiles, attendees, or raised hands', () => {
     const tiles = [camera(3, 'U2'), share(7, 'U2'), camera(8, null)];
     const people = attendees('U2', 'U3');
-    const raisedHands = new Set(['U1', 'U3']);
+    const raisedHands = new Set(['a-U1', 'a-U3']);
     const options = { hideNonVideo: true, raisedHands };
     const originalTiles = structuredClone(tiles);
     const originalPeople = structuredClone(people);

@@ -196,7 +196,7 @@ export function Stage({ onToggleSettings, selection, onSelect }: StageProps) {
       speaking={isSpeaking(entry)}
       activeSpeaker={highlightActive && isActiveSpeaker(entry)}
       muted={isMuted(entry)}
-      handRaised={Boolean(entry.userId && state.raisedHands.has(entry.userId))}
+      sticker={entry.attendeeId ? state.stickers.get(entry.attendeeId) : undefined}
       isYou={isLocal(entry)}
       mirrorOwn={mirrorOwn}
       outline={speakingOutline}

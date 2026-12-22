@@ -49,7 +49,7 @@ export function buildStageEntries(
   const unmatched = cameras.filter((tile) => !placed.has(tile.tileId)).map(videoEntry);
   const withVideo = participants.filter((entry) => entry.kind === 'video');
   const photos = participants.filter(
-    (entry) => entry.kind !== 'video' && (!options.hideNonVideo || options.raisedHands?.has(entry.userId)),
+    (entry) => entry.kind === 'photo' && (!options.hideNonVideo || options.raisedHands?.has(entry.attendeeId)),
   );
   const invited = options.hideNonVideo
     ? []
@@ -143,7 +143,7 @@ export function fitGrid(
 export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string>) {
   if (!hands.size) return entries;
   const rank = (e: StageEntry) =>
-    e.kind === 'video' && e.tile.isContent ? 0 : e.userId && hands.has(e.userId) ? 1 : 2;
+    e.kind === 'video' && e.tile.isContent ? 0 : e.attendeeId && hands.has(e.attendeeId) ? 1 : 2;
   return entries.toSorted((a, b) => rank(a) - rank(b));
 }
 
@@ -156,7 +156,7 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
     photos = [];
   };
   for (const entry of entries) {
-    if (entry.kind === 'photo' && !hands.has(entry.userId)) {
+    if (entry.kind === 'photo' && !hands.has(entry.attendeeId)) {
       photos.push(entry);
       if (photos.length === 4) flush();
     } else {

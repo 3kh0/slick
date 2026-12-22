@@ -1,3 +1,4 @@
+import { stickerName, type Sticker } from './stickers.ts';
 import { MAX_BYTES, fields, stringField, varint, bytesField, textField } from './proto.ts';
 import type { AudioVideoFacade } from './chimeSdk.ts';
 import { slackUserIdFromExternalId } from './mediaSession.ts';
@@ -76,33 +77,38 @@ type HandRaiseAudioVideo = Pick<
 
 export function createHandRaiseControls(
   audioVideo: HandRaiseAudioVideo,
-  options: { roomId: string; localUserId: string; onRaisedHandsChanged: (userIds: Set<string>) => void },
-): { setHandRaised(enabled: boolean): void; start(): void; removeAttendee(attendeeId: string): void; stop(): void } {
-  const attendees = new Map<string, { userId: string; expires: number }>();
-  let raised = false;
-  let raisedAt = 0;
+  options: {
+    roomId: string;
+    localUserId: string;
+    localAttendeeId: string;
+    onStickersChanged: (values: Map<string, Sticker>) => void;
+  },
+) {
+  const attendees = new Map<string, { sticker: Sticker; expires: number }>();
+  let local: Sticker | null = null;
+  let selectedAt = 0;
   let active = false;
   let stopped = false;
-  let reported = new Set<string>();
+  let reported = new Map<string, Sticker>();
   let lastQueryResponse = -Infinity;
   let broadcastTimer: ReturnType<typeof setInterval> | undefined;
   let expiryTimer: ReturnType<typeof setInterval> | undefined;
 
   function notify(): void {
-    const users = new Set([...attendees.values()].map((entry) => entry.userId));
-    if (raised) users.add(options.localUserId);
-    if (users.size === reported.size && [...users].every((userId) => reported.has(userId))) return;
-    reported = users;
-    options.onRaisedHandsChanged(new Set(users));
+    const next = new Map([...attendees].map(([id, entry]) => [id, entry.sticker] as const));
+    if (local) next.set(options.localAttendeeId, local);
+    if (next.size === reported.size && [...next].every(([id, value]) => reported.get(id) === value)) return;
+    reported = next;
+    options.onStickersChanged(next);
   }
-  function send(kind: AwarenessMessage['kind'], enabled = raised, timestamp = raisedAt): void {
+  function send(kind: AwarenessMessage['kind'], sticker = local, timestamp = selectedAt): void {
     audioVideo.realtimeSendDataMessage(
       TOPIC,
       encodeAwarenessMessage({
         kind,
         roomId: options.roomId,
         userId: options.localUserId,
-        payloads: enabled ? [{ fieldName: 'stickyEmoji', fieldValue: 'raised_hand', fieldTimestampMs: timestamp }] : [],
+        payloads: sticker ? [{ fieldName: 'stickyEmoji', fieldValue: sticker, fieldTimestampMs: timestamp }] : [],
       }),
     );
   }
@@ -119,7 +125,7 @@ export function createHandRaiseControls(
     const userId = slackUserIdFromExternalId(message.senderExternalUserId);
     if (
       !userId ||
-      userId === options.localUserId ||
+      message.senderAttendeeId === options.localAttendeeId ||
       !message.senderAttendeeId ||
       message.senderAttendeeId.endsWith('#content')
     )
@@ -133,26 +139,21 @@ export function createHandRaiseControls(
         }
         continue;
       }
-      const hand =
-        event.kind === 'broadcast' &&
-        event.payloads?.some(
-          (payload) =>
-            payload.fieldName === 'stickyEmoji' &&
-            /^(?:raised_hand|hand)(?:::skin-tone-[2-6])?$/.test(payload.fieldValue),
-        );
-      if (hand) attendees.set(message.senderAttendeeId, { userId, expires: Date.now() + TTL_MS });
+      const value = event.payloads?.find((payload) => payload.fieldName === 'stickyEmoji')?.fieldValue;
+      const sticker = event.kind === 'broadcast' && value && stickerName(value);
+      if (sticker) attendees.set(message.senderAttendeeId, { sticker, expires: Date.now() + TTL_MS });
       else attendees.delete(message.senderAttendeeId);
       notify();
     }
   });
 
   return {
-    setHandRaised(enabled) {
-      if (!active || stopped || enabled === raised) return;
-      const timestamp = enabled ? Date.now() : 0;
-      send('broadcast', enabled, timestamp);
-      raised = enabled;
-      raisedAt = timestamp;
+    setSticker(sticker: Sticker | null) {
+      if (!active || stopped || sticker === local) return;
+      const timestamp = sticker ? Date.now() : 0;
+      send('broadcast', sticker, timestamp);
+      local = sticker;
+      selectedAt = timestamp;
       notify();
     },
     start() {
@@ -166,7 +167,7 @@ export function createHandRaiseControls(
         notify();
       }, 5_000);
     },
-    removeAttendee(attendeeId) {
+    removeAttendee(attendeeId: string) {
       if (attendees.delete(attendeeId)) notify();
     },
     stop() {
@@ -181,7 +182,7 @@ export function createHandRaiseControls(
       } finally {
         if (active) bestEffort('close');
         active = false;
-        raised = false;
+        local = null;
         attendees.clear();
         notify();
       }

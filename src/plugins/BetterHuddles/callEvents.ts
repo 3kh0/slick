@@ -21,6 +21,8 @@ type EventState = Pick<
   | 'connectedAt'
   | 'participants'
   | 'tiles'
+  | 'attendees'
+  | 'localAttendeeId'
   | 'raisedHands'
   | 'transcribing'
   | 'captionLanguage'
@@ -67,11 +69,18 @@ export function callEvents(previous: EventState, next: EventState, now: number):
   if (settled) for (const userId of sharing.added) events.push(event('screen-share-started', userId));
   for (const userId of sharing.removed) events.push(event('screen-share-stopped', userId));
 
+  const owner = (id: string) =>
+    id === next.localAttendeeId ? next.localUserId : next.attendees.find((a) => a.attendeeId === id)?.userId;
   const hands = changes(previous.raisedHands, next.raisedHands);
-  if (settled) for (const userId of hands.added) events.push(event('hand-raised', userId));
-  // Leaving the huddle drops a raised hand too; "left" already says so.
-  for (const userId of hands.removed)
-    if (next.participants.includes(userId)) events.push(event('hand-lowered', userId));
+  if (settled)
+    for (const id of hands.added) {
+      const userId = owner(id);
+      if (userId) events.push(event('hand-raised', userId));
+    }
+  for (const id of hands.removed) {
+    const userId = owner(id);
+    if (userId && next.participants.includes(userId)) events.push(event('hand-lowered', userId));
+  }
 
   if (
     previous.transcribing &&

@@ -1,3 +1,4 @@
+import { stickers } from '../media/stickers.ts';
 import type { PendingInvitee } from '../huddleInvite.ts';
 import type { CallAttendee } from '../media/mediaSession.ts';
 import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
@@ -21,6 +22,7 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
     const timer = setTimeout(() => setRequested(false), 10000);
     return () => clearTimeout(timer);
   }, [requested]);
+  const sticker = state.stickers.get(attendeeId);
   const you = attendeeId === state.localAttendeeId;
   const muted = you ? state.muted : state.mutedAttendees.has(attendeeId);
   const speaking = state.speakingAttendees.has(attendeeId) && !muted;
@@ -35,9 +37,14 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
         {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
       </span>
       <span className="sbh-person-status">
-        {state.raisedHands.has(userId) && (
-          <span className="sbh-person-hand" aria-label="Hand raised" title="Hand raised">
-            <Icon name="hand" size={16} />
+        {sticker && (
+          <span
+            className="sbh-person-hand"
+            role="img"
+            aria-label={stickers[sticker].label}
+            title={stickers[sticker].label}
+          >
+            {stickers[sticker].emoji}
           </span>
         )}
         {!you && !muted && canMute(state.localUserId) ? (
@@ -171,7 +178,7 @@ function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
   const { showSidebar, useInvitees } = useHuddleUi();
   const state = useCallState();
   const people = callAttendees(state).toSorted(
-    (a, b) => Number(state.raisedHands.has(b.userId)) - Number(state.raisedHands.has(a.userId)),
+    (a, b) => Number(state.raisedHands.has(b.attendeeId)) - Number(state.raisedHands.has(a.attendeeId)),
   );
   const invitees = useInvitees();
   return (

@@ -107,7 +107,7 @@ export function useControlSpecs(
   };
   const { openChannel, showSidebar, openFullCall, copyHuddleLink, useTopic } = useHuddleUi();
   const hasTopic = useTopic();
-  const raised = state.raisedHands.has(state.localUserId);
+  const raised = state.raisedHands.has(state.localAttendeeId);
   return {
     pinMic: {
       label: state.muted ? 'Unmute microphone' : 'Mute microphone',

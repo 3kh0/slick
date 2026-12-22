@@ -6,6 +6,7 @@ import { useHeld } from './useHeld.ts';
 import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
+import { stickers, type Sticker } from '../media/stickers.ts';
 import { Icon } from './icons.tsx';
 
 interface VideoTileProps {
@@ -115,7 +116,7 @@ export interface StageTileProps {
   /** Chime's active-speaker detection says this tile has the floor. */
   activeSpeaker: boolean;
   muted: boolean;
-  handRaised: boolean;
+  sticker?: Sticker;
   /** This tile is you (your camera, effect or photo). */
   isYou: boolean;
   /** Your own camera shows mirrored, like a mirror; not with an effect. */
@@ -134,7 +135,7 @@ export function StageTile({
   speaking,
   activeSpeaker,
   muted,
-  handRaised,
+  sticker,
   isYou,
   mirrorOwn,
   onRatio,
@@ -217,9 +218,14 @@ export function StageTile({
         </div>
       )}
       <figcaption className="sbh-caption">
-        {handRaised && !isScreenShare && (
-          <span className="sbh-hand-badge" role="img" aria-label="Hand raised" title="Hand raised">
-            <Icon name="hand" size={14} />
+        {sticker && !isScreenShare && (
+          <span
+            className="sbh-hand-badge"
+            role="img"
+            aria-label={stickers[sticker].label}
+            title={stickers[sticker].label}
+          >
+            {stickers[sticker].emoji}
           </span>
         )}
         <NamePill

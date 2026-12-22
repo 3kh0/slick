@@ -4,6 +4,7 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
+import type { Sticker } from './media/stickers.ts';
 import type { Reaction } from './media/peer.ts';
 import type {
   CallAttendee,
@@ -64,6 +65,7 @@ export interface CallState {
   activeSpeaker: string | null;
   /** Attendee ids with their microphone muted (from Chime; may lag a moment). */
   mutedAttendees: Set<string>;
+  stickers: Map<string, Sticker>;
   raisedHands: Set<string>;
   /** Slack user ids connected to the call (from Chime presence), each once. */
   participants: string[];
@@ -124,6 +126,7 @@ export const IDLE_CALL: CallState = {
   speakingAttendees: new Set(),
   activeSpeaker: null,
   mutedAttendees: new Set(),
+  stickers: new Map(),
   raisedHands: new Set(),
   participants: [],
   attendees: [],
@@ -257,6 +260,12 @@ export function createHuddleCall({
   const transcriptionReasons = new Set<TranscriptionReason>();
   let transcriptionSync: Promise<void> = Promise.resolve();
   // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
+  function toggleSticker(value: Sticker) {
+    const current = state.get();
+    if (current.status !== 'connected' || !media) return;
+    media.setSticker(current.stickers.get(current.localAttendeeId) === value ? null : value);
+  }
+
   let attempt = 0;
   let autoGain = true;
   let videoStats = false;
@@ -336,7 +345,11 @@ export function createHuddleCall({
           isCurrent() && state.update((current) => withSpeakers(current, speakingAttendees)),
         onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
-        onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
+        onStickersChanged: (stickers) => {
+          const raisedHands = new Set<string>();
+          for (const [id, sticker] of stickers) if (sticker === 'raised_hand') raisedHands.add(id);
+          patch({ stickers, raisedHands });
+        },
         onTilesChanged: (tiles) => {
           if (thisAttempt !== attempt) return;
           availableTiles = tiles;
@@ -726,11 +739,8 @@ export function createHuddleCall({
         throw e;
       }
     },
-    toggleHand: () => {
-      const current = state.get();
-      if (current.status !== 'connected' || !media) return;
-      media.setHandRaised(!current.raisedHands.has(current.localUserId));
-    },
+    toggleHand: () => toggleSticker('raised_hand'),
+    toggleSticker,
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
     /** Remembers devices for the next call without switching this one. */

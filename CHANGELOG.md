@@ -31,6 +31,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- BetterHuddles shows a raised hand only on the device that raised it.
+
 - PrivateChannelMapper names private channel mentions in messages again.
 - AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
 

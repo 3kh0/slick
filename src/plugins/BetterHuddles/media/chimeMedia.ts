@@ -180,7 +180,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const hands = createHandRaiseControls(audioVideo, {
     roomId: options.roomId,
     localUserId: options.localUserId,
-    onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
+    localAttendeeId,
+    onStickersChanged: options.callbacks.onStickersChanged,
   });
   const health = createConnectionHealthTracker(options.callbacks.onConnectionHealth);
   const onLocalSignal = (strength: number) => health.setLocalSignal(strength);
@@ -301,7 +302,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     setNoiseSuppression: audio.setNoiseSuppression,
     watchInputLevel: audio.watchInputLevel,
     sendPeer: peers.send,
-    setHandRaised: hands.setHandRaised,
+    setSticker: hands.setSticker,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
     setAudioOnly: video.setAudioOnly,
     setVideoStats: video.setVideoStats,
