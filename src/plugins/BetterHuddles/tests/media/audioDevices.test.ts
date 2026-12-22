@@ -108,4 +108,22 @@ describe('noise suppression', () => {
     assert.equal(constraintsSeen[0].noiseSuppression, true);
     assert.equal(started[0], stream);
   });
+
+  it('keeps a microphone picked up mid-call usable, even while muted', async () => {
+    // Chime mutes the WebAudio destination stream, not the source, so disabling
+    // the source track here would leave the mic silent after an unmute.
+    const started: unknown[] = [];
+    const stream = fakeStream('s1');
+    const audioVideo = {
+      realtimeIsLocalAudioMuted: () => true,
+      startAudioInput: async (device: unknown) => void started.push(device),
+    } as unknown as AudioVideoFacade;
+    const controls = createAudioDeviceControls(audioVideo, {} as HTMLAudioElement, () => false, {
+      capture: async () => stream,
+    });
+
+    await controls.setAudioInput('mic-1');
+    assert.equal(started[0], stream);
+    assert.equal(stream.track.enabled, true);
+  });
 });

@@ -51,7 +51,10 @@ export function createAudioDeviceControls(
         for (const track of stream.getTracks()) track.stop();
         return;
       }
-      if (audioVideo.realtimeIsLocalAudioMuted()) for (const track of stream.getAudioTracks()) track.enabled = false;
+      // Chime (with WebAudio on, as we start it) mutes the destination stream of its audio
+      // graph, never this source stream, and re-applies the mute itself when a device starts.
+      // Disabling the source track here would leave the microphone silent after an unmute:
+      // a device picked up mid-call while muted would never come back.
       const device = useVoiceFocus ? ((await suppressor.wrap(stream)) ?? stream) : stream;
       if (isStopped()) {
         for (const track of stream.getTracks()) track.stop();
