@@ -35,6 +35,7 @@ import { privilegedSchemes, setupSession } from './session.js';
 import type { SlackUpdater } from './slackUpdater.js';
 import type { Updater } from './updater.js';
 import { allowMediaKeys } from './mediaKeys.js';
+import { warmCache } from './warmCache.ts';
 import { focusClientWindow, openSettings } from './openSettings.js';
 import { configDir, settingsDir } from './paths.js';
 import { markCodeHealthy, readShell } from './codeBoot.ts';
@@ -284,7 +285,7 @@ async function startSlack(asar: string) {
     (updaterPromise ??= import('./updater.js').then(({ createUpdater }) =>
       createUpdater({ version, build, resources: slickResourcesPath }),
     ));
-  setupUpdaterBridge(getUpdater);
+  setupUpdaterBridge(getUpdater, () => updaterPromise !== null);
   let cookieLoginPromise: Promise<ReturnType<typeof import('./windows/cookieLogin.js').createCookieLogin>> | null =
     null;
   const getCookieLogin = () =>
@@ -313,6 +314,7 @@ async function startSlack(asar: string) {
     });
   }
 
+  const saveWarmCache = warmCache(path.join(settingsDir(), 'slack-code-cache'));
   app.whenReady().then(async () => {
     setupSession(
       codeBuild ? [__dirname, slickResourcesPath] : [slickResourcesPath, __dirname],
@@ -323,6 +325,11 @@ async function startSlack(asar: string) {
       try {
         flushCompileCache?.();
       } catch {}
+      try {
+        saveWarmCache();
+      } catch (error) {
+        console.error("[slick] could not save Slack's code cache:", error);
+      }
       void getUpdater().then((u) => u.scheduleUpdateChecks());
       void getSlackUpdater().then((u) => u.scheduleChecks());
       void import('./codePack.ts')

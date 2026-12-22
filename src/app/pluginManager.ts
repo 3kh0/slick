@@ -395,6 +395,21 @@ type Entry = {
   user: boolean;
 };
 
+export type StoredUserPlugins = {
+  sources: Record<string, string>;
+  autoUpdate: string | null;
+  stored: Record<string, string>;
+};
+
+export async function readUserPlugins(bridge: SlickBridge): Promise<StoredUserPlugins> {
+  const [sources, autoUpdate, stored] = await Promise.all([
+    bridge.blobStore('user-plugin-sources').readAll(),
+    bridge.blobStore('user-plugin-prefs').read('autoUpdate'),
+    bridge.blobStore('user-plugins').readAll(),
+  ]);
+  return { sources, autoUpdate, stored };
+}
+
 export type UpdateResult = { updated: string[]; failed: number };
 
 const UPDATE_DELAY_MS = 15_000;
@@ -525,13 +540,9 @@ export class PluginManager {
     return this.bridge.blobStore('user-plugin-sources');
   }
 
-  async loadUserPlugins(): Promise<void> {
+  async loadUserPlugins(reads?: Promise<StoredUserPlugins>): Promise<void> {
     if (!this.supportsUserPlugins) return;
-    const [sources, autoUpdate, stored] = await Promise.all([
-      this.userPluginSources.readAll(),
-      this.userPluginPrefs.read('autoUpdate'),
-      this.userPlugins.readAll(),
-    ]);
+    const { sources, autoUpdate, stored } = await (reads ?? readUserPlugins(this.bridge));
     this.sources = new Map(Object.entries(sources));
     this.autoUpdate = autoUpdate !== 'off';
     for (const [key, code] of Object.entries(stored)) {

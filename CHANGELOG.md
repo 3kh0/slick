@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - BetterTypingIndicator no longer flickers between names and an others count when there is room in a thread.
+- Slick's window opens right away instead of staying hidden until Slack has loaded, and your theme and custom CSS now show from the start instead of after Slack has loaded.
 
 ## Build 177
 

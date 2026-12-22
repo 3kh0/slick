@@ -6,14 +6,16 @@ import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { app, Menu, MenuItem, shell } from 'electron';
-import { profileDir } from './paths.js';
+import { profileDir, settingsDir } from './paths.js';
 import { trayDir, wrapTray } from './trayIcons.js';
 import { wrapMacNotifications } from './macNotificationSounds.js';
 import { relabelAppMenu } from './menuLabels.ts';
 import { popupOptions } from './popupOptions.ts';
 import { claimFlatpakScheme } from './flatpakHandler.ts';
 import { installSchemeMerger } from './privilegedSchemes.ts';
-import { backgroundWindowOptions, showBehind } from './background.ts';
+import { backgroundWindowOptions, inBackground, showBehind } from './background.ts';
+import { earlyShow, isMainWindow, showEarly } from './earlyShow.ts';
+import { drawSkeleton, readSkeleton } from './skeleton.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 const NodeModule = cjsRequire('module') as any;
@@ -147,6 +149,11 @@ export function applyPatches(
     });
   }
 
+  // Slack's own login launches carry --startup, except on macOS.
+  const atLogin = () =>
+    process.argv.some((arg) => arg === '--startup' || arg === '-u') ||
+    (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+  let mainWindowSeen = false;
   const OrigBrowserWindow = electronCjs.BrowserWindow;
   overrides.BrowserWindow = new Proxy(OrigBrowserWindow, {
     construct(Target: any, [opts = {}]: any[]) {
@@ -159,6 +166,19 @@ export function applyPatches(
           });
       if (background.showInactive) showBehind(window);
       if (opts.transparent) return window;
+      if (!mainWindowSeen && isMainWindow(opts)) {
+        mainWindowSeen = true;
+        const how = inBackground() ? null : earlyShow(profileDir(), atLogin());
+        const skeleton = how && readSkeleton(settingsDir());
+        if (skeleton) {
+          try {
+            drawSkeleton(window, skeleton, electronCjs.View);
+          } catch (error) {
+            console.error('[slick] could not draw the boot outline:', error);
+          }
+        }
+        showEarly(window, how);
+      }
       try {
         onWindow?.(window);
       } catch (error) {
