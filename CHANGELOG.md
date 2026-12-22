@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles stacks reactions vertically and highlights yours in blue.
 - BetterHuddles can rejoin the same thread at 24 hours with your mic and camera as you left them.
 - BetterHuddles gives the effect editor its own sidebar and a shortcut back to Video settings.
 - BetterHuddles opens More below compact picture-in-picture controls and hides the duplicate sidebar card.

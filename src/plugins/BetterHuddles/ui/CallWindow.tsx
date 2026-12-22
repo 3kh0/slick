@@ -408,7 +408,7 @@ function FullWindow() {
   const footerRef = React.useRef<HTMLElement>(null);
   const { autoHideControls, gridShares, firstShare } = useSettings();
   const overlayControls = autoHideControls && state.status === 'connected';
-  const footerHeight = useFooterHeight(footerRef, view, !overlayControls && state.status !== 'failed');
+  const footerHeight = useFooterHeight(footerRef, view, state.status !== 'failed');
   const [selection, setSelection] = React.useState('');
   const shares = state.tiles.filter((tile) => tile.isContent);
   const selected = sharingView(selection, shares, gridShares, firstShare);
@@ -442,7 +442,8 @@ function FullWindow() {
         {
           ...bounds,
           '--sbh-sidebar-width': `${sidebarLayout.width}px`,
-          '--sbh-footer-height': `${footerHeight}px`,
+          '--sbh-footer-height': `${overlayControls ? 0 : footerHeight}px`,
+          '--sbh-reaction-offset': `${footerHeight}px`,
         } as React.CSSProperties
       }
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}

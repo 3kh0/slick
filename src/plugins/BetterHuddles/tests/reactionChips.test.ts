@@ -7,9 +7,17 @@ it('shows one name and counts distinct people, keeping the full names and origin
   const other = { ...wave, name: 'Sam Kay', userId: 'B', id: 2 };
   const gif: Burst = { ...wave, kind: 'gif', value: 'https://media.giphy.com/media/example/giphy.gif', id: 3 };
   const items = [wave, other, gif, { ...wave, id: 4 }];
-  assert.deepEqual(reactionChips(items), [
-    { reaction: { kind: 'emoji', value: wave.value }, label: 'Sam + 1 more', names: ['Sam Lee', 'Sam Kay'] },
-    { reaction: { kind: 'gif', value: gif.value }, label: 'Sam', names: ['Sam Lee'] },
+  assert.deepEqual(reactionChips(items, 'B'), [
+    {
+      reaction: { kind: 'emoji', value: wave.value },
+      label: 'Sam + 1 more',
+      names: ['Sam Lee', 'Sam Kay'],
+      mine: true,
+    },
+    { reaction: { kind: 'gif', value: gif.value }, label: 'Sam', names: ['Sam Lee'], mine: false },
   ]);
-  assert.deepEqual(reactionChips(items.slice(2))[1].names, ['Sam Lee']);
+  const remaining = reactionChips(items.slice(2), 'B');
+  assert.deepEqual(remaining[1].names, ['Sam Lee']);
+  assert.equal(remaining[1].mine, false);
+  assert.equal(reactionChips(items, 'A')[1].mine, true);
 });

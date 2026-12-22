@@ -68,6 +68,7 @@ export function CallReactions() {
 function ReactionOverlay({ items }: { items: Burst[] }) {
   const { call, document: doc, getReactionScope, renderEmoji, useSettings } = useHuddleUi();
   const { animateReactions } = useSettings();
+  const { localUserId } = useCallState();
   const Scope = React.useMemo(getReactionScope, [getReactionScope]);
   const Boundary = sidebarBoundary();
   const emoji = (value: string, size: 'xlarge' | 'medium') => (Scope ? renderEmoji(value, size) : `:${value}:`);
@@ -90,10 +91,17 @@ function ReactionOverlay({ items }: { items: Burst[] }) {
         ))}
       </div>
       <div className="sbh-reaction-chips">
-        {reactionChips(items)
+        {reactionChips(items, localUserId)
           .slice(-5)
-          .map(({ reaction, label, names }) => (
-            <ReactionChip key={reaction.value} reaction={reaction} names={names} label={label} send={call.react}>
+          .map(({ reaction, label, names, mine }) => (
+            <ReactionChip
+              key={reaction.value}
+              reaction={reaction}
+              names={names}
+              label={label}
+              mine={mine}
+              send={call.react}
+            >
               {reaction.kind === 'gif' ? (
                 <img src={reaction.value} alt="" referrerPolicy="no-referrer" />
               ) : (
@@ -116,12 +124,14 @@ function ReactionOverlay({ items }: { items: Burst[] }) {
 function ReactionChip({
   reaction,
   names,
+  mine,
   label,
   send,
   children,
 }: {
   reaction: Reaction;
   names: string[];
+  mine: boolean;
   label: string;
   send: (reaction: Reaction) => void;
   children: React.ReactNode;
@@ -131,6 +141,7 @@ function ReactionChip({
   return (
     <button
       type="button"
+      data-reacted={mine || undefined}
       aria-label={`${who} reacted with ${what}. React again`}
       {...useControlTip(who)}
       onClick={() => send(reaction)}

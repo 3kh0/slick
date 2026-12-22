@@ -122,7 +122,12 @@ export const CALL_WINDOW_CSS = `
 .sbh-header > .sbh-where { min-height:32px; margin: -3px 0 -3px -6px; padding: 3px 12px; }
 .sbh-header > .sbh-header-end:not(:empty) { margin: -3px 0; padding: 3px 5px; }
 .sbh-footer .sbh-controls:not(:empty) { padding: 6px; margin: -6px; border-radius: 28px; }
-.sbh-reaction-chips { position:absolute; bottom:calc(12px + var(--sbh-footer-height, 0px)); right:14px; z-index:5; display:flex; gap:5px; max-width:calc(100% - 28px); overflow:hidden; }
+.sbh-reaction-chips {
+  position: absolute; bottom: calc(12px + var(--sbh-reaction-offset, 0px)); right: 14px; z-index: 5;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+  max-width: calc(100% - 28px); max-height: calc(100% - 24px - var(--sbh-reaction-offset, 0px));
+  overflow: auto; overscroll-behavior: contain;
+}
 .sbh-body { container-type:inline-size; }
 @container (width < 960px) {
   .sbh-reaction-chips:has(~ .sbh-stage .sbh-cc) { bottom:auto; top:12px; }
@@ -131,10 +136,15 @@ export const CALL_WINDOW_CSS = `
   .sbh-reaction-chips:has(~ .sbh-stage .sbh-cc) { max-width:38%; }
 }
 .sbh-reaction-chips button { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; font-size:13px; font-weight:700; color:var(--sbh-control-text); background:var(--sbh-stage-bg); border:1px solid var(--sbh-panel-border); border-radius:18px; cursor:pointer; }
-.sbh-reaction-chips button { min-width:0; }
+.sbh-reaction-chips button { flex: none; max-width: 100%; }
 .sbh-reaction-chips button > img { width:22px; height:22px; border-radius:5px; object-fit:cover; }
 .sbh-reaction-chips button > span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sbh-reaction-chips button:hover { border-color:var(--sbh-success); }
+.sbh-reaction-chips button[data-reacted] {
+  border-color: #3594e5;
+  background: color-mix(in srgb, #248cef 23%, var(--sbh-stage-bg));
+}
+.sbh-reaction-chips button[data-reacted]:hover { background: color-mix(in srgb, #248cef 35%, var(--sbh-stage-bg)); }
 .sbh-burst-emoji { width:52px; height:52px; display:grid; place-items:center; overflow:hidden; }
 .sbh-burst-emoji .c-emoji, .sbh-burst-emoji img { display:block; width:52px; height:52px; max-width:100%; max-height:100%; object-fit:contain; }
 .sbh-burst-emoji .c-emoji img { position:static; margin:0; transform:none; translate:none; }
