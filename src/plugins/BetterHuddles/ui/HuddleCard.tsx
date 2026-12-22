@@ -1,4 +1,3 @@
-import { useHeld } from './useHeld.ts';
 import { useControlTip } from './useControlTip.ts';
 // The mini huddle card (picture in picture and the bottom of Slack's sidebar):
 // who's talking, how long you've been in, the main controls, and on click a
@@ -19,13 +18,12 @@ import {
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
 import type { CallDialogs } from './dialogs.ts';
-import { miniView, nextFeaturedSpeaker, orderSpeakers } from './featured.ts';
+import { cardFace, miniView } from './featured.ts';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
 
 const STREAM_CHECK_MS = 1_000;
 const MINI_GAP = 4;
-const SELF_VIEW_HOLD_MS = 1_500;
 
 function useNow(intervalMs: number, active: boolean): number {
   const [now, setNow] = React.useState(Date.now);
@@ -36,16 +34,6 @@ function useNow(intervalMs: number, active: boolean): number {
     return () => clearInterval(timer);
   }, [intervalMs, active]);
   return now;
-}
-
-/** Who's talking (ordered) and who the card features: the current speaker, or the last one. */
-export function useFeaturedSpeaker() {
-  const state = useCallState();
-  const speakers = orderSpeakers(state.speaking, state.participants, state.localUserId);
-  const previous = React.useRef<string | null>(null);
-  const featured = nextFeaturedSpeaker(previous.current, speakers, state.participants, state.localUserId);
-  previous.current = featured;
-  return { speakers, featured };
 }
 
 function SpeakerName({ userId, you }: { userId: string; you: boolean }) {
@@ -131,19 +119,15 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-/** Who the collapsed card features; while that's you talking with your camera on, your camera fades in over your photo. */
-function CardFace({ userId, speaking }: { userId: string | null; speaking: boolean }) {
-  const state = useCallState();
+function CardFace() {
+  const { userId, speaking, camera } = cardFace(useCallState());
   const mirrorOwn = useMirrorOwnVideo();
-  const camera = state.tiles.find((tile) => tile.isLocal && !tile.isContent);
-  // Held through the pauses between words, so it doesn't flicker.
-  const showCamera = useHeld(Boolean(camera) && speaking && userId === state.localUserId, SELF_VIEW_HOLD_MS);
   return (
     <span className="sbh-card-face">
       <Avatar userId={userId} size={32} speaking={speaking} />
       {camera && (
-        <span className={showCamera ? 'sbh-card-face-video sbh-card-face-video--shown' : 'sbh-card-face-video'}>
-          <StreamVideo tile={camera} mirrored={mirrorOwn} />
+        <span key={camera.tileId} className="sbh-card-face-video" data-speaking={speaking || undefined}>
+          <StreamVideo tile={camera} mirrored={camera.isLocal && mirrorOwn} />
         </span>
       )}
     </span>
@@ -313,7 +297,6 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
   const state = useCallState();
   const connected = state.status === 'connected';
   const now = useNow(1000, connected);
-  const { speakers, featured } = useFeaturedSpeaker();
   const where = conversationLabel(state.channelId);
   const callNotice = useHuddleUi().useCallNotice();
   const notice = controls.errorNotice || callNotice;
@@ -323,11 +306,11 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
       {notice}
     </strong>
   ) : connected ? (
-    <TalkingTitle speakers={speakers} count={callAttendees(state).length} />
+    <TalkingTitle speakers={[...state.speaking]} count={callAttendees(state).length} />
   ) : (
     <strong>Connecting…</strong>
   );
-  const face = <CardFace userId={featured} speaking={Boolean(featured && speakers.includes(featured))} />;
+  const face = <CardFace />;
   return (
     <>
       <div

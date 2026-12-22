@@ -467,6 +467,32 @@ describe('huddleCall in a call', () => {
     assert.equal(state.tiles.length, 1);
   });
 
+  it('keeps one speaker across surfaces and pauses until they leave or another person speaks', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    const { onParticipantsChanged, onSpeaking } = callbacks();
+    const me = { attendeeId: 'mine', userId: 'U_ME' };
+    const peer = { attendeeId: 'other', userId: 'U2' };
+    const speaker = () => call.state.get().lastSpeaker;
+    onParticipantsChanged([me, peer]);
+    assert.equal(speaker(), null);
+    onSpeaking(new Set(['mine', 'other']));
+    assert.deepEqual([...call.state.get().speaking], ['U2', 'U_ME']);
+    assert.equal(speaker(), 'U2');
+    onSpeaking(new Set(['mine']));
+    assert.equal(speaker(), 'U_ME');
+    onSpeaking(new Set(['mine', 'other']));
+    assert.equal(speaker(), 'U_ME');
+    onSpeaking(new Set(['other']));
+    onSpeaking(new Set());
+    assert.equal(speaker(), 'U2');
+    onParticipantsChanged([me]);
+    assert.equal(speaker(), null);
+    onSpeaking(new Set(['mine']));
+    await call.leave();
+    assert.equal(speaker(), null);
+  });
+
   it('shows why the call ended when Chime drops it', async () => {
     const harness = setup();
     await harness.call.join('C1');

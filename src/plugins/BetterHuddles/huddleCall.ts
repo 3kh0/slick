@@ -34,10 +34,18 @@ import { createCallLog, describeError, type CallLog } from './callLog.ts';
 import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
 
-function usersOf(attendees: CallAttendee[], attendeeIds: ReadonlySet<string>): Set<string> {
-  return new Set(
-    attendees.filter((attendee) => attendeeIds.has(attendee.attendeeId)).map((attendee) => attendee.userId),
-  );
+function withSpeakers(current: CallState, speakingAttendees: Set<string>): CallState {
+  const { attendees, participants, localUserId, lastSpeaker } = current;
+  const speaking = new Set(attendees.filter((a) => speakingAttendees.has(a.attendeeId)).map((a) => a.userId));
+  // Keep call order, with your own device last when people talk over one another.
+  if (speaking.delete(localUserId)) speaking.add(localUserId);
+  const keep = lastSpeaker && (speaking.size ? speaking.has(lastSpeaker) : participants.includes(lastSpeaker));
+  return {
+    ...current,
+    speakingAttendees,
+    speaking,
+    lastSpeaker: keep ? lastSpeaker : (speaking.values().next().value ?? null),
+  };
 }
 
 export type CallStatus = 'idle' | 'joining' | 'connected' | 'failed';
@@ -49,6 +57,7 @@ export interface CallState {
   muted: boolean;
   /** Slack user ids currently talking, on any of their devices. */
   speaking: Set<string>;
+  lastSpeaker: string | null;
   /** Attendee ids currently talking. */
   speakingAttendees: Set<string>;
   /** The attendee who has the floor, from Chime's smoothed active-speaker detection; null when it's quiet. */
@@ -111,6 +120,7 @@ export const IDLE_CALL: CallState = {
   roomId: '',
   muted: false,
   speaking: new Set(),
+  lastSpeaker: null,
   speakingAttendees: new Set(),
   activeSpeaker: null,
   mutedAttendees: new Set(),
@@ -323,12 +333,7 @@ export function createHuddleCall({
           onMutedBy?.(userId);
         },
         onSpeaking: (speakingAttendees) =>
-          isCurrent() &&
-          state.update((current) => ({
-            ...current,
-            speakingAttendees,
-            speaking: usersOf(current.attendees, speakingAttendees),
-          })),
+          isCurrent() && state.update((current) => withSpeakers(current, speakingAttendees)),
         onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
@@ -339,12 +344,10 @@ export function createHuddleCall({
         },
         onParticipantsChanged: (attendees) =>
           isCurrent() &&
-          state.update((current) => ({
-            ...current,
-            attendees,
-            participants: [...new Set(attendees.map((attendee) => attendee.userId))],
-            speaking: usersOf(attendees, current.speakingAttendees),
-          })),
+          state.update((current) => {
+            const participants = [...new Set(attendees.map((attendee) => attendee.userId))];
+            return withSpeakers({ ...current, attendees, participants }, current.speakingAttendees);
+          }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
         onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
         onTranscript: (result) => {

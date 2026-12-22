@@ -1,24 +1,16 @@
-// Who the huddle card puts forward: the person talking, and who its small video view shows.
-
+import type { CallState } from '../huddleCall.ts';
 import type { StageEntry } from '../media/stageLayout.ts';
 
-/** Everyone talking right now, other people first (in call order), you last. */
-export function orderSpeakers(speaking: ReadonlySet<string>, participants: string[], localUserId: string): string[] {
-  const others = participants.filter((userId) => userId !== localUserId && speaking.has(userId));
-  const unlisted = [...speaking].filter((userId) => userId !== localUserId && !participants.includes(userId));
-  return [...others, ...unlisted, ...(speaking.has(localUserId) ? [localUserId] : [])];
-}
-
-/** Keeps showing the same person while they talk, and the last speaker once it goes quiet. */
-export function nextFeaturedSpeaker(
-  previous: string | null,
-  speakers: string[],
-  participants: string[],
-  localUserId: string,
-): string | null {
-  if (speakers.length) return previous && speakers.includes(previous) ? previous : speakers[0];
-  if (previous && (previous === localUserId || participants.includes(previous))) return previous;
-  return participants.find((userId) => userId !== localUserId) ?? (localUserId || null);
+export function cardFace(state: CallState) {
+  const userId = state.lastSpeaker ?? state.localUserId;
+  const speaking = state.speaking.has(userId);
+  const device = state.attendees.find((a) => a.userId === userId && state.speakingAttendees.has(a.attendeeId));
+  const camera = state.tiles.find((tile) => {
+    if (tile.isContent) return false;
+    if (device && tile.attendeeId) return tile.attendeeId === device.attendeeId;
+    return tile.isLocal ? userId === state.localUserId : tile.userId === userId;
+  });
+  return { userId, speaking, camera };
 }
 
 type VideoEntry = Extract<StageEntry, { kind: 'video' }>;

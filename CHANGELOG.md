@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles shows the speaker’s camera in both mini cards and keeps their photo in view during pauses.
 - BetterHuddles shows participants as you make picture in picture taller and remembers your window size.
 - BetterHuddles keeps tiles still as controls appear and shows more of your shared theme.
 - BetterHuddles lets you use Back and Forward to return to an active huddle inside Slack.

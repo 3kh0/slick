@@ -1221,12 +1221,12 @@ export const CALL_WINDOW_CSS = `
   inset: 4px;
   overflow: hidden;
   border-radius: 22%;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
-.sbh-card-face-video--shown { opacity: 1; }
-.sbh-card-face-video .sbh-video { object-fit: cover; }
+.sbh-card-face-video[data-speaking] { opacity: 1; }
+.sbh-card-face-video .sbh-video { object-fit: cover; background: transparent; }
 .sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
 .sbh-card .sbh-avatar { margin: 4px; }
 .sbh-card--expanded .sbh-card-main { padding-left: 8px; }

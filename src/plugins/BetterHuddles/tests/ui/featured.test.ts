@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StageEntry } from '../../media/stageLayout.ts';
-import { miniView, nextFeaturedSpeaker, orderSpeakers } from '../../ui/featured.ts';
+import { IDLE_CALL } from '../../huddleCall.ts';
+import { cardFace, miniView } from '../../ui/featured.ts';
 
 const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}) => ({
   tileId,
@@ -11,32 +12,36 @@ const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isCont
   ...extra,
 });
 
-describe('orderSpeakers', () => {
-  it('lists other people in call order and you last', () => {
-    assert.deepEqual(orderSpeakers(new Set(['me', 'b', 'a']), ['me', 'a', 'b'], 'me'), ['a', 'b', 'me']);
+describe('cardFace', () => {
+  const local = tile(1, 'me', { isLocal: true });
+  const remote = { ...tile(2, 'a'), attendeeId: 'laptop' };
+  const state = {
+    ...IDLE_CALL,
+    localUserId: 'me',
+    participants: ['a', 'me'],
+    attendees: [
+      { userId: 'a', attendeeId: 'laptop' },
+      { userId: 'a', attendeeId: 'phone' },
+    ],
+    tiles: [tile(0, 'a', { isContent: true }), local, remote],
+  };
+
+  it('starts on your photo even with other people and a live camera', () => {
+    assert.deepEqual(cardFace(state), { userId: 'me', speaking: false, camera: local });
   });
 
-  it('keeps speakers Chime knows before presence does', () => {
-    assert.deepEqual(orderSpeakers(new Set(['x']), ['me'], 'me'), ['x']);
-  });
-});
-
-describe('nextFeaturedSpeaker', () => {
-  it('sticks with the current speaker while they keep talking', () => {
-    assert.equal(nextFeaturedSpeaker('b', ['a', 'b'], ['a', 'b'], 'me'), 'b');
+  it('selects the speaking device’s camera and never a share or a different device', () => {
+    const talking = { ...state, lastSpeaker: 'a', speaking: new Set(['a']) };
+    const laptop = cardFace({ ...talking, speakingAttendees: new Set(['laptop']) });
+    assert.deepEqual(laptop, { userId: 'a', speaking: true, camera: remote });
+    assert.equal(cardFace({ ...talking, speakingAttendees: new Set(['phone']) }).camera, undefined);
+    assert.equal(cardFace({ ...talking, tiles: [local, state.tiles[0]] }).camera, undefined);
   });
 
-  it('moves to whoever starts talking', () => {
-    assert.equal(nextFeaturedSpeaker('c', ['a'], ['a', 'c'], 'me'), 'a');
-  });
-
-  it('keeps the last speaker when it goes quiet', () => {
-    assert.equal(nextFeaturedSpeaker('a', [], ['me', 'a', 'b'], 'me'), 'a');
-  });
-
-  it('falls back to someone else in the call, then you', () => {
-    assert.equal(nextFeaturedSpeaker('gone', [], ['me', 'b'], 'me'), 'b');
-    assert.equal(nextFeaturedSpeaker(null, [], ['me'], 'me'), 'me');
+  it('keeps the last speaker’s photo while quiet and switches immediately when you speak', () => {
+    assert.deepEqual(cardFace({ ...state, lastSpeaker: 'a' }), { userId: 'a', speaking: false, camera: remote });
+    const you = cardFace({ ...state, lastSpeaker: 'me', speaking: new Set(['me']) });
+    assert.deepEqual(you, { userId: 'me', speaking: true, camera: local });
   });
 });
 
