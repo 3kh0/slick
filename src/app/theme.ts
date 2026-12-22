@@ -38,7 +38,7 @@ export function installTheme(config: ConfigStore): () => void {
       selected && selected !== 'custom'
         ? (config.importedThemes[selected] ?? (Object.hasOwn(builtins, selected) ? builtins[selected] : undefined))
         : undefined;
-    css = theme ? themeToCss(theme) : '';
+    css = theme ? themeToCss(theme, config.themeAnimationSpeed) : '';
     watch();
     render();
   };
