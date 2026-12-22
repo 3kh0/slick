@@ -4,6 +4,18 @@ export const RENAMED_THEMES: Record<string, string> = { ultraviolet: 'catppuccin
 
 const THEME_SELECTOR = ':root,html,body,.sk-client-theme--dark,.sk-client-theme--light';
 
+export const MAX_THEME_ANIMATION_SPEED = 50;
+const FASTEST_THEME_ANIMATION_MS = 437.5;
+
+export function themeAnimationSpeed(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(MAX_THEME_ANIMATION_SPEED, Math.round(value)));
+}
+
+export function themeAnimationSpeedLabel(speed: number): string {
+  return speed === 0 ? 'Off' : String(speed);
+}
+
 export type CachedTheme = { css: string; mode?: 'dark' | 'light' };
 
 export type ThemeJson = {
@@ -14,10 +26,11 @@ export type ThemeJson = {
   sidebar?: Record<string, unknown>;
   vars?: Record<string, unknown>;
   css?: string | string[];
+  animatedCss?: string | string[];
 };
 
 /** Convert the v1 theme format without changing its CSS ordering or precedence. */
-export function themeToCss(theme: ThemeJson): string {
+export function themeToCss(theme: ThemeJson, speed: unknown = 0): string {
   const vars: Record<string, string> = {};
 
   for (const [ramp, shades] of Object.entries(theme.palette ?? {})) {
@@ -37,8 +50,15 @@ export function themeToCss(theme: ThemeJson): string {
     .map(([key, value]) => `${key}:${value} !important`)
     .join(';');
   const varsBlock = declarations ? `${THEME_SELECTOR}{${declarations}}\n` : '';
-  const extra = Array.isArray(theme.css) ? theme.css.join('\n') : (theme.css ?? '');
-  return varsBlock + extra;
+  const extra = cssText(theme.css);
+  const animation = cssText(theme.animatedCss);
+  const multiplier = themeAnimationSpeed(speed);
+  if (!animation || multiplier === 0) return varsBlock + extra;
+  return `${varsBlock}${extra}\n@media (prefers-reduced-motion: no-preference){\n:root{--slick-theme-animation-duration:${(FASTEST_THEME_ANIMATION_MS * MAX_THEME_ANIMATION_SPEED) / multiplier}ms;}\n${animation}\n}`;
+}
+
+function cssText(value?: string | string[]): string {
+  return Array.isArray(value) ? value.join('\n') : (value ?? '');
 }
 
 export function resolveThemeCss(stored: unknown, builtin: Record<string, ThemeJson>): CachedTheme | null {
@@ -52,7 +72,7 @@ export function resolveThemeCss(stored: unknown, builtin: Record<string, ThemeJs
       ? builtin[selected]
       : undefined;
   if (!theme) return null;
-  const css = themeToCss(theme);
+  const css = themeToCss(theme, stored.themeAnimationSpeed);
   if (!css) return null;
   return theme.mode ? { css, mode: theme.mode } : { css };
 }
@@ -71,12 +91,14 @@ export function isThemeJson(value: unknown): value is ThemeJson {
     return false;
   if (value.sidebar !== undefined && !variables(value.sidebar)) return false;
   if (value.vars !== undefined && !variables(value.vars)) return false;
-  if (
-    value.css !== undefined &&
-    typeof value.css !== 'string' &&
-    !(Array.isArray(value.css) && value.css.every((entry) => typeof entry === 'string'))
-  )
-    return false;
+  for (const css of [value.css, value.animatedCss]) {
+    if (
+      css !== undefined &&
+      typeof css !== 'string' &&
+      !(Array.isArray(css) && css.every((entry) => typeof entry === 'string'))
+    )
+      return false;
+  }
   return ['palette', 'sidebar', 'vars', 'css'].some((key) => value[key] !== undefined);
 }
 
