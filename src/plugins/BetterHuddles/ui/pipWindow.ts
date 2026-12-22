@@ -48,19 +48,28 @@ export function createPipWindow({
     }
   }
 
-  function fit(view: Window, forMenu: boolean, attempt = 0) {
+  const original = new WeakMap<Window, WindowRect>();
+  function fit(view: Window, panel: 'menu' | 'dialog' | null, attempt = 0) {
     if (view.closed) return;
     // A window that was just opened reports zero sizes for a moment.
     if (!view.innerWidth || !view.innerHeight || !view.outerWidth || !view.outerHeight || !view.screen.availWidth) {
-      if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, forMenu, attempt + 1), READY_DELAY_MS);
+      if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, panel, attempt + 1), READY_DELAY_MS);
       return;
     }
     const chrome = { width: view.outerWidth - view.innerWidth, height: view.outerHeight - view.innerHeight };
     const outer = (size: Size) => ({ width: size.width + chrome.width, height: size.height + chrome.height });
     const current = { left: view.screenX, top: view.screenY, width: view.outerWidth, height: view.outerHeight };
-    const size = pipSize(memory());
-    const target = forMenu ? { width: view.innerWidth, height: Math.max(view.innerHeight, PIP_MENU_HEIGHT) } : size;
-    const rect = resizePipRect(current, outer(target), screenArea(view));
+    const saved = original.get(view);
+    if (panel && !saved) original.set(view, current);
+    if (!panel) original.delete(view);
+    const below = panel === 'menu';
+    const target = panel
+      ? outer({
+          width: view.innerWidth,
+          height: below ? view.innerHeight + PIP_MENU_HEIGHT : Math.max(view.innerHeight, PIP_MENU_HEIGHT),
+        })
+      : (saved ?? outer(pipSize(memory())));
+    const rect = resizePipRect(!panel && saved ? saved : current, target, screenArea(view), below ? 'top' : 'bottom');
     const inPage = () => {
       view.resizeTo(rect.width, rect.height);
       view.moveTo(rect.left, rect.top);

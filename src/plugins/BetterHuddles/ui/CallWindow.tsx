@@ -312,8 +312,14 @@ function PipWindow() {
   const state = useCallState();
   const view = uiDocument.defaultView!;
   const size = useViewSize(view);
-  const expanded = pipShowsMedia(size.height);
-  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [compactHeight, setCompactHeight] = React.useState(0);
+  const onMenuChange = React.useCallback(
+    (open: boolean) => {
+      setCompactHeight(open && !pipShowsMedia(view.innerHeight) ? view.innerHeight : 0);
+    },
+    [view],
+  );
+  const expanded = !compactHeight && pipShowsMedia(size.height);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const temporary = React.useRef(false);
   const remember = React.useCallback(() => {
@@ -324,7 +330,7 @@ function PipWindow() {
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
-  React.useLayoutEffect(() => fitPip(view, false), [view, fitPip]);
+  React.useLayoutEffect(() => fitPip(view, null), [view, fitPip]);
   React.useEffect(() => {
     const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open'));
     uiDocument.addEventListener('toggle', toggle, true);
@@ -337,17 +343,22 @@ function PipWindow() {
     };
   }, [view, uiDocument, remember]);
   React.useLayoutEffect(() => {
-    const needed =
-      menuOpen || dialogOpen || !!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open');
-    if (needed === temporary.current || (needed && view.innerHeight >= PIP_MENU_HEIGHT)) return;
-    if (needed) remember();
-    temporary.current = needed;
-    fitPip(view, needed);
-  }, [menuOpen, dialogOpen, fitPip, view, uiDocument, remember]);
+    const panel = compactHeight
+      ? 'menu'
+      : dialogOpen || uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open')
+        ? 'dialog'
+        : null;
+    if (!!panel === temporary.current || (panel === 'dialog' && view.innerHeight >= PIP_MENU_HEIGHT)) return;
+    if (panel) remember();
+    temporary.current = !!panel;
+    fitPip(view, panel);
+  }, [compactHeight, dialogOpen, fitPip, view, uiDocument, remember]);
 
   return (
     <section
       className={`sbh-window sbh-window--filled sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
+      style={compactHeight ? ({ '--sbh-card-height': compactHeight + 'px' } as React.CSSProperties) : undefined}
+      data-menu-below={compactHeight ? '' : undefined}
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       onPointerDown={onPointerDown}
     >
@@ -367,7 +378,7 @@ function PipWindow() {
         dialogs={dialogs}
         onControlError={report}
         errorNotice={notice}
-        onMenuChange={setMenuOpen}
+        onMenuChange={onMenuChange}
       />
       {markup}
     </section>

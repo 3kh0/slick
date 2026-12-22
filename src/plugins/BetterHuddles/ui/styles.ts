@@ -1149,8 +1149,12 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip:not(.sbh-pip--expanded) .sbh-card { flex: 1; }
 .sbh-pip .sbh-card-controls { padding: 0 10px 10px; background: var(--sbh-stage-bg); }
 .sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
-/* Room above the controls in the small window, so the More menu doesn't scroll. */
 .sbh-pip .sbh-card-controls .sbh-menu { right: 10px; max-height: min(420px, calc(100vh - 66px)); }
+.sbh-pip[data-menu-below] .sbh-card { flex: 0 0 calc(var(--sbh-card-height) - 46px); }
+.sbh-pip[data-menu-below] .sbh-card-controls .sbh-menu {
+  top: 100%; bottom: auto; left: 10px; max-width: none;
+  max-height: calc(100vh - var(--sbh-card-height) - 10px);
+}
 .sbh-dock {
   position: absolute;
   z-index: 999;

@@ -43,9 +43,8 @@ export function railTabState({ status, surface, inlineLayout }: CallPlacement): 
   return surface === 'slack' && inlineLayout === 'page' ? 'selected' : 'shown';
 }
 
-/** The sidebar card stands in for the call whenever the full call isn't over Slack's content area. */
 export function showsSidebarCard(placement: CallPlacement): boolean {
-  return isActiveCall(placement.status) && railTabState(placement) !== 'selected';
+  return placement.surface !== 'pip' && isActiveCall(placement.status) && railTabState(placement) !== 'selected';
 }
 
 /** Going to another rail tab (or conversation) tucks the full call away into the sidebar card. */

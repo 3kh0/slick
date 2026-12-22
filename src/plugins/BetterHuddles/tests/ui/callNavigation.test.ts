@@ -84,10 +84,10 @@ describe('railTabState', () => {
 });
 
 describe('showsSidebarCard', () => {
-  it('shows while the call is minimized, popped out or picture in picture', () => {
+  it('shows while minimized or popped out and hides behind picture in picture', () => {
     assert.equal(showsSidebarCard(inSlack('minimized')), true);
     assert.equal(showsSidebarCard(popped), true);
-    assert.equal(showsSidebarCard(pip), true);
+    assert.equal(showsSidebarCard(pip), false);
   });
 
   it('hides beside the full call and outside a huddle', () => {

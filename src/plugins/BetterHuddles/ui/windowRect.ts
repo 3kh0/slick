@@ -24,16 +24,17 @@ export const pipShowsGrid = (size: Size) => size.width >= PIP_GRID_SIZE.width &&
 
 const fit = (value: number, low: number, high: number) => Math.round(Math.max(low, Math.min(value, high)));
 
-/**
- * Resizes around the bottom-left corner, where the card is, so expanding grows
- * the video upwards; then keeps the whole window inside `area`.
- */
-export function resizePipRect(rect: WindowRect, size: Size, area: WindowRect): WindowRect {
+export function resizePipRect(
+  rect: WindowRect,
+  size: Size,
+  area: WindowRect,
+  anchor: 'bottom' | 'top' = 'bottom',
+): WindowRect {
   const width = fit(size.width, 1, area.width);
   const height = fit(size.height, 1, area.height);
   return {
     left: fit(rect.left, area.left, area.left + area.width - width),
-    top: fit(rect.top + rect.height - height, area.top, area.top + area.height - height),
+    top: fit(anchor === 'top' ? rect.top : rect.top + rect.height - height, area.top, area.top + area.height - height),
     width,
     height,
   };

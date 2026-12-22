@@ -107,16 +107,43 @@ it('restores the compact height after opening a menu and keeps the same resize l
     outerHeight: 130,
   } as Window;
   pip.remember(view);
-  pip.fit(view, true);
-  pip.fit(view, false);
+  pip.fit(view, 'menu');
+  pip.fit(view, null);
   Object.assign(view, { innerHeight: 475, outerHeight: 475 });
   pip.remember(view);
-  pip.fit(view, false);
+  pip.fit(view, null);
   assert.deepEqual(sizes, [
-    [420, 360, 320, 102],
+    [420, 490, 320, 102],
     [420, 130, 320, 102],
     [420, 475, 320, 102],
   ]);
+});
+
+it('grows compact menus downward, clamps at the screen edge and restores the original position', () => {
+  for (const top of [100, 780]) {
+    const bounds: { left: number; top: number; width: number; height: number }[] = [];
+    const pip = createPipWindow({
+      storage: { getItem: () => null, setItem: () => {} },
+      float: async (_, rect) => {
+        bounds.push(rect);
+        return true;
+      },
+    });
+    const view = {
+      screen: { availWidth: 1440, availHeight: 900 },
+      screenX: 400,
+      screenY: top,
+      innerWidth: 380,
+      outerWidth: 380,
+      innerHeight: 102,
+      outerHeight: 102,
+    } as Window;
+    pip.fit(view, 'menu');
+    assert.deepEqual(bounds[0], { left: 400, top: Math.min(438, top), width: 380, height: 462 });
+    Object.assign(view, { innerHeight: 462, outerHeight: 462, screenY: bounds[0].top });
+    pip.fit(view, null);
+    assert.deepEqual(bounds[1], { left: 400, top, width: 380, height: 102 });
+  }
 });
 
 describe('parsePipMemory', () => {
