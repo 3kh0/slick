@@ -191,7 +191,7 @@ function Shortcuts() {
 function Audio({ report }: { report: (message: string, error: unknown) => void }) {
   const { call } = useHuddleUi();
   const state = useCallState();
-  const { useSlackPref, setSlackPref } = useHuddleUi();
+  const { useSlackPref, setSlackPref, desktop } = useHuddleUi();
   const silence = useSlackPref('mute_huddle_sounds');
   const pops = useSlackPref('huddles_reactions_play_sound');
   const save = (key: string, value: boolean) =>
@@ -234,6 +234,15 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
       <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
+      <h3>Screen sharing</h3>
+      <Switch
+        option="shareAudio"
+        hint={
+          desktop && navigator.platform.startsWith('Mac')
+            ? 'On macOS 15.2 or later, a window shares audio from its entire app. A full screen shares other apps’ audio and excludes the huddle. Applies to your next share.'
+            : 'Request audio from the selected app or tab when supported. Applies to your next share.'
+        }
+      />
       <h3>Participant controls</h3>
       <Switch option="allowMute" hint="Only you can turn your microphone back on." />
       <Switch option="showMuter" hint="Include their name in the mute notification." />

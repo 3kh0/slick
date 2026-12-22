@@ -47,6 +47,8 @@ Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s
 
 Pick a window, an app or a display with **Share your screen**. On desktop the floating controls stay open while you present. Drag the bottom edge up for a single row of buttons. Slick requests capture protection for that window, but some screen recorders on macOS can still see it.
 
+**Huddle settings → Audio → Include audio when sharing my screen** is off by default. On macOS 15.2 and later, selecting a window shares audio from its whole app, including its other windows. Sharing a full screen includes audio from other apps and excludes Slick’s audio output. macOS may ask for system audio access. If Slick can’t isolate the huddle, it shares video only. On the web, available audio sources depend on your browser. If audio is unavailable the video can still be shared.
+
 ## Audio and themes
 
 The call follows the active Slack/Slick theme. The microphone's menu and **Huddle settings** have separate **Microphone** and **Speaker** selectors; changes apply during the call and are remembered for the next one. A disconnected saved device falls back to the system default when joining. Switching microphones preserves mute.

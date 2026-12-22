@@ -102,6 +102,7 @@ export const settings = {
   captionsOnJoin: pin('Turn on captions'),
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
+  shareAudio: pin('Include audio when sharing my screen'),
   autoGain: pin('Automatic gain control', true),
   layout: {
     hidden: true,

@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles can share audio from the selected app or your whole screen without replaying the huddle on macOS 15.2 and later.
 - BetterHuddles keeps the floating controls handy while you share and fits them in one row when you resize the window.
 - BetterHuddles puts your call timer and connection on the left and centers the controls for pins and shared screens.
 - BetterHuddles lets you pin people alongside shared screens and mute them from their tiles.

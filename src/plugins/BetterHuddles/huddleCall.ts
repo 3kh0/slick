@@ -213,6 +213,7 @@ export interface HuddleCallDeps {
   savePreferences?: (preferences: CallPreferences) => void;
   autoRejoin?: () => boolean;
   onMeetingEnded?: () => void;
+  capture?: import('./media/shareAudio.ts').Capture;
   allowMute?: (userId: string) => boolean;
   onMutedBy?: (userId: string) => void;
   onReaction?: (userId: string, reaction: Reaction) => void;
@@ -253,6 +254,7 @@ export function createHuddleCall({
   savePreferences = () => {},
   autoRejoin = () => false,
   onMeetingEnded = () => {},
+  capture,
   allowMute = () => false,
   onMutedBy,
   onReaction,
@@ -327,6 +329,7 @@ export function createHuddleCall({
     const isCurrent = () => thisAttempt === attempt;
     const patch = (change: Partial<CallState>) => isCurrent() && state.update((current) => ({ ...current, ...change }));
     return createMedia({
+      capture,
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
       noiseSuppression,

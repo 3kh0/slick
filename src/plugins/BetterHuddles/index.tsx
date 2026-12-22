@@ -1,6 +1,7 @@
 import { SlickPlugin } from '$slick';
 import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
 import { isHuddleEndModal } from './huddleRestart.ts';
+import { shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
@@ -167,6 +168,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   };
 
   private call: HuddleCall | null = null;
+  private shareSource: ShareSource = 'window';
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
   private reactDom: ReactDomClient | null = null;
@@ -344,6 +346,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = createHuddleCall({
       teams,
       createMedia: createMediaSession,
+      capture: (limits, signal) =>
+        shareDisplay(
+          limits,
+          signal,
+          this.api.loader === 'electron' ? this.api.main : undefined,
+          this.config.shareAudio,
+          (text) => this.notify(text),
+          (kind) => {
+            this.shareSource = kind;
+          },
+        ),
       autoRejoin: () => this.config.autoRejoin,
       onMeetingEnded: () => this.showMeetingEnded(),
       preferences: loadPreferences(localStorage),

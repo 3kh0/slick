@@ -1,6 +1,6 @@
 import type { AudioVideoFacade } from './chimeSdk.ts';
 
-type Limits = { videoWidth: number; videoHeight: number; videoFrameRate: number };
+export type Limits = { videoWidth: number; videoHeight: number; videoFrameRate: number };
 type Publisher = Pick<AudioVideoFacade, 'startContentShare' | 'stopContentShare'>;
 
 export async function captureScreen(limits: Limits, audio: boolean, macPicker: boolean) {
@@ -22,7 +22,9 @@ export async function captureScreen(limits: Limits, audio: boolean, macPicker: b
     track.applyConstraints = (constraints) => {
       const max = (value?: ConstrainULong | ConstrainDouble) => (typeof value === 'object' ? value.max : undefined);
       if (
-        max(constraints?.width) === width.max &&
+        constraints &&
+        Object.keys(constraints).every((k) => ['width', 'height', 'frameRate', 'resizeMode'].includes(k)) &&
+        max(constraints.width) === width.max &&
         max(constraints?.height) === height.max &&
         max(constraints?.frameRate) === limits.videoFrameRate
       )
@@ -33,20 +35,32 @@ export async function captureScreen(limits: Limits, audio: boolean, macPicker: b
   return stream;
 }
 
-export function screenShare(publisher: Publisher, capture: () => Promise<MediaStream>, ended: () => void) {
+export function screenShare(
+  publisher: Publisher,
+  capture: (signal: AbortSignal) => Promise<MediaStream>,
+  ended: () => void,
+) {
   let pending: Promise<void> | undefined;
   let active: MediaStream | undefined;
   let closed = false;
+  let session: AbortController | undefined;
 
   function release() {
+    session?.abort();
+    session = undefined;
     const stream = active;
     active = undefined;
     for (const track of stream?.getTracks() ?? []) track.stop();
   }
 
   async function start() {
-    const stream = await capture();
-    if (closed) {
+    const controller = new AbortController();
+    session = controller;
+    const stream = await capture(controller.signal).catch((error) => {
+      release();
+      throw error;
+    });
+    if (closed || controller.signal.aborted) {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
@@ -59,7 +73,7 @@ export function screenShare(publisher: Publisher, capture: () => Promise<MediaSt
     }
   }
   function stop() {
-    if (!active) return;
+    if (!active) return release();
     release();
     publisher.stopContentShare();
   }

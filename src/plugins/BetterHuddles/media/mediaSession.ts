@@ -107,6 +107,7 @@ export interface MediaSession {
 }
 
 export interface MediaSessionOptions {
+  capture?: import('./shareAudio.ts').Capture;
   audioInputId?: string;
   audioOutputId?: string;
   autoGain?: boolean;

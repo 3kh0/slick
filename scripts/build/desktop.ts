@@ -7,6 +7,7 @@ import { mainHalvesModule, slickSharedAlias } from '../lib/plugin.ts';
 import { DESKTOP, DIST_DESKTOP, MONACO, ROOT, SLICK_JS, SRC } from '../lib/paths.ts';
 import { versions } from '../lib/versions.ts';
 import { buildDesktopEarly, buildDesktopRuntime } from './app.ts';
+import { buildHuddleCapture } from './macHuddleCapture.ts';
 import { HOT_DIR } from './hot.ts';
 
 const define = {
@@ -64,6 +65,7 @@ export async function stageApp({ debug = false, hot = false } = {}): Promise<Met
 
 export async function buildDesktop({ debug = false, hot = false } = {}) {
   await mkdir(DIST_DESKTOP, { recursive: true });
+  buildHuddleCapture();
   await rm(HOT_DIR, { recursive: true, force: true });
   const [app, early] = await Promise.all([stageApp({ debug, hot }), buildDesktopEarly({ debug, hot })]);
 

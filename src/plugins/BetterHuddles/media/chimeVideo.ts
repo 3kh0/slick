@@ -176,9 +176,9 @@ export function createChimeVideoControls(
 
   const share = screenShare(
     audioVideo,
-    async () => {
+    async (signal) => {
       options.log?.('info', 'Screen share: opening picker');
-      const stream = await captureScreen(limits, true, /Macintosh.*Electron\//.test(navigator.userAgent));
+      const stream = await (options.capture?.(limits, signal) ?? captureScreen(limits, false, false));
       options.log?.('info', 'Screen share: source selected, audio ' + (stream.getAudioTracks().length ? 'on' : 'off'));
       return stream;
     },

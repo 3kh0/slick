@@ -1,3 +1,4 @@
+import { captureRpc, stopCapture } from './macCapture.ts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
@@ -68,12 +69,13 @@ export default {
     const lock = () => ctx.emit('lock');
     powerMonitor.on('lock-screen', lock);
     return () => {
+      stopCapture();
       powerMonitor.off('lock-screen', lock);
       releaseShortcut();
     };
   },
   id,
-  capabilities: [],
+  capabilities: ['media'],
   /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
   popup(_ctx, { frameName }) {
     if (!isPipFrameName(frameName)) return;
@@ -92,6 +94,7 @@ export default {
     };
   },
   rpc: {
+    ...captureRpc,
     muteShortcut(ctx, [key], sender) {
       if (shortcut && shortcut.owner !== sender) return false;
       releaseShortcut();
