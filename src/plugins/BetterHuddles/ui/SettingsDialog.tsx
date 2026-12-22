@@ -154,7 +154,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
       {desktop && <Switch option="autoLeave" />}
       <Switch
         option="autoRejoin"
-        hint="Restart in the same thread with your mic muted and camera off. No one is invited."
+        hint="Rejoin the same thread with your previous mic and camera settings. No one is invited."
       />
       <Switch option="cameraOnJoin" />
       <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />

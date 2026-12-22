@@ -268,7 +268,12 @@ export function createHuddleCall({
   // Ignore late callbacks from a cancelled join or a previous room.
   let attempt = 0;
   const canRestart = restartBudget();
-  let pendingEnd: { room: JoinedRoom; stopped: Promise<void>; timer: ReturnType<typeof setTimeout> } | null = null;
+  let pendingEnd: {
+    room: JoinedRoom;
+    resume: Pick<CallState, 'muted' | 'cameraOn' | 'multiDevice'>;
+    stopped: Promise<void>;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
 
   let autoGain = true;
   let videoStats = false;
@@ -412,8 +417,9 @@ export function createHuddleCall({
 
   // Chime can stop before Slack publishes the room's final timestamps and thread.
   function handleEnd(room: JoinedRoom, end?: NonNullable<ReturnType<typeof endedRoom>>) {
-    const current = state.get();
     if (!pendingEnd) {
+      const { muted, cameraOn, multiDevice, audioOnly } = state.get();
+      const resume = { muted, cameraOn: cameraOn && !audioOnly, multiDevice };
       attempt++;
       const session = media;
       media = null;
@@ -422,9 +428,10 @@ export function createHuddleCall({
       void releaseTranscription();
       pings.set([]);
       const stopped = session?.stop().catch((error) => log.add('warn', describeError(error))) ?? Promise.resolve();
-      pendingEnd = { room, stopped, timer: setTimeout(finishEnd, 5000) };
+      pendingEnd = { room, resume, stopped, timer: setTimeout(finishEnd, 5000) };
     }
     if (!autoRejoin() || end?.atLimit === false) return finishEnd();
+    const { resume, stopped } = pendingEnd;
     if (!end?.atLimit || !end.threadTs) {
       state.set({
         ...IDLE_CALL,
@@ -433,19 +440,14 @@ export function createHuddleCall({
         channelId: room.channelId,
         roomId: room.callId,
         localUserId: room.team.userId,
-        muted: true,
-        multiDevice: current.multiDevice,
+        muted: resume.muted,
+        multiDevice: resume.multiDevice,
       });
       return;
     }
     if (!canRestart(room.callId)) return finishEnd();
-    const { stopped } = pendingEnd;
     clearPendingEnd();
-    return join(
-      room.channelId,
-      { muted: true, multiDevice: current.multiDevice },
-      { room, threadTs: end.threadTs, stopped },
-    );
+    return join(room.channelId, resume, { room, threadTs: end.threadTs, stopped });
   }
 
   function roomEnded(value: unknown) {
@@ -483,7 +485,7 @@ export function createHuddleCall({
       channelId,
       multiDevice,
       rejoining: !!restart,
-      ...(restart && { muted: true, localUserId: restart.room.team.userId, roomId: restart.room.callId }),
+      ...(restart && { muted, localUserId: restart.room.team.userId, roomId: restart.room.callId }),
     });
     pings.set([]);
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.

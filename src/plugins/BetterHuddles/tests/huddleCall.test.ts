@@ -193,7 +193,7 @@ describe('huddleCall 24-hour limit', () => {
       const started = call.roomEnded({ ...ended, date_end: 0 });
       previous.onEnded('ended', true);
       assert.equal(call.state.get().rejoining, true);
-      assert.equal(call.state.get().muted, true);
+      assert.equal(call.state.get().muted, false);
       assert.equal(posts.length, 2);
       await call.roomEnded(ended);
       await started;
@@ -203,8 +203,9 @@ describe('huddleCall 24-hour limit', () => {
       assert.equal(dialogs, 0);
       assert.equal(medias[0].stopped, 1);
       assert.equal(medias.length, 2);
-      assert.equal(mediaOptions().startMuted, true);
-      assert.deepEqual(medias[1].camera, []);
+      assert.equal(mediaOptions().startMuted, false);
+      assert.deepEqual(medias[1].camera, [true]);
+      assert.equal(call.state.get().cameraOn, true);
       assert.equal(call.state.get().rejoining, false);
       assert.equal(call.state.get().roomId, 'R456');
       assert.deepEqual(
@@ -213,6 +214,27 @@ describe('huddleCall 24-hour limit', () => {
       );
       assert.deepEqual(posts[1].params, { ...posts[0].params, thread_ts: ended.thread_root_ts, multidevice: true });
     });
+  }
+
+  for (const muted of [true, false]) {
+    for (const cameraOn of [true, false]) {
+      it(`restores the last mic and camera states after a partial end event (muted=${muted}, camera=${cameraOn})`, async () => {
+        const { call, callbacks, medias, mediaOptions } = setup({ autoRejoin: () => true, restarts: [replacement] });
+        await call.join('C1', { muted: !muted, cameraOn: !cameraOn });
+        call.toggleMute();
+        await call.toggleCamera();
+        await call.toggleScreenShare();
+        callbacks().onEnded('ended', true);
+        await call.roomEnded({ ...ended, thread_root_ts: undefined });
+        await call.roomEnded(ended);
+        assert.equal(mediaOptions().startMuted, muted);
+        assert.deepEqual(medias[1].muted, muted ? [true] : []);
+        assert.deepEqual(medias[1].camera, cameraOn ? [true] : []);
+        assert.equal(call.state.get().muted, muted);
+        assert.equal(call.state.get().cameraOn, cameraOn);
+        assert.equal(call.state.get().screenSharing, false);
+      });
+    }
   }
 
   it('ignores unrelated events, short huddles, voluntary leaves and removal', async () => {
