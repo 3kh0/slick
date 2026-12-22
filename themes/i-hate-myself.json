@@ -161,6 +161,13 @@
     "badge": "#ffff00",
     "badge-text-color": "#9900cc"
   },
+  "animatedCss": [
+    "@property --slick-i-hate-myself-position { syntax: '<length>'; inherits: false; initial-value: 0px; }",
+    "@keyframes slick-i-hate-myself-scroll { from { --slick-i-hate-myself-position: calc(0px - var(--slick-i-hate-myself-period)); } to { --slick-i-hate-myself-position: 0px; } }",
+    ".p-theme_background { --slick-i-hate-myself-period: calc(60px / sin(135deg)); background-position-x: var(--slick-i-hate-myself-position) !important; background-size: calc(100% + var(--slick-i-hate-myself-period)) 100% !important; }",
+    ".p-view_contents--sidebar { --slick-i-hate-myself-period: calc(114px / cos(18deg)); background-position-y: var(--slick-i-hate-myself-position) !important; background-size: 100% calc(100% + var(--slick-i-hate-myself-period)) !important; }",
+    ".p-theme_background,.p-view_contents--sidebar{background-repeat:no-repeat !important;animation:slick-i-hate-myself-scroll var(--slick-theme-animation-duration) linear infinite;}"
+  ],
   "css": [
     "body{font-family:Papyrus,\"Comic Sans MS\",\"Chalkboard SE\",fantasy !important;font-size:17px !important;}",
     "body::before{content:\"\";position:fixed;inset:0;pointer-events:none;background:repeating-conic-gradient(#ff00cc 0% 25%,#00ffff 0% 50%) 0 0/28px 28px;}",
