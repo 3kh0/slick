@@ -14,6 +14,7 @@ import {
   type TargetDisplaySizeLevel,
 } from './videoQuality.ts';
 import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
+import { captureScreen, screenShare } from './screenShare.ts';
 import { startVideoPipeline, type VideoPipeline } from './shaderVideo.ts';
 import { samePlan, type VideoPlan } from './videoEffects.ts';
 import {
@@ -152,6 +153,7 @@ export function createChimeVideoControls(
   downlinkPolicy: VideoPriorityBasedPolicy,
   cameraConstraints: MediaTrackConstraints,
   logger: ChimeLogger,
+  limits: Parameters<typeof captureScreen>[0],
 ): ChimeVideoControls {
   const tracker = watchTiles(audioVideo, options);
   const { setVideoDisplayHeight, setAudioOnly } = steerDownlink(audioVideo, downlinkPolicy);
@@ -165,20 +167,24 @@ export function createChimeVideoControls(
     console.warn("Slack's Chime attendee can't receive video (Capabilities.Video), so others' cameras won't show.");
   let cameraOn = false;
   let plan = options.videoPlan;
-  let sharing = false;
+
   let stopped = false;
   // What's being sent right now (null = no video), and the pipeline drawing it.
   let sending: { plan: VideoPlan; pipeline: VideoPipeline } | null = null;
   // One change at a time, so a slow camera can't land after a newer choice.
   let queue: Promise<unknown> = Promise.resolve();
 
-  const contentObserver: ContentShareObserver = {
-    contentShareDidStop: () => {
-      if (!sharing) return;
-      sharing = false;
-      options.callbacks.onScreenShareEnded();
+  const share = screenShare(
+    audioVideo,
+    async () => {
+      options.log?.('info', 'Screen share: opening picker');
+      const stream = await captureScreen(limits, true, /Macintosh.*Electron\//.test(navigator.userAgent));
+      options.log?.('info', 'Screen share: source selected, audio ' + (stream.getAudioTracks().length ? 'on' : 'off'));
+      return stream;
     },
-  };
+    options.callbacks.onScreenShareEnded,
+  );
+  const contentObserver: ContentShareObserver = { contentShareDidStop: share.didStop };
   audioVideo.addContentShareObserver(contentObserver);
 
   async function stopSending(): Promise<void> {
@@ -250,23 +256,11 @@ export function createChimeVideoControls(
     });
 
   async function setScreenShare(enabled: boolean): Promise<void> {
-    if (stopped) return;
-    if (enabled === sharing) return;
-    if (!enabled) {
-      sharing = false;
-      audioVideo.stopContentShare();
-      return;
-    }
     try {
-      await audioVideo.startContentShareFromScreenCapture();
-      if (stopped) {
-        audioVideo.stopContentShare();
-        return;
-      }
+      await share.set(enabled);
     } catch (error) {
       throw mediaDeviceError('screen', error);
     }
-    sharing = true;
   }
 
   return {
@@ -283,10 +277,7 @@ export function createChimeVideoControls(
       if (stopped) return;
       stopped = true;
       stopStatsLogging?.();
-      if (sharing) {
-        sharing = false;
-        audioVideo.stopContentShare();
-      }
+      share.close();
       if (sending) await stopSending();
       audioVideo.removeContentShareObserver(contentObserver);
       tracker.clear();

@@ -178,7 +178,14 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.setVideoCodecSendPreferences?.(codecs);
     audioVideo.setContentShareVideoCodecPreferences?.(codecs);
   }
-  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, uplink.capture, logger);
+  const video = createChimeVideoControls(
+    audioVideo,
+    options,
+    downlinkPolicy,
+    uplink.capture,
+    logger,
+    configuration.meetingFeatures.contentMaxResolution,
+  );
 
   const peers = peerChannel(audioVideo, localAttendeeId, (event) => options.callbacks.onPeerEvent?.(event));
   const hands = createHandRaiseControls(audioVideo, {
