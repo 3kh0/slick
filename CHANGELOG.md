@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- BetterMentions shows who’s out of office or missing from the channel when you mention a person or group.
+
 ### Fixed
 
 - BetterTypingIndicator no longer flickers between names and an others count when there is room in a thread.
