@@ -67,6 +67,9 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
           ))}
         </select>
         {!supported && <span className="sbh-hint">This browser uses the system speaker.</span>}
+        {kind === 'audioinput' && choices.length === 0 && (
+          <span className="sbh-hint">No microphone found. Plug one in; it shows up here.</span>
+        )}
       </label>
     );
   };
@@ -82,7 +85,7 @@ export function AudioSettings({ onControlError }: { onControlError: (prefix: str
             <input
               type="checkbox"
               checked={preferences.noiseSuppression}
-              disabled={busy}
+              disabled={busy || Boolean(state.micHint)}
               onChange={(event) => void toggleNoiseSuppression(event.currentTarget.checked)}
             />{' '}
             Noise suppression

@@ -26,6 +26,10 @@ export interface MediaCallbacks {
   onActiveSpeaker: (userId: string | null) => void;
   /** Slack user ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (userIds: Set<string>) => void;
+  /** Your microphone couldn't start (none connected, or access blocked): you joined listening-only, so the mic button is disabled. */
+  onMicUnavailable: (hint: string) => void;
+  /** Your microphone started working again after `onMicUnavailable` (e.g. one was plugged in). */
+  onMicRecovered: () => void;
   onRaisedHandsChanged: (userIds: Set<string>) => void;
   /** Local connection / signal quality, including active reconnects. */
   onConnectionHealth: (health: ConnectionHealth) => void;
@@ -275,8 +279,8 @@ export type MediaDevice = 'microphone' | 'camera' | 'screen';
 
 const DEVICE_HINTS: Record<MediaDevice, { blocked: string; missing: string }> = {
   microphone: {
-    blocked: 'Microphone access was blocked. Allow the microphone for this site in your browser, then join again.',
-    missing: 'No microphone was found. Plug one in, then join again.',
+    blocked: 'Microphone access was blocked. Allow the microphone for this site in your browser to talk.',
+    missing: 'No microphone was found. Plug one in to talk.',
   },
   camera: {
     blocked: 'Camera access was blocked. Allow the camera for this site in your browser, then try again.',

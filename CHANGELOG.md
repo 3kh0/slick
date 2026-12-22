@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- BetterHuddles joins a huddle with no microphone plugged in; the mic button greys out until one turns up.
+
 ## Build 177
 
 ### Fixed

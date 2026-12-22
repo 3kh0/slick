@@ -31,6 +31,7 @@ function setup({
   leaveError,
   shaderError,
   startTranscriptionError,
+  micMissing = false,
 }: {
   joinResult?: unknown;
   joinError?: Error;
@@ -39,6 +40,7 @@ function setup({
   leaveError?: Error;
   shaderError?: Error;
   startTranscriptionError?: Error;
+  micMissing?: boolean;
 } = {}) {
   const saved: CallPreferences[] = [];
   const posts: { team: string; method: string; params: Record<string, unknown>; keepalive?: boolean }[] = [];
@@ -75,6 +77,7 @@ function setup({
       mediaOptions = options;
       callbacks = options.callbacks;
       if (mediaError) throw mediaError;
+      if (micMissing) options.callbacks.onMicUnavailable('No microphone was found. Plug one in to talk.');
       if (holdMedia.enabled) await new Promise<void>((resolve) => (releaseMedia = resolve));
       const media: FakeMedia = {
         inputs: [],
@@ -243,6 +246,50 @@ describe('huddleCall join', () => {
     assert.equal(harness.medias[0].stopped, 1);
     assert.equal(harness.call.state.get().status, 'idle');
     assert.equal(harness.posts.at(-1)?.method, 'rooms.leave');
+  });
+});
+
+describe('huddleCall without a microphone', () => {
+  it('joins listening-only: muted, the hint on the mic button, and no rooms.leave', async () => {
+    const { call, posts } = setup({ micMissing: true });
+    await call.join('C1', { muted: false });
+    const state = call.state.get();
+    assert.equal(state.status, 'connected');
+    assert.equal(state.micHint, 'No microphone was found. Plug one in to talk.');
+    assert.equal(state.muted, true);
+    assert.ok(posts.every((post) => post.method !== 'rooms.leave'));
+  });
+
+  it('keeps the mic button inert until the microphone recovers, then unmutes normally', async () => {
+    const { call, medias, callbacks } = setup({ micMissing: true });
+    await call.join('C1', { muted: false });
+    call.toggleMute();
+    assert.deepEqual(medias[0].muted, []);
+    assert.equal(call.state.get().muted, true);
+    callbacks().onMicRecovered();
+    assert.equal(call.state.get().micHint, '');
+    assert.equal(call.state.get().muted, true);
+    call.toggleMute();
+    assert.deepEqual(medias[0].muted, [false]);
+    assert.equal(call.state.get().muted, false);
+  });
+
+  it('picking a microphone in the settings clears the missing-mic state', async () => {
+    const { call, medias, saved } = setup({ micMissing: true });
+    await call.join('C1');
+    await call.selectAudioInput('mic2');
+    assert.equal(call.state.get().micHint, '');
+    assert.deepEqual(medias[0].inputs, ['mic2']);
+    assert.equal(saved.at(-1)?.audioInputId, 'mic2');
+  });
+
+  it('clears the missing-mic state when the call ends on its own', async () => {
+    const { call, callbacks } = setup({ micMissing: true });
+    await call.join('C1');
+    callbacks().onEnded('The huddle ended.');
+    const state = call.state.get();
+    assert.equal(state.status, 'failed');
+    assert.equal(state.micHint, '');
   });
 });
 

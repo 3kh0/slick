@@ -25,6 +25,8 @@ export interface CallState {
   channelId: string;
   roomId: string;
   muted: boolean;
+  /** Why your microphone can't be heard right now (none connected, or blocked); empty when it works. */
+  micHint: string;
   /** Slack user ids currently talking. */
   speaking: Set<string>;
   /** Primary active speaker from Chime's smoothed active-speaker detector, or null when quiet. */
@@ -68,6 +70,7 @@ export const IDLE_CALL: CallState = {
   channelId: '',
   roomId: '',
   muted: false,
+  micHint: '',
   speaking: new Set(),
   activeSpeaker: null,
   mutedUsers: new Set(),
@@ -217,6 +220,8 @@ export function createHuddleCall({
         onSpeaking: (speaking) => patch({ speaking }),
         onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedUsers) => patch({ mutedUsers }),
+        onMicUnavailable: (hint) => patch({ micHint: hint, muted: true }),
+        onMicRecovered: () => patch({ micHint: '' }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
         onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
         onPing: (ms) => {
@@ -308,7 +313,8 @@ export function createHuddleCall({
         status: 'connected',
         roomId,
         mediaRegion,
-        muted,
+        // A missing microphone already left you muted with the mic button disabled.
+        muted: Boolean(connecting.micHint) || muted,
         connectedAt: Date.now(),
       }));
       if (cameraOn) {
@@ -372,7 +378,7 @@ export function createHuddleCall({
 
   function toggleMute(): void {
     const current = state.get();
-    if (current.status !== 'connected' || !media) return;
+    if (current.status !== 'connected' || current.micHint || !media) return;
     media.setMuted(!current.muted);
     state.set({ ...current, muted: !current.muted });
   }
@@ -418,8 +424,10 @@ export function createHuddleCall({
     const thisAttempt = attempt;
     if (state.get().status !== 'connected' || !session) return;
     await (kind === 'input' ? session.setAudioInput(deviceId) : session.setAudioOutput(deviceId));
-    if (thisAttempt === attempt)
-      updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    if (thisAttempt !== attempt) return;
+    updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    // A microphone that started is one you can talk through again.
+    if (kind === 'input') state.update((latest) => ({ ...latest, micHint: '' }));
   }
 
   async function setNoiseSuppression(enabled: boolean): Promise<void> {

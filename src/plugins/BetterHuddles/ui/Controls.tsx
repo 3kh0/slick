@@ -60,11 +60,11 @@ function MuteButton() {
   const state = useCallState();
   return (
     <ControlButton
-      label={state.muted ? 'Unmute microphone' : 'Mute microphone'}
+      label={state.micHint || (state.muted ? 'Unmute microphone' : 'Mute microphone')}
       icon={state.muted ? 'mic-off' : 'mic'}
-      pressed={state.muted}
+      pressed={state.muted && !state.micHint}
       tone={state.muted ? 'default' : 'warning'}
-      disabled={state.status !== 'connected'}
+      disabled={state.status !== 'connected' || Boolean(state.micHint)}
       onClick={call.toggleMute}
     />
   );

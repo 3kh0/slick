@@ -287,6 +287,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   };
   let stopSpeakers: (() => void) | null = null;
   let stopped = false;
+  // Ends the "a microphone was plugged in" watch, once any microphone works (or the session stops).
+  let stopMicWatch: () => void = () => {};
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
     noiseSuppression: options.noiseSuppression ?? true,
     suppressor: createVoiceFocusSuppressor(logger, () => stopped),
@@ -305,6 +307,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (stopped) return;
     stopped = true;
     hands.stop();
+    stopMicWatch();
     stopSpeakers?.();
     stopSpeakers = null;
     audioVideo.removeObserver(healthObserver);
@@ -319,11 +322,39 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.unbindAudioElement();
   }
 
+  // Picks up a microphone plugged in mid-call. `devicechange` also fires for cameras and
+  // speakers, so every retry may still find no microphone. Starts it muted: a mic appearing
+  // never broadcasts on its own, you press the mic button to talk.
+  function watchForMicrophone(): void {
+    const retry = async () => {
+      if (stopped) return;
+      try {
+        audioVideo.realtimeMuteLocalAudio();
+        await audio.setAudioInput('default');
+        stopMicWatch();
+        options.callbacks.onMicRecovered();
+      } catch {
+        // Still no microphone to use; keep waiting for the next device change.
+      }
+    };
+    navigator.mediaDevices.addEventListener('devicechange', retry);
+    stopMicWatch = () => navigator.mediaDevices.removeEventListener('devicechange', retry);
+  }
+
+  let micMissing = false;
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const available = (kind: MediaDeviceKind, id?: string) =>
       devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
-    await audio.setAudioInput(available('audioinput', options.audioInputId));
+    try {
+      await audio.setAudioInput(available('audioinput', options.audioInputId));
+    } catch (error) {
+      // No microphone (or none usable) shouldn't keep you out of the huddle: join listening-only.
+      micMissing = true;
+      const hint = (error as Error).message;
+      logger.warn(`the microphone couldn't be started (${hint}); joining without it`);
+      options.callbacks.onMicUnavailable(hint);
+    }
     await audioVideo.bindAudioElement(speakerOutput);
     await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
       logger.warn(message),
@@ -338,19 +369,24 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       options.callbacks.onEnded(reason);
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (options.startMuted || micMissing) audioVideo.realtimeMuteLocalAudio();
     audioVideo.start();
     await started;
     hands.start();
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (options.startMuted || micMissing) audioVideo.realtimeMuteLocalAudio();
     else audioVideo.realtimeUnmuteLocalAudio();
+    if (micMissing) watchForMicrophone();
   } catch (error) {
     await stop();
     throw error;
   }
 
   return {
-    setAudioInput: audio.setAudioInput,
+    setAudioInput: async (deviceId: string) => {
+      await audio.setAudioInput(deviceId);
+      // A microphone chosen in Huddle settings replaces the plug-in watch.
+      stopMicWatch();
+    },
     setAudioOutput: audio.setAudioOutput,
     setNoiseSuppression: audio.setNoiseSuppression,
     setHandRaised: hands.setHandRaised,
