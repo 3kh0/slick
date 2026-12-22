@@ -146,7 +146,8 @@ function StageSwitcher({ view }: { view: StageView }) {
   const { featured, select, chosen } = view;
   const list = React.useRef<HTMLDivElement>(null);
   const { width } = useElementSize(list);
-  const { visible, more } = focusChoices(featured, chosen, Math.max(1, Math.round(width / FOCUS_SLOT)));
+  const choices = featured.length === 1 && !featured[0].pinned ? [] : featured;
+  const { visible, more } = focusChoices(choices, chosen, Math.max(1, Math.round(width / FOCUS_SLOT)));
   const subject = featured.every((entry) => entry.pinned)
     ? 'pinned people'
     : featured.some((entry) => entry.pinned)
@@ -167,7 +168,11 @@ function StageSwitcher({ view }: { view: StageView }) {
         onClick={() => select('shares')}
       />
 
-      <div ref={list} className="sbh-focus-list" style={{ width: featured.length * FOCUS_SLOT }}>
+      <div
+        ref={list}
+        className="sbh-focus-list"
+        style={{ width: choices.length * FOCUS_SLOT, display: choices.length ? undefined : 'none' }}
+      >
         {visible.map((entry) => (
           <FocusButton key={entry.key} entry={entry} view={view} />
         ))}

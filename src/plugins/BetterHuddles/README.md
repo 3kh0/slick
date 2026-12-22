@@ -43,6 +43,10 @@ Captions are off when you join. Use **Turn on captions** in the call controls to
 
 Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s settings to hide camera-off tiles. Screen shares and people with raised hands stay visible. This is off by default and changes the layout immediately without reconnecting.
 
+## Screen sharing
+
+Pick a window, an app or a display with **Share your screen**. On desktop the floating controls stay open while you present. Drag the bottom edge up for a single row of buttons. Slick requests capture protection for that window, but some screen recorders on macOS can still see it.
+
 ## Audio and themes
 
 The call follows the active Slack/Slick theme. The microphone's menu and **Huddle settings** have separate **Microphone** and **Speaker** selectors; changes apply during the call and are remembered for the next one. A disconnected saved device falls back to the system default when joining. Switching microphones preserves mute.

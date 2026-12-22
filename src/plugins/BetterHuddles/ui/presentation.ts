@@ -31,8 +31,13 @@ export function createCallPresentation({
   let preferred: CallSurface = 'slack';
   let lastFull: CallSurface = 'slack';
   let autoPip = false;
+  let presenting = false;
   let preview: { window: Surface; unmount: () => void } | null = null;
   let pending: ReturnType<typeof setTimeout> | undefined;
+
+  function onFocus() {
+    if (!presenting) dismissPreview();
+  }
 
   function dismissPreview(event?: Event) {
     clearTimeout(pending);
@@ -47,10 +52,10 @@ export function createCallPresentation({
 
   // Keep the full view mounted so returning to it preserves the stage, sidebar and history.
   function onBlur() {
-    if (!autoPip || preview || surface === 'pip') return;
+    if ((!autoPip && !presenting) || preview || surface === 'pip') return;
     clearTimeout(pending);
     pending = setTimeout(() => {
-      if ((popup?.document ?? document).hasFocus()) return;
+      if (!presenting && (popup?.document ?? document).hasFocus()) return;
       const window = open('pip', true);
       if (!window) return;
       preview = { window, unmount: mount(window.document, 'pip', true) };
@@ -59,15 +64,18 @@ export function createCallPresentation({
     }, 150);
   }
 
-  function setAutoPip(enabled: boolean) {
+  function setAutoPip(enabled: boolean, sharing = false) {
     autoPip = enabled;
-    if (!enabled) dismissPreview();
+    const wasPresenting = presenting;
+    presenting = sharing;
+    if (presenting) onBlur();
+    else if (!enabled || (wasPresenting && (popup?.document ?? document).hasFocus())) dismissPreview();
   }
 
   function release() {
     const owner = popup ?? document.defaultView;
     owner?.removeEventListener('blur', onBlur);
-    owner?.removeEventListener('focus', dismissPreview);
+    owner?.removeEventListener('focus', onFocus);
     dismissPreview();
     unmount?.();
     unmount = null;
@@ -83,9 +91,10 @@ export function createCallPresentation({
     popup?.addEventListener('pagehide', closed);
     const owner = popup ?? document.defaultView;
     owner?.addEventListener('blur', onBlur);
-    owner?.addEventListener('focus', dismissPreview);
+    owner?.addEventListener('focus', onFocus);
     unmount = mount(popup?.document ?? document, surface);
     onSurfaceChange(surface);
+    if (presenting) onBlur();
   }
 
   function closed() {
@@ -102,7 +111,7 @@ export function createCallPresentation({
 
   /** Never focuses Slack's own window: only a popped-out or picture-in-picture window comes forward. */
   function show(next: CallSurface) {
-    dismissPreview();
+    if (!presenting) dismissPreview();
     preferred = next;
     if (next !== 'pip') lastFull = next;
     if (unmount && next === surface) {

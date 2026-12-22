@@ -231,3 +231,23 @@ describe('createCallPresentation', () => {
     assert.deepEqual(log, ['unmount popout', 'surface slack']);
   });
 });
+
+it('keeps one floating toolbar while sharing, including when the call has focus', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { presentation, opened, slack } = setup();
+  presentation.show('slack');
+  slack.document.hasFocus = () => true;
+  presentation.setAutoPip(false, true);
+  t.mock.timers.tick(200);
+  slack.refocus();
+  presentation.restoreFull();
+  assert.equal(opened.pip.length, 1);
+  assert.equal(opened.pip[0].closed, false);
+  presentation.show('popout');
+  t.mock.timers.tick(200);
+  assert.ok(opened.pip[0].closed);
+  assert.equal(opened.pip.length, 2);
+  presentation.setAutoPip(false, false);
+  assert.ok(opened.pip[1].closed);
+  presentation.dispose();
+});

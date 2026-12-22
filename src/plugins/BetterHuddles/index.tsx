@@ -1026,9 +1026,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   private syncAutoPip() {
-    this.presentation?.setAutoPip(
-      this.api.loader === 'electron' && this.config.autoPip && this.call?.state.get().status === 'connected',
-    );
+    const state = this.call?.state.get();
+    const desktop = this.api.loader === 'electron' && state?.status === 'connected';
+    this.presentation?.setAutoPip(desktop && this.config.autoPip, desktop && state.screenSharing);
   }
 
   private async mountWindow() {
@@ -1104,9 +1104,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       const next = call.state.get();
       const before = previous;
       previous = next;
+      if (next.status !== before.status || next.screenSharing !== before.screenSharing) this.syncAutoPip();
       if (next.rejoining) return;
       const { status, roomId } = next;
-      if (status !== before.status) this.syncAutoPip();
       const thread = this.thread.get();
       if (thread && before.rejoining && status === 'connected') this.thread.set({ ...thread, roomId });
       else if (thread && (status !== 'connected' || thread.roomId !== roomId)) this.thread.set(null);

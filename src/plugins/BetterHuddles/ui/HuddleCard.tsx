@@ -250,9 +250,11 @@ function CardButton({ label, icon, onClick, popoverTarget, pressed, tone = 'defa
 }
 
 function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCardProps, 'expanded' | 'onToggle'>) {
-  const { call } = useHuddleUi();
+  const { call, surface } = useHuddleUi();
   const specs = useControlSpecs(onControlError, dialogs);
   const keys = cardButtons(useHuddleUi().useSettings().cardButtons);
+  const { screenSharing } = useCallState();
+  if (surface === 'pip' && screenSharing && !keys.includes('pinShare')) keys.unshift('pinShare');
   return (
     <div className="sbh-card-controls" role="toolbar" aria-label="Huddle controls">
       {keys.map((key) => (

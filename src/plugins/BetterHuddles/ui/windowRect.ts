@@ -13,8 +13,10 @@ export interface WindowRect extends Size {
 
 /** The huddle card on its own: who's talking, and a row of controls. */
 export const PIP_CARD_SIZE: Size = { width: 380, height: 102 };
-export const PIP_MIN_SIZE: Size = { width: 320, height: PIP_CARD_SIZE.height };
+export const PIP_MIN_SIZE: Size = { width: 320, height: 56 };
 export const PIP_MENU_HEIGHT = 360;
+export const pipSingleRow = ({ width, height }: Size) =>
+  height < PIP_CARD_SIZE.height || (width >= 540 && height <= 140);
 export const pipShowsMedia = (height: number) => height >= 240;
 /** At larger sizes, use the full stage instead of the four-person preview. */
 export const PIP_GRID_SIZE: Size = { width: 640, height: 420 };

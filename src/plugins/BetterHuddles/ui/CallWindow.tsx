@@ -11,7 +11,7 @@ import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { WindowHeader } from './WindowHeader.tsx';
 import { useFullscreen } from './useFullscreen.ts';
-import { pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
+import { pipSingleRow, pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
 
 const DRAG_THRESHOLD = 4;
 
@@ -234,6 +234,7 @@ function PipWindow() {
       className={`sbh-window sbh-window--filled sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
       style={compactHeight ? ({ '--sbh-card-height': compactHeight + 'px' } as React.CSSProperties) : undefined}
       data-menu-below={compactHeight ? '' : undefined}
+      data-single-row={pipSingleRow({ width: size.width, height: compactHeight || size.height }) || undefined}
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       onPointerDown={onPointerDown}
     >

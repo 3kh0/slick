@@ -130,7 +130,8 @@ export default {
       if (!window) return false;
       if (!floating.has(window)) {
         floating.add(window);
-        window.setAlwaysOnTop(true, 'floating');
+        window.setContentProtection(true);
+        window.setAlwaysOnTop(true, 'pop-up-menu');
         // Without skipTransformProcessType, macOS hides Slack's Dock icon to float over full-screen apps.
         window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
         window.setFullScreenable(false);

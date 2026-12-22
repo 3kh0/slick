@@ -1250,7 +1250,17 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip .sbh-card-controls { padding: 0 10px 10px; background: var(--sbh-stage-bg); }
 .sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
 .sbh-pip .sbh-card-controls .sbh-menu { right: 10px; max-height: min(420px, calc(100vh - 66px)); }
-.sbh-pip[data-menu-below] .sbh-card { flex: 0 0 calc(var(--sbh-card-height) - 46px); }
+.sbh-pip[data-single-row] { flex-direction: row; align-items: center; }
+.sbh-pip[data-single-row][data-menu-below] { align-items: flex-start; }
+.sbh-pip[data-single-row] .sbh-card { min-width: 0; height: var(--sbh-card-height, 100%); padding-right: 6px; }
+.sbh-pip[data-single-row] .sbh-card-controls { flex: 0 0 clamp(230px, 48%, 380px); align-items: center; height: var(--sbh-card-height, 100%); padding: 0 10px 0 0; box-sizing: border-box; }
+.sbh-pip[data-single-row] .sbh-card-controls .sbh-menu { min-width: min(300px, 100vw - 20px); }
+@media (max-width: 475px) {
+  .sbh-pip[data-single-row] .sbh-card-main { display: none; }
+  .sbh-pip[data-single-row] .sbh-card { justify-content: center; }
+  .sbh-pip[data-single-row] .sbh-card-controls { flex-basis: calc(100% - 58px); }
+}
+.sbh-pip[data-menu-below]:not([data-single-row]) .sbh-card { flex: 0 0 calc(var(--sbh-card-height) - 46px); }
 .sbh-pip[data-menu-below] .sbh-card-controls .sbh-menu {
   top: 100%; bottom: auto; left: 10px; max-width: none;
   max-height: calc(100vh - var(--sbh-card-height) - 10px);

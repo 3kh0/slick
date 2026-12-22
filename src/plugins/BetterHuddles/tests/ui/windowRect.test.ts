@@ -10,6 +10,7 @@ import {
   parsePipMemory,
   PIP_CARD_SIZE,
   PIP_MIN_SIZE,
+  pipSingleRow,
   pipShowsGrid,
   pipShowsMedia,
   resizePipRect,
@@ -78,7 +79,7 @@ describe('pipSize', () => {
   it('starts compact, remembers the last size and always leaves room for controls', () => {
     assert.deepEqual(pipSize(null), PIP_CARD_SIZE);
     assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 700, height: 500 }), { width: 700, height: 500 });
-    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 100, height: 64 }), PIP_MIN_SIZE);
+    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 100, height: 30 }), PIP_MIN_SIZE);
   });
 });
 
@@ -114,9 +115,9 @@ it('restores the compact height after opening a menu and keeps the same resize l
   pip.remember(view);
   pip.fit(view, null);
   assert.deepEqual(sizes, [
-    [420, 490, 320, 102],
-    [420, 130, 320, 102],
-    [420, 475, 320, 102],
+    [420, 490, 320, 56],
+    [420, 130, 320, 56],
+    [420, 475, 320, 56],
   ]);
 });
 
@@ -221,4 +222,11 @@ describe("the desktop half's argument checks", () => {
     assert.equal(isWindowRect({ left: Number.NaN, top: 0, width: 380, height: 64 }), false);
     assert.equal(isWindowRect(null), false);
   });
+});
+
+it('fits a short or wide PiP in one row without changing the default', () => {
+  assert.ok(pipSingleRow({ width: 320, height: 56 }));
+  assert.ok(pipSingleRow({ width: 620, height: 102 }));
+  assert.ok(!pipSingleRow({ width: 380, height: 102 }));
+  assert.ok(!pipSingleRow({ width: 620, height: 240 }));
 });
