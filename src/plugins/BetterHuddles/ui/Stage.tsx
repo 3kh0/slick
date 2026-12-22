@@ -2,6 +2,7 @@ import {
   buildStageEntries,
   DEFAULT_VIDEO_ASPECT_RATIO,
   fitGrid,
+  heldSpeaking,
   PARTICIPANT_ASPECT_RATIO,
   stageSections,
   stripTileSize,
@@ -39,14 +40,40 @@ interface StageProps {
 }
 
 export function Stage({ onControlError, onToggleSettings }: StageProps) {
-  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowTalking } = useHuddleUi();
+  const { call, useParticipantSide, useCompactNoVideo, useHideNonVideo, useShowTalking, useTalkHold } = useHuddleUi();
   const participantSide = useParticipantSide();
   const compact = useCompactNoVideo();
   const hideNonVideo = useHideNonVideo();
   const showTalking = useShowTalking();
+  const talkHold = useTalkHold();
   const [expandedKey, setExpandedKey] = React.useState<string | null>(null);
   const [compactKeys, setCompactKeys] = React.useState<string[]>([]);
   const state = useCallState();
+  // Camera-off talkers linger for the hold window instead of flashing between
+  // words: the map remembers who last spoke when, the timer re-renders when the
+  // earliest hold expires so tiles disappear on time.
+  const lastSpokenRef = React.useRef<Map<string, number>>(new Map());
+  const [talkTick, setTalkTick] = React.useState(0);
+  const holdTalkers = hideNonVideo && showTalking;
+  React.useEffect(() => {
+    const now = Date.now();
+    for (const userId of state.speaking) lastSpokenRef.current.set(userId, now);
+    for (const userId of lastSpokenRef.current.keys())
+      if (!state.participants.includes(userId)) lastSpokenRef.current.delete(userId);
+  }, [state.speaking, state.participants]);
+  React.useEffect(() => {
+    if (!holdTalkers) return;
+    const holdMs = talkHold * 1000;
+    let next = Infinity;
+    for (const [userId, at] of lastSpokenRef.current) {
+      if (state.speaking.has(userId)) continue;
+      if (Date.now() - at >= holdMs) continue;
+      next = Math.min(next, at + holdMs);
+    }
+    if (next === Infinity) return;
+    const timer = setTimeout(() => setTalkTick((tick) => tick + 1), Math.max(0, next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [holdTalkers, talkHold, state.speaking, talkTick]);
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
   // Real stream shapes, learned from each <video> as it loads.
@@ -61,7 +88,10 @@ export function Stage({ onControlError, onToggleSettings }: StageProps) {
           hideNonVideo,
           raisedHands: state.raisedHands,
           showTalking,
-          speaking: state.speaking,
+          // Only visibility is held; the speaking ring and bars stay real-time.
+          speaking: holdTalkers
+            ? heldSpeaking(state.speaking, lastSpokenRef.current, Date.now(), talkHold * 1000)
+            : state.speaking,
         })
       : [];
   const { expanded, main, sidebar } = stageSections(entries, expandedKey, compactKeys);

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import { expect } from '../expect.ts';
-import { buildStageEntries, nameWithPronouns, stageSections } from '../../media/stageLayout.ts';
+import { buildStageEntries, heldSpeaking, nameWithPronouns, stageSections } from '../../media/stageLayout.ts';
 
 const camera = (tileId: number, userId: string | null, isLocal = false) => ({
   tileId,
@@ -150,6 +150,38 @@ describe('buildStageEntries', () => {
     expect(participants).toEqual(originalParticipants);
     expect(raisedHands).toEqual(originalHands);
     expect(options).toEqual({ hideNonVideo: true, raisedHands: originalHands });
+  });
+});
+
+describe('heldSpeaking', () => {
+  const speaking = (ids: string[]) => new Set(ids);
+  const spoken = (entries: Record<string, number>) => new Map(Object.entries(entries));
+
+  it('passes the current speakers through unchanged when the hold is off', () => {
+    const current = speaking(['U2']);
+    expect(heldSpeaking(current, spoken({ U3: 0 }), 1_000, 0)).toBe(current);
+    expect(heldSpeaking(current, spoken({ U3: 995 }), 1_000, -1)).toBe(current);
+  });
+
+  it('keeps people who spoke within the hold, and drops them once it expires', () => {
+    const lastSpoken = spoken({ U2: 0, U3: 0 });
+    expect(heldSpeaking(speaking([]), lastSpoken, 3_000, 5_000)).toEqual(speaking(['U2', 'U3']));
+    expect(heldSpeaking(speaking([]), lastSpoken, 4_999, 5_000)).toEqual(speaking(['U2', 'U3']));
+    expect(heldSpeaking(speaking([]), lastSpoken, 5_000, 5_000)).toEqual(speaking([]));
+    expect(heldSpeaking(speaking([]), lastSpoken, 6_000, 5_000)).toEqual(speaking([]));
+  });
+
+  it('unions held people with whoever is speaking now, without duplicating them', () => {
+    const lastSpoken = spoken({ U2: 0, U4: 998 });
+    expect(heldSpeaking(speaking(['U2', 'U5']), lastSpoken, 1_000, 5_000)).toEqual(speaking(['U2', 'U4', 'U5']));
+  });
+
+  it('does not mutate the speaking set or the last-spoken map', () => {
+    const current = speaking(['U2']);
+    const lastSpoken = spoken({ U3: 0 });
+    heldSpeaking(current, lastSpoken, 1_000, 5_000);
+    expect(current).toEqual(speaking(['U2']));
+    expect(lastSpoken).toEqual(spoken({ U3: 0 }));
   });
 });
 

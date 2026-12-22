@@ -13,13 +13,22 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanelProps) {
-  const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo, useShowTalking, setShowTalking } =
-    useHuddleUi();
+  const {
+    useParticipantSide,
+    setParticipantSide,
+    useHideNonVideo,
+    setHideNonVideo,
+    useShowTalking,
+    setShowTalking,
+    useTalkHold,
+    setTalkHold,
+  } = useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
   const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
   const hideNonVideo = useHideNonVideo();
   const showTalking = useShowTalking();
+  const talkHold = useTalkHold();
   return (
     <aside
       className="sbh-settings"
@@ -70,6 +79,22 @@ export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanel
             Show talking participants
           </span>
           <span className="sbh-hint">Camera-off participants stay visible while they talk.</span>
+        </label>
+      )}
+      {hideNonVideo && showTalking && (
+        <label className="sbh-settings-section">
+          <span>Keep talking participants for (seconds)</span>
+          <input
+            className="sbh-select"
+            type="number"
+            min={0}
+            max={60}
+            value={talkHold}
+            onChange={(event) => setTalkHold(Number(event.currentTarget.value))}
+          />
+          <span className="sbh-hint">
+            How long someone stays visible after they stop talking. 0 hides them immediately.
+          </span>
         </label>
       )}
       <label className="sbh-settings-section">

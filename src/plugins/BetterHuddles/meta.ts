@@ -73,6 +73,16 @@ export const settings = {
     description: 'When non-video participants are hidden, keep anyone who is talking visible.',
     default: true,
   },
+  talkHold: {
+    type: 'number',
+    label: 'Keep talking participants for (seconds)',
+    description:
+      'How long someone stays visible after they stop talking, so their tile does not flash between words. 0 hides them as soon as they stop.',
+    default: 5,
+    min: 0,
+    max: 60,
+    when: { setting: 'showTalking', is: true },
+  },
   compactControls: {
     type: 'boolean',
     label: 'Compact huddle controls',

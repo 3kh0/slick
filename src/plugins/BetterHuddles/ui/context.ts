@@ -48,6 +48,9 @@ export interface HuddleUiServices {
   setHideNonVideo: (hide: boolean) => void;
   useShowTalking: () => boolean;
   setShowTalking: (show: boolean) => void;
+  /** Seconds a camera-off talker stays visible after going quiet, live (a hook). */
+  useTalkHold: () => number;
+  setTalkHold: (seconds: number) => void;
 }
 
 // Created on first use: plugin modules load before Slack has published its React global.

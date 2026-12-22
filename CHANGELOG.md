@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- BetterHuddles keeps people who are talking visible when **Hide non-video participants** is on; turn off **Show talking participants** in Huddle settings to hide them again.
+- BetterHuddles keeps people who are talking visible when **Hide non-video participants** is on, and holds their tile for a few seconds after they stop so it doesn't flash; set **Keep talking participants for (seconds)** or turn off **Show talking participants** in Huddle settings.
 
 ### Fixed
 

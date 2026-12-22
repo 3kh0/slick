@@ -55,6 +55,24 @@ export function buildStageEntries(
 
 export const PARTICIPANT_ASPECT_RATIO = 1;
 
+/**
+ * Who counts as talking for keeping a camera-off tile visible: everyone speaking
+ * now, plus anyone who spoke within the hold window, so tiles don't flash off
+ * between words. A hold of zero or less drops the window and returns just the
+ * current speakers. Pure, so the hold is testable.
+ */
+export function heldSpeaking(
+  speaking: ReadonlySet<string>,
+  lastSpoken: ReadonlyMap<string, number>,
+  now: number,
+  holdMs: number,
+): ReadonlySet<string> {
+  if (holdMs <= 0) return speaking;
+  const held = new Set(speaking);
+  for (const [userId, at] of lastSpoken) if (now - at < holdMs) held.add(userId);
+  return held;
+}
+
 export interface TileRect {
   x: number;
   y: number;
