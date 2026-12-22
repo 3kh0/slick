@@ -95,8 +95,8 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-header::before { inset: 0 0 -68px; --sbh-fade-direction: to bottom; }
 .sbh-footer::before { inset: -68px 0 0; --sbh-fade-direction: to top; }
-:is(.sbh-window--auto > .sbh-header:first-child, .sbh-backdrop-image:not([data-dark-top]) ~ .sbh-header) > :is(.sbh-where, .sbh-header-end):not(:empty),
-:is(.sbh-window--auto > .sbh-header:first-child, .sbh-backdrop-image:not([data-dark-bottom])) ~ .sbh-footer .sbh-controls:not(:empty) {
+.sbh-backdrop-image:not([data-dark-top]) ~ .sbh-header > :is(.sbh-where, .sbh-header-end):not(:empty),
+.sbh-backdrop-image:not([data-dark-bottom]) ~ .sbh-footer .sbh-controls:not(:empty) {
   background: color-mix(in srgb, var(--sbh-stage-bg) 80%, transparent);
   backdrop-filter: blur(14px);
   box-shadow: inset 0 0 0 1px var(--sbh-panel-border), 0 2px 8px #0002;
