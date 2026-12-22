@@ -153,9 +153,12 @@ The `themes/` folder has all of the built-in themes. Adding files there won't lo
   "palette": { "highlight1": { "100": "139,92,246" } }, // --dt_color-plt-<ramp>-<shade>, raw "r,g,b"
   "sidebar": { "nav-bg": "#1A1525" }, // --p-team_sidebar__<key>
   "vars": { "--any-css-var": "value" }, // overrides
-  "css": "selector { prop: val !important; }", // raw css (string or array)
+  "css": "selector { prop: val !important; }", // raw CSS (string or array)
+  "animatedCss": "selector { animation: example var(--slick-theme-animation-duration) linear infinite; }",
 }
 ```
+
+Themes can opt into the **Animation speed** slider with `animatedCss` (a string or array of CSS strings). Slick adds those rules only above Off and when reduced motion is not requested. Use `--slick-theme-animation-duration` (about 0.44 seconds at 50) for the duration of a loop. Put the static styling in `css`.
 
 Prefer to write your own CSS instead? Open the CSS editor in Slick Preferences (or the Custom CSS field in Firefox). It accepts raw CSS, which applies on top of your selected theme. JSON theme files belong in **Import theme JSON**, not the CSS editor. Choose **Custom CSS only** to use your CSS without a theme.
 
