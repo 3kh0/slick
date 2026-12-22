@@ -3,18 +3,32 @@ import path from 'node:path';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
-import { AUTO_PIP_FRAME_PREFIX, isPipFrameName, isSize, isWindowRect, resizePipRect } from './ui/windowRect.ts';
+import {
+  AUTO_PIP_FRAME_PREFIX,
+  isPipFrameName,
+  isPopoutFrameName,
+  isSize,
+  isWindowRect,
+  resizePipRect,
+} from './ui/windowRect.ts';
 
 const floating = new WeakSet<Electron.BrowserWindow>();
 
-/** The picture-in-picture popup this Slack page opened under `frameName`. */
-function findPipWindow(sender: Electron.WebContents, frameName: string): Electron.BrowserWindow | undefined {
+function findCallWindow(sender: Electron.WebContents, frameName: string): Electron.BrowserWindow | undefined {
   const page = sender.mainFrame;
   return BrowserWindow.getAllWindows().find((window) => {
     if (window.isDestroyed() || window.webContents.isDestroyed()) return false;
     const { mainFrame, opener } = window.webContents;
     return mainFrame.name === frameName && opener?.processId === page.processId && opener.routingId === page.routingId;
   });
+}
+
+function focusWindow(window: Electron.BrowserWindow | null | undefined) {
+  if (!window || window.isDestroyed()) return false;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  return true;
 }
 
 const mac = process.platform === 'darwin';
@@ -98,12 +112,11 @@ export default {
     },
     /** Brings Slack's own window forward, from a click in the call's window or picture in picture. */
     focusSlack(_ctx, _args, sender) {
-      const window = BrowserWindow.fromWebContents(sender);
-      if (!window || window.isDestroyed()) return false;
-      if (window.isMinimized()) window.restore();
-      window.show();
-      window.focus();
-      return true;
+      return focusWindow(BrowserWindow.fromWebContents(sender));
+    },
+    focusHuddle(_ctx, [frameName], sender) {
+      if (!isPopoutFrameName(frameName)) throw new Error('bad arguments');
+      return focusWindow(findCallWindow(sender, frameName));
     },
     /** Shows a transcript saved by `saveTranscript` in Finder / Explorer. */
     showTranscript(_ctx, [file]) {
@@ -113,7 +126,7 @@ export default {
     /** Floats the window above other apps (and on every desktop), then sizes it on its display. */
     fitPip(_ctx, [frameName, bounds, minimum], sender) {
       if (!isPipFrameName(frameName) || !isWindowRect(bounds) || !isSize(minimum)) throw new Error('bad arguments');
-      const window = findPipWindow(sender, frameName);
+      const window = findCallWindow(sender, frameName);
       if (!window) return false;
       if (!floating.has(window)) {
         floating.add(window);

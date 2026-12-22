@@ -1,7 +1,7 @@
 import type { CallSurface } from './callNavigation.ts';
 import { CALL_WINDOW_CSS } from './styles.ts';
 
-type Surface = Pick<Window, 'document' | 'close' | 'focus' | 'addEventListener' | 'removeEventListener'>;
+type Surface = Pick<Window, 'name' | 'document' | 'close' | 'focus' | 'addEventListener' | 'removeEventListener'>;
 
 export type WindowSurface = Exclude<CallSurface, 'slack'>;
 
@@ -13,6 +13,7 @@ export function createCallPresentation({
   onBlocked,
   onSurfaceChange = () => {},
   onAutoPipChange = () => {},
+  onRestorePopout,
 }: {
   document: Document;
   open: (surface: WindowSurface, automatic?: boolean) => Surface | null;
@@ -22,6 +23,7 @@ export function createCallPresentation({
   onBlocked: () => void;
   onSurfaceChange?: (surface: CallSurface) => void;
   onAutoPipChange?: (visible: boolean) => void;
+  onRestorePopout?: (frameName: string) => void;
 }) {
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
@@ -123,7 +125,10 @@ export function createCallPresentation({
     setAutoPip,
     surface: () => surface,
     restore: () => show(preferred),
-    restoreFull: () => show(preview ? surface : lastFull),
+    restoreFull() {
+      show(preview ? surface : lastFull);
+      if (popup && surface === 'popout') onRestorePopout?.(popup.name);
+    },
   };
 }
 

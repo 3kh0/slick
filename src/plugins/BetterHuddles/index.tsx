@@ -1048,7 +1048,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             )
           : window.open(
               'about:blank',
-              `slick-huddle-${routeTeamId(location.pathname)}`,
+              `slick-huddle-${routeTeamId(location.pathname) ?? 'default'}`,
               'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
             ),
       mount: (doc, surface, automatic) => {
@@ -1088,6 +1088,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       onSurfaceChange: (surface) => this.callSurface.set(surface),
       onAutoPipChange: this.autoPipVisible.set,
+      onRestorePopout: (frameName) => {
+        if (this.api.loader !== 'electron') return;
+        // window.focus() alone can leave Slack in front after the floating window closes.
+        this.api.main.call('focusHuddle', frameName).catch((error) => {
+          console.warn('[slick] [Better Huddles] Could not focus the huddle window.', error);
+        });
+      },
     });
     this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');

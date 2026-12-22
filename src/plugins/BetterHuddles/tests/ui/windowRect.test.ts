@@ -5,6 +5,7 @@ import {
   pipSize,
   initialPipRect,
   isPipFrameName,
+  isPopoutFrameName,
   isWindowRect,
   parsePipMemory,
   PIP_CARD_SIZE,
@@ -201,6 +202,16 @@ describe('pipShowsGrid', () => {
 });
 
 describe("the desktop half's argument checks", () => {
+  it('only accepts full huddle names when restoring a pop-out', () => {
+    assert.equal(isPopoutFrameName('slick-huddle-T123'), true);
+    assert.equal(isPopoutFrameName('slick-huddle-EABC'), true);
+    assert.equal(isPopoutFrameName('slick-huddle-default'), true);
+    assert.equal(isPopoutFrameName('slick-huddle-pip-auto-T123'), false);
+    assert.equal(isPopoutFrameName('slick-huddle-pip-T123'), false);
+    assert.equal(isPopoutFrameName('other-window'), false);
+    assert.equal(isPopoutFrameName(null), false);
+  });
+
   it('only accepts picture-in-picture window names and real rects', () => {
     assert.equal(isPipFrameName('slick-huddle-pip-T123'), true);
     assert.equal(isPipFrameName('slick-huddle-T123'), false);

@@ -29,6 +29,7 @@ function setup({ blocked = false } = {}) {
   const slack = fakeWindow('slack');
   const slackDocument = Object.assign(slack.document, { defaultView: slack });
   const log: string[] = [];
+  const restored: string[] = [];
   const opened: Record<string, ReturnType<typeof fakeWindow>[]> = { popout: [], pip: [] };
   const presentation = createCallPresentation({
     document: slackDocument,
@@ -46,8 +47,9 @@ function setup({ blocked = false } = {}) {
     onBlocked: () => log.push('blocked'),
     onSurfaceChange: (surface: CallSurface) => log.push(`surface ${surface}`),
     onAutoPipChange: (visible) => log.push(`preview ${visible}`),
+    onRestorePopout: (name) => restored.push(name),
   });
-  return { presentation, log, opened, slack };
+  return { presentation, log, opened, slack, restored };
 }
 
 describe('createCallPresentation', () => {
@@ -138,13 +140,33 @@ describe('createCallPresentation', () => {
     assert.equal(presentation.surface(), 'slack');
   });
 
+  it('brings the same pop-out forward when returning from an automatic preview', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { presentation, opened, restored } = setup();
+    presentation.show('popout');
+    const owner = opened.popout[0];
+    owner.name = 'slick-huddle-T123';
+    presentation.setAutoPip(true);
+    owner.blur();
+    t.mock.timers.tick(200);
+    assert.deepEqual(restored, []);
+    presentation.restoreFull();
+    assert.deepEqual(restored, [owner.name]);
+    assert.equal(opened.pip[0].closed, true);
+    assert.equal(owner.closed, false);
+    assert.equal(opened.popout.length, 1);
+    assert.equal(owner.focused, 2);
+    assert.equal(presentation.surface(), 'popout');
+  });
+
   it('returns from picture in picture to the previous full view', () => {
-    const { presentation } = setup();
+    const { presentation, restored } = setup();
     for (const full of ['popout', 'slack'] as const) {
       presentation.show(full);
       presentation.show('pip');
       presentation.restoreFull();
       assert.equal(presentation.surface(), full);
+      assert.deepEqual(restored, ['popout']);
     }
   });
 
