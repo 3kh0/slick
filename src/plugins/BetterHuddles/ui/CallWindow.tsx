@@ -1,3 +1,4 @@
+import { useControlTip } from './useControlTip.ts';
 import { sharingView } from '../media/stageLayout.ts';
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
@@ -7,7 +8,7 @@ import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callTex
 import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
-import { CallBackdrop } from './CallAppearance.tsx';
+import { CallTheme, CallReactions } from './CallAppearance.tsx';
 import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
@@ -170,7 +171,7 @@ function HeaderButton({ label, icon, onClick, pressed }: HeaderButtonProps) {
       className="sbh-header-button"
       onClick={onClick}
       aria-label={label}
-      title={label}
+      {...useControlTip(label)}
       aria-pressed={pressed}
     >
       <Icon name={icon} size={18} />
@@ -205,7 +206,7 @@ function ShareButton({ userId, pressed, select }: { userId: string | null; press
       type="button"
       className="sbh-header-button"
       aria-label={label}
-      title={label}
+      {...useControlTip(label)}
       aria-pressed={pressed}
       onClick={select}
     >
@@ -344,9 +345,10 @@ function PipWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       onPointerDown={onPointerDown}
     >
+      {expanded && <CallTheme />}
       {expanded && (
         <div className="sbh-pip-media">
-          <CallBackdrop />
+          <CallReactions />
           {pipShowsGrid(size) ? (
             <Stage onToggleSettings={() => dialogs.settings('Effects')} />
           ) : (
@@ -428,6 +430,7 @@ function FullWindow() {
       }
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
+      <CallTheme />
       <WindowHeader>
         {shares.length > 0 && (
           <div className="sbh-share-switch" role="group" aria-label="Screen share layout">
@@ -459,7 +462,7 @@ function FullWindow() {
         {state.status !== 'failed' && <WindowButtons fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />}
       </WindowHeader>
       <div className="sbh-body">
-        <CallBackdrop />
+        <CallReactions />
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (

@@ -1,3 +1,4 @@
+import { useControlTip } from './useControlTip.ts';
 // The mini huddle card (picture in picture and the bottom of Slack's sidebar):
 // who's talking, how long you've been in, the main controls, and on click a
 // small view of who's in the call.
@@ -286,7 +287,7 @@ function CardButton({ label, icon, onClick, pressed, tone = 'default', disabled 
       type="button"
       className={`sbh-card-action${TONE_CLASS[tone]}`}
       aria-label={label}
-      title={label}
+      {...useControlTip(label)}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
@@ -397,7 +398,7 @@ export function HuddleCard({ expanded, onToggle, wasDragged, ...controls }: Hudd
           type="button"
           className="sbh-card-action"
           aria-label={open.label}
-          title={open.title}
+          {...useControlTip(open.title)}
           onClick={open.onClick}
         >
           <Icon name="maximize-2" size={18} />

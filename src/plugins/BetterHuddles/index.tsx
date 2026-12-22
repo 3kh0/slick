@@ -222,13 +222,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private react = (userId: string, reaction: Reaction) => {
     if (!this.config.showReactions || (reaction.kind === 'gif' && (!this.config.showGifs || !this.allowGifs()))) return;
     const id = ++this.burstId;
-    const name = memberDisplayName(this.api.members.getCachedMember(userId)).split(' ')[0];
-    const item = { ...reaction, name, id, position: 17 + ((id * 41) % 66) };
+    const name = memberDisplayName(this.api.members.getCachedMember(userId));
+    const item = { ...reaction, userId, name, id, position: 17 + ((id * 41) % 66) };
     this.bursts.update((items) => [...items.slice(-9), item]);
     const timer = setTimeout(() => {
       this.bursts.update((items) => items.filter((burst) => burst.id !== id));
       this.burstTimers.delete(timer);
-    }, 3000);
+    }, 6000);
     this.burstTimers.add(timer);
     if (reaction.kind === 'emoji')
       void this.api.redux
@@ -1222,13 +1222,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useThread: () => React.useSyncExternalStore(this.thread.subscribe, this.thread.get),
       getPicker: this.findPicker,
       useBursts: () => React.useSyncExternalStore(this.bursts.subscribe, this.bursts.get),
-      renderEmoji: (value) => {
+      getReactionScope: () => {
+        const parts = this.slackScopeParts();
+        return parts && createSlackScope(parts);
+      },
+      renderEmoji: (value, size) => {
         const [name, tone] = value.split('::skin-tone-');
         const Emoji = this.api.elements.Emoji;
         return (
           <Emoji
             element={{ type: 'emoji', name, ...(tone ? { skin_tone: Number(tone) } : {}) }}
-            emojiSize="xlarge"
+            emojiSize={size}
             isEmojiTooltipHidden
           />
         );

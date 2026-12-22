@@ -1,3 +1,6 @@
+import { reactionChips, type Burst } from './reactionChips.ts';
+import { useControlTip } from './useControlTip.ts';
+export type { Burst } from './reactionChips.ts';
 import type { Reaction } from '../media/peer.ts';
 import { isGif } from '../media/giphy.ts';
 import { useHuddleUi, useCallState } from './context.ts';
@@ -6,46 +9,114 @@ import { Icon } from './icons.tsx';
 import { sidebarBoundary } from './ThreadPane.tsx';
 
 export type Theme = { id: string; url: string; previewUrl: string; name: string };
-export type Burst = Reaction & { id: number; name: string; position: number };
+
 export type PickerProps = { view: Window; send: (r: Reaction) => void; close: () => void; gifs: boolean };
-export function CallBackdrop() {
-  const { useSettings, useThemes, useThemeId, useBursts, renderEmoji } = useHuddleUi();
+export function CallTheme() {
+  const { useSettings, useThemes, useThemeId } = useHuddleUi();
   const { roomId } = useCallState();
-  const cfg = useSettings();
+  const { showThemes } = useSettings();
   const themes = useThemes();
   const id = useThemeId(roomId);
-  const background = cfg.showThemes && Array.isArray(themes) && themes.find((x) => x.id === id);
-  const reactions = useBursts();
+  const background = showThemes && Array.isArray(themes) && themes.find((x) => x.id === id);
+  return background ? <img className="sbh-backdrop-image" alt="" src={background.url} /> : null;
+}
+
+export function CallReactions() {
+  const { useSettings, useBursts } = useHuddleUi();
+  const { showReactions, showGifs } = useSettings();
+  const items = useBursts().filter((item) => item.kind !== 'gif' || showGifs);
+  if (!showReactions || !items.length) return null;
+  return <ReactionOverlay items={items} />;
+}
+
+function ReactionOverlay({ items }: { items: Burst[] }) {
+  const { call, document: doc, getReactionScope, renderEmoji, useSettings } = useHuddleUi();
+  const { animateReactions } = useSettings();
+  const Scope = React.useMemo(getReactionScope, [getReactionScope]);
   const Boundary = sidebarBoundary();
-  return (
+  const emoji = (value: string, size: 'xlarge' | 'medium') => (Scope ? renderEmoji(value, size) : `:${value}:`);
+  const overlay = (
     <>
-      {background && <img className="sbh-backdrop-image" alt="" src={background.url} />}
-      {cfg.showReactions && reactions.length > 0 && (
-        <div className="sbh-bursts" aria-hidden="true">
-          {reactions.map((item) =>
-            item.kind === 'gif' && !cfg.showGifs ? null : (
-              <div
-                key={item.id}
-                className={'sbh-burst' + (cfg.animateReactions ? ' sbh-rise' : '')}
-                style={{ left: item.position + '%' }}
-              >
-                {item.kind === 'gif' ? (
-                  <img alt="" src={item.value} referrerPolicy="no-referrer" />
-                ) : (
-                  <Boundary fallback={null}>{renderEmoji(item.value)}</Boundary>
-                )}
-                <span>{item.name}</span>
-              </div>
-            ),
-          )}
-        </div>
-      )}
+      <div className="sbh-bursts" aria-hidden="true">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className={'sbh-burst' + (animateReactions ? ' sbh-rise' : '')}
+            style={{ left: item.position + '%' }}
+          >
+            {item.kind === 'gif' ? (
+              <img alt="" src={item.value} referrerPolicy="no-referrer" />
+            ) : (
+              emoji(item.value, 'xlarge')
+            )}
+            <span>{item.name.split(' ')[0]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="sbh-reaction-chips">
+        {reactionChips(items)
+          .slice(-5)
+          .map(({ reaction, label, names }) => (
+            <ReactionChip key={reaction.value} reaction={reaction} names={names} label={label} send={call.react}>
+              {reaction.kind === 'gif' ? (
+                <img src={reaction.value} alt="" referrerPolicy="no-referrer" />
+              ) : (
+                emoji(reaction.value, 'medium')
+              )}
+            </ReactionChip>
+          ))}
+      </div>
     </>
+  );
+  return Scope && doc.defaultView ? (
+    <Boundary fallback={null}>
+      <Scope view={doc.defaultView}>{overlay}</Scope>
+    </Boundary>
+  ) : (
+    overlay
+  );
+}
+
+function ReactionChip({
+  reaction,
+  names,
+  label,
+  send,
+  children,
+}: {
+  reaction: Reaction;
+  names: string[];
+  label: string;
+  send: (reaction: Reaction) => void;
+  children: React.ReactNode;
+}) {
+  const who = names.join(', ');
+  const what = reaction.kind === 'gif' ? 'this GIF' : `:${reaction.value}:`;
+  return (
+    <button
+      type="button"
+      aria-label={`${who} reacted with ${what}. React again`}
+      {...useControlTip(who)}
+      onClick={() => send(reaction)}
+    >
+      {children}
+      <span>{label}</span>
+    </button>
   );
 }
 
 export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme'; handle: React.Ref<DialogHandle> }) {
-  const { call, document: doc, getPicker, useSettings, useThemes, useThemeId, chooseTheme, loadThemes } = useHuddleUi();
+  const {
+    call,
+    document: doc,
+    getPicker,
+    useSettings,
+    useThemes,
+    useThemeId,
+    chooseTheme,
+    loadThemes,
+    setSetting,
+  } = useHuddleUi();
   const { roomId } = useCallState();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [open, setOpen] = React.useState(false);
@@ -67,8 +138,8 @@ export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme';
     },
   }));
   React.useEffect(() => {
-    if (!roomId || (!picking && !showThemes)) close();
-  }, [roomId, picking, showThemes]);
+    if (!roomId) close();
+  }, [roomId]);
   const send = (reaction: Reaction) => {
     if (reaction.kind === 'gif' && (!showGifs || !isGif(reaction.value)))
       return setError('Only GIFs from GIPHY are supported.');
@@ -135,24 +206,31 @@ export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme';
             </Boundary>
           ) : (
             <>
-              <p>Everyone in the huddle will see this theme.</p>
-              <div className="sbh-themes">
-                <button type="button" disabled={busy} onClick={() => void choose('')} aria-pressed={!themeId}>
-                  No theme
-                </button>
-                {themes?.map((t) => (
-                  <button
-                    type="button"
-                    key={t.id}
-                    disabled={busy}
-                    onClick={() => void choose(t.id)}
-                    aria-pressed={themeId === t.id}
-                  >
-                    <img src={t.previewUrl || t.url} alt="" />
-                    {t.name}
-                  </button>
-                ))}
-              </div>
+              <label className="sbh-settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={showThemes}
+                  onChange={(e) => void setSetting('showThemes', e.currentTarget.checked)}
+                />
+                Show themes for me
+              </label>
+              {showThemes && <p>Choosing a theme changes it for everyone in the huddle.</p>}
+              {showThemes && (
+                <div className="sbh-themes">
+                  {themes?.map((t) => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      disabled={busy}
+                      onClick={() => void choose(t.id)}
+                      aria-pressed={themeId === t.id}
+                    >
+                      <img src={t.previewUrl || t.url} alt="" />
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </>

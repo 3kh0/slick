@@ -79,7 +79,8 @@ export interface HuddleUiServices {
   /** Slack's own thread pane, once Slick has found it. */
   getPicker: () => React.ComponentType<PickerProps> | null;
   useBursts: () => Burst[];
-  renderEmoji: (value: string) => React.ReactNode;
+  getReactionScope: () => React.ComponentType<SlackScopeProps> | null;
+  renderEmoji: (value: string, size: 'xlarge' | 'medium') => React.ReactNode;
   useThemes: () => Theme[] | undefined;
   useThemeId: (roomId: string) => string;
   loadThemes: (roomId: string) => Promise<void>;

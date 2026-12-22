@@ -1,3 +1,4 @@
+import { useControlTip } from './useControlTip.ts';
 // The call controls under the stage and the sidebar tabs beside them.
 
 import { buttonKeys, visibleButtons, type ToolbarButton } from '../meta.ts';
@@ -71,7 +72,7 @@ export function ControlButton({
       disabled={disabled}
       aria-pressed={pressed}
       aria-label={label}
-      title={label}
+      {...useControlTip(label)}
     >
       <Icon name={icon} size={20} />
       <Badge value={badge} kind={badgeKind} />
@@ -216,7 +217,7 @@ function SplitControl({ menuLabel, tone, disabled, menuClassName, menu, children
         type="button"
         className="sbh-split-toggle"
         aria-label={menuLabel}
-        title={menuLabel}
+        {...useControlTip(menuLabel)}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -591,7 +592,7 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
         ref={trigger}
         type="button"
         className={card ? 'sbh-card-action' : 'sbh-control sbh-control--default'}
-        title="More options"
+        {...useControlTip('More options')}
         aria-label="More options"
         aria-haspopup="menu"
         aria-expanded={open}
