@@ -3,7 +3,15 @@ import type { ExtensionBrowser, Method } from './rpc.ts';
 import { SLACK_ACCESS, SLACK_ACCESS_PLUGINS } from './plugins.ts';
 import { CSS_KEY, SETTINGS_KEY } from './storage.ts';
 import { USER_PLUGINS_KEY, installedPlugins, parsePluginFile, userScripts } from './userPlugins.ts';
-import { importedThemes, isThemeJson, parseThemeJson, type ThemeJson } from '../shared/themes.ts';
+import {
+  importedThemes,
+  isThemeJson,
+  MAX_THEME_ANIMATION_SPEED,
+  parseThemeJson,
+  themeAnimationSpeed,
+  themeAnimationSpeedLabel,
+  type ThemeJson,
+} from '../shared/themes.ts';
 import { COG_PATH } from '../shared/icons.ts';
 import { coerceSetting, whenMet, type Setting, type SettingsSchema } from '../shared/settings.ts';
 import { appWideReason, workspaceSelection, WORKSPACE_ID } from '../shared/pluginWorkspaces.ts';
@@ -22,6 +30,7 @@ type Send = ExtensionBrowser['runtime']['sendMessage'];
 export type Change =
   | { property: 'enabled'; value: boolean }
   | { property: 'theme'; value: string }
+  | { property: 'themeAnimationSpeed'; value: number }
   | { property: 'importTheme'; id: string; value: ThemeJson }
   | { property: 'removeTheme'; id: string }
   | { property: 'toolbarIcon'; value: string }
@@ -143,7 +152,7 @@ export async function recover(api: OptionsBrowser, mode: Recovery): Promise<void
 
 export type OptionsData = {
   plugins: { id: string; name: string; description: string; settings?: SettingsSchema }[];
-  themes: { id: string; name: string; background: string | null; accent: string | null }[];
+  themes: { id: string; name: string; background: string | null; accent: string | null; animated: boolean }[];
   version: string;
 };
 
@@ -179,6 +188,14 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
   const settings = element<HTMLFieldSetElement>('settings');
   const paused = element('paused');
   const theme = element<HTMLSelectElement>('theme');
+  const animationSpeed = element<HTMLInputElement>('theme-animation-speed');
+  const animationSpeedValue = element('theme-animation-speed-value');
+  animationSpeed.max = String(MAX_THEME_ANIMATION_SPEED);
+  function showAnimationSpeed(speed: number) {
+    const label = themeAnimationSpeedLabel(speed);
+    animationSpeedValue.textContent = label;
+    animationSpeed.setAttribute('aria-valuetext', label);
+  }
   const importTheme = element<HTMLButtonElement>('import-theme');
   const removeTheme = element<HTMLButtonElement>('remove-theme');
   const themeFile = element<HTMLInputElement>('theme-file');
@@ -499,7 +516,14 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
     theme.disabled = busy;
     importTheme.disabled = busy;
     removeTheme.disabled = busy;
-    removeTheme.hidden = !importedThemes(config.importedThemes)[theme.value];
+    const imported = importedThemes(config.importedThemes)[theme.value];
+    removeTheme.hidden = !imported;
+    element('theme-animation').hidden = !(imported
+      ? imported.animatedCss
+      : data.themes.find((entry) => entry.id === theme.value)?.animated);
+    animationSpeed.value = String(themeAnimationSpeed(config.themeAnimationSpeed));
+    showAnimationSpeed(animationSpeed.valueAsNumber);
+    animationSpeed.disabled = busy;
     toolbarIcon.disabled = busy;
     css.disabled = false;
     error.hidden = true;
@@ -510,6 +534,7 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
     busy = true;
     settings.disabled = true;
     theme.disabled = true;
+    animationSpeed.disabled = true;
     importTheme.disabled = true;
     removeTheme.disabled = true;
     toolbarIcon.disabled = true;
@@ -531,6 +556,7 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
       busy = false;
       settings.disabled = !loaded;
       theme.disabled = !loaded;
+      animationSpeed.disabled = !loaded;
       importTheme.disabled = !loaded;
       removeTheme.disabled = !loaded;
       toolbarIcon.disabled = !loaded;
@@ -542,6 +568,11 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
     applyTheme(theme.value);
     void change({ property: 'theme', value: theme.value });
   });
+  animationSpeed.addEventListener('input', () => showAnimationSpeed(animationSpeed.valueAsNumber));
+  animationSpeed.addEventListener(
+    'change',
+    () => void change({ property: 'themeAnimationSpeed', value: animationSpeed.valueAsNumber }),
+  );
   importTheme.addEventListener('click', () => themeFile.click());
   themeFile.addEventListener('change', async () => {
     const file = themeFile.files?.[0];
