@@ -1235,11 +1235,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       openSettings: (page) => this.openSettings(page, surface === 'pip' ? document : doc),
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
-      setInlineLayout: (layout) => {
-        this.inlineLayout.set(layout);
-        this.presentation?.show('slack');
-        void this.api.settings.set('layout', layout);
-      },
       useCallSurface: () => {
         const current = React.useSyncExternalStore(this.callSurface.subscribe, this.callSurface.get);
         return React.useSyncExternalStore(this.autoPipVisible.subscribe, this.autoPipVisible.get) ? 'pip' : current;

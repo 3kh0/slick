@@ -1,26 +1,19 @@
-import { useControlTip } from './useControlTip.ts';
-import type { StageEntry } from '../media/stageLayout.ts';
 import type { CallLog } from '../callLog.ts';
 import { CallLogPanel } from './CallLogPanel.tsx';
-import { memberDisplayName } from './callText.ts';
-import { Avatar } from './HuddleCard.tsx';
-import { callAttendees, formatHuddleDuration, peopleCountLabel } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
 import { CallTheme, CallReactions } from './CallAppearance.tsx';
 import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
-import { Icon, type IconName } from './icons.tsx';
-import { SignalIndicator } from './SignalIndicator.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Stage, PipStage, useStageView } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
+import { WindowHeader } from './WindowHeader.tsx';
 import { useFullscreen } from './useFullscreen.ts';
 import { pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
 
 const DRAG_THRESHOLD = 4;
-const DURATION_TICK_MS = 15_000;
 
 function useWindowDrag(view: Window, onMoved: () => void) {
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
@@ -108,17 +101,6 @@ function useWorkspaceBounds(view: Window & typeof globalThis, active: boolean): 
   return bounds;
 }
 
-function useNow(intervalMs: number, active: boolean): number {
-  const [now, setNow] = React.useState(Date.now);
-  React.useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs, active]);
-  return now;
-}
-
 function CallFailure({ message, log, onClose }: { message: string; log: CallLog; onClose: () => void }) {
   const [logs, setLogs] = React.useState(false);
   return (
@@ -132,163 +114,6 @@ function CallFailure({ message, log, onClose }: { message: string; log: CallLog;
       </button>
       {logs && <CallLogPanel log={log} />}
     </div>
-  );
-}
-
-function useCallMeta(): string {
-  const state = useCallState();
-  const now = useNow(DURATION_TICK_MS, state.status === 'connected');
-  if (state.status === 'failed') return 'Not connected';
-  if (state.status !== 'connected') return state.rejoining ? 'Rejoining…' : 'Connecting…';
-  if (state.reconnecting) return 'Reconnecting…';
-  return `${peopleCountLabel(callAttendees(state).length)} · ${formatHuddleDuration((now - state.connectedAt) / 1000)}`;
-}
-
-interface HeaderButtonProps {
-  label: string;
-  icon: IconName;
-  onClick: () => void;
-  pressed?: boolean;
-}
-
-function HeaderButton({ label, icon, onClick, pressed }: HeaderButtonProps) {
-  return (
-    <button
-      type="button"
-      className="sbh-header-button"
-      onClick={onClick}
-      aria-label={label}
-      {...useControlTip(label)}
-      aria-pressed={pressed}
-    >
-      <Icon name={icon} size={18} />
-    </button>
-  );
-}
-
-/** Top right: minimize to the sidebar, picture in picture, pop out / move into Slack, and full screen. */
-function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean; onToggleFullscreen: () => void }) {
-  const { surface, moveCall, setInlineLayout } = useHuddleUi();
-  if (fullscreen) return <HeaderButton label="Exit full screen" icon="minimize" onClick={onToggleFullscreen} />;
-  return (
-    <>
-      {surface === 'slack' && (
-        <HeaderButton label="Minimize to sidebar" icon="minus" onClick={() => setInlineLayout('minimized')} />
-      )}
-      <HeaderButton label="Picture in picture" icon="picture-in-picture-2" onClick={() => moveCall('pip')} />
-      {surface === 'popout' ? (
-        <HeaderButton label="Move into Slack" icon="minimize-2" onClick={() => moveCall('slack')} />
-      ) : (
-        <HeaderButton label="Pop out" icon="square-arrow-out-up-right" onClick={() => moveCall('popout')} />
-      )}
-      <HeaderButton label="Full screen" icon="maximize" onClick={onToggleFullscreen} />
-    </>
-  );
-}
-
-function FocusButton({ entry, pressed, select }: { entry: StageEntry; pressed: boolean; select: () => void }) {
-  const name = memberDisplayName(useHuddleUi().useMember(entry.userId ?? ''));
-  const label = entry.pinned ? 'Focus on ' + name : 'Show screen shared by ' + name;
-  return (
-    <button
-      type="button"
-      className="sbh-header-button sbh-focus-button"
-      aria-label={label}
-      {...useControlTip(pressed ? 'Return to the participant strip' : label)}
-      aria-pressed={pressed}
-      onClick={select}
-    >
-      <Avatar userId={entry.userId} size={22} speaking={false} />
-      <span className="sbh-focus-badge">
-        <Icon name={entry.pinned ? 'pin' : 'monitor-up'} size={12} />
-      </span>
-    </button>
-  );
-}
-
-function StageSwitcher({ view }: { view: ReturnType<typeof useStageView> }) {
-  const { featured, select, chosen } = view;
-  if (!featured.length) return null;
-  const subject = featured.every((entry) => entry.pinned)
-    ? 'pinned people'
-    : featured.some((entry) => entry.pinned)
-      ? 'pins and screens'
-      : 'screens';
-  return (
-    <div className="sbh-share-switch" role="group" aria-label="Huddle layout">
-      <HeaderButton
-        label="Show everyone in a grid"
-        icon="grid-2x2"
-        pressed={chosen === 'grid'}
-        onClick={() => select('grid')}
-      />
-      <HeaderButton
-        label={`Show ${subject} with a participant strip`}
-        icon="participant-strip"
-        pressed={chosen === 'shares'}
-        onClick={() => select('shares')}
-      />
-      {featured.length > 1 && (
-        <div className="sbh-focus-list">
-          {featured.map((entry) => (
-            <FocusButton
-              key={entry.key}
-              entry={entry}
-              pressed={chosen === entry.key}
-              select={() => select(chosen === entry.key ? 'shares' : entry.key)}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function WindowHeader({
-  children,
-  editTopic,
-  headerRef,
-}: {
-  children?: React.ReactNode;
-  editTopic: () => void;
-  headerRef: React.RefObject<HTMLElement | null>;
-}) {
-  const { conversationLabel, openChannel, copyHuddleLink, useTopic } = useHuddleUi();
-  const topic = useTopic();
-  const [copied, setCopied] = React.useState('Copy link');
-  const state = useCallState();
-  return (
-    <header ref={headerRef} className="sbh-header">
-      <span className="sbh-where">
-        <button type="button" className="sbh-where-name" onClick={() => void openChannel()}>
-          {conversationLabel(state.channelId)}
-        </button>
-        {state.roomId && (
-          <HeaderButton
-            label={copied}
-            icon={copied === 'Copied' ? 'check' : 'link'}
-            onClick={() =>
-              void copyHuddleLink(state.roomId)
-                .then(
-                  () => setCopied('Copied'),
-                  () => setCopied('Copy failed'),
-                )
-                .finally(() => setTimeout(() => setCopied('Copy link'), 1800))
-            }
-          />
-        )}
-        {topic && (
-          <button type="button" className="sbh-where-name sbh-topic-name" title={topic} onClick={editTopic}>
-            {topic}
-          </button>
-        )}
-        <span className="sbh-meta">{useCallMeta()}</span>
-      </span>
-      <span className="sbh-header-end">
-        {state.status === 'connected' && <SignalIndicator />}
-        {children}
-      </span>
-    </header>
   );
 }
 
@@ -491,10 +316,13 @@ function FullWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <CallTheme />
-      <WindowHeader headerRef={headerRef} editTopic={dialogs.topic}>
-        <StageSwitcher view={stage} />
-        {state.status !== 'failed' && <WindowButtons fullscreen={fullscreen} onToggleFullscreen={toggleFullscreen} />}
-      </WindowHeader>
+      <WindowHeader
+        headerRef={headerRef}
+        view={stage}
+        editTopic={dialogs.topic}
+        fullscreen={fullscreen}
+        onToggleFullscreen={toggleFullscreen}
+      />
       <div className="sbh-body">
         <CallReactions />
         {state.status === 'failed' ? (

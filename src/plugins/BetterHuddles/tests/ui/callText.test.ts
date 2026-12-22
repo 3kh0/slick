@@ -5,22 +5,11 @@ import {
   avatarInitials,
   conversationLabel,
   formatElapsed,
-  formatHuddleDuration,
   memberDisplayName,
   memberPhotoUrl,
   peopleCountLabel,
   talkingTitle,
 } from '../../ui/callText.ts';
-
-describe('formatHuddleDuration', () => {
-  it('says "just now", minutes, then hours and minutes', () => {
-    assert.equal(formatHuddleDuration(20), 'just now');
-    assert.equal(formatHuddleDuration(3 * 60), '3 min');
-    assert.equal(formatHuddleDuration(65 * 60), '1 h 5 min');
-    assert.equal(formatHuddleDuration(120 * 60), '2 h');
-    assert.equal(formatHuddleDuration(-5), 'just now');
-  });
-});
 
 describe('memberDisplayName', () => {
   it('prefers the display name, then real names, then the handle', () => {

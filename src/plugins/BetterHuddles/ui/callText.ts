@@ -12,15 +12,6 @@ export function callAttendees({
   return [...attendees, { attendeeId: localAttendeeId, userId: localUserId }];
 }
 
-/** "3 min", "1 h 5 min": how long you've been in the huddle. */
-export function formatHuddleDuration(seconds: number): string {
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
-}
-
 export function memberDisplayName(member: SlackMember | undefined, fallback = 'Someone'): string {
   const profile = member?.profile;
   return profile?.display_name || profile?.real_name || member?.real_name || member?.name || fallback;
@@ -81,7 +72,7 @@ export function avatarInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
 }
 
-/** "4:07", "1:02:09": the card's ticking timer. */
+/** "4:07", "1:02:09": the elapsed call time. */
 export function formatElapsed(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const pad = (value: number) => String(value).padStart(2, '0');

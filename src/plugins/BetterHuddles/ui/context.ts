@@ -46,8 +46,6 @@ export interface HuddleUiServices {
   desktop: boolean;
   effectDrafts: Map<string, { name: string; source: string }>;
   useInlineLayout: () => InlineLayout;
-  /** Shows the call in Slack's window, full or tucked into the sidebar card. */
-  setInlineLayout: (layout: InlineLayout) => void;
   document: Document;
   /** Where this UI renders. */
   surface: CallSurface;

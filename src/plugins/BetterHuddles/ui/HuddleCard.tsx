@@ -10,13 +10,13 @@ import {
   avatarHue,
   callAttendees,
   avatarInitials,
-  formatElapsed,
   memberDisplayName,
   memberPhotoUrl,
   talkingTitle,
 } from './callText.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
+import { ElapsedTime } from './ElapsedTime.tsx';
 import type { CallDialogs } from './dialogs.ts';
 import { cardFace, miniView } from './featured.ts';
 import { ProfileLink } from './ProfileLink.tsx';
@@ -25,17 +25,6 @@ import { useElementSize } from './useElementSize.ts';
 import { useTileVideo } from './useTileVideo.ts';
 
 const MINI_GAP = 4;
-
-function useNow(intervalMs: number, active: boolean): number {
-  const [now, setNow] = React.useState(Date.now);
-  React.useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs, active]);
-  return now;
-}
 
 function SpeakerName({ userId, you }: { userId: string; you: boolean }) {
   const { useMember } = useHuddleUi();
@@ -287,11 +276,9 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
-  const now = useNow(1000, connected);
   const where = conversationLabel(state.channelId);
   const callNotice = useHuddleUi().useCallNotice();
   const notice = controls.errorNotice || callNotice;
-  const subtitle = connected ? `${where} · ${formatElapsed((now - state.connectedAt) / 1000)}` : where;
   const title = notice ? (
     <strong role="status" title={notice}>
       {notice}
@@ -340,7 +327,13 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
                 void openThreadInSlack().catch((error) => controls.onControlError("Couldn't open the thread", error))
               }
             >
-              {subtitle}
+              {where}
+              {connected && (
+                <>
+                  {' · '}
+                  <ElapsedTime connectedAt={state.connectedAt} />
+                </>
+              )}
             </button>
           </span>
         </div>
