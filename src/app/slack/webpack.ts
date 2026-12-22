@@ -153,7 +153,13 @@ export function patchExportFunction(
 }
 
 // Consumers capture these at module init, so only a boot-time wrapper can reach them.
-export const HOOKABLE_EXPORTS = ['canEditMessage', 'canDeleteMessageHelper', 'canPlaySound'] as const;
+export const HOOKABLE_EXPORTS = [
+  'canEditMessage',
+  'canDeleteMessageHelper',
+  'canPlaySound',
+  'isBackDisabledForMainWindow',
+  'isForwardDisabledForMainWindow',
+] as const;
 export type HookableExport = (typeof HOOKABLE_EXPORTS)[number];
 export type ExportWrapper = (original: (...args: any[]) => any) => (...args: any[]) => any;
 

@@ -55,6 +55,7 @@ import {
   type LayoutSetting,
   type RailTabState,
 } from './ui/callNavigation.ts';
+import { createHuddleHistory } from './ui/huddleHistory.ts';
 import { RailTabTitle } from './ui/RailTab.tsx';
 import { HUDDLE_TAB_ID, isRailTabs, withHuddleTab, type RailTab } from './ui/railTabs.ts';
 import { SidebarDock } from './ui/SidebarDock.tsx';
@@ -168,6 +169,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private previewFor: string | null = null;
   private otherDeviceFor: { channelId: string; time: number } | null = null;
   private readonly noiseSuppression = createValueStore<NoiseSuppression>('voiceFocus');
+  private readonly huddleHistory = createHuddleHistory(
+    () => history.state,
+    ({ state, activeTab }) => {
+      const { getStore, getThunkCreator } = this.api.redux;
+      const push = getThunkCreator('pushHistoryEntryForWindow');
+      if (push) getStore()?.dispatch(push({ windowId: 'main', activeTab, entry: state }));
+    },
+  );
   private readonly inlineLayout = createValueStore<InlineLayout>('page');
   // Which window the call is in right now (not the setting).
   private readonly callSurface = createValueStore<CallSurface>('slack');
@@ -368,6 +377,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
+    this.watchHistory();
     this.patchSlackChrome();
     this.patchJoinedState(call);
     document.addEventListener('contextmenu', (event) => this.previewOnRightClick(event), {
@@ -499,6 +509,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.unsubscribers = [];
     this.settingsDialog?.close();
     this.slackUi.set(null);
+    this.huddleHistory.reset();
     this.railTab.set('hidden');
     this.prejoin?.close();
     this.huddleLayout = null;
@@ -611,7 +622,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private watchPlacement(call: HuddleCall) {
     const update = () => {
-      const next = railTabState(this.placement());
+      const placement = this.placement();
+      const next = railTabState(placement);
+      if (next === 'hidden' || placement.surface !== 'slack') this.huddleHistory.reset();
       if (next !== this.railTab.get()) this.railTab.set(next);
     };
     for (const store of [call.state, this.callSurface, this.inlineLayout])
@@ -619,11 +632,63 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     update();
   }
 
+  private watchHistory() {
+    const pages = this.huddleHistory;
+    const { railTab, callSurface } = this;
+    // Slack memoizes the arrows against its client store, which doesn't change when a call ends.
+    this.api.patchComponent('HistoryButtons', (Original) => (props) => {
+      const active = React.useSyncExternalStore(railTab.subscribe, railTab.get) !== 'hidden';
+      const surface = React.useSyncExternalStore(callSurface.subscribe, callSurface.get);
+      return <Original key={active && surface === 'slack' ? 'inline' : 'slack'} {...props} />;
+    });
+    for (const [name, delta] of [
+      ['isBackDisabledForMainWindow', 1],
+      ['isForwardDisabledForMainWindow', -1],
+    ] as const) {
+      this.api.patchExport(
+        name,
+        (original) => (state) => original(state) && !pages.canStep(state?.mainWindowHistory?.main, delta),
+      );
+    }
+    this.api.redux.patchThunk('shouldReplaceHistory', (original) => (...args) => {
+      const nav = args[0];
+      if (nav?.windowId !== 'main' || nav.navigateInPlace || !pages.isPage()) return original(...args);
+      this.leaveCall();
+      return () => false;
+    });
+    this.api.redux.patchThunk(
+      'maybePreventHistoryOnPopState',
+      (original) =>
+        (...args: unknown[]) =>
+          pages.keepStep(this.railTab.get() === 'selected') ? () => false : original(...args),
+    );
+    window.addEventListener(
+      'popstate',
+      () => {
+        const { status, surface } = this.placement();
+        if (surface !== 'slack' || !isActiveCall(status)) return;
+        if (pages.isPage()) this.inlineLayout.set('page');
+        else this.leaveCall();
+      },
+      { signal: this.api.signal },
+    );
+  }
+
+  private recordPage() {
+    if (this.railTab.get() !== 'selected') return;
+    try {
+      this.huddleHistory.open(this.api.redux.getRawState()?.selfTeamIds?.teamId);
+    } catch (error) {
+      console.warn('[slick] [Better Huddles] Could not add this huddle to navigation history.', error);
+    }
+  }
+
   /** A starting huddle goes where the popover's menu or "Open huddles as" says. */
   private showForLayout() {
     const { surface, inlineLayout } = placementForLayout(this.huddleLayout ?? this.config.layout);
     this.inlineLayout.set(inlineLayout);
     this.presentation?.show(surface);
+    this.recordPage();
   }
 
   /** The full call over Slack's content area, or its own window (popped out or picture in picture) brought forward. */
@@ -631,6 +696,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!this.call || !isActiveCall(this.call.state.get().status)) return;
     this.inlineLayout.set('page');
     this.presentation?.restore();
+    this.recordPage();
   };
 
   private openFullCall = () => {
@@ -638,6 +704,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const from = this.callSurface.get();
     this.inlineLayout.set('page');
     this.presentation?.restoreFull();
+    this.recordPage();
     if (from === 'pip' && this.callSurface.get() === 'slack') this.focusSlack();
   };
 
@@ -647,6 +714,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const inlineLayout: InlineLayout = surface === 'slack' ? 'page' : this.inlineLayout.get();
     this.inlineLayout.set(inlineLayout);
     this.presentation?.show(surface);
+    this.recordPage();
     // Asked for the call in Slack: bring Slack forward too (closing a window on its own never does).
     if (surface === 'slack' && from !== 'slack') window.focus();
     void this.api.settings.set('layout', layoutForPlacement({ surface, inlineLayout }));
@@ -720,7 +788,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       React.useEffect(() => {
         if (!rail || previous.current === slackTab) return;
         previous.current = slackTab;
-        leaveCall();
+        if (!this.huddleHistory.isPage()) leaveCall();
       }, [rail, slackTab]);
       const services = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
       if (!rail || state === 'hidden' || !services) return <Original {...props} />;
@@ -765,7 +833,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       React.useEffect(() => {
         if (previous.current === props.primaryView) return;
         previous.current = props.primaryView;
-        leaveCall();
+        if (!this.huddleHistory.isPage()) leaveCall();
       }, [props.primaryView]);
       return <Original {...props} />;
     });
