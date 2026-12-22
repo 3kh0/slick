@@ -30,7 +30,13 @@ declare module 'slick:monaco-source' {
 
 declare module 'slick:options-data' {
   export const plugins: { id: string; name: string; description: string }[];
-  export const themes: { id: string; name: string; background: string | null; accent: string | null }[];
+  export const themes: {
+    id: string;
+    name: string;
+    background: string | null;
+    accent: string | null;
+    animated: boolean;
+  }[];
   export const version: string;
 }
 
