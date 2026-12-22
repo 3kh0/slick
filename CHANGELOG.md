@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles adds a Stickers button and lets you Shift-click to send several reactions from the toolbar.
 - BetterHuddles shows the speaker’s camera in both mini cards and keeps their photo in view during pauses.
 - BetterHuddles shows participants as you make picture in picture taller and remembers your window size.
 - BetterHuddles can hide both toolbars without moving tiles and adapts the controls to light and dark backgrounds.
@@ -32,7 +33,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - BetterHuddles shows a raised hand only on the device that raised it.
-
 - PrivateChannelMapper names private channel mentions in messages again.
 - AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
 

@@ -417,6 +417,7 @@ const pinIcons: Record<ToolbarButton, IconName> = {
   pinInvite: 'user-plus',
   pinAudioOnly: 'headphones',
   pinReact: 'smile',
+  pinStickers: 'sticker',
   pinTheme: 'palette',
   pinThread: 'message-square',
   pinChannel: 'hash',

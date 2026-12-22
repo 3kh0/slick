@@ -2,6 +2,7 @@ import { reactionChips, type Burst } from './reactionChips.ts';
 import { useControlTip } from './useControlTip.ts';
 export type { Burst } from './reactionChips.ts';
 import type { Reaction } from '../media/peer.ts';
+import { stickers, type Sticker } from '../media/stickers.ts';
 import { isGif } from '../media/giphy.ts';
 import { useHuddleUi, useCallState } from './context.ts';
 import type { DialogHandle } from './dialogs.ts';
@@ -82,7 +83,7 @@ function ReactionOverlay({ items }: { items: Burst[] }) {
             {item.kind === 'gif' ? (
               <img alt="" src={item.value} referrerPolicy="no-referrer" />
             ) : (
-              emoji(item.value, 'xlarge')
+              <span className="sbh-burst-emoji">{emoji(item.value, 'xlarge')}</span>
             )}
             <span>{item.name.split(' ')[0]}</span>
           </div>
@@ -140,61 +141,122 @@ function ReactionChip({
   );
 }
 
-export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme'; handle: React.Ref<DialogHandle> }) {
-  const {
-    call,
-    document: doc,
-    getPicker,
-    useSettings,
-    useThemes,
-    useThemeId,
-    chooseTheme,
-    loadThemes,
-    setSetting,
-  } = useHuddleUi();
-  const { roomId } = useCallState();
-  const dialog = React.useRef<HTMLDialogElement>(null);
+export function ToolbarPicker({ mode, handle }: { mode: 'reaction' | 'stickers'; handle: React.Ref<DialogHandle> }) {
+  const { call, document: doc } = useHuddleUi();
+  const state = useCallState();
+  const selected = state.stickers.get(state.localAttendeeId);
+  const panel = React.useRef<HTMLDivElement>(null);
   const [open, setOpen] = React.useState(false);
   const [error, setError] = React.useState('');
-  const [busy, setBusy] = React.useState(false);
-  const { showThemes, showGifs } = useSettings();
-  const themes = useThemes();
-  const themeId = useThemeId(roomId);
-  const picking = mode === 'reaction';
-  const Picker = React.useMemo(() => (open && picking ? getPicker() : null), [getPicker, open, picking]);
-  const Boundary = sidebarBoundary();
-  const close = () => dialog.current?.close();
+  const label = mode === 'reaction' ? 'Send a reaction' : 'Stickers';
+  const close = React.useCallback(() => panel.current?.hidePopover(), []);
   React.useImperativeHandle(handle, () => ({
     open: () => {
       setError('');
+      panel.current?.showPopover();
       setOpen(true);
-      dialog.current?.setAttribute('closedby', 'any');
-      dialog.current?.showModal();
-      if (!picking) void loadThemes(roomId).catch(() => setError('Slack couldn’t load themes.'));
     },
   }));
   React.useEffect(() => {
-    if (!roomId) close();
-  }, [roomId]);
+    if (state.status !== 'connected') close();
+  }, [state.status, close]);
+  React.useLayoutEffect(() => {
+    const el = panel.current;
+    const view = doc.defaultView;
+    const host = el?.closest('.sbh-window, .sbh-dock');
+    const bar = host?.querySelector<HTMLElement>('.sbh-controls, .sbh-card-controls');
+    if (!open || !el || !view || !bar) return;
+    const footer = host?.querySelector('.sbh-footer');
+    footer?.setAttribute('data-picker', '');
+    const position = () => {
+      const anchor =
+        bar.querySelector<HTMLElement>(`button[aria-label="${label}"]`) ??
+        bar.querySelector<HTMLElement>('button[aria-label="More options"]') ??
+        bar;
+      const rect = anchor.getBoundingClientRect();
+      const top = bar.getBoundingClientRect().top;
+      el.style.bottom = Math.max(6, view.innerHeight - top + 10) + 'px';
+      el.style.maxHeight = Math.max(0, top - 16) + 'px';
+      el.style.left =
+        Math.max(6, Math.min(rect.left + (rect.width - el.offsetWidth) / 2, view.innerWidth - el.offsetWidth - 6)) +
+        'px';
+    };
+    const observer = new view.ResizeObserver(position);
+    observer.observe(el);
+    observer.observe(bar);
+    if (host) observer.observe(host);
+    view.addEventListener('resize', position);
+    position();
+    return () => {
+      observer.disconnect();
+      view.removeEventListener('resize', position);
+      footer?.removeAttribute('data-picker');
+    };
+  }, [open, doc, label]);
+  const choose = (name: Sticker) => {
+    try {
+      call.toggleSticker(name);
+      close();
+    } catch {
+      setError('Couldn’t change your sticker.');
+    }
+  };
+  return (
+    <div
+      ref={panel}
+      popover="auto"
+      role="dialog"
+      aria-label={label}
+      className={'sbh-toolbar-picker sbh-' + mode}
+      onToggle={(e) => setOpen(e.currentTarget.matches(':popover-open'))}
+    >
+      {open &&
+        (mode === 'reaction' ? (
+          <ReactionPicker close={close} setError={setError} />
+        ) : (
+          <>
+            <div className="sbh-sticker-info">
+              Select a sticker again to remove it.
+              <button type="button" className="sbh-icon-button" onClick={close} aria-label="Close">
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+            <div className="sbh-sticker-grid">
+              {(Object.keys(stickers) as Sticker[]).map((name) => (
+                <button type="button" key={name} aria-pressed={selected === name} onClick={() => choose(name)}>
+                  <span aria-hidden="true">{stickers[name].emoji}</span>
+                  {stickers[name].label}
+                </button>
+              ))}
+            </div>
+          </>
+        ))}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function ReactionPicker({ close, setError }: { close: () => void; setError: (error: string) => void }) {
+  const { call, document: doc, getPicker, useSettings } = useHuddleUi();
+  const { showGifs } = useSettings();
+  const Picker = React.useMemo(getPicker, [getPicker]);
+  const Boundary = sidebarBoundary();
+  const shift = React.useRef(false);
+  const remember = (e: React.MouseEvent | React.KeyboardEvent) => {
+    shift.current = e.shiftKey;
+  };
+  const finish = () => {
+    if (!shift.current) close();
+  };
   const send = (reaction: Reaction) => {
     if (reaction.kind === 'gif' && (!showGifs || !isGif(reaction.value)))
       return setError('Only GIFs from GIPHY are supported.');
     try {
       call.react(reaction);
-      close();
+      setError('');
+      finish();
     } catch {
       setError('Couldn’t send this reaction.');
-    }
-  };
-  const choose = async (id: string) => {
-    setBusy(true);
-    try {
-      await chooseTheme(roomId, id);
-      close();
-    } catch {
-      setError('Slack couldn’t change this theme.');
-    } finally {
-      setBusy(false);
     }
   };
   const quick = (
@@ -215,59 +277,95 @@ export function AppearanceDialog({ mode, handle }: { mode: 'reaction' | 'theme';
       ))}
     </div>
   );
-  const title = picking ? 'Send a reaction' : 'Choose a theme';
+
+  return (
+    <div onClickCapture={remember} onMouseDownCapture={remember} onKeyDownCapture={remember}>
+      <Boundary fallback={quick}>
+        {Picker && doc.defaultView ? (
+          <Picker view={doc.defaultView} gifs={showGifs} send={send} close={finish} />
+        ) : (
+          quick
+        )}
+      </Boundary>
+    </div>
+  );
+}
+
+export function ThemeDialog({ handle }: { handle: React.Ref<DialogHandle> }) {
+  const { useSettings, useThemes, useThemeId, chooseTheme, loadThemes, setSetting } = useHuddleUi();
+  const { roomId } = useCallState();
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const { showThemes } = useSettings();
+  const themes = useThemes();
+  const themeId = useThemeId(roomId);
+  const close = () => dialog.current?.close();
+  React.useImperativeHandle(handle, () => ({
+    open: () => {
+      setError('');
+      setOpen(true);
+      dialog.current?.setAttribute('closedby', 'any');
+      dialog.current?.showModal();
+      void loadThemes(roomId).catch(() => setError('Slack couldn’t load themes.'));
+    },
+  }));
+  React.useEffect(() => {
+    if (!roomId) close();
+  }, [roomId]);
+  const choose = async (id: string) => {
+    setBusy(true);
+    try {
+      await chooseTheme(roomId, id);
+      close();
+    } catch {
+      setError('Slack couldn’t change this theme.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <dialog
       ref={dialog}
-      className={'sbh-topic sbh-appearance sbh-' + mode}
-      aria-label={title}
+      className="sbh-topic sbh-appearance sbh-theme"
+      aria-label="Choose a theme"
       onClose={() => setOpen(false)}
     >
       {open && (
         <>
           <header className="sbh-sidebar-header">
-            <h2>{title}</h2>
+            <h2>Choose a theme</h2>
             <button type="button" className="sbh-icon-button" onClick={close} aria-label="Close">
               <Icon name="x" size={18} />
             </button>
           </header>
           {error && <p role="alert">{error}</p>}
-          {picking ? (
-            <Boundary fallback={quick}>
-              {Picker && doc.defaultView ? (
-                <Picker view={doc.defaultView} gifs={showGifs} send={send} close={close} />
-              ) : (
-                quick
-              )}
-            </Boundary>
-          ) : (
-            <>
-              <label className="sbh-settings-toggle">
-                <input
-                  type="checkbox"
-                  checked={showThemes}
-                  onChange={(e) => void setSetting('showThemes', e.currentTarget.checked)}
-                />
-                Show themes for me
-              </label>
-              {showThemes && <p>Choosing a theme changes it for everyone in the huddle.</p>}
-              {showThemes && (
-                <div className="sbh-themes">
-                  {themes?.map((t) => (
-                    <button
-                      type="button"
-                      key={t.id}
-                      disabled={busy}
-                      onClick={() => void choose(t.id)}
-                      aria-pressed={themeId === t.id}
-                    >
-                      <img src={t.previewUrl || t.url} alt="" />
-                      {t.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
+          <label className="sbh-settings-toggle">
+            <input
+              type="checkbox"
+              checked={showThemes}
+              onChange={(e) => void setSetting('showThemes', e.currentTarget.checked)}
+            />
+            Show themes for me
+          </label>
+          {showThemes && <p>Choosing a theme changes it for everyone in the huddle.</p>}
+          {showThemes && (
+            <div className="sbh-themes">
+              {themes?.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  disabled={busy}
+                  onClick={() => void choose(t.id)}
+                  aria-pressed={themeId === t.id}
+                >
+                  <img src={t.previewUrl || t.url} alt="" />
+                  {t.name}
+                </button>
+              ))}
+            </div>
           )}
         </>
       )}

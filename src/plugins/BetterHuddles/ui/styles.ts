@@ -67,7 +67,24 @@ export const CALL_WINDOW_CSS = `
 .sbh-invite button:disabled, .sbh-topic button:disabled { opacity: .5; cursor: default; }
 .sbh-appearance { padding: 10px 16px 16px; }
 .sbh-appearance .sbh-sidebar-header { padding: 6px 0 12px; }
-.sbh-reaction { width: fit-content; max-width: calc(100vw - 12px); }
+.sbh-toolbar-picker {
+  position: fixed; inset: auto; margin: 0; padding: 0; box-sizing: border-box;
+  width: fit-content; max-width: calc(100vw - 12px); overflow: auto; overscroll-behavior: contain;
+  background: var(--sbh-stage-bg); color: var(--sbh-control-text); border: 1px solid var(--sbh-panel-border);
+  box-shadow: 0 6px 24px #0004; border-radius: 12px; font: inherit; -webkit-app-region: no-drag;
+}
+.sbh-toolbar-picker .sbh-quick, .sbh-toolbar-picker.sbh-stickers { padding: 10px; }
+.sbh-toolbar-picker.sbh-stickers { width: 360px; }
+.sbh-toolbar-picker [role=alert] { margin: 10px; font-size: 14px; }
+.sbh-sticker-info { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin: 0 0 8px 6px; font-size: 13px; color: var(--dt_color-content-sec, inherit); }
+.sbh-sticker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sbh-sticker-grid button {
+  display: flex; align-items: center; gap: 8px; padding: 10px; min-height: 50px; border-radius: 9px;
+  font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; color: inherit; background: var(--sbh-control-bg);
+}
+.sbh-sticker-grid button span { font-size: 22px; }
+.sbh-sticker-grid button:hover { background: var(--sbh-control-hover); }
+.sbh-sticker-grid button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--sbh-success); background: color-mix(in srgb, var(--sbh-success) 14%, transparent); }
 .sbh-quick, .sbh-themes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .sbh-quick { grid-template-columns: repeat(4,1fr); font-size: 24px; }
 .sbh-quick button, .sbh-themes button { color: inherit; background: var(--sbh-control-bg); padding: 6px; border-radius: 8px; overflow: hidden; cursor: pointer; border: 2px solid transparent; }
@@ -118,7 +135,9 @@ export const CALL_WINDOW_CSS = `
 .sbh-reaction-chips button > img { width:22px; height:22px; border-radius:5px; object-fit:cover; }
 .sbh-reaction-chips button > span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sbh-reaction-chips button:hover { border-color:var(--sbh-success); }
-.sbh-burst .c-emoji, .sbh-burst .c-emoji img { width:52px; height:52px; object-fit:contain; }
+.sbh-burst-emoji { width:52px; height:52px; display:grid; place-items:center; overflow:hidden; }
+.sbh-burst-emoji .c-emoji, .sbh-burst-emoji img { display:block; width:52px; height:52px; max-width:100%; max-height:100%; object-fit:contain; }
+.sbh-burst-emoji .c-emoji img { position:static; margin:0; transform:none; translate:none; }
 .sbh-theme .sbh-settings-toggle { margin: 6px 0 14px; }
 .sbh-pip-media { isolation: isolate; }
 .sbh-bursts { z-index: 5; overflow: hidden; }
@@ -409,6 +428,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-icon-button:hover { background: var(--sbh-control-bg); }
 .sbh-body { min-height: 0; }
 .sbh-stage {
+  isolation: isolate;
   overflow: clip;
   min-width: 0;
   min-height: 0;
@@ -556,8 +576,8 @@ export const CALL_WINDOW_CSS = `
   flex: none;
   padding: calc(4px * var(--sbh-scale, 1)) calc(8px * var(--sbh-scale, 1));
   border-radius: 999px;
-  background: var(--sbh-success);
-  color: #ffffff;
+  background: #101118cc;
+  font-size: calc(18px * var(--sbh-scale, 1));
 }
 .sbh-pill {
   display: inline-flex;
@@ -617,7 +637,7 @@ export const CALL_WINDOW_CSS = `
   color: var(--dt_color-content-imp, #ffd6e0);
 }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
+.sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not([data-picker]):not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
   visibility: hidden;
   opacity: 0;
 }

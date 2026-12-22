@@ -157,6 +157,13 @@ export function useControlSpecs(
       disabled: !connected,
       onClick: run("Couldn't switch audio only", call.toggleAudioOnly),
     },
+    pinStickers: {
+      label: 'Stickers',
+      icon: 'sticker',
+      disabled: !inRoom,
+      onClick: dialogs.stickers,
+      tone: state.stickers.has(state.localAttendeeId) ? 'active' : 'default',
+    },
     pinReact: { label: 'Send a reaction', icon: 'smile', disabled: !inRoom, onClick: dialogs.reaction },
     pinTheme: { label: 'Choose a theme', icon: 'palette', disabled: !inRoom, onClick: dialogs.theme },
     pinThread: {

@@ -3,12 +3,13 @@ import { it } from 'node:test';
 import { settings, buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
 
 it('keeps compact toolbar defaults for existing settings and respects individual overrides', () => {
-  assert.deepEqual(pinnedButtons({}), ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions']);
+  assert.deepEqual(pinnedButtons({}), ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions', 'pinStickers']);
   assert.deepEqual(pinnedButtons({ pinMic: false, pinHand: true }), [
     'pinCamera',
     'pinShare',
     'pinCaptions',
     'pinHand',
+    'pinStickers',
   ]);
 });
 
@@ -18,9 +19,10 @@ it('allows every configurable button on the toolbar or under More', () => {
     assert.deepEqual(pinnedButtons(choices), visible ? buttonKeys : []);
   }
 });
-it('preserves the old expanded toolbar without pinning newly introduced actions', () => {
+it('adds stickers to the expanded toolbar', () => {
   const old = visibleButtons({ compactControls: false, pinMic: false });
-  assert.equal(old.length, 8);
+  assert.equal(old.length, 9);
+  assert.ok(old.includes('pinStickers'));
   assert.ok(old.includes('pinMic'));
   assert.ok(!old.includes('pinChannel'));
 });

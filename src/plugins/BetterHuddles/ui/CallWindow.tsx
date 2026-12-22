@@ -24,7 +24,8 @@ const DURATION_TICK_MS = 15_000;
 
 function useWindowDrag(view: Window, onMoved: () => void) {
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('button, .sbh-menu, .sbh-stage, dialog')) return;
+    if (event.button !== 0 || (event.target as Element).closest('button, .sbh-menu, .sbh-stage, dialog, [popover]'))
+      return;
     const start = { x: event.screenX, y: event.screenY, left: view.screenX, top: view.screenY };
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
@@ -325,7 +326,7 @@ function PipWindow() {
 
   React.useLayoutEffect(() => fitPip(view, false), [view, fitPip]);
   React.useEffect(() => {
-    const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open]'));
+    const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open'));
     uiDocument.addEventListener('toggle', toggle, true);
     view.addEventListener('resize', remember);
     view.addEventListener('pagehide', remember);
@@ -336,7 +337,8 @@ function PipWindow() {
     };
   }, [view, uiDocument, remember]);
   React.useLayoutEffect(() => {
-    const needed = menuOpen || dialogOpen || !!uiDocument.querySelector('dialog[open]');
+    const needed =
+      menuOpen || dialogOpen || !!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open');
     if (needed === temporary.current || (needed && view.innerHeight >= PIP_MENU_HEIGHT)) return;
     if (needed) remember();
     temporary.current = needed;

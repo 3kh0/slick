@@ -22,6 +22,7 @@ export const toolbarButtons = {
   pinHand: pin('Raise hand'),
   pinAudioOnly: pin('Audio only'),
   pinReact: pin('Reactions'),
+  pinStickers: pin('Stickers', true),
   pinTheme: pin('Choose a theme'),
   pinThread: pin('Open thread'),
   pinChannel: pin('Go to channel'),
