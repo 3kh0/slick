@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- FocusProfiles can now ask you to choose a profile or continue without one when Slack opens.
+
 ## Build 178
 
 ### New
