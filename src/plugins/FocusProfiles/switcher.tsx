@@ -1,7 +1,7 @@
 import type { ElementsAPI, PopoverProps } from '../../app/api/elements.ts';
 import type { Store } from '../../app/store.ts';
 import type { FocusState } from './rules.ts';
-import { describeRules } from './summary.ts';
+import { describeRules, summarize } from './summary.ts';
 
 export type SwitcherContext = {
   store: Store<FocusState>;
@@ -10,6 +10,8 @@ export type SwitcherContext = {
   anchor: Store<HTMLElement | null>;
   setActive(id: string | null): void;
   openEditor(): void;
+  choosing(): boolean;
+  pickerOpened(): void;
   showButton(): boolean;
   elements: ElementsAPI;
 };
@@ -125,6 +127,7 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   const [placement, setPlacement] = React.useState<Placement | null>(null);
   const active = state.profiles.find((profile) => profile.id === state.active);
   const showButton = ctx.showButton();
+  const choosing = ctx.choosing();
 
   React.useLayoutEffect(() => {
     if (!open) return setPlacement(null);
@@ -139,13 +142,13 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
   };
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open && !choosing) return;
     const controller = new AbortController();
     window.addEventListener(
       'keydown',
       (event) => {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
-        const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+        const digit = choosing && event.key === 'Escape' ? '0' : /^Digit([0-9])$/.exec(event.code)?.[1];
         if (!digit) return;
         const index = Number(digit);
         const profile = index ? state.profiles[index - 1] : undefined;
@@ -158,12 +161,14 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
       { capture: true, signal: controller.signal },
     );
     return () => controller.abort();
-  }, [open, state.profiles]);
+  }, [open, choosing, state.profiles]);
 
   const pick = (id: string | null) => {
     ctx.setActive(id);
     close();
   };
+
+  if (choosing) return <StartupPicker ctx={ctx} state={state} pick={pick} />;
 
   return (
     <>
@@ -188,6 +193,60 @@ function SwitcherView({ ctx }: { ctx: SwitcherContext }) {
       )}
       {open && placement && <SwitcherMenu ctx={ctx} placement={placement} state={state} pick={pick} close={close} />}
     </>
+  );
+}
+
+function StartupPicker({
+  ctx,
+  state,
+  pick,
+}: {
+  ctx: SwitcherContext;
+  state: FocusState;
+  pick(id: string | null): void;
+}) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const title = React.useId();
+  React.useLayoutEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    ctx.pickerOpened();
+    return () => node.close();
+  }, [ctx]);
+  return (
+    <dialog
+      ref={dialog}
+      className="slick-focus-start"
+      aria-labelledby={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        pick(null);
+      }}
+    >
+      <div className="slick-focus-start__content">
+        <h1 id={title}>Choose a focus profile</h1>
+        <div className="slick-focus-start__profiles">
+          {state.profiles.map((profile, index) => (
+            <button
+              type="button"
+              className="slick-focus-start__profile"
+              key={profile.id}
+              onClick={() => pick(profile.id)}
+            >
+              <Emoji elements={ctx.elements} name={profile.emoji} size="xlarge" />
+              <span>
+                <strong>{profile.name}</strong>
+                <span>{summarize(profile)}</span>
+              </span>
+              {index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="slick-focus-start__skip" onClick={() => pick(null)}>
+          Continue without a profile <kbd aria-hidden="true">0</kbd>
+        </button>
+      </div>
+    </dialog>
   );
 }
 

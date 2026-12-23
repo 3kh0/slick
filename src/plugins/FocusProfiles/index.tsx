@@ -85,6 +85,7 @@ const STATE_KEY = 'state';
 const PAGES_KEY = 'sidebarPages';
 const TICK_MS = 30_000;
 const SYNC_MS = 15_000;
+const PICKER_TIMEOUT_MS = 5_000;
 // Our own status change reaches Slack's store over RTM; don't mistake the lag for a manual edit.
 const SETTLE_MS = 60_000;
 const SNOOZE_MINUTES = 24 * 60;
@@ -122,6 +123,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private emojiPicker!: Store<EmojiTrigger | null>;
   private viewContainer!: Store<ViewContainer | null>;
   private switcher?: SwitcherContext;
+  private choosing = false;
+  private pickerTimeout?: ReturnType<typeof setTimeout>;
   private savedJson = '';
   private writes = 0;
   private reads = 0;
@@ -190,6 +193,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
+    this.finishChoosing();
     if (this.switcher) setSwitcherHost(null);
     for (const timer of this.timers) clearInterval(timer);
     this.timers = [];
@@ -209,6 +213,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   get active(): Profile | undefined {
+    if (this.choosing) return;
     const { profiles, active } = this.state;
     return active ? profiles.find((profile) => profile.id === active) : undefined;
   }
@@ -234,8 +239,19 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.macAvailable = !!native;
     const json = native?.json ?? JSON.stringify(stored);
     if (json === this.savedJson) return;
+    const next = coerceState(stored);
+    if (!next.profiles.length) this.finishChoosing();
+    else if (!this.savedJson && this.api.isStartup && this.config.showOnStartup === true) {
+      this.choosing = true;
+      this.pickerTimeout = setTimeout(() => {
+        if (!this.api.isActive()) return;
+        console.warn('[slick] [Focus Profiles] Startup picker did not open. Resuming the saved profile.');
+        this.finishChoosing();
+        this.apply({ ...this.state });
+      }, PICKER_TIMEOUT_MS);
+    }
     this.savedJson = json;
-    this.apply(coerceState(stored));
+    this.apply(next);
   }
 
   setState = (update: (state: FocusState) => FocusState) => {
@@ -267,7 +283,15 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       });
   };
 
-  setActive = (id: string | null) => this.setState((state) => chooseProfile(state, id));
+  private finishChoosing() {
+    clearTimeout(this.pickerTimeout);
+    this.choosing = false;
+  }
+
+  setActive = (id: string | null) => {
+    this.finishChoosing();
+    this.setState((state) => chooseProfile(state, id));
+  };
 
   private apply(next: FocusState) {
     const before = this.active;
@@ -890,6 +914,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       store: this.store,
       open: this.switcherOpen,
       anchor: this.switcherAnchor,
+      choosing: () => this.choosing,
+      pickerOpened: () => clearTimeout(this.pickerTimeout),
       setActive: this.setActive,
       openEditor: () => this.openEditor(),
       showButton: () => this.config.showButton === true,
@@ -898,7 +924,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (!this.config.shortcut || event.repeat) return;
+    if (this.choosing || !this.config.shortcut || event.repeat) return;
     if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.code !== 'KeyF') return;
     event.preventDefault();
     event.stopPropagation();
@@ -1009,7 +1035,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private syncStatus() {
-    if (Date.now() < this.statusBackoff) return;
+    if (this.choosing || Date.now() < this.statusBackoff) return;
     this.statusQueue = this.statusQueue
       .then(() => this.applyStatus())
       .catch((error) => {

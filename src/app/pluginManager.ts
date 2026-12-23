@@ -193,6 +193,7 @@ function createScopedAPI(
   channel: PluginChannel,
   config: ConfigStore,
   health: HealthHooks,
+  isStartup: boolean,
 ) {
   const tracked =
     <A extends unknown[]>(fn: (...args: A) => () => void) =>
@@ -258,6 +259,7 @@ function createScopedAPI(
     Store: base.Store,
     fetch: base.fetch,
     loader: base.loader,
+    isStartup,
     userAPI: base.userAPI,
     get members() {
       return base.members;
@@ -822,6 +824,7 @@ export class PluginManager {
       this.bridge.plugin(id),
       this.config,
       health,
+      !this.ready,
     );
 
     let instance: SlickPlugin;
