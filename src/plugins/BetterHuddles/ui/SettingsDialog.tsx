@@ -174,6 +174,10 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
+      <Switch
+        option="pipHoverControls"
+        hint="In Card and Video, hover or tab to swap details for controls. Bar always shows both."
+      />
       {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
       <h3>Screen sharing</h3>
       <Switch

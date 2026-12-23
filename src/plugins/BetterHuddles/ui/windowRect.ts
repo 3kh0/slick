@@ -17,15 +17,15 @@ export interface WindowRect extends Size {
 export const PIP_CARD_SIZE: Size = { width: 380, height: 102 };
 export const PIP_MIN_SIZE: Size = { width: 320, height: 56 };
 export const PIP_MENU_HEIGHT = 360;
-export const pipSingleRow = ({ width, height }: Size) =>
-  height < PIP_CARD_SIZE.height || (width >= 540 && height <= 140);
+export const pipSingleRow = ({ width, height }: Size, hover = false) =>
+  (height < PIP_CARD_SIZE.height && (!hover || width >= 476)) || (width >= 540 && height <= 140);
 const VIDEO_HEIGHT = 240;
 export const pipShowsMedia = (height: number) => height >= VIDEO_HEIGHT;
 
-export function pipStartSize(layout: HuddleSettings['pipLayout']): Size {
+export function pipStartSize(layout: HuddleSettings['pipLayout'], hover = false): Size {
   if (layout === 'bar') return { width: 600, height: 60 };
   if (layout === 'video') return { width: PIP_CARD_SIZE.width, height: VIDEO_HEIGHT };
-  return PIP_CARD_SIZE;
+  return hover ? { width: PIP_CARD_SIZE.width, height: 60 } : PIP_CARD_SIZE;
 }
 
 /** At larger sizes, use the full stage instead of the four-person preview. */

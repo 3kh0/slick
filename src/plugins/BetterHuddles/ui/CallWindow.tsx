@@ -184,7 +184,7 @@ function useLeaveShortcut(view: Window) {
  */
 function PipWindow() {
   const { call, conversationLabel, document: uiDocument, fitPip, rememberPip, useSettings } = useHuddleUi();
-  const { pipLayout } = useSettings();
+  const { pipLayout, pipHoverControls } = useSettings();
   const state = useCallState();
   const view = uiDocument.defaultView!;
   const size = useViewSize(view);
@@ -196,6 +196,8 @@ function PipWindow() {
     [view],
   );
   const expanded = !compactHeight && pipShowsMedia(size.height);
+  const hover = pipHoverControls && view.matchMedia('(any-hover: hover)').matches;
+  const bar = pipSingleRow({ width: size.width, height: compactHeight || size.height }, hover);
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const temporary = React.useRef(false);
   const remember = React.useCallback(() => {
@@ -208,7 +210,7 @@ function PipWindow() {
 
   React.useLayoutEffect(() => {
     if (!temporary.current) fitPip(view, null);
-  }, [view, fitPip, pipLayout]);
+  }, [view, fitPip, pipLayout, hover]);
   React.useEffect(() => {
     const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open'));
     uiDocument.addEventListener('toggle', toggle, true);
@@ -237,7 +239,8 @@ function PipWindow() {
       className={`sbh-window sbh-window--filled sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
       style={compactHeight ? ({ '--sbh-card-height': compactHeight + 'px' } as React.CSSProperties) : undefined}
       data-menu-below={compactHeight ? '' : undefined}
-      data-single-row={pipSingleRow({ width: size.width, height: compactHeight || size.height }) || undefined}
+      data-single-row={bar || undefined}
+      data-hover-controls={(hover && !bar) || undefined}
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       onPointerDown={onPointerDown}
     >

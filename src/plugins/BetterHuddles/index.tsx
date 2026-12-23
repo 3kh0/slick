@@ -196,7 +196,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly autoPipVisible = createValueStore(false);
   private readonly pipWindow = createPipWindow({
     storage: localStorage,
-    startSize: () => pipStartSize(this.config.pipLayout),
+    startSize: () =>
+      pipStartSize(this.config.pipLayout, this.config.pipHoverControls && matchMedia('(any-hover: hover)').matches),
     float:
       this.api.loader === 'electron'
         ? (frameName, bounds, minimum) => this.api.main.call<boolean>('fitPip', frameName, bounds, minimum)
@@ -537,7 +538,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!e.repeat && !this.registered) this.muteFromKey();
   };
   onSettingsChange(changed: string[]) {
-    if (changed.includes('pipLayout')) this.pipWindow.resetSize();
+    if (changed.includes('pipLayout') || (changed.includes('pipHoverControls') && this.config.pipLayout === 'card'))
+      this.pipWindow.resetSize();
     if (changed.includes('autoPip')) this.syncAutoPip();
     if (changed.includes('allowDrawing'))
       this.call?.annotations.host(

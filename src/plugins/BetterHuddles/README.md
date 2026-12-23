@@ -12,7 +12,7 @@ A huddle shows in one of three places, and moves between them without reconnecti
 - **Popped out**: the full call in its own window, with a unified macOS header.
 - **Picture in picture**: the huddle card in its own small window. On desktop it has no title bar, floats above other apps and on every desktop, and stays out of Mission Control and the taskbar; in a browser it's an ordinary small window, since browsers can't keep one on top.
 
-In **Huddle settings → General → Picture in picture**, choose **Card**, **Bar** (controls beside the details), or **Video** (participant previews above the details).
+In **Huddle settings → General → Picture in picture**, choose **Card**, **Bar** (controls beside the details), or **Video** (participant previews above the details). **Show controls on hover** is on by default. In Card and Video, move the pointer over the window or tab to the controls to replace the huddle details with buttons. Turn it off to keep both rows visible. Bar always shows both side by side.
 
 **Open huddles as** picks where a huddle starts: in the Slack window, minimized in the Slack window (straight into the sidebar card), in a new window (the default), or picture in picture. It's also in **Huddle settings**. The full call's top-right buttons move it: **Minimize to sidebar** (in Slack), **Picture in picture**, **Pop out** or **Move into Slack**, and **Full screen**; the next huddle opens where you last moved one. Closing the popped-out or picture-in-picture window never leaves the huddle: the call goes back into Slack as the sidebar card, without bringing Slack forward. An old **Picture in picture inside Slack** setting opens the picture-in-picture window instead.
 

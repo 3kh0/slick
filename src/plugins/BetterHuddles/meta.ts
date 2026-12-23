@@ -81,6 +81,7 @@ export const settings = {
       { value: 'video', label: 'Video' },
     ],
   },
+  pipHoverControls: pin('Show controls on hover', true),
   autoPip: pin('Show picture in picture when I switch away'),
   globalMute: pin('Mute and unmute while Slack is in the background'),
   muteSound: pin('Play a sound when I mute with the keyboard', true),

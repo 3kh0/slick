@@ -282,3 +282,15 @@ it('uses the chosen layout for the initial popup and the fitted window, includin
   assert.equal(pipShowsMedia(pipStartSize('video').height), true);
   assert.equal(pipShowsGrid(pipStartSize('video')), false);
 });
+
+it('uses a short card for hover, keeps the bar inline and never changes the preview size on hover', () => {
+  const card = pipStartSize('card', true);
+  assert.equal(card.height, 60);
+  assert.equal(pipSingleRow(card, true), false);
+  assert.equal(pipSingleRow({ width: 320, height: 56 }, true), false);
+  assert.deepEqual(pipStartSize('card', false), PIP_CARD_SIZE);
+  assert.equal(pipSingleRow(pipStartSize('bar', true), true), true);
+  assert.equal(pipSingleRow({ width: 560, height: 120 }, true), true);
+  assert.deepEqual(pipStartSize('video', true), pipStartSize('video', false));
+  assert.equal(pipSingleRow(pipStartSize('video', true), true), false);
+});

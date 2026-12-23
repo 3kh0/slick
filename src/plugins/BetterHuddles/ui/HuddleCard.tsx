@@ -286,7 +286,8 @@ function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCard
 }
 
 export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps) {
-  const { conversationLabel, openThreadInSlack } = useHuddleUi();
+  const { conversationLabel, openThreadInSlack, surface, useTopic } = useHuddleUi();
+  const topic = useTopic();
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
@@ -297,6 +298,8 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
     <strong role="status" title={notice}>
       {notice}
     </strong>
+  ) : connected && surface === 'pip' && topic && !state.speaking.size ? (
+    <strong title={topic}>{topic}</strong>
   ) : connected ? (
     <TalkingTitle speakers={[...state.speaking]} count={callAttendees(state).length} />
   ) : (
@@ -350,6 +353,11 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
               )}
             </button>
           </span>
+          {surface === 'pip' && connected && state.muted && (
+            <span className="sbh-pip-muted" role="img" aria-label="Your microphone is muted">
+              <Icon name="mic-off" size={16} />
+            </span>
+          )}
         </div>
         <button
           type="button"

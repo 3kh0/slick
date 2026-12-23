@@ -1254,6 +1254,27 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip .sbh-card-controls { padding: 0 10px 10px; background: var(--sbh-stage-bg); }
 .sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
 .sbh-pip .sbh-card-controls .sbh-menu { right: 10px; max-height: min(420px, calc(100vh - 66px)); }
+.sbh-pip-muted { display: none; }
+.sbh-pip[data-hover-controls] .sbh-pip-muted { display: flex; color: var(--sbh-danger); margin-left: auto; }
+.sbh-pip[data-hover-controls] .sbh-card-controls {
+  position: absolute;
+  inset: auto 54px 0 60px;
+  height: var(--sbh-card-height, 100%);
+  padding: 0;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.sbh-pip[data-hover-controls].sbh-pip--expanded .sbh-card-controls { left: 12px; height: 56px; }
+.sbh-pip[data-hover-controls][data-menu-below] .sbh-card-controls { top: 0; bottom: auto; }
+.sbh-pip[data-hover-controls][data-menu-below] .sbh-card { flex: 0 0 var(--sbh-card-height); }
+.sbh-pip[data-hover-controls] .sbh-card-controls .sbh-menu { right: -44px; bottom: 100%; }
+.sbh-pip[data-hover-controls][data-menu-below] .sbh-card-controls .sbh-menu { left: -50px; bottom: auto; }
+.sbh-pip[data-hover-controls]:hover .sbh-card-controls,
+.sbh-pip[data-hover-controls] .sbh-card-controls:has(:focus-visible, [aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
 .sbh-pip[data-single-row] { flex-direction: row; align-items: center; }
 .sbh-pip[data-single-row][data-menu-below] { align-items: flex-start; }
 .sbh-pip[data-single-row] .sbh-card { min-width: 0; height: var(--sbh-card-height, 100%); padding-right: 6px; }
@@ -1264,9 +1285,10 @@ export const CALL_WINDOW_CSS = `
   .sbh-pip[data-single-row] .sbh-card { justify-content: center; }
   .sbh-pip[data-single-row] .sbh-card-controls { flex-basis: calc(100% - 58px); }
 }
-.sbh-pip[data-menu-below]:not([data-single-row]) .sbh-card { flex: 0 0 calc(var(--sbh-card-height) - 46px); }
+.sbh-pip[data-menu-below]:not([data-single-row], [data-hover-controls]) .sbh-card { flex: 0 0 calc(var(--sbh-card-height) - 46px); }
+.sbh-pip[data-menu-below]:not([data-single-row], [data-hover-controls]) .sbh-card-controls .sbh-menu { left: 10px; }
 .sbh-pip[data-menu-below] .sbh-card-controls .sbh-menu {
-  top: 100%; bottom: auto; left: 10px; max-width: none;
+  top: 100%; bottom: auto; max-width: none;
   max-height: calc(100vh - var(--sbh-card-height) - 10px);
 }
 .sbh-dock {
