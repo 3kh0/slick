@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 const bundle = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slick-finder-test-')), 'slackFinder.mjs');
 const shims: Record<string, string> = {
   './paths.js': `export const settingsDir = () => '';`,
-  './linuxArm64Slack.js': `export const downloadedSlackResources = () => '';`,
+  './linuxArm64SlackPaths.js': `export const downloadedSlackResources = () => '';`,
 };
 await build({
   entryPoints: [new URL('./slackFinder.ts', import.meta.url).pathname],
@@ -31,7 +31,7 @@ await build({
     },
   ],
 });
-const { pickSlackResources, slackInstallKind, slackDownloadUrl } = await import(bundle);
+const { pickSlackResources, resolveWindowsResources, slackInstallKind, slackDownloadUrl } = await import(bundle);
 
 test('WindowsApps identifies the package format without assuming a Store install', (t) => {
   const override = process.env.SLICK_SLACK_RESOURCES;
@@ -107,4 +107,48 @@ test('falls back to the first candidate when nothing matches', () => {
     'unknown',
   );
   assert.equal(pickSlackResources([], probe), '');
+});
+
+test('caches Windows Slack discovery and skips MSIX registry lookup while valid', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slick-win-cache-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const cacheFile = path.join(dir, 'slack-path-cache.json');
+  let msixCalls = 0;
+  let existing = new Set(['store']);
+  let standaloneList: string[] = [];
+
+  const run = (electronMajor = 44) =>
+    resolveWindowsResources({
+      cacheFile,
+      ours: { arch: 'x64', electronMajor },
+      hasAsar: (r: string) => existing.has(r),
+      standalone: () => standaloneList,
+      msix: () => {
+        msixCalls += 1;
+        return ['store'];
+      },
+      probe,
+    });
+
+  assert.equal(run(), 'store');
+  assert.equal(msixCalls, 1);
+
+  assert.equal(run(), 'store');
+  assert.equal(msixCalls, 1, 'warm boot reuses cache without querying MSIX');
+
+  // MSIX update replaces the versioned folder, invalidating hasAsar.
+  existing = new Set(['store-v2']);
+  assert.equal(run(), 'store');
+  assert.equal(msixCalls, 2);
+
+  // Electron major bump invalidates cache.
+  existing = new Set(['store']);
+  assert.equal(run(45), 'store');
+  assert.equal(msixCalls, 3);
+
+  // New standalone Squirrel install invalidates cache.
+  standaloneList = ['oldSquirrel'];
+  existing = new Set(['store', 'oldSquirrel']);
+  assert.equal(run(45), 'oldSquirrel');
+  assert.equal(msixCalls, 4);
 });

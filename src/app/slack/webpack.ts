@@ -50,6 +50,55 @@ function matchExportOrProps(exports: any, matcher: SimpleMatcher): any {
   return undefined;
 }
 
+export type ExportEntries = { readonly keys: readonly string[]; readonly values: readonly unknown[] };
+
+// One walk per module for readers; anything that may change the exports forgets it.
+let walkedExports: object | undefined;
+let walkedEntries: ExportEntries | undefined;
+
+function forgetExportEntries(): void {
+  walkedExports = undefined;
+  walkedEntries = undefined;
+  candidatesFor = undefined;
+}
+
+/** Own enumerable exports in Object.keys order, skipping getters that throw. */
+function exportEntries(exports: object): ExportEntries {
+  if (walkedExports === exports) return walkedEntries!;
+  const keys: string[] = [];
+  const values: unknown[] = [];
+  for (const key of Object.keys(exports)) {
+    let value: unknown;
+    try {
+      value = (exports as any)[key];
+    } catch {
+      continue;
+    }
+    keys.push(key);
+    values.push(value);
+  }
+  walkedExports = exports;
+  walkedEntries = { keys, values };
+  return walkedEntries;
+}
+
+function matchEntries(exports: any, matcher: SimpleMatcher): any {
+  try {
+    if (matcher(exports)) return exports;
+  } catch {}
+  if (exports && typeof exports === 'object') {
+    for (const value of exportEntries(exports).values) {
+      try {
+        if (matcher(value)) return value;
+      } catch {}
+    }
+  }
+  return undefined;
+}
+
+// Patchers and load callbacks that only read exports through exportEntries.
+const sharedWalkReaders = new WeakSet<object>();
+
 const pendingMatchers = new Map<symbol, { matcher: SimpleMatcher; resolve: (exp: any) => void }>();
 
 export function waitForExport<T>(matcher: ExportMatcher<T>): Promise<T>;
@@ -86,7 +135,7 @@ function waitForFutureExport(matcher: SimpleMatcher): Promise<any> {
 
 function checkPendingMatchers(exports: any) {
   for (const [, pending] of pendingMatchers) {
-    const found = matchExportOrProps(exports, pending.matcher);
+    const found = matchEntries(exports, pending.matcher);
     if (found !== undefined) pending.resolve(found);
   }
 }
@@ -111,10 +160,15 @@ export function forEachExport(matcher: SimpleMatcher, cb: (exp: any) => void): v
     const found = matchExportOrProps(exports, matcher);
     if (found !== undefined) fire(found);
   }
-  onModuleLoaded((exports) => {
-    const found = matchExportOrProps(exports, matcher);
-    if (found !== undefined) fire(found);
-  });
+  const onLoad = (exports: any) => {
+    const found = matchEntries(exports, matcher);
+    if (found === undefined) return;
+    // The callback may change the exports it was handed.
+    forgetExportEntries();
+    fire(found);
+  };
+  sharedWalkReaders.add(onLoad);
+  onModuleLoaded(onLoad);
 }
 
 type ModuleExportsPatcher = (exports: any, moduleId: string) => any | undefined;
@@ -126,30 +180,96 @@ export function patchModuleExports(patcher: ModuleExportsPatcher): () => void {
   return () => moduleExportsPatchers.delete(patcher);
 }
 
+/** Like patchModuleExports for object exports, reading them through one walk shared with other readers. */
+export function patchModuleExportEntries(
+  patcher: (exports: object, entries: ExportEntries, moduleId: string) => any | undefined,
+): () => void {
+  const reader: ModuleExportsPatcher = (exports, moduleId) => {
+    if (!exports || typeof exports !== 'object') return;
+    return patcher(exports, exportEntries(exports), moduleId);
+  };
+  sharedWalkReaders.add(reader);
+  return patchModuleExports(reader);
+}
+
+// So each walk reads a function's name once and patchers visit only possible matches.
+const wantedNames = new Map<string, number>();
+let wantedVersion = 0;
+type NamedExport = { index: number; name?: unknown; error?: unknown };
+let candidatesFor: { entries: ExportEntries; version: number; candidates: NamedExport[] } | undefined;
+
+function namedExportCandidates(entries: ExportEntries): NamedExport[] {
+  if (candidatesFor?.entries === entries && candidatesFor.version === wantedVersion) return candidatesFor.candidates;
+  const candidates: NamedExport[] = [];
+  const { values } = entries;
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index];
+    if (typeof value !== 'function') continue;
+    let name: unknown;
+    try {
+      name = value.name;
+    } catch (error) {
+      candidates.push({ index, error });
+      continue;
+    }
+    if (wantedNames.has(name as string)) candidates.push({ index, name });
+  }
+  candidatesFor = { entries, version: wantedVersion, candidates };
+  return candidates;
+}
+
 export function patchExportFunction(
   name: string | readonly string[],
   wrap: (original: (...args: any[]) => any) => (...args: any[]) => any,
 ): () => void {
   const names = typeof name === 'string' ? [name] : name;
-  return patchModuleExports((exports) => {
-    if (!exports || typeof exports !== 'object') return;
+  for (const wanted of names) wantedNames.set(wanted, (wantedNames.get(wanted) ?? 0) + 1);
+  wantedVersion++;
+  const stop = patchModuleExportEntries((exports, entries) => {
+    const { keys, values } = entries;
     let descriptors: PropertyDescriptorMap | undefined;
-    for (const key of Object.keys(exports)) {
+    let next = keys.length;
+    for (const candidate of namedExportCandidates(entries)) {
+      if ('error' in candidate) throw candidate.error;
+      if (!names.includes(candidate.name as string)) continue;
+      // Webpack defines namespace exports as non-configurable getters, so the
+      // property cannot be reassigned; the exports object has to be rebuilt.
+      forgetExportEntries();
+      descriptors = Object.getOwnPropertyDescriptors(exports);
+      descriptors[keys[candidate.index]] = {
+        value: wrap(values[candidate.index] as any),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      };
+      next = candidate.index + 1;
+      break;
+    }
+    // A wrap is foreign code, so the rest is read live.
+    for (let i = next; i < keys.length; i++) {
       let value: any;
       try {
-        value = exports[key];
+        value = (exports as any)[keys[i]];
       } catch {
         continue;
       }
       if (typeof value !== 'function' || !names.includes(value.name)) continue;
-
-      // Webpack defines namespace exports as non-configurable getters, so the
-      // property cannot be reassigned; the exports object has to be rebuilt.
-      descriptors ??= Object.getOwnPropertyDescriptors(exports);
-      descriptors[key] = { value: wrap(value), enumerable: true, configurable: true, writable: true };
+      descriptors![keys[i]] = { value: wrap(value), enumerable: true, configurable: true, writable: true };
     }
     if (descriptors) return Object.create(Object.getPrototypeOf(exports), descriptors);
   });
+  let stopped = false;
+  return () => {
+    if (stopped) return stop();
+    stopped = true;
+    for (const wanted of names) {
+      const count = wantedNames.get(wanted)! - 1;
+      if (count) wantedNames.set(wanted, count);
+      else wantedNames.delete(wanted);
+    }
+    wantedVersion++;
+    return stop();
+  };
 }
 
 // Consumers capture these at module init, so only a boot-time wrapper can reach them.
@@ -200,26 +320,33 @@ export function hookExport(name: HookableExport, wrap: ExportWrapper): () => voi
 /** Discover initialized modules without evaluating any factory again. */
 function registerModule(moduleId: PropertyKey, module: WebpackModule): void {
   let moduleExports = module.exports;
-  for (const patcher of moduleExportsPatchers) {
-    try {
-      const replaced = patcher(moduleExports, String(moduleId));
-      if (replaced !== undefined && replaced !== moduleExports) {
-        module.exports = replaced;
-        moduleExports = replaced;
+  forgetExportEntries();
+  try {
+    for (const patcher of moduleExportsPatchers) {
+      try {
+        const replaced = patcher(moduleExports, String(moduleId));
+        if (replaced !== undefined && replaced !== moduleExports) {
+          module.exports = replaced;
+          moduleExports = replaced;
+        }
+      } catch (error) {
+        console.error('[slick] module exports patcher threw:', error);
       }
-    } catch (error) {
-      console.error('[slick] module exports patcher threw:', error);
+      if (!sharedWalkReaders.has(patcher)) forgetExportEntries();
     }
-  }
 
-  moduleRegistry.set(moduleId, moduleExports);
-  checkPendingMatchers(moduleExports);
-  for (const cb of moduleLoadCallbacks) {
-    try {
-      cb(moduleExports);
-    } catch (error) {
-      console.error('[slick] module load callback threw:', error);
+    moduleRegistry.set(moduleId, moduleExports);
+    checkPendingMatchers(moduleExports);
+    for (const cb of moduleLoadCallbacks) {
+      try {
+        cb(moduleExports);
+      } catch (error) {
+        console.error('[slick] module load callback threw:', error);
+      }
+      if (!sharedWalkReaders.has(cb)) forgetExportEntries();
     }
+  } finally {
+    forgetExportEntries();
   }
 }
 
@@ -242,9 +369,14 @@ function wrapModuleFactory(moduleId: PropertyKey, factory: ModuleFactory): Modul
 
 type PushFn = (...items: Chunk[]) => number;
 
+// A runtime's push forwards to the native push, so the defineProperty trap sees wrapped chunks again.
+const wrappedChunks = new WeakSet<Chunk>();
+
 function wrapChunk(value: unknown): void {
   if (!Array.isArray(value) || value.length < 2) return;
   const chunk = value as Chunk;
+  if (wrappedChunks.has(chunk)) return;
+  wrappedChunks.add(chunk);
   const [, modules, runtime] = chunk;
   if (modules && typeof modules === 'object') {
     for (const moduleId of Object.keys(modules)) {

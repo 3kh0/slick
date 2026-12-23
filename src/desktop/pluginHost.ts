@@ -47,9 +47,17 @@ export const accountNavigation = createAccountNavigation(
   logAccountEvent,
 );
 
+export type LazyMainPlugin = {
+  id: string;
+  load: () => Promise<{ default: SlickMainPlugin }>;
+};
+export type MainPluginEntry = SlickMainPlugin | LazyMainPlugin;
+
 type Registered = {
-  plugin: SlickMainPlugin;
-  ctx: MainCtx;
+  id: string;
+  plugin: SlickMainPlugin | null;
+  load: (() => Promise<{ default: SlickMainPlugin }>) | null;
+  ctx: MainCtx | null;
   schema: SettingsSchema;
   defaultEnabled: boolean;
   settings: PluginSettings;
@@ -379,14 +387,17 @@ function createCtx(plugin: SlickMainPlugin, entry: () => Registered): MainCtx {
 
 export type PluginMeta = Record<string, { schema: SettingsSchema; defaultEnabled: boolean }>;
 
-export function registerMainPlugins(plugins: SlickMainPlugin[], meta: PluginMeta) {
-  for (const plugin of plugins) {
-    if (!plugin?.id || registered.has(plugin.id)) continue;
+export function registerMainPlugins(plugins: MainPluginEntry[], meta: PluginMeta) {
+  for (const item of plugins) {
+    if (!item?.id || registered.has(item.id)) continue;
 
-    const schema = (meta[plugin.id]?.schema ?? {}) as SettingsSchema;
-    const defaultEnabled = meta[plugin.id]?.defaultEnabled === true;
+    const schema = (meta[item.id]?.schema ?? {}) as SettingsSchema;
+    const defaultEnabled = meta[item.id]?.defaultEnabled === true;
+    const isLazy = 'load' in item && typeof item.load === 'function';
     const entry: Registered = {
-      plugin,
+      id: item.id,
+      plugin: isLazy ? null : (item as SlickMainPlugin),
+      load: isLazy ? item.load : null,
       schema,
       defaultEnabled,
       settingsListeners: new Set<(settings: PluginSettings) => void>(),
@@ -395,12 +406,11 @@ export function registerMainPlugins(plugins: SlickMainPlugin[], meta: PluginMeta
       running: false,
       dispose: null,
       queue: Promise.resolve(),
-      // Filled in below; createCtx needs the entry.
-      ctx: null as unknown as MainCtx,
+      ctx: null,
     };
 
-    entry.ctx = createCtx(plugin, () => entry);
-    registered.set(plugin.id, entry);
+    if (entry.plugin) entry.ctx = createCtx(entry.plugin, () => entry);
+    registered.set(item.id, entry);
   }
 }
 
@@ -411,6 +421,7 @@ export function bootMainPlugins() {
     return;
   }
   for (const [id, entry] of registered) {
+    if (!entry.plugin || !entry.ctx) continue;
     // Schemes must be declared before ready even if the plugin is off, so a
     // later enable can install the handler.
     if (!isActive(entry) && !entry.plugin.capabilities.includes('protocol')) continue;
@@ -431,7 +442,7 @@ export async function readyMainPlugins() {
 export function windowCreated(window: Electron.BrowserWindow) {
   if (safeMode()) return;
   for (const [id, entry] of registered) {
-    if (!isActive(entry) || !entry.running) continue;
+    if (!isActive(entry) || !entry.running || !entry.plugin || !entry.ctx) continue;
     try {
       entry.plugin.window?.(entry.ctx, window);
     } catch (error) {
@@ -442,9 +453,12 @@ export function windowCreated(window: Electron.BrowserWindow) {
 
 export function popupOptionsFromPlugins(details: PopupDetails): Electron.BrowserWindowConstructorOptions {
   if (safeMode()) return {};
-  const plugins = [...registered.values()]
-    .filter((entry) => isActive(entry) && entry.running && entry.plugin.popup)
-    .map((entry) => ({ id: entry.plugin.id, popup: (popup: PopupDetails) => entry.plugin.popup!(entry.ctx, popup) }));
+  const plugins = [];
+  for (const [id, entry] of registered) {
+    const { plugin, ctx } = entry;
+    if (!isActive(entry) || !entry.running || !plugin?.popup || !ctx) continue;
+    plugins.push({ id, popup: plugin.popup.bind(plugin, ctx) });
+  }
   return pluginPopupOptions(details, plugins);
 }
 
@@ -454,6 +468,19 @@ function isActive(entry: Registered): boolean {
 
 async function start(entry: Registered) {
   if (entry.running || !isActive(entry)) return;
+
+  if (!entry.plugin && entry.load) {
+    try {
+      const mod = await entry.load();
+      entry.plugin = mod.default;
+      entry.ctx = createCtx(entry.plugin, () => entry);
+    } catch (error) {
+      console.error(`[slick] ${entry.id} load failed:`, error);
+      return;
+    }
+    if (!isActive(entry)) return;
+  }
+  if (!entry.plugin || !entry.ctx) return;
 
   const installedSchemes: string[] = [];
   try {
@@ -466,7 +493,7 @@ async function start(entry: Registered) {
     entry.running = true;
   } catch (error) {
     for (const scheme of installedSchemes) session.defaultSession.protocol.unhandle(scheme);
-    console.error(`[slick] ${entry.plugin.id} ready failed:`, error);
+    console.error(`[slick] ${entry.id} ready failed:`, error);
   }
 }
 
@@ -476,7 +503,7 @@ async function stop(entry: Registered) {
   try {
     await entry.dispose?.();
   } catch (error) {
-    console.error(`[slick] ${entry.plugin.id} dispose failed:`, error);
+    console.error(`[slick] ${entry.id} dispose failed:`, error);
   }
   entry.dispose = null;
   entry.settingsListeners.clear();
@@ -494,7 +521,7 @@ export function updateSettings(stored: { enabled?: boolean; plugins?: Record<str
   for (const entry of registered.values()) {
     const wasActive = previousGlobal && entry.settings.enabled === true;
     const previous = JSON.stringify(entry.settings);
-    entry.settings = resolveSettings(entry.schema, entry.defaultEnabled, stored.plugins?.[entry.plugin.id]);
+    entry.settings = resolveSettings(entry.schema, entry.defaultEnabled, stored.plugins?.[entry.id]);
     const active = isActive(entry);
     if (booted && wasActive !== active) {
       void reconcile(entry);
@@ -503,7 +530,7 @@ export function updateSettings(stored: { enabled?: boolean; plugins?: Record<str
         try {
           listener(entry.settings);
         } catch (error) {
-          console.error(`[slick] ${entry.plugin.id} settings listener threw:`, error);
+          console.error(`[slick] ${entry.id} settings listener threw:`, error);
         }
       }
     }
@@ -531,7 +558,7 @@ export function setupPluginRpc() {
     const entry = registered.get(id);
     if (!entry) throw new Error(`[slick] no main module for ${id}`);
     await entry.queue;
-    if (!isActive(entry) || !entry.running) throw new Error(`[slick] ${id} is disabled`);
+    if (!isActive(entry) || !entry.running || !entry.plugin || !entry.ctx) throw new Error(`[slick] ${id} is disabled`);
 
     const rpc = entry.plugin.rpc ?? {};
     // Own properties only, so "constructor"/"toString" don't resolve via the prototype.

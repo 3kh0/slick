@@ -67,6 +67,7 @@ export async function buildDesktop({ debug = false, hot = false } = {}) {
   await mkdir(DIST_DESKTOP, { recursive: true });
   buildHuddleCapture();
   await rm(HOT_DIR, { recursive: true, force: true });
+  await rm(path.join(DIST_DESKTOP, 'chunks'), { recursive: true, force: true });
   const [app, early] = await Promise.all([stageApp({ debug, hot }), buildDesktopEarly({ debug, hot })]);
 
   // Main halves are fixed at build time via a generated module, so nothing
@@ -87,10 +88,13 @@ export async function buildDesktop({ debug = false, hot = false } = {}) {
 
   const main: Metafile[] = [early.metafile];
   for (const { entry, out, format } of entries) {
+    const split = entry === 'main.ts';
     const result = await build({
       entryPoints: [path.join(DESKTOP, entry)],
       absWorkingDir: ROOT,
-      outfile: path.join(DIST_DESKTOP, out),
+      ...(split
+        ? { outdir: DIST_DESKTOP, splitting: true, entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]' }
+        : { outfile: path.join(DIST_DESKTOP, out) }),
       bundle: true,
       platform: 'node',
       format,

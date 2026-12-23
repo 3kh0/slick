@@ -101,6 +101,7 @@ function fixture(o: Opts = {}) {
         };
       }
       if (id.endsWith('/accounts.ts')) return { applyPendingAccountSwitch() {}, PENDING_ACCOUNT_SWITCH_KEY: 'pending' };
+      if (id.endsWith('/skeletonCapture.ts')) return { captureSkeleton: () => null };
       if (id.endsWith('/signInButton.ts')) return { installCookieSignInButton: () => void signInHooked++ };
       throw new Error(`Unexpected preload import: ${id}`);
     },
@@ -116,6 +117,10 @@ function fixture(o: Opts = {}) {
       getItem: (k: string) => rec.get(k) ?? null,
       removeItem: (k: string) => rec.delete(k),
       setItem: (k: string, v: string) => rec.set(k, v),
+    },
+    PerformanceObserver: class {
+      observe() {}
+      disconnect() {}
     },
     MutationObserver: class {
       constructor(cb: () => void) {

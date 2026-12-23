@@ -42,8 +42,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
 - BetterHuddles shows people with their camera on before people without.
 - BetterHuddles has a setting to turn off the glow around the active speaker.
-- ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
-- ChatTabs now shows tabs in a full-width bar that stays in place as you switch views; set Tab bar position to Above the chat for the old layout.
 
 ### Fixed
 
@@ -51,8 +49,39 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps the top bar steady when you pin or unpin someone.
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
+
+## Build 178
+
+### New
+
+- BetterMentions shows who’s out of office or missing from the channel when you mention a person or group.
+- RestrictedChannelWarning asks before sending a thread reply to an admins-only channel.
+
+### Fixed
+
+- BetterTypingIndicator no longer flickers between names and an others count when there is room in a thread.
+- Slick's window opens right away instead of staying hidden until Slack has loaded, and your theme and custom CSS now show from the start instead of after Slack has loaded.
+
+## Build 177
+
+### Fixed
+
+- ChatTabs no longer lets Slack's pane resize line overlap the top tab bar.
+- BetterBlock hides files from blocked users in messages again.
+- MessageLogger restores saved deleted images inside the message file gallery again.
+
+## Build 176
+
+### New
+
+- ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+- ChatTabs now shows tabs in a full-width bar that stays in place as you switch views; set Tab bar position to Above the chat for the old layout.
+
+### Fixed
+
 - PrivateChannelMapper names private channel mentions in messages again.
 - AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
+- Desktop startup is faster; Slick now loads optional main-process plugins and updater code only when needed.
 
 ## Build 175
 

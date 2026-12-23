@@ -8,10 +8,12 @@ import { dialog, ipcMain, webContents } from 'electron';
 import { configDir, profileDir, settingsDir } from './paths.js';
 import { setupBlobRpc, updateSettings } from './pluginHost.js';
 import type { Updater } from './updater.js';
+import type { UpdateStatus } from '../app/updateStatus.ts';
 import { appUrl } from './session.js';
 import { readBootSettings, readStoredSettings } from './settingsFile.js';
-import { createCssEditor } from './windows/cssEditor.js';
+import type { createCssEditor } from './windows/cssEditor.js';
 import { inBackground } from './background.ts';
+import { saveSkeleton } from './skeleton.ts';
 
 const SETTINGS_FILE = 'settings.json';
 const USER_CSS_FILE = 'custom.css';
@@ -60,18 +62,38 @@ async function writeFile(name: string, text: string): Promise<boolean> {
  * Built lazily so its ipcMain handlers aren't registered in every session.
  * Saves go through the same file and broadcast as writeUserCss.
  */
-let editor: ReturnType<typeof createCssEditor> | null = null;
+let editor: Promise<ReturnType<typeof createCssEditor>> | null = null;
+let openEditor: ReturnType<typeof createCssEditor> | null = null;
 function cssEditor() {
-  editor ??= createCssEditor({
-    preload: path.join(import.meta.dirname, 'cssEditorPreload.js'),
-    read: () => readFile(USER_CSS_FILE, ''),
-    write: async (css: string) => {
-      const ok = await writeFile(USER_CSS_FILE, css);
-      if (ok) broadcast('slick:user-css-changed', css);
-      return ok;
-    },
+  editor ??= import('./windows/cssEditor.js').then(({ createCssEditor: create }) => {
+    openEditor = create({
+      preload: path.join(import.meta.dirname, 'cssEditorPreload.js'),
+      read: () => readFile(USER_CSS_FILE, ''),
+      write: async (css: string) => {
+        const ok = await writeFile(USER_CSS_FILE, css);
+        if (ok) broadcast('slick:user-css-changed', css);
+        return ok;
+      },
+    });
+    return openEditor;
   });
   return editor;
+}
+
+let cachedBootSettings: string | undefined;
+let bootSettingsCached = false;
+
+export function setBootSettingsCache(text: string | undefined) {
+  cachedBootSettings = text;
+  bootSettingsCached = true;
+}
+
+function getBootSettings(): string | undefined {
+  if (!bootSettingsCached) {
+    cachedBootSettings = readBootSettings();
+    bootSettingsCached = true;
+  }
+  return cachedBootSettings;
 }
 
 export function broadcast(channel: string, ...args: unknown[]) {
@@ -89,6 +111,7 @@ const methods: Record<string, (args: any[]) => unknown> = {
   writeSettings: async ([text]) => {
     const value = String(text ?? '');
     const ok = await writeFile(SETTINGS_FILE, value);
+    if (ok) setBootSettingsCache(value);
     // The renderer starts plugins once this resolves, before the settings watcher fires.
     const settings = ok ? readStoredSettings(value) : null;
     if (settings) updateSettings(settings);
@@ -98,7 +121,7 @@ const methods: Record<string, (args: any[]) => unknown> = {
   writeUserCss: async ([css]) => {
     const text = String(css ?? '');
     const ok = await writeFile(USER_CSS_FILE, text);
-    if (ok && editor) editor.update(text);
+    if (ok && openEditor) openEditor.update(text);
     return ok;
   },
 
@@ -120,7 +143,7 @@ const methods: Record<string, (args: any[]) => unknown> = {
     return result.canceled ? '' : (result.filePaths[0] ?? '');
   },
 
-  openCssEditor: () => cssEditor().open(),
+  openCssEditor: async () => (await cssEditor()).open(),
 
   // For cross-origin requests plugins can't make from the page. Text only.
   async fetch([url, init]) {
@@ -131,10 +154,12 @@ const methods: Record<string, (args: any[]) => unknown> = {
   ...setupBlobRpc(),
 };
 
-export function setupUpdaterBridge(updater: Updater) {
-  methods.getUpdateStatus = () => updater.getStatus();
-  methods.activateUpdate = () => updater.activate();
-  methods.checkForUpdates = () => updater.manualCheckForUpdates({ quiet: true });
+export function setupUpdaterBridge(getUpdater: () => Promise<Updater>, updaterRequested: () => boolean) {
+  // The page asks during boot. Until something needs the updater its status is idle, and changes are broadcast.
+  methods.getUpdateStatus = async (): Promise<UpdateStatus> =>
+    updaterRequested() ? (await getUpdater()).getStatus() : { state: 'idle' };
+  methods.activateUpdate = async () => (await getUpdater()).activate();
+  methods.checkForUpdates = async () => (await getUpdater()).manualCheckForUpdates({ quiet: true });
 }
 
 const ACCOUNT_LOG_LINES = 20;
@@ -170,10 +195,14 @@ export function setupBridge() {
       paths: { config: configDir(), profile: profileDir(), settings: settingsDir() },
       // --safe-mode boots Slick's runtime with no plugins, for a bad plugin release.
       safeMode: safeMode(),
-      initialSettings: isSlackClient(e.senderFrame) ? readBootSettings() : undefined,
+      initialSettings: isSlackClient(e.senderFrame) ? getBootSettings() : undefined,
       appUrl: appUrl(),
       background: inBackground(),
     };
+  });
+
+  ipcMain.on('slick:boot-skeleton', (event, value: unknown) => {
+    if (isSlackClient(event.senderFrame)) saveSkeleton(settingsDir(), value);
   });
 
   ipcMain.handle('slick:rpc', (event, method: string, args: unknown[]) => {

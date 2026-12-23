@@ -51,3 +51,22 @@ test('avatars take room from the names', () => {
   assert.deepEqual(fit(names, phrases, box(30), measure, truncate), names);
   assert.ok(fit(names, phrases, { ...box(30), avatar: 10 }, measure, truncate).length < names.length);
 });
+
+test('fitting against the footer width stays stable when the compact label is longer', () => {
+  const names = ['Sam', '0'];
+  const indicatorPhrases = { ...phrases, others: (count: number) => `${count} other` };
+  const fitAt = (width: number) => fit(names, indicatorPhrases, { ...box(width), avatar: 2 }, measure, truncate);
+  const sentenceWidth = (shown: string[]) =>
+    shown.join('').length + shown.length * 2 + 5 + 11 + (shown.length < names.length ? '1 other'.length : 0);
+
+  const expandedWidth = sentenceWidth(names);
+  const compact = fitAt(expandedWidth);
+  assert.deepEqual(compact, ['Sam']);
+  assert.deepEqual(fitAt(sentenceWidth(compact)), names);
+
+  const footerWidth = 60;
+  for (const previous of [names, compact]) {
+    assert.ok(sentenceWidth(previous) < footerWidth);
+    assert.deepEqual(fitAt(footerWidth), names);
+  }
+});

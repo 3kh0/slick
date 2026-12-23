@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { settingsDir } from './paths.js';
-import { downloadedSlackResources } from './linuxArm64Slack.js';
+import { downloadedSlackResources } from './linuxArm64SlackPaths.js';
 
 const MAC_DEFAULT_APP = '/Applications/Slack.app';
 const HOME = process.env.HOME || '';
@@ -74,6 +74,11 @@ function macSlackElectronVersion(resources: string): string {
     'Info.plist',
   );
   try {
+    const raw = fs.readFileSync(plist);
+    if (!raw.subarray(0, 6).equals(Buffer.from('bplist'))) {
+      const match = /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(raw.toString('utf8'));
+      if (match) return match[1].trim();
+    }
     return execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleVersion', 'raw', '-o', '-', plist], {
       encoding: 'utf8',
     }).trim();
@@ -201,16 +206,93 @@ function findWindowsMsix(): string[] {
   return found;
 }
 
+type WindowsCache = {
+  resources: string;
+  electronMajor: number;
+  arch: string;
+  standaloneLatest: string;
+};
+
+const WINDOWS_CACHE_FILE = 'slack-path-cache.json';
+
+function readWindowsCache(file: string): WindowsCache | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (
+      parsed &&
+      typeof parsed.resources === 'string' &&
+      typeof parsed.electronMajor === 'number' &&
+      typeof parsed.arch === 'string' &&
+      typeof parsed.standaloneLatest === 'string'
+    ) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+function writeWindowsCache(file: string, entry: WindowsCache): void {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(entry)}\n`);
+    fs.renameSync(tmp, file);
+  } catch {}
+}
+
+export function resolveWindowsResources(opts: {
+  cacheFile: string;
+  ours: { arch: string; electronMajor: number };
+  hasAsar: (resources: string) => boolean;
+  standalone: () => string[];
+  msix: () => string[];
+  probe: { arch: (resources: string) => string; electronMajor: (resources: string) => number };
+}): string {
+  const standalone = opts.standalone();
+  const standaloneLatest = standalone[0] ?? '';
+  const cached = readWindowsCache(opts.cacheFile);
+  if (
+    cached &&
+    cached.electronMajor === opts.ours.electronMajor &&
+    cached.arch === opts.ours.arch &&
+    cached.standaloneLatest === standaloneLatest &&
+    opts.hasAsar(cached.resources)
+  ) {
+    return cached.resources;
+  }
+
+  const candidates = [...standalone, ...opts.msix()];
+  if (!candidates.length) return '';
+
+  const picked = pickSlackResources(candidates, opts.probe, opts.ours);
+  if (picked) {
+    writeWindowsCache(opts.cacheFile, {
+      resources: picked,
+      electronMajor: opts.ours.electronMajor,
+      arch: opts.ours.arch,
+      standaloneLatest,
+    });
+  }
+  return picked;
+}
+
 function findWindows(): string {
   const pinned = pinnedSlackApp();
   if (pinned && hasAsar(pinned)) return pinned;
 
-  const candidates = [...findWindowsStandalone(), ...findWindowsMsix()];
-  if (!candidates.length) return '';
-
-  return pickSlackResources(candidates, {
-    arch: (resources) => peArch(path.join(path.dirname(resources), 'slack.exe')),
-    electronMajor: (resources) => Number.parseInt(electronVersionAt(resources), 10) || 0,
+  return resolveWindowsResources({
+    cacheFile: path.join(settingsDir(), WINDOWS_CACHE_FILE),
+    ours: {
+      arch: process.arch,
+      electronMajor: Number.parseInt(process.versions.electron, 10) || 0,
+    },
+    hasAsar,
+    standalone: findWindowsStandalone,
+    msix: findWindowsMsix,
+    probe: {
+      arch: (resources) => peArch(path.join(path.dirname(resources), 'slack.exe')),
+      electronMajor: (resources) => Number.parseInt(electronVersionAt(resources), 10) || 0,
+    },
   });
 }
 
