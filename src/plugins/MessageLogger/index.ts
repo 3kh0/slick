@@ -5,6 +5,7 @@
 import { SlickPlugin, type ComponentType, type RtmEvent, type SlackMessage } from '$slick';
 import { diffWordsWithSpace } from 'diff';
 import * as meta from './meta.ts';
+import { ROOT_CLASS as STREAMER_CLASS } from '../StreamerMode/css.ts';
 import {
   MAX_EDIT_TEXT,
   condense,
@@ -115,6 +116,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   static readonly liveSettings = [
+    'hideWhileStreaming',
     'deletedStyle',
     'editDisplay',
     'collapseEdits',
@@ -168,6 +170,23 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.patchRows();
     this.patchMenu();
     this.patchReplies();
+    this.followStreamerMode();
+  }
+
+  private concealed(): boolean {
+    return !!this.config.hideWhileStreaming && document.documentElement.classList.contains(STREAMER_CLASS);
+  }
+
+  private followStreamerMode() {
+    let streaming = document.documentElement.classList.contains(STREAMER_CLASS);
+    const observer = new MutationObserver(() => {
+      const next = document.documentElement.classList.contains(STREAMER_CLASS);
+      if (next === streaming) return;
+      streaming = next;
+      if (this.config.hideWhileStreaming) this.api.redux.refresh();
+    });
+    observer.observe(document.documentElement, { attributeFilter: ['class'] });
+    this.api.signal.addEventListener('abort', () => observer.disconnect());
   }
 
   onSettingsChange() {
@@ -516,6 +535,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
 
   private injectable(): SlackMessage[] {
     const out: SlackMessage[] = [];
+    if (this.concealed()) return out;
     for (const entry of this.entries.values()) {
       if (!entry.deleted || !entry.message) continue;
       if (typeof entry.message.channel !== 'string' || typeof entry.message.ts !== 'string') continue;
@@ -525,7 +545,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   private loggedThread(channel?: string, threadTs?: string): SlackMessage[] {
-    if (!channel || !threadTs) return [];
+    if (!channel || !threadTs || this.concealed()) return [];
     const parent = this.entries.get(this.key(channel, threadTs));
     if (!parent?.deleted || !parent.message) return [];
     const replies: SlackMessage[] = [];
@@ -716,7 +736,8 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     }, [msg, props.channelId, entry?.deleted]);
     this.seenRow = true;
     const edits = visibleEdits(entry?.edits);
-    if (!entry || (!entry.deleted && !edits.length && !entry.evaded)) return React.createElement(Original, props);
+    if (this.concealed() || !entry || (!entry.deleted && !edits.length && !entry.evaded))
+      return React.createElement(Original, props);
 
     const classes = [props.className, entry.deleted && 'slick-ml-deleted', edits.length && 'slick-ml-edited']
       .filter(Boolean)
@@ -772,7 +793,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private patchMenu() {
     this.api.menu.addMessageActions(({ channelId, ts }) => {
       const entry = channelId && ts ? this.entries.get(this.key(channelId, ts)) : undefined;
-      if (!entry) return [];
+      if (!entry || this.concealed()) return [];
       const total = entry.edits?.length ?? 0;
       const shown = visibleEdits(entry.edits).length;
       const originalOnly = !!entry.originalOnly && shown > 0;
