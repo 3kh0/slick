@@ -27,7 +27,8 @@ export const historyKeyThread = (key: string): string | undefined =>
 
 export function inHistory(msg: HistoryMessage, thread: string | undefined): boolean {
   const parent = typeof msg.thread_ts === 'string' ? msg.thread_ts : undefined;
-  if (thread !== undefined) return parent === thread;
+  // A saved parent may predate its first reply, so it has no thread_ts.
+  if (thread !== undefined) return msg.ts === thread || parent === thread;
   // In the channel itself a reply only shows when it was also broadcast.
   return parent === undefined || parent === msg.ts || msg.subtype === 'thread_broadcast';
 }
