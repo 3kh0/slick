@@ -60,6 +60,7 @@ export interface HuddleUiServices {
   moveCall: (surface: CallSurface) => void;
   /** Picture in picture: restores the window or gives a menu room temporarily. */
   fitPip: (view: Window, panel: 'menu' | 'dialog' | null) => void;
+  movePip: (view: Window, left: number, top: number) => Promise<void>;
   /** Picture in picture: remembers the current size and position. */
   rememberPip: (view: Window) => void;
   openChannel: () => Promise<void>;

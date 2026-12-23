@@ -1244,7 +1244,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-control-badge--count { background: var(--sbh-control-text); color: var(--sbh-stage-bg); }
 .sbh-control-badge:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; }
 /* Picture in picture fills its own small window: video above, the card along the bottom. */
-.sbh-pip { display: flex; flex-direction: column; }
+.sbh-pip { display: flex; flex-direction: column; cursor: grab; user-select: none; }
 .sbh-pip-document, .sbh-pip-document body { background: transparent !important; }
 .sbh-pip-document .sbh-pip { border-radius: 16px; }
 .sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
@@ -1252,7 +1252,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip .sbh-card { height: 56px; padding: 0 10px 0 6px; border-radius: 0; background: var(--sbh-stage-bg); box-shadow: none; }
 .sbh-pip:not(.sbh-pip--expanded) .sbh-card { flex: 1; }
 .sbh-pip .sbh-card-controls { padding: 0 10px 10px; background: var(--sbh-stage-bg); }
-.sbh-pip .sbh-card, .sbh-pip .sbh-card-controls, .sbh-pip .sbh-mini { cursor: grab; }
+.sbh-pip .sbh-card { cursor: inherit; }
+.sbh-pip[data-dragging] { cursor: grabbing; }
 .sbh-pip .sbh-card-controls .sbh-menu { right: 10px; max-height: min(420px, calc(100vh - 66px)); }
 .sbh-pip-muted { display: none; }
 .sbh-pip[data-hover-controls] .sbh-pip-muted { display: flex; color: var(--sbh-danger); margin-left: auto; }
@@ -1270,7 +1271,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-pip[data-hover-controls][data-menu-below] .sbh-card { flex: 0 0 var(--sbh-card-height); }
 .sbh-pip[data-hover-controls] .sbh-card-controls .sbh-menu { right: -44px; bottom: 100%; }
 .sbh-pip[data-hover-controls][data-menu-below] .sbh-card-controls .sbh-menu { left: -50px; bottom: auto; }
-.sbh-pip[data-hover-controls]:hover .sbh-card-controls,
+.sbh-pip[data-hover-controls]:is(:hover, [data-dragging]) .sbh-card-controls,
 .sbh-pip[data-hover-controls] .sbh-card-controls:has(:focus-visible, [aria-expanded="true"]) {
   opacity: 1;
   pointer-events: auto;

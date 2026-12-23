@@ -173,6 +173,18 @@ export default {
       if (!isPopoutFrameName(frameName)) throw new Error('bad arguments');
       return focusWindow(findCallWindow(sender, frameName));
     },
+    movePip(_ctx, [frameName, left, top], sender) {
+      if (
+        !isPipFrameName(frameName) ||
+        typeof left !== 'number' ||
+        typeof top !== 'number' ||
+        !Number.isSafeInteger(left) ||
+        !Number.isSafeInteger(top)
+      )
+        throw new Error('bad arguments');
+      // Chromium's moveTo also grows short windows to 100px tall.
+      findCallWindow(sender, frameName)?.setPosition(left, top);
+    },
     /** Shows a transcript saved by `saveTranscript` in Finder / Explorer. */
     showTranscript(_ctx, [file]) {
       if (typeof file !== 'string' || !savedTranscripts.has(file)) throw new Error('bad arguments');

@@ -20,7 +20,7 @@ Inside Slack, the call fills Slack's content area, so the rail and top bar stay 
 
 The huddle card shows who's talking, the conversation and a timer. It shows the speaker's camera while they're talking and keeps their photo during pauses. It appears in two places.
 
-- **Picture in picture** starts in your chosen layout for each new huddle. Drag the card to move it, or resize from the edges to see more people. At 640 × 420 it shows the full grid. Slick remembers the position across huddles and the size until you leave.
+- **Picture in picture** starts in your chosen layout for each new huddle. Drag anywhere except the controls to move it, including on a name, avatar or video. Resize from the edges to see more people. At 640 × 420 it shows the full grid. Slick remembers the position across huddles and the size until you leave.
 - **The bottom of Slack's channel sidebar** shows the card when you minimise or pop out the call. The card hides while picture in picture is open.
 
 On desktop, enable **Show picture in picture when I switch away** under **Huddle settings → General** to see a floating card when the huddle window loses focus. The card closes when you return. Your full huddle stays open where you left it.

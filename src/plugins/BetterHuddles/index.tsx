@@ -1276,6 +1276,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       surface,
       moveCall: this.moveCall,
       fitPip: this.pipWindow.fit,
+      movePip: async (view, left, top) => {
+        if (this.api.loader === 'electron') await this.api.main.call('movePip', view.name, left, top);
+        else view.moveTo(left, top);
+      },
       rememberPip: this.pipWindow.remember,
       openChannel: async () => {
         const { channelId } = call.state.get();

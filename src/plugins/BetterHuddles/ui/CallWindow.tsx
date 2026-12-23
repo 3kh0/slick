@@ -16,25 +16,39 @@ import { pipSingleRow, pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './wi
 const DRAG_THRESHOLD = 4;
 
 function useWindowDrag(view: Window, onMoved: () => void) {
+  const { movePip } = useHuddleUi();
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('button, .sbh-menu, .sbh-stage, dialog, [popover]'))
-      return;
+    const origin = event.target as Element;
+    if (!event.isPrimary || event.button !== 0 || origin.closest('.sbh-menu, dialog, [popover]')) return;
+    const button = origin.closest('button');
+    if (button && !button.matches('.sbh-profile-link, .sbh-subtitle') && !origin.matches('.sbh-share-expand')) return;
+    event.preventDefault();
     const start = { x: event.screenX, y: event.screenY, left: view.screenX, top: view.screenY };
     const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    let dragged = false;
+    const { pointerId } = event;
+    // A click still opens the link. Once dragging, release over the card instead.
+    (button ?? target).setPointerCapture(pointerId);
+    let moving: Promise<void> | undefined;
     const onMove = (move: PointerEvent) => {
+      if (move.pointerId !== pointerId) return;
       const deltaX = move.screenX - start.x;
       const deltaY = move.screenY - start.y;
-      if (!dragged && Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD) return;
-      dragged = true;
-      view.moveTo(Math.round(start.left + deltaX), Math.round(start.top + deltaY));
+      if (!moving) {
+        if (Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD) return;
+        target.setPointerCapture(pointerId);
+        target.dataset.dragging = '';
+      }
+      moving = movePip(view, Math.round(start.left + deltaX), Math.round(start.top + deltaY)).catch((error) =>
+        console.warn('[slick] [Better Huddles] could not move picture in picture:', error),
+      );
     };
-    const onUp = () => {
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return;
       target.removeEventListener('pointermove', onMove);
       target.removeEventListener('pointerup', onUp);
       target.removeEventListener('pointercancel', onUp);
-      if (dragged) onMoved();
+      delete target.dataset.dragging;
+      if (moving) void moving.then(onMoved);
     };
     target.addEventListener('pointermove', onMove);
     target.addEventListener('pointerup', onUp);
