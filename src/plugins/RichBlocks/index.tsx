@@ -1,4 +1,5 @@
 import { SlickPlugin } from '$slick';
+import { isOn, OptionList, type OptState } from './options.tsx';
 import * as meta from './meta.ts';
 import { toMrkDwn } from './mrkdwn.ts';
 import { unparse } from './unparse.ts';
@@ -24,18 +25,16 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
   private mrkdwnToDelta?: (state: unknown, text: string) => { ops: any[] };
 
+  store!: { get(): OptState; set(v: OptState): void; use(): OptState };
+
   get fence() { return String(this.config.fence ?? "").trim() || ";;;"; }
   private getFenceRegex() { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)(?:\n|$)`, 'i'); }
-
-  private getAvailableOpts() {
-    const adv = this.config.advanced
-    return Object.entries(OPTS).flatMap(([k, o]) => (!o.power || adv) && this.config['opt_'+k] ? [k] : [])
-  }
 
   start() {
     this.api.waitForExport<any>((e: any) => typeof e === "function" && e.name === "convertMrkdwnToDelta")
       .then((fn) => { this.mrkdwnToDelta = fn; });
     setMpl(this.config.mpl)
+
     this.api.setStyle(EDITOR_CSS + POPUP_CSS)
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
@@ -95,6 +94,24 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
     this.track(document);
     this.api.onDocument((doc) => this.track(doc)); // pop-out windows
+
+    // Add custom settings!
+    this.api.storage.get<OptState | undefined>('opts', undefined).then(stored => {
+      if (!this.api.isActive()) return;
+      this.store = new this.api.Store<OptState>(stored ?? {});
+
+      this.api.settings.panel(() => (
+        <OptionList
+          store={this.store}
+          getConfig={() => this.config}
+          onToggle={(k, value) => {
+            const next = { ...this.store.get(), [k]: value };
+            this.store.set(next);
+            void this.api.storage.set('opts', next);
+          }}
+        />
+      ));
+    });
   }
 
   stop() {
@@ -155,8 +172,13 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       if (!editor.contains(editor.ownerDocument.activeElement)) {
         popupHide(editor); return;
       }
-      if (this.config.showPopup)
-        popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex(), this.getAvailableOpts(), this.config.advanced));
+      if (this.config.showPopup) {
+        const state = this.store.get();
+        const available = Object.keys(OPTS).filter(
+          (k) => (this.config.advanced || !(OPTS[k].power)) && isOn(state, k),
+        );
+        popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex(), available, this.config.advanced));
+      }
     };
     const onChange = () => { this.refresh(editor); suggest(); };
     const onSel = (range) => (range ? suggest() : popupHide(editor));

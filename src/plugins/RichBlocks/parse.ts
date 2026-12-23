@@ -1,13 +1,13 @@
 import { toMrkDwn, toPlain } from './mrkdwn.ts';
 
 export const OPTS = {
-  context: { nam: "context" },
-  collapse: { nam: "collapsible" },
-  card: { nam: "card" },
-  button: { nam: "button" },
+  context: { nam: "Context blocks" },
+  collapse: { nam: "Collapsible blocks" },
+  card: { nam: "Card blocks" },
+  button: { nam: "Button blocks" },
 
-  client: { nam: "client-specific", power: true },
-  json: { nam: "custom JSON", power: true },
+  client: { nam: "Client-specific blocks", power: true },
+  json: { nam: "Custom JSON blocks", power: true },
 }
 
 export const validNames = {

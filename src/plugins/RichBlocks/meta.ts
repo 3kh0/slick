@@ -1,6 +1,5 @@
 import type { SettingsSchema } from '$slick';
 import type { PluginCategory } from '../../shared/settings.ts';
-import { OPTS } from './parse.ts'
 
 export const id = 'RichBlocks';
 export const pluginName = 'Rich Blocks';
@@ -9,6 +8,7 @@ export const category: PluginCategory = 'composer';
 export const requiredAPIs = ["onMessageSendBlocks", "redux"];
 export const defaultEnabled = false;
 
+// Other settings page defined in options.tsx
 export const settings = {
   fence: {
     type: "text",
@@ -25,33 +25,11 @@ export const settings = {
     min: 3,
     max: 20,
   },
-
   showPopup: {
     type: 'boolean',
     label: 'Show popup',
-    description: 'If false, will completely disable the popup.',
     default: true,
   },
-  ...Object.fromEntries(
-    Object.entries(OPTS).map(([k, o]) => ["opt_"+k, {
-      type: 'boolean',
-      label: `Show ${o.nam} Blocks`,
-      description: `Whether to show ${o.nam} blocks in the popup or not`,
-      ...(o.power? { when: { setting: 'advanced', is: true } } : {}),
-      default: !o.power
-
-      /*type: 'select',
-      label: o.nam+" Blocks",
-      description: "Usability of "+o.desc,
-      ...(o.power? { when: { setting: 'advanced', is: true } } : {}),
-      default: o.power? 'nopop' : 'full',
-      options: [
-        { value: 'full', label: 'Fully enabled' },
-        { value: 'nopop', label: 'Hidden from popup' },
-        { value: 'disabled', label: 'Disabled' },
-      ],*/
-    }])
-  ),
 
   advanced: {
     type: 'boolean',
