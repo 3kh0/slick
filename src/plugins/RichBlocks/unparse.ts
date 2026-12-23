@@ -60,10 +60,10 @@ function unparseSections(mdp, elements, lineAttrs={}) {
   })
 }
 
-function unparseBlocks(mdp, fence, blocks) {
+function unparseBlocks(mdp, fence, blocks, forceJson=false) {
   const end = []
   for (const b of blocks) {
-    switch (b.type) {
+    switch (forceJson? "" : b.type) {
       case "rich_text":
         end.push(...unparseSections(mdp, b.elements))
         break
@@ -172,8 +172,8 @@ function unparseBlocks(mdp, fence, blocks) {
   return end
 }
 
-export function unparse(blocks, fence, mdp) {
-  const end = unparseBlocks(mdp, fence, blocks)
+export function unparse(blocks, fence, mdp, forceJson=false) {
+  const end = unparseBlocks(mdp, fence, blocks, forceJson)
   const last = end.at(-1)
   if (last?.insert === fence + "\n") {
     end.push({ insert: "\n" })

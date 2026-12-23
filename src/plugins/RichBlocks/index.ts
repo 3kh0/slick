@@ -52,7 +52,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         if (!this.mrkdwnToDelta) return;
         const state = this.api.redux.getRawState();
         const parse = (text: string) => this.mrkdwnToDelta!(state, text).ops;
-        const ops = unparse(blocks, this.fence, parse);
+        const ops = unparse(blocks, this.fence, parse, this.config.forceJsonUnparse);
         if (!ops) return;
 
         let quill;

@@ -30,6 +30,12 @@ export const settings = {
     min: 3,
     max: 20,
   },
+  forceJsonUnparse: {
+    type: 'boolean',
+    label: 'Force JSON unparser (for pros only)',
+    description: 'Instead of unparsing blocks into your fence notation where possible (which does drop some settings if you sent custom blocks), force it to always unparse to the raw json.',
+    default: false,
+  },
   /*context: {
     type: 'select',
     label: 'Context',
