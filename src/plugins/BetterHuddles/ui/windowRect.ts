@@ -1,6 +1,8 @@
 // Where the picture-in-picture window sits on screen and how big it is. Screen
 // coordinates; sizes are the page's, without any browser chrome.
 
+import type { HuddleSettings } from '../meta.ts';
+
 export interface Size {
   width: number;
   height: number;
@@ -17,7 +19,15 @@ export const PIP_MIN_SIZE: Size = { width: 320, height: 56 };
 export const PIP_MENU_HEIGHT = 360;
 export const pipSingleRow = ({ width, height }: Size) =>
   height < PIP_CARD_SIZE.height || (width >= 540 && height <= 140);
-export const pipShowsMedia = (height: number) => height >= 240;
+const VIDEO_HEIGHT = 240;
+export const pipShowsMedia = (height: number) => height >= VIDEO_HEIGHT;
+
+export function pipStartSize(layout: HuddleSettings['pipLayout']): Size {
+  if (layout === 'bar') return { width: 600, height: 60 };
+  if (layout === 'video') return { width: PIP_CARD_SIZE.width, height: VIDEO_HEIGHT };
+  return PIP_CARD_SIZE;
+}
+
 /** At larger sizes, use the full stage instead of the four-person preview. */
 export const PIP_GRID_SIZE: Size = { width: 640, height: 420 };
 const EDGE_GAP = 16;
@@ -42,37 +52,35 @@ export function resizePipRect(
   };
 }
 
-export interface PipMemory extends Size {
+interface PipPosition {
   left: number;
   bottom: number;
 }
+export type PipMemory = PipPosition & Size;
 
-/** Start at the last size and position, or in the bottom-right of Slack's screen. */
-export function initialPipRect(memory: PipMemory | null, area: WindowRect): WindowRect {
-  if (!memory)
-    return {
-      left: area.left + area.width - PIP_CARD_SIZE.width - EDGE_GAP,
-      top: area.top + area.height - PIP_CARD_SIZE.height - EDGE_GAP,
-      ...PIP_CARD_SIZE,
-    };
-  const size = pipSize(memory);
-  return { left: memory.left, top: memory.bottom - size.height, ...size };
+export function initialPipRect(position: PipPosition | null, area: WindowRect, size: Size = PIP_CARD_SIZE): WindowRect {
+  return {
+    left: position?.left ?? area.left + area.width - size.width - EDGE_GAP,
+    top: (position?.bottom ?? area.top + area.height - EDGE_GAP) - size.height,
+    width: size.width,
+    height: size.height,
+  };
 }
 
-export function pipSize(memory: PipMemory | null): Size {
-  if (!memory) return PIP_CARD_SIZE;
+export function pipSize(memory: PipMemory | null, initial: Size = PIP_CARD_SIZE): Size {
+  if (!memory) return initial;
   return {
     width: Math.max(PIP_MIN_SIZE.width, memory.width),
     height: Math.max(PIP_MIN_SIZE.height, memory.height),
   };
 }
 
-// Older versions persisted the size too. Each new huddle starts compact.
-export function parsePipMemory(saved: unknown): PipMemory | null {
-  const { left, bottom } = (saved ?? {}) as Partial<PipMemory>;
+// Ignore any size saved by older versions. Only the position carries across calls.
+export function parsePipMemory(saved: unknown): PipPosition | null {
+  const { left, bottom } = (saved ?? {}) as Partial<PipPosition>;
   if (typeof left !== 'number' || !Number.isFinite(left) || typeof bottom !== 'number' || !Number.isFinite(bottom))
     return null;
-  return { left, bottom, ...PIP_CARD_SIZE };
+  return { left, bottom };
 }
 
 /** Window names for picture in picture start with this, so the desktop half only touches those. */

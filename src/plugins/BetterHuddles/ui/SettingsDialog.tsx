@@ -133,7 +133,6 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
-      {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
       <Switch
         option="skipPreview"
         invert
@@ -144,6 +143,38 @@ function General({ report }: { report: (message: string, error: unknown) => void
             : 'Check your mic and camera first.'
         }
       />
+      <h3>Picture in picture</h3>
+      <div className="sbh-modes sbh-pip-modes" role="group" aria-label={settings.pipLayout.label}>
+        {settings.pipLayout.options.map(({ value, label }) => (
+          <button
+            type="button"
+            key={value}
+            aria-pressed={cfg.pipLayout === value}
+            onClick={() => void setSetting('pipLayout', value)}
+          >
+            <span className={'sbh-pip-sample sbh-pip-sample--' + value} aria-hidden="true">
+              {value === 'video' && (
+                <span className="sbh-pip-sample-grid">
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              )}
+              <span className="sbh-pip-sample-info" />
+              <span className="sbh-pip-sample-controls">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+            {label}
+          </button>
+        ))}
+      </div>
+      {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
       <h3>Screen sharing</h3>
       <Switch
         option="allowDrawing"

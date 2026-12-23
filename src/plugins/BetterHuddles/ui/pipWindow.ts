@@ -35,13 +35,16 @@ function screenArea(view: Window): WindowRect {
 
 export function createPipWindow({
   storage,
+  startSize,
   float,
 }: {
   storage: Pick<Storage, 'getItem' | 'setItem'>;
+  startSize?: () => Size;
   float?: FloatPip;
 }) {
   let currentCall: PipMemory | null = null;
-  function memory(): PipMemory | null {
+  const preferredSize = () => pipSize(currentCall, startSize?.());
+  function savedPosition() {
     if (currentCall) return currentCall;
     try {
       return parsePipMemory(JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null'));
@@ -70,7 +73,7 @@ export function createPipWindow({
           width: view.innerWidth,
           height: below ? view.innerHeight + PIP_MENU_HEIGHT : Math.max(view.innerHeight, PIP_MENU_HEIGHT),
         })
-      : (saved ?? outer(pipSize(memory())));
+      : (saved ?? outer(preferredSize()));
     const rect = resizePipRect(!panel && saved ? saved : current, target, screenArea(view), below ? 'top' : 'bottom');
     const inPage = () => {
       view.resizeTo(rect.width, rect.height);
@@ -88,7 +91,7 @@ export function createPipWindow({
 
   return {
     open(opener: Window, frameName: string): Window | null {
-      const rect = initialPipRect(memory(), screenArea(opener));
+      const rect = initialPipRect(savedPosition(), screenArea(opener), preferredSize());
       return opener.open(
         'about:blank',
         frameName,

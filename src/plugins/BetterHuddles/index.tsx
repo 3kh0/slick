@@ -68,7 +68,7 @@ import { createPipWindow } from './ui/pipWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { installShareOverlay } from './ui/shareOverlay.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
-import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX } from './ui/windowRect.ts';
+import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX, pipStartSize } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
 import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
@@ -196,6 +196,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly autoPipVisible = createValueStore(false);
   private readonly pipWindow = createPipWindow({
     storage: localStorage,
+    startSize: () => pipStartSize(this.config.pipLayout),
     float:
       this.api.loader === 'electron'
         ? (frameName, bounds, minimum) => this.api.main.call<boolean>('fitPip', frameName, bounds, minimum)
@@ -536,6 +537,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!e.repeat && !this.registered) this.muteFromKey();
   };
   onSettingsChange(changed: string[]) {
+    if (changed.includes('pipLayout')) this.pipWindow.resetSize();
     if (changed.includes('autoPip')) this.syncAutoPip();
     if (changed.includes('allowDrawing'))
       this.call?.annotations.host(

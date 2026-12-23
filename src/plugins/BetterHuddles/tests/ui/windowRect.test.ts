@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { createPipWindow } from '../../ui/pipWindow.ts';
 import {
   pipSize,
+  pipStartSize,
   initialPipRect,
   isPipFrameName,
   isPopoutFrameName,
@@ -29,7 +30,7 @@ describe('initialPipRect', () => {
 
   it('opens where the card was last time, its bottom edge in the same place', () => {
     const memory = { left: 200, bottom: 700, width: 600, height: 400 };
-    assert.deepEqual(initialPipRect(memory, area), { left: 200, top: 300, width: 600, height: 400 });
+    assert.deepEqual(initialPipRect(memory, area, pipSize(memory)), { left: 200, top: 300, width: 600, height: 400 });
   });
 });
 
@@ -151,8 +152,8 @@ it('grows compact menus downward, clamps at the screen edge and restores the ori
 describe('parsePipMemory', () => {
   it('keeps only the position from older huddles', () => {
     const position = { left: 1, bottom: 2 };
-    assert.deepEqual(parsePipMemory({ ...position, width: 700, height: 500 }), { ...position, ...PIP_CARD_SIZE });
-    assert.deepEqual(parsePipMemory(position), { ...position, ...PIP_CARD_SIZE });
+    assert.deepEqual(parsePipMemory({ ...position, width: 700, height: 500 }), position);
+    assert.deepEqual(parsePipMemory(position), position);
     assert.equal(parsePipMemory({ left: 1 }), null);
     assert.equal(parsePipMemory({ left: '1', bottom: 2, width: 3, height: 4 }), null);
     assert.equal(parsePipMemory(null), null);
@@ -229,4 +230,55 @@ it('fits a short or wide PiP in one row without changing the default', () => {
   assert.ok(pipSingleRow({ width: 620, height: 102 }));
   assert.ok(!pipSingleRow({ width: 380, height: 102 }));
   assert.ok(!pipSingleRow({ width: 620, height: 240 }));
+});
+
+it('uses the chosen layout for the initial popup and the fitted window, including after a resize in a previous call', () => {
+  const opens: string[] = [];
+  const fits: number[][] = [];
+  let layout: 'card' | 'bar' | 'video' = 'card';
+  let saved: string | null = null;
+  const pip = createPipWindow({
+    storage: {
+      getItem: () => saved,
+      setItem: (_, value) => {
+        saved = value;
+      },
+    },
+    startSize: () => pipStartSize(layout),
+    float: async (_, bounds) => {
+      fits.push([bounds.width, bounds.height]);
+      return true;
+    },
+  });
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 100,
+    screenY: 200,
+    innerWidth: 700,
+    outerWidth: 700,
+    innerHeight: 500,
+    outerHeight: 500,
+    open: (_url: string, _name: string, features: string) => opens.push(features),
+  } as unknown as Window;
+  layout = 'bar';
+  pip.open(view, 'pip');
+  pip.fit(view, null);
+  pip.remember(view);
+  pip.open(view, 'pip');
+  pip.fit(view, null);
+  layout = 'video';
+  pip.resetSize();
+  pip.open(view, 'pip');
+  pip.fit(view, null);
+  assert.match(opens[0], /left=824,top=824,width=600,height=60/);
+  assert.match(opens[1], /left=100,top=200,width=700,height=500/);
+  assert.match(opens[2], /left=100,top=460,width=380,height=240/);
+  assert.deepEqual(fits, [
+    [600, 60],
+    [700, 500],
+    [380, 240],
+  ]);
+  assert.equal(pipSingleRow(pipStartSize('bar')), true);
+  assert.equal(pipShowsMedia(pipStartSize('video').height), true);
+  assert.equal(pipShowsGrid(pipStartSize('video')), false);
 });

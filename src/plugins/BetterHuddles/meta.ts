@@ -70,6 +70,17 @@ export const settings = {
   showMuter: pin('Show who muted me'),
   autoRejoin: pin('Automatically rejoin at the 24-hour limit'),
   autoLeave: pin('Leave the huddle when my computer locks'),
+  pipLayout: {
+    type: 'select',
+    hidden: true,
+    label: 'Picture in picture layout',
+    default: 'card',
+    options: [
+      { value: 'card', label: 'Card' },
+      { value: 'bar', label: 'Bar' },
+      { value: 'video', label: 'Video' },
+    ],
+  },
   autoPip: pin('Show picture in picture when I switch away'),
   globalMute: pin('Mute and unmute while Slack is in the background'),
   muteSound: pin('Play a sound when I mute with the keyboard', true),

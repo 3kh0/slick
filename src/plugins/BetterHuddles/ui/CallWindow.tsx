@@ -183,7 +183,8 @@ function useLeaveShortcut(view: Window) {
  * into a small view of who's there (the full stage, once the window is big enough).
  */
 function PipWindow() {
-  const { call, conversationLabel, document: uiDocument, fitPip, rememberPip } = useHuddleUi();
+  const { call, conversationLabel, document: uiDocument, fitPip, rememberPip, useSettings } = useHuddleUi();
+  const { pipLayout } = useSettings();
   const state = useCallState();
   const view = uiDocument.defaultView!;
   const size = useViewSize(view);
@@ -205,7 +206,9 @@ function PipWindow() {
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
-  React.useLayoutEffect(() => fitPip(view, null), [view, fitPip]);
+  React.useLayoutEffect(() => {
+    if (!temporary.current) fitPip(view, null);
+  }, [view, fitPip, pipLayout]);
   React.useEffect(() => {
     const toggle = () => setDialogOpen(!!uiDocument.querySelector('dialog[open], .sbh-toolbar-picker:popover-open'));
     uiDocument.addEventListener('toggle', toggle, true);

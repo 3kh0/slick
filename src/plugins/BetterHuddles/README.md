@@ -12,13 +12,15 @@ A huddle shows in one of three places, and moves between them without reconnecti
 - **Popped out**: the full call in its own window, with a unified macOS header.
 - **Picture in picture**: the huddle card in its own small window. On desktop it has no title bar, floats above other apps and on every desktop, and stays out of Mission Control and the taskbar; in a browser it's an ordinary small window, since browsers can't keep one on top.
 
+In **Huddle settings → General → Picture in picture**, choose **Card**, **Bar** (controls beside the details), or **Video** (participant previews above the details).
+
 **Open huddles as** picks where a huddle starts: in the Slack window, minimized in the Slack window (straight into the sidebar card), in a new window (the default), or picture in picture. It's also in **Huddle settings**. The full call's top-right buttons move it: **Minimize to sidebar** (in Slack), **Picture in picture**, **Pop out** or **Move into Slack**, and **Full screen**; the next huddle opens where you last moved one. Closing the popped-out or picture-in-picture window never leaves the huddle: the call goes back into Slack as the sidebar card, without bringing Slack forward. An old **Picture in picture inside Slack** setting opens the picture-in-picture window instead.
 
 Inside Slack, the call fills Slack's content area, so the rail and top bar stay visible. While you're in a huddle, a **Huddle** tab sits at the top of Slack's rail, above Home: a green dot shows while someone is talking and a badge counts new chat replies. Clicking it, or pressing **Control-H** (Control on every platform, even macOS, where it otherwise deletes backwards in text fields), shows the call, or brings its popped-out or picture-in-picture window forward. Picking another rail tab, or jumping to another conversation, tucks the call away into the huddle card. The tab is never saved into Slack's rail order and can't be dragged.
 
 The huddle card shows who's talking, the conversation and a timer. It shows the speaker's camera while they're talking and keeps their photo during pauses. It appears in two places.
 
-- **Picture in picture** starts at 380 × 102 for each new huddle. Drag the card to move it, or resize from the edges to see more people. At 640 × 420 it shows the full grid. Slick remembers the position across huddles and the size until you leave.
+- **Picture in picture** starts in your chosen layout for each new huddle. Drag the card to move it, or resize from the edges to see more people. At 640 × 420 it shows the full grid. Slick remembers the position across huddles and the size until you leave.
 - **The bottom of Slack's channel sidebar** shows the card when you minimise or pop out the call. The card hides while picture in picture is open.
 
 On desktop, enable **Show picture in picture when I switch away** under **Huddle settings → General** to see a floating card when the huddle window loses focus. The card closes when you return. Your full huddle stays open where you left it.

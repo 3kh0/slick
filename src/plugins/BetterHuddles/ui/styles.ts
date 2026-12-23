@@ -1526,6 +1526,26 @@ export const CALL_WINDOW_CSS = `
 .sbh-settings-toggle input:checked::after{transform:translateX(14px)}
 .sbh-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .sbh-modes button{font-size:12px;padding:5px;flex-direction:column;text-align:center;line-height:1.25}
+.sbh-pip-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sbh-pip-modes button { justify-content: flex-end; height: 87px; }
+.sbh-pip-sample {
+  display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 5px;
+  width: min(74px, 85%); margin: auto; background: var(--sbh-panel-bg); border: 1px solid var(--sbh-panel-border);
+}
+.sbh-pip-sample--bar { width: min(126px, 90%); flex-direction: row; align-items: center; }
+.sbh-pip-sample-info { display: flex; gap: 4px; align-items: center; flex: 1; }
+.sbh-pip-sample-info::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: #62af92; }
+.sbh-pip-sample-info::after { content: ''; width: 48%; height: 2px; background: currentColor; box-shadow: 0 4px currentColor; opacity: .6; margin-bottom: 4px; }
+.sbh-pip-sample-controls { display: flex; gap: 2px; flex: 1; }
+.sbh-pip-sample-controls i { flex: 1; height: 7px; border-radius: 2px; background: var(--sbh-control-hover); }
+.sbh-pip-sample-controls i:last-child { background: var(--sbh-danger); }
+.sbh-pip-sample-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.sbh-pip-sample-grid i { height: 10px; border-radius: 2px; }
+.sbh-pip-sample-grid i:first-child { background: #62af92; }
+.sbh-pip-sample-grid i:nth-child(2) { background: #948ac0; }
+.sbh-pip-sample-grid i:nth-child(3) { background: #c98779; }
+.sbh-pip-sample-grid i:last-child { background: #658fb6; }
+.sbh-pip-sample--video .sbh-pip-sample-info { display: none; }
 .sbh-mode{width:100%;position:relative;border-radius:6px;aspect-ratio:1.55;background:linear-gradient(90deg,#80879966 24%,#80879924 24%);border:1px solid #8885}
 .sbh-mode span{display:grid;position:absolute;inset:12% 6% 10% 31%;padding:3px;background:var(--sbh-stage-bg);border-radius:4px;grid-template-columns:1fr 1fr;gap:2px}
 .sbh-mode--minimized span{inset:55% 52% 6% 6%}
@@ -1556,7 +1576,7 @@ export const CALL_WINDOW_CSS = `
  .sbh-editor .sbh-code{flex:none}
  .sbh-editor .sbh-effect-fields label:first-child{display:grid}
 }
-@container (max-width:360px){.sbh-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.sbh-settings nav svg{display:none}}
+@container (max-width:360px){.sbh-modes:not(.sbh-pip-modes){grid-template-columns:repeat(2,minmax(0,1fr))}.sbh-settings nav svg{display:none}}
 .sbh-settings-field { display: grid; gap: 4px; max-width: 260px; }
 .sbh-settings-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .sbh-settings-toggle input { margin: 3px 0 0; }
