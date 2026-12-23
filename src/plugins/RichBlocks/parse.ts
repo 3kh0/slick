@@ -1,5 +1,15 @@
 import { toMrkDwn, toPlain } from './mrkdwn.ts';
 
+export const OPTS = {
+  context: { nam: "context" },
+  collapse: { nam: "collapsible" },
+  card: { nam: "card" },
+  button: { nam: "button" },
+
+  client: { nam: "client-specific", power: true },
+  json: { nam: "custom JSON", power: true },
+}
+
 export const validNames = {
   context: [],
   collapse: ["subtitle", "contents"],
@@ -35,6 +45,9 @@ export const descriptions = {
 
   json: "Custom block JSON"
 }
+export const powerSubBlocks = [
+  "+whitelist"
+]
 export const groupable = ["card", "button"]
 
 
@@ -231,8 +244,7 @@ export function parseSendBlocks(blocks, fenceRe) {
 }
 
 
-export function getSuggestions(quill, fenceRe) {
-
+export function getSuggestions(quill, fenceRe, available, power) {
   const range = quill.getSelection();
   if (!range || range.length) return null;
   const [line, offset] = quill.getLine(range.index);
@@ -258,10 +270,15 @@ export function getSuggestions(quill, fenceRe) {
     else if (nam !== '&' && nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
   }
 
-  const allowed = ['',
-    ...(fenced !== null && groupable.includes(fenced)? ['&'] : []),
-    ...(fenced !== null? ['+'] : []),
-    ...(validNames[fenced] ?? []).map(k => '+'+k),
-    ...Object.keys(validNames)]
-  return { remove: m[1].length, items: allowed.filter(k => k.startsWith(sofar)) }
+  const allowed = fenced !== null && available.includes(fenced)
+  return { remove: m[1].length, items: [
+      '',
+      ...(allowed && groupable.includes(fenced)? ['&'] : []),
+      ...(fenced !== null? ['+'] : []),
+      ...(allowed? (validNames[fenced]??[]) : []).map(k => '+'+k),
+      ...Object.keys(validNames).filter(k => available.includes(k))
+    ].filter(k =>
+      k.startsWith(sofar) && (!powerSubBlocks.includes(k) || power)
+    )
+  }
 }

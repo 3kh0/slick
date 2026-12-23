@@ -2,7 +2,7 @@ import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
 import { toMrkDwn } from './mrkdwn.ts';
 import { unparse } from './unparse.ts';
-import { parseSendBlocks, getSuggestions } from './parse.ts';
+import { OPTS, parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
 import { POPUP_CSS, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
 
@@ -26,6 +26,11 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
   get fence() { return String(this.config.fence ?? "").trim() || ";;;"; }
   private getFenceRegex() { return new RegExp(`(?:\n|^)[ \t]*${RegExp.escape(this.fence)}[ \t]*(.*)(?:\n|$)`, 'i'); }
+
+  private getAvailableOpts() {
+    const adv = this.config.advanced
+    return Object.entries(OPTS).flatMap(([k, o]) => (!o.power || adv) && this.config['opt_'+k] ? [k] : [])
+  }
 
   start() {
     this.api.waitForExport<any>((e: any) => typeof e === "function" && e.name === "convertMrkdwnToDelta")
@@ -52,7 +57,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         if (!this.mrkdwnToDelta) return;
         const state = this.api.redux.getRawState();
         const parse = (text: string) => this.mrkdwnToDelta!(state, text).ops;
-        const ops = unparse(blocks, this.fence, parse, this.config.forceJsonUnparse);
+        const ops = unparse(blocks, this.fence, parse, this.config.advanced && this.config.forceJsonUnparse);
         if (!ops) return;
 
         let quill;
@@ -150,7 +155,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       if (!editor.contains(editor.ownerDocument.activeElement)) {
         popupHide(editor); return;
       }
-      popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex()));
+      if (this.config.showPopup)
+        popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex(), this.getAvailableOpts(), this.config.advanced));
     };
     const onChange = () => { this.refresh(editor); suggest(); };
     const onSel = (range) => (range ? suggest() : popupHide(editor));
