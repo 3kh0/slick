@@ -6,6 +6,14 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- MessageLogger can hide deletes and edits while Streamer Mode is on.
+
+### Fixed
+
+- MessageLogger keeps a deleted message at the top of its thread.
+
 ## Build 178
 
 ### New
