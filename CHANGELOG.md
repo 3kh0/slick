@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Nicknames lets you set a nickname by right-clicking someone's name or avatar.
+
 ## Build 179
 
 ### New
