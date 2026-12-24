@@ -16,7 +16,8 @@ function loadPicker(): Picker | undefined {
   if (major < 15 || (major === 15 && minor < 2)) return;
   const file = 'HuddleCapture.node';
   const bundled = path.resolve(path.dirname(app.getPath('exe')), '../Resources', file);
-  const source = existsSync(bundled) ? bundled : path.join(import.meta.dirname, file);
+  // Development builds put the plugin in dist/desktop/chunks and the addon one level up.
+  const source = existsSync(bundled) ? bundled : path.resolve(import.meta.dirname, '..', file);
   return createRequire(import.meta.url)(source) as Picker;
 }
 let request:
