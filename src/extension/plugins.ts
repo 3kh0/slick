@@ -35,6 +35,7 @@ export const SLACK_ACCESS_PLUGINS = ['InstalledApps'] as const satisfies readonl
 export const RENDERER_ONLY_ON_WEB = [
   'AccountSwitcher',
   'AdminBackend',
+  'BetterHuddles', // Only the desktop app can keep the huddle window on top.
   'ChatTabs', // Native close-tab keyboard shortcuts are desktop-only.
   'CustomAppIcon',
   'CustomFonts',

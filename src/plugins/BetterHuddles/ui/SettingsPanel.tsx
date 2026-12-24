@@ -15,8 +15,10 @@ interface SettingsPanelProps {
 export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanelProps) {
   const { useParticipantSide, setParticipantSide, useHideNonVideo, setHideNonVideo } = useHuddleUi();
   const { useToolbar, setToolbarOption } = useHuddleUi();
+  const { canStayOnTop, useAlwaysOnTop, setAlwaysOnTop } = useHuddleUi();
   const { compactControls, autoHideControls, pinned } = useToolbar();
   const participantSide = useParticipantSide();
+  const alwaysOnTop = useAlwaysOnTop();
   const hideNonVideo = useHideNonVideo();
   return (
     <aside
@@ -35,6 +37,18 @@ export function SettingsPanel({ hidden, onClose, onControlError }: SettingsPanel
           <Icon name="x" size={16} />
         </button>
       </div>
+      {canStayOnTop && (
+        <label className="sbh-settings-section">
+          <span>
+            <input
+              type="checkbox"
+              checked={alwaysOnTop}
+              onChange={(event) => setAlwaysOnTop(event.currentTarget.checked)}
+            />{' '}
+            Keep this window on top
+          </span>
+        </label>
+      )}
       <label className="sbh-settings-section">
         <span>Participants beside screen shares</span>
         <select

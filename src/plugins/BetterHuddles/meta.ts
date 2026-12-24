@@ -7,6 +7,8 @@ export const description =
 export const category: PluginCategory = 'sounds';
 export const defaultEnabled = false;
 
+export const HUDDLE_WINDOW_PREFIX = 'slick-huddle-';
+
 const pin = (label: string, visible = false) => ({
   type: 'boolean' as const,
   label,
@@ -45,6 +47,13 @@ export const settings = {
       { value: 'window', label: 'Floating inside Slack' },
       { value: 'minimized', label: 'Minimized inside Slack' },
     ],
+  },
+  alwaysOnTop: {
+    type: 'boolean',
+    label: 'Keep the huddle window on top',
+    description: 'Float the separate window above your other windows. Desktop app only.',
+    default: false,
+    when: { setting: 'layout', is: 'separate' },
   },
   skipPreview: {
     type: 'boolean',
