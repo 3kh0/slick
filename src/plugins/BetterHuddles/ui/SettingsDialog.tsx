@@ -226,8 +226,18 @@ function Shortcuts() {
             </option>
           ))}
         </select>
+        <span className="sbh-hint">Tap to toggle your mic. When muted, hold to talk and release to mute again.</span>
       </label>
-      {desktop && <Switch option="globalMute" hint="Only while connected to a huddle." />}
+      {desktop && (
+        <Switch
+          option="globalMute"
+          hint={
+            navigator.platform.startsWith('Mac')
+              ? 'Hold to talk in the background requires macOS 15.2 or later.'
+              : 'In the background, the shortcut only toggles your mic.'
+          }
+        />
+      )}
       {conflict && <p role="alert">This shortcut is unavailable outside Slack. Pick another combination.</p>}
     </>
   );

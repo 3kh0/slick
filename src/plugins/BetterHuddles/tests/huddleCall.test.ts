@@ -40,10 +40,12 @@ function setup({
   onTranscript,
   allowMute,
   onMutedBy,
+  onKeyboardMute,
   images = [],
 }: {
   allowMute?: (id: string) => boolean;
   onMutedBy?: (id: string) => void;
+  onKeyboardMute?: (muted: boolean) => void;
   images?: { id: string; url: string }[];
   autoRejoin?: () => boolean;
   onMeetingEnded?: () => void;
@@ -72,6 +74,7 @@ function setup({
     onMeetingEnded,
     allowMute,
     onMutedBy,
+    onKeyboardMute,
     preferences: {
       ...DEFAULT_PREFERENCES,
       effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
@@ -485,6 +488,84 @@ describe('huddleCall join', () => {
     assert.equal(harness.medias[0].stopped, 1);
     assert.equal(harness.call.state.get().status, 'idle');
     assert.equal(harness.posts.at(-1)?.method, 'rooms.leave');
+  });
+});
+
+describe('keyboard mute', () => {
+  it('opens the mic immediately, ignores repeats and mutes once on release', async () => {
+    const cues: boolean[] = [];
+    const { call, medias } = setup({ onKeyboardMute: (muted) => cues.push(muted) });
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    assert.equal(call.state.get().muted, false);
+    assert.deepEqual(cues, [false]);
+    call.pressMuteKey(250);
+    call.releaseMuteKey(300);
+    call.releaseMuteKey(400);
+    assert.equal(call.state.get().muted, true);
+    assert.deepEqual(cues, [false, true]);
+    assert.deepEqual(medias[0].muted, [true, false, true]);
+  });
+
+  it('keeps a tap toggled and never unmutes on release when the mic started live', async () => {
+    const { call } = setup();
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    call.releaseMuteKey(299);
+    assert.equal(call.state.get().muted, false);
+    call.pressMuteKey(310);
+    call.releaseMuteKey(1500);
+    assert.equal(call.state.get().muted, true);
+  });
+
+  it('mutes on interruption even before the hold threshold and respects subsequent manual changes', async () => {
+    const { call } = setup();
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    call.releaseMuteKey('cancel');
+    assert.equal(call.state.get().muted, true);
+    call.pressMuteKey(50);
+    call.toggleMute();
+    call.toggleMute();
+    call.releaseMuteKey(1000);
+    assert.equal(call.state.get().muted, false);
+  });
+
+  it('does not undo a remote mute or play a second sound', async () => {
+    const cues: boolean[] = [];
+    const { call, callbacks } = setup({ allowMute: () => true, onKeyboardMute: (muted) => cues.push(muted) });
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    callbacks().onParticipantsChanged([{ attendeeId: 'peer', userId: 'U222' }]);
+    callbacks().onPeerEvent?.({
+      attendeeId: 'peer',
+      userId: 'U222',
+      message: { kind: 'mute', target: call.state.get().localAttendeeId },
+    });
+    call.releaseMuteKey(500);
+    assert.equal(call.state.get().muted, true);
+    assert.deepEqual(cues, [false]);
+  });
+
+  it('stays silent when the mic is missing or the call has ended', async () => {
+    const { call } = setup({ micMissing: true, onKeyboardMute: () => assert.fail('unexpected sound') });
+    await call.join('C1');
+    call.pressMuteKey(0);
+    call.releaseMuteKey(500);
+    assert.equal(call.state.get().muted, true);
+    await call.leave();
+    call.pressMuteKey(600);
+    call.releaseMuteKey(1100);
+  });
+
+  it('never carries a temporary unmute into the next huddle at the 24-hour limit', async () => {
+    const { call, mediaOptions } = setup({ autoRejoin: () => true, restarts: [replacement] });
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    await call.roomEnded(ended);
+    assert.equal(mediaOptions().startMuted, true);
+    call.releaseMuteKey(500);
+    assert.equal(call.state.get().muted, true);
   });
 });
 

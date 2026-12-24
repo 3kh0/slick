@@ -47,6 +47,7 @@ import {
   isActiveCall,
   isHuddleShortcut,
   isMuteShortcut,
+  releasesMuteShortcut,
   layoutAfterLeaving,
   layoutForPlacement,
   placementForLayout,
@@ -366,6 +367,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       backgroundImages: this.backgrounds.images.get,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
       allowMute: (userId) => this.config.allowMute && this.canMute(userId),
+      onKeyboardMute: this.playMuteSound,
       onReaction: this.react,
       onMutedBy: (userId) => {
         const member = this.api.members.getCachedMember(userId);
@@ -403,13 +405,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       </div>
     ));
     this.recordTranscript(call);
-    window.addEventListener('keydown', this.muteKey, { capture: true, signal: this.api.signal });
+    this.unsubscribers.push(this.watchMuteKeys(window));
     if (this.api.loader === 'electron') {
       this.api.main.on('lock', () => {
+        call.releaseMuteKey('cancel');
         if (this.config.autoLeave && isActiveCall(call.state.get().status)) void call.leave();
       });
-      this.api.main.on('muteShortcut', () => {
-        if (this.shortcutKey) this.muteFromKey();
+      this.api.main.on('muteShortcut', (event) => {
+        const { key, phase, time } = event as { key: string; phase: string; time: number };
+        if (!this.shortcutKey || key !== this.shortcutKey) return;
+        if (phase === 'down' || phase === 'tap') call.pressMuteKey(time);
+        if (phase === 'up' || phase === 'tap') call.releaseMuteKey(time);
       });
     }
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
@@ -501,43 +507,70 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   private shortcutKey = '';
-  private registered = false;
+  private focusedWindow: Window | null = null;
   private shortcutConflict = createValueStore(false);
-  private lastMute = 0;
+  private playMuteSound = (muted: boolean) => {
+    if (muted ? this.config.muteSound : this.config.unmuteSound)
+      void this.api.redux.dispatchThunk(muted ? 'playSoundOnMicMute' : 'playSoundOnMicUnmute', {}).catch(() => {});
+  };
   private syncShortcut(connected: boolean) {
     if (this.api.loader !== 'electron') return;
-    const key = connected && this.config.globalMute ? this.config.muteShortcut : '';
+    if (!connected) this.shortcutConflict.set(false);
+    // Let the focused window receive real key-up events, even with the global shortcut enabled.
+    const key = connected && this.config.globalMute && !this.focusedWindow ? this.config.muteShortcut : '';
     if (this.shortcutKey === key) return;
     this.shortcutKey = key;
-    this.registered = false;
-    this.shortcutConflict.set(false);
     void this.api.main
       .call<boolean>('muteShortcut', key)
       .catch(() => false)
       .then((ok) => {
-        if (key && key === this.shortcutKey) {
-          this.registered = ok;
-          this.shortcutConflict.set(!ok);
-        }
+        if (key && key === this.shortcutKey) this.shortcutConflict.set(!ok);
       });
   }
-  private muteFromKey() {
-    if (this.call?.state.get().status !== 'connected' || Date.now() - this.lastMute < 300) return;
-    this.lastMute = Date.now();
-    const before = this.call.state.get().muted;
-    this.call.toggleMute();
-    const { muted } = this.call.state.get();
-    if (muted === before || !(muted ? this.config.muteSound : this.config.unmuteSound)) return;
-    void this.api.redux.dispatchThunk(muted ? 'playSoundOnMicMute' : 'playSoundOnMicUnmute', {}).catch(() => {});
+  private watchMuteKeys(target: Window) {
+    const mac = navigator.platform.startsWith('Mac');
+    const down = (event: KeyboardEvent) => {
+      if (!event.shiftKey || this.call?.state.get().status !== 'connected') return;
+      if (!isMuteShortcut(event, this.config.muteShortcut, mac)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      if (this.focusedWindow !== target) focus();
+      this.call.pressMuteKey(event.timeStamp);
+    };
+    const up = (event: KeyboardEvent) => {
+      if (this.focusedWindow === target && releasesMuteShortcut(event, this.config.muteShortcut, mac))
+        this.call?.releaseMuteKey(event.timeStamp);
+    };
+    const focus = () => {
+      if (this.focusedWindow !== target) this.call?.releaseMuteKey('cancel');
+      this.focusedWindow = target;
+      this.syncShortcut(this.call?.state.get().status === 'connected');
+    };
+    const blur = () => {
+      if (this.focusedWindow !== target) return;
+      this.call?.releaseMuteKey('cancel');
+      this.focusedWindow = null;
+      this.syncShortcut(this.call?.state.get().status === 'connected');
+    };
+    target.addEventListener('keydown', down, true);
+    target.addEventListener('keyup', up, true);
+    target.addEventListener('focus', focus);
+    target.addEventListener('blur', blur);
+    if (target.document.hasFocus()) focus();
+    return () => {
+      target.removeEventListener('keydown', down, true);
+      target.removeEventListener('keyup', up, true);
+      target.removeEventListener('focus', focus);
+      target.removeEventListener('blur', blur);
+      blur();
+    };
   }
-  private muteKey = (e: KeyboardEvent) => {
-    if (!e.shiftKey || this.call?.state.get().status !== 'connected') return;
-    if (!isMuteShortcut(e, this.config.muteShortcut, navigator.platform.startsWith('Mac'))) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (!e.repeat && !this.registered) this.muteFromKey();
-  };
   onSettingsChange(changed: string[]) {
+    if (changed.includes('muteShortcut') || changed.includes('globalMute')) {
+      this.call?.releaseMuteKey('cancel');
+      this.shortcutConflict.set(false);
+    }
     if (changed.includes('pipLayout') || (changed.includes('pipHoverControls') && this.config.pipLayout === 'card'))
       this.pipWindow.resetSize();
     if (changed.includes('autoPip')) this.syncAutoPip();
@@ -566,6 +599,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   async stop() {
     this.notify('');
     this.clearReactions();
+    this.call?.releaseMuteKey('cancel');
+    this.focusedWindow = null;
     this.syncShortcut(false);
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers = [];
@@ -1076,7 +1111,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             ),
       mount: (doc, surface, automatic) => {
         const detached = surface !== 'slack';
-        if (detached) doc.defaultView?.addEventListener('keydown', this.muteKey, true);
+        const stopKeys = detached && doc.defaultView ? this.watchMuteKeys(doc.defaultView) : undefined;
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const host = doc.createElement('div');
         host.className = 'sbh-host';
@@ -1095,7 +1130,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           </Provider>,
         );
         return () => {
-          if (detached) doc.defaultView?.removeEventListener('keydown', this.muteKey, true);
+          stopKeys?.();
           restore();
           root.unmount();
           host.remove();

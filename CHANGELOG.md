@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
 - BetterHuddles lets you start picture in picture as a card, a bar or a video preview.
 - BetterHuddles lets you draw together on shared screens when the presenter allows it.
 - BetterHuddles can share audio from the selected app or your whole screen without replaying the huddle on macOS 15.2 and later.

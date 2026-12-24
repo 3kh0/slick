@@ -62,6 +62,12 @@ export function isMuteShortcut(e: ShortcutEvent, key: string, mac: boolean) {
     e.code === (key.endsWith('Space') ? 'Space' : 'KeyM')
   );
 }
+
+export function releasesMuteShortcut(e: ShortcutEvent, key: string, mac: boolean) {
+  const modifier = key === 'Alt+Shift+M' ? 'Alt' : mac ? 'Meta' : 'Control';
+  return e.code === (key.endsWith('Space') ? 'Space' : 'KeyM') || e.key === 'Shift' || e.key === modifier;
+}
+
 interface ShortcutEvent {
   key: string;
   code: string;

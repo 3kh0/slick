@@ -5,6 +5,7 @@ import { settings } from '../../meta.ts';
 import {
   isHuddleShortcut,
   isMuteShortcut,
+  releasesMuteShortcut,
   isLeaveShortcut,
   isSidebarShortcut,
   layoutAfterLeaving,
@@ -143,6 +144,26 @@ it('matches the chosen mute shortcut without consuming other modifier combinatio
   assert.equal(isMuteShortcut({ ...key, code: 'KeyM' }, 'CommandOrControl+Shift+M', true), true);
   assert.equal(isMuteShortcut({ ...key, code: 'KeyM', altKey: true, metaKey: false }, 'Alt+Shift+M', true), true);
 });
+it('ends a hold on the main key or either required modifier, in any release order', () => {
+  const released = (key: string, code: string) => ({
+    key,
+    code,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    ctrlKey: false,
+  });
+  const shortcut = settings.muteShortcut.default;
+  assert.ok(releasesMuteShortcut(released(' ', 'Space'), shortcut, true));
+  assert.ok(releasesMuteShortcut(released('Shift', 'ShiftRight'), shortcut, false));
+  assert.ok(releasesMuteShortcut(released('Meta', 'MetaLeft'), shortcut, true));
+  assert.ok(releasesMuteShortcut(released('Control', 'ControlLeft'), shortcut, false));
+  assert.ok(releasesMuteShortcut(released('Alt', 'AltRight'), 'Alt+Shift+M', true));
+  assert.ok(releasesMuteShortcut(released('µ', 'KeyM'), 'Alt+Shift+M', true));
+  assert.equal(releasesMuteShortcut(released('m', 'KeyM'), shortcut, true), false);
+  assert.equal(releasesMuteShortcut(released('Alt', 'AltLeft'), shortcut, true), false);
+});
+
 describe('isSidebarShortcut', () => {
   const key = (change: Partial<Parameters<typeof isSidebarShortcut>[0]> = {}) => ({
     key: '.',

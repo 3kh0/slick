@@ -1,4 +1,4 @@
-import { captureRpc, stopCapture, sharingBounds } from './macCapture.ts';
+import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
@@ -58,9 +58,10 @@ async function saveNewFile(folder: string, name: string, text: string): Promise<
   throw new Error('Too many transcripts with that name in Downloads.');
 }
 
-let shortcut: { owner: Electron.WebContents; key: string } | undefined;
+let shortcut: { owner: Electron.WebContents; key: string; releaseTimer?: ReturnType<typeof setInterval> } | undefined;
 function releaseShortcut() {
   if (!shortcut) return;
+  clearInterval(shortcut.releaseTimer);
   globalShortcut.unregister(shortcut.key);
   shortcut.owner.off('destroyed', releaseShortcut);
   shortcut.owner.off('did-start-navigation', onNavigate);
@@ -168,8 +169,36 @@ export default {
       releaseShortcut();
       if (!key) return true;
       if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
-      if (globalShortcut.isRegistered(key) || !globalShortcut.register(key, () => ctx.emitTo(sender, 'muteShortcut')))
-        return false;
+      if (globalShortcut.isRegistered(key)) return false;
+      let held: (() => boolean) | undefined;
+      try {
+        const native = loadHuddleNative();
+        if (native?.muteShortcutHeld)
+          held = () => native.muteShortcutHeld(key.endsWith('Space'), key.startsWith('Alt'));
+      } catch {
+        // Older desktop builds only support a global toggle.
+      }
+      let lastTap = -Infinity;
+      const emit = (phase: 'down' | 'up' | 'tap') =>
+        ctx.emitTo(sender, 'muteShortcut', { key, phase, time: performance.now() });
+      const pressed = () => {
+        const active = shortcut;
+        if (!active || active.releaseTimer) return;
+        if (!held?.()) {
+          const now = performance.now();
+          if (now - lastTap >= 300) emit('tap');
+          lastTap = now;
+          return;
+        }
+        emit('down');
+        active.releaseTimer = setInterval(() => {
+          if (held()) return;
+          clearInterval(active.releaseTimer);
+          active.releaseTimer = undefined;
+          emit('up');
+        }, 20);
+      };
+      if (!globalShortcut.register(key, pressed)) return false;
       shortcut = { owner: sender, key };
       sender.once('destroyed', releaseShortcut);
       sender.on('did-start-navigation', onNavigate);

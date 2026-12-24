@@ -217,6 +217,7 @@ export interface HuddleCallDeps {
   capture?: import('./media/shareAudio.ts').Capture;
   allowMute?: (userId: string) => boolean;
   onMutedBy?: (userId: string) => void;
+  onKeyboardMute?: (muted: boolean) => void;
   onReaction?: (userId: string, reaction: Reaction) => void;
   onTranscript?: (roomId: string, result: TranscriptResult) => void;
 }
@@ -242,6 +243,7 @@ const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?
 
 // About 40 seconds of ping, one reading a second.
 const MAX_PING_SAMPLES = 40;
+const MUTE_HOLD_MS = 300;
 
 export function createHuddleCall({
   teams,
@@ -258,6 +260,7 @@ export function createHuddleCall({
   capture,
   allowMute = () => false,
   onMutedBy,
+  onKeyboardMute,
   onReaction,
   onTranscript = () => {},
 }: HuddleCallDeps) {
@@ -266,6 +269,7 @@ export function createHuddleCall({
   // Out of `state`: a new reading every second would re-render everything that reads the call.
   const pings = createValueStore<PingSample[]>([]);
   let media: MediaSession | null = null;
+  let mutePress: { started: number; unmuted: boolean } | null = null;
   const annotations = createAnnotations(state, (message) => media?.sendPeer?.(message));
   let joinedRoom: JoinedRoom | null = null;
   // The room whose transcription you asked Slack for and haven't released yet.
@@ -434,7 +438,8 @@ export function createHuddleCall({
   function handleEnd(room: JoinedRoom, end?: NonNullable<ReturnType<typeof endedRoom>>) {
     if (!pendingEnd) {
       const { muted, cameraOn, multiDevice, audioOnly } = state.get();
-      const resume = { muted, cameraOn: cameraOn && !audioOnly, multiDevice };
+      const resume = { muted: muted || !!mutePress?.unmuted, cameraOn: cameraOn && !audioOnly, multiDevice };
+      mutePress = null;
       attempt++;
       const session = media;
       media = null;
@@ -486,6 +491,7 @@ export function createHuddleCall({
     const busy = !restart && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
     if (busy) await leave();
+    mutePress = null;
     const thisAttempt = ++attempt;
     // Each attempt gets a fresh log, so what you copy is about this call.
     if (!restart) log.clear();
@@ -615,6 +621,7 @@ export function createHuddleCall({
   /** Hangs up. `keepalive` is for page unload, so rooms.leave still reaches Slack. */
   async function leave({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     const room = joinedRoom;
+    mutePress = null;
     clearPendingEnd();
     attempt++;
     const session = media;
@@ -649,8 +656,26 @@ export function createHuddleCall({
   function toggleMute(): void {
     const current = state.get();
     if (current.status !== 'connected' || current.micHint || !media) return;
+    mutePress = null;
     media.setMuted(!current.muted);
     state.set({ ...current, muted: !current.muted });
+  }
+
+  function pressMuteKey(started: number) {
+    if (mutePress) return;
+    const { muted } = state.get();
+    toggleMute();
+    if (state.get().muted === muted) return;
+    mutePress = { started, unmuted: muted };
+    onKeyboardMute?.(!muted);
+  }
+
+  function releaseMuteKey(ended: number | 'cancel') {
+    const press = mutePress;
+    mutePress = null;
+    if (!press?.unmuted || state.get().muted || (ended !== 'cancel' && ended - press.started < MUTE_HOLD_MS)) return;
+    toggleMute();
+    if (state.get().muted) onKeyboardMute?.(true);
   }
 
   /** Camera / screen share on↔off. Throws a user-readable error (permission denied, picker cancelled…). */
@@ -818,6 +843,8 @@ export function createHuddleCall({
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
+    pressMuteKey,
+    releaseMuteKey,
     togglePin(attendeeId: string) {
       const s = state.get();
       if (s.status !== 'connected' || !attendeeId) return;

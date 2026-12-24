@@ -4,13 +4,14 @@ import path from 'node:path';
 import { app } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 
-interface Picker {
+interface HuddleNative {
+  muteShortcutHeld(space: boolean, option: boolean): boolean;
   watch(): void;
   source(): ['window' | 'screen', number, number, number, number] | undefined;
   start(send: (bytes: Uint8Array) => void, audioServicePid?: number): number | undefined;
   end(): void;
 }
-function loadPicker(): Picker | undefined {
+export function loadHuddleNative(): HuddleNative | undefined {
   if (process.platform !== 'darwin') return;
   const [major, minor] = process.getSystemVersion().split('.').map(Number);
   if (major < 15 || (major === 15 && minor < 2)) return;
@@ -18,13 +19,13 @@ function loadPicker(): Picker | undefined {
   const bundled = path.resolve(path.dirname(app.getPath('exe')), '../Resources', file);
   // Development builds put the plugin in dist/desktop/chunks and the addon one level up.
   const source = existsSync(bundled) ? bundled : path.resolve(import.meta.dirname, '..', file);
-  return createRequire(import.meta.url)(source) as Picker;
+  return createRequire(import.meta.url)(source) as HuddleNative;
 }
 let request:
   | {
       owner: Electron.WebContents;
       key: string;
-      picker: Picker;
+      picker: HuddleNative;
       timer: ReturnType<typeof setTimeout>;
       selected: boolean;
     }
@@ -53,7 +54,7 @@ function navigated(_event: Electron.Event, _url: string, inPlace: boolean, main:
 export const captureRpc: NonNullable<SlickMainPlugin['rpc']> = {
   watchShare(_ctx, [key], sender) {
     if (request || typeof key !== 'string' || key.length > 64) return false;
-    const picker = loadPicker();
+    const picker = loadHuddleNative();
     if (!picker) return false;
     picker.watch();
     request = { owner: sender, key, picker, timer: setTimeout(stopCapture, 120000), selected: false };

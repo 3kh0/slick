@@ -1,6 +1,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
+#import <Carbon/Carbon.h>
 #include <node_api.h>
 #include <unistd.h>
 
@@ -220,13 +221,29 @@ static napi_value start(napi_env env, napi_callback_info info) {
     }
     return rate;
 }
+// Electron reports a global shortcut press, but never its release.
+static napi_value muteShortcutHeld(napi_env env, napi_callback_info info) {
+    napi_value args[2], result;
+    size_t count = 2;
+    bool space, option;
+    napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    if (count != 2 || napi_get_value_bool(env, args[0], &space) != napi_ok ||
+        napi_get_value_bool(env, args[1], &option) != napi_ok) return NULL;
+    CGEventSourceStateID source = kCGEventSourceStateCombinedSessionState;
+    CGEventFlags required = kCGEventFlagMaskShift | (option ? kCGEventFlagMaskAlternate : kCGEventFlagMaskCommand);
+    bool down = (CGEventSourceFlagsState(source) & required) == required &&
+        CGEventSourceKeyState(source, space ? kVK_Space : kVK_ANSI_M);
+    napi_get_boolean(env, down, &result);
+    return result;
+}
 NAPI_MODULE_INIT() {
     napi_property_descriptor methods[] = {
         {.utf8name="watch", .method=watch},
         {.utf8name="source", .method=source},
         {.utf8name="start", .method=start},
-        {.utf8name="end", .method=end}
+        {.utf8name="end", .method=end},
+        {.utf8name="muteShortcutHeld", .method=muteShortcutHeld}
     };
-    napi_define_properties(env, exports, 4, methods);
+    napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;
 }
