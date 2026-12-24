@@ -32,7 +32,7 @@ async function registry(options: RendererRegistryOptions = {}) {
     format: 'iife',
     target: 'es2022',
     plugins: [rendererRegistryPlugin(options), slickSharedAlias],
-    loader: { '.gif': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl' },
+    loader: { '.gif': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl' },
     define: { process: 'undefined' },
     metafile: true,
   });
