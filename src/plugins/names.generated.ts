@@ -3,6 +3,7 @@ export const PLUGINS = [
   'AccountSwitcher',
   'AdminBackend',
   'AnonymiseFileNames',
+  'AntiZalgo',
   'Australian',
   'bChannel',
   'BetterBlock',
