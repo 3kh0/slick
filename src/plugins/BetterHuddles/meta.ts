@@ -144,6 +144,7 @@ export const settings = {
       { value: 'off', label: 'Off' },
     ],
   },
+  alwaysOnTop: pin('Keep the huddle window on top'),
   skipPreview: {
     hidden: true,
     type: 'boolean',

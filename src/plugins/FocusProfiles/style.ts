@@ -17,6 +17,68 @@ export const css = `
 }
 .slick-focus-menu__shortcut { display: inline-flex; align-items: center; gap: 8px; }
 
+.slick-focus-start {
+  --focus-selected: var(--dt_color-theme-base-hgl-1, var(--dt_color-content-hgl-1));
+  --focus-navigation: var(--dt_color-theme-base-inv-pry, var(--dt_color-base-pry));
+  --focus-accent: color-mix(in srgb, var(--focus-selected) 65%, var(--dt_color-content-pry));
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  box-sizing: border-box; padding: 0; margin: 0; border: 0; overflow: hidden;
+  font-family: inherit; color: var(--dt_color-content-pry);
+  background:
+    radial-gradient(ellipse 65% 60% at 50% 0, color-mix(in srgb, var(--focus-selected) 10%, transparent), transparent),
+    color-mix(in srgb, var(--focus-navigation) 12%, var(--dt_color-base-pry));
+  text-align: center; white-space: normal; -webkit-app-region: no-drag;
+}
+.slick-focus-start[open] { display: grid; place-items: center; }
+.slick-focus-start::backdrop { background: var(--dt_color-base-pry); }
+.slick-focus-start__content {
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+  width: min(480px, 94vw); max-height: 86dvh; margin-bottom: 4vh;
+}
+.slick-focus-start h1 {
+  font-size: clamp(24px, 4vw, 32px); font-weight: 900; line-height: 1.2; letter-spacing: -.025em;
+  color: inherit; margin: 0;
+}
+.slick-focus-start__profiles {
+  display: flex; flex-direction: column; gap: 10px; padding: 8px; align-self: stretch;
+  overflow-y: auto; overscroll-behavior: contain;
+  mask-image: linear-gradient(transparent, black 8px, black calc(100% - 8px), transparent);
+}
+.slick-focus-start button {
+  display: flex; align-items: center; gap: 16px; border-radius: 16px; cursor: pointer;
+  color: inherit; line-height: 1.4; font-family: inherit; box-shadow: none;
+  transition: background-color .15s, border-color .15s;
+}
+.slick-focus-start__profile {
+  flex: none; padding: 18px 20px; border: 1px solid var(--dt_color-otl-ter);
+  background: color-mix(in srgb, var(--focus-selected) 4%, var(--dt_color-base-ter));
+  text-align: left; font-size: 14px; overflow-wrap: anywhere;
+}
+.slick-focus-start__profile strong { display: block; font-size: 18px; margin-bottom: 2px; }
+.slick-focus-start__profile strong + span { color: var(--dt_color-content-sec); }
+.slick-focus-start__profile .slick-focus-emoji {
+  width: 48px; height: 48px; border-radius: 13px; background: color-mix(in srgb, var(--focus-selected) 14%, transparent);
+}
+.slick-focus-start__profile .c-emoji, .slick-focus-start__profile img { width: 27px !important; height: 27px !important; }
+.slick-focus-start kbd {
+  flex: none; margin-left: auto; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--dt_color-otl-ter);
+  background: var(--dt_color-base-pry); color: var(--dt_color-content-sec); font: 600 13px/20px system-ui, sans-serif;
+}
+.slick-focus-start .slick-focus-start__skip {
+  flex: none; gap: 10px; margin-top: -8px; padding: 10px 16px; border: 0; background: transparent; color: var(--dt_color-content-sec);
+  font-size: 15px; font-weight: 700;
+}
+.slick-focus-start button:hover { border-color: var(--focus-accent); color: inherit; }
+.slick-focus-start button:focus-visible { outline: 2px solid var(--focus-accent); outline-offset: -2px; }
+.slick-focus-start__profile:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--focus-selected) 10%, var(--dt_color-base-ter));
+}
+.slick-focus-start__profile:is(:hover, :focus-visible) kbd { border-color: transparent; color: var(--focus-accent); }
+@media (max-height: 560px) {
+  .slick-focus-start__content { gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .slick-focus-start button { transition: none; } }
+
 .slick-focus-subheader { display: contents; }
 .slick-focus-subheader--hidden .p-composer_page__destination_actions { display: none; }
 

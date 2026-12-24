@@ -133,6 +133,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
+      {desktop && <Switch option="alwaysOnTop" hint="Keep popped-out huddles above other apps." />}
       <Switch
         option="skipPreview"
         invert

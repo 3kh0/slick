@@ -129,6 +129,8 @@ For exact signatures, start with [`SlickAPI` in pluginManager.ts](../app/pluginM
 
 `start()` runs when the plugin is enabled. Disabling it calls `stop()`, then disposes its API scope. A normal setting change stops the current instance and starts a new one. API discovery, `start()`, `stop()`, and `onSettingsChange()` each have a five-second timeout.
 
+`this.api.isStartup` is true for instances started during the initial page load. Later starts, including workspace switches and plugin restarts, get false.
+
 Keep `start()` fast. Register your hooks immediately; kick off slow work separately, handle rejected promises, and check `this.api.signal.aborted` after awaits before applying results. A timeout doesn't magically cancel your promise. The scope signal aborts **after `stop()` finishes or times out**, so don't make `stop()` wait for that signal.
 
 Slick automatically removes registrations made through these scoped APIs:

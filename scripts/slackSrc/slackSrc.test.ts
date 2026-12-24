@@ -115,6 +115,16 @@ test('a component Slack renamed counts as present under its new name', () => {
   );
 });
 
+test('a connected component is checked by the name it wraps', () => {
+  const { refs, unresolved } = scanReferences("waitForComponent<any>('Connect(EmojiMenuTrigger)');", 'x.ts');
+  assert.deepEqual(unresolved, []);
+  assert.deepEqual(missingReferences(refs, ['T.displayName = "BaseEmojiMenuTrigger"']), []);
+  assert.deepEqual(
+    missingReferences(refs, ['T.displayName = "BaseHuddleEmojiMenuTrigger"']).map((r) => r.name),
+    ['EmojiMenuTrigger'],
+  );
+});
+
 test('module file names never collide by case', () => {
   assert.notEqual(moduleFileName('abC').toLowerCase(), moduleFileName('ABc').toLowerCase());
   assert.equal(moduleFileName('Leo/'), ',leo%2f.js');

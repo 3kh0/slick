@@ -8,6 +8,12 @@ export const category: PluginCategory = 'app';
 export const defaultEnabled = false;
 
 export const settings = {
+  showOnStartup: {
+    type: 'boolean',
+    label: 'Show profiles on startup',
+    description: 'Choose a focus profile or continue without one when Slack opens.',
+    default: false,
+  },
   shortcut: {
     type: 'boolean',
     label: 'Keyboard shortcut',

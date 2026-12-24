@@ -14,6 +14,13 @@ export const settings = {
       'Cache accessible images while messages are visible and keep previews after deletion. Up to 3 previews per message and 128 deleted messages; large images are resized.',
     default: true,
   },
+  hideWhileStreaming: {
+    type: 'boolean',
+    label: 'Hide in streamer mode',
+    description:
+      'While Streamer Mode is on, hide logged deletes and edits so Message Logger looks off. Logging continues.',
+    default: false,
+  },
   retentionDays: {
     type: 'number',
     label: 'Keep history for (days)',

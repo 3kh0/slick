@@ -16,6 +16,11 @@ import {
 
 const floating = new WeakSet<Electron.BrowserWindow>();
 
+function applyOnTop(window: Electron.BrowserWindow, onTop: boolean) {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+  if (isPopoutFrameName(window.webContents.mainFrame.name)) window.setAlwaysOnTop(onTop);
+}
+
 function findCallWindow(sender: Electron.WebContents, frameName: string): Electron.BrowserWindow | undefined {
   const page = sender.mainFrame;
   return BrowserWindow.getAllWindows().find((window) => {
@@ -67,9 +72,17 @@ function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main
 
 export default {
   ready(ctx) {
+    let onTop = ctx.settings.alwaysOnTop === true;
+    const unsubscribe = ctx.onSettingsChange((settings) => {
+      const next = settings.alwaysOnTop === true;
+      if (next === onTop) return;
+      onTop = next;
+      for (const window of BrowserWindow.getAllWindows()) applyOnTop(window, onTop);
+    });
     const lock = () => ctx.emit('lock');
     powerMonitor.on('lock-screen', lock);
     return () => {
+      unsubscribe();
       stopCapture();
       powerMonitor.off('lock-screen', lock);
       releaseShortcut();
@@ -77,6 +90,9 @@ export default {
   },
   id,
   capabilities: ['media'],
+  window(ctx, window) {
+    applyOnTop(window, ctx.settings.alwaysOnTop === true);
+  },
   /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
   popup(_ctx, { frameName }) {
     if (frameName.startsWith(INK_FRAME_PREFIX))

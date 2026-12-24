@@ -174,11 +174,14 @@ test('workspace changes dispose resources, restart once and preserve the global 
   assert.equal(f.context.registrations, 1);
   assert.equal(f.starts.length, 1);
   const old = f.starts[0];
+  assert.equal(old.api.isStartup, true);
+  f.manager.ready = true;
   f.navigate('T2');
   assert.equal(old.api.signal.aborted, true);
   assert.equal(old.api.isActive(), false);
   await f.manager.reconcile();
   assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[1].api.isStartup, false);
   assert.equal(f.stops.length, 1);
   assert.equal(f.context.registrations, 1);
   f.navigate('T3');

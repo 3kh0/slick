@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { RENAMED_COMPONENTS } from '../../src/app/slack/renamedComponents.ts';
+import { CONNECTED, RENAMED_COMPONENTS } from '../../src/app/slack/renamedComponents.ts';
 
 export type Reference = { kind: 'component' | 'thunk'; name: string; file: string; line: number };
 
@@ -50,12 +50,12 @@ export function scanReferences(source: string, file: string): Scan {
     const arg = /^\s*\(\s*/.exec(source.slice(at));
     if (!arg) continue;
     const rest = source.slice(at + arg[0].length);
-    const literal = /^(['"\x60])([A-Za-z_$][\w$]*)\1/.exec(rest);
+    const literal = /^(['"\x60])([A-Za-z_$][\w$]*|Connect\([A-Za-z_$][\w$]*\))\1/.exec(rest);
     const variable = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(rest);
     const matcher = /^\{[^}]*?\bdisplayName\s*:\s*['"]([A-Za-z_$][\w$]*)['"]/.exec(rest);
     const ternary = /^[^,()]*\?\s*(['"][\w$]+['"]\s*:\s*['"][\w$]+['"])/.exec(rest);
     const names = literal
-      ? [literal[2]]
+      ? [literal[2].replace(CONNECTED, '$1')]
       : rest.startsWith('[')
         ? arrayNames(source, rest)
         : matcher

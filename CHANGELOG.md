@@ -52,6 +52,23 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
 
+## Build 179
+
+### New
+
+- AntiZalgo stops zalgo text in messages and profiles from covering the screen.
+- MessageLogger can hide deletes and edits while Streamer Mode is on.
+- FocusProfiles can now ask you to choose a profile or continue without one when Slack opens.
+- BetterHuddles can keep the huddle window on top of your other windows.
+
+### Fixed
+
+- The `Sign In with cookies` button on the sign-in screen now opens its window.
+- MessageLogger keeps a deleted message at the top of its thread.
+- InstalledApps shows who authorized an app and which channels it's in again.
+- FocusProfiles lets you pick icons for your profiles again.
+- Changing several settings quickly no longer loses one of them.
+
 ## Build 178
 
 ### New
