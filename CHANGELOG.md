@@ -16,6 +16,9 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - The `Sign In with cookies` button on the sign-in screen now opens its window.
 - MessageLogger keeps a deleted message at the top of its thread.
+- InstalledApps shows who authorized an app and which channels it's in again.
+- FocusProfiles lets you pick icons for your profiles again.
+- Changing several settings quickly no longer loses one of them.
 
 ## Build 178
 

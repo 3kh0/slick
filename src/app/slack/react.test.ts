@@ -350,3 +350,13 @@ test('renamed Slack components still match their old name, memoized or not', () 
   remove();
   assert.equal(core.jsx(MenuFromTemplateInner, {}).type, MenuFromTemplateInner);
 });
+
+test('a renamed component wrapped by connect still matches its old name', () => {
+  const { react } = fixture();
+  const connected = { $$typeof: Symbol.for('react.memo'), displayName: 'Connect(BaseEmojiMenuTrigger)' };
+  const named = Object.assign(() => null, { displayName: connected.displayName });
+  assert.equal(react.getComponentName({ ...connected, type: named }), 'Connect(EmojiMenuTrigger)');
+  assert.equal(react.getComponentName(named), 'Connect(EmojiMenuTrigger)');
+  const other = Object.assign(() => null, { displayName: 'Connect(BaseModalContainer)' });
+  assert.equal(react.getComponentName(other), 'Connect(BaseModalContainer)');
+});

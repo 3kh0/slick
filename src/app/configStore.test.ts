@@ -195,3 +195,29 @@ test('workspace selections persist independently of plugin schemas and toggles',
   assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T2'), true);
   assert.equal(await config.setPluginWorkspaces('Snappy', ['T1']), false);
 });
+
+test('an echo of the previous write does not drop the write in flight', async () => {
+  let stored = '{}';
+  let echo: (text: string) => void = () => {};
+  const bridge = {
+    readSettings: async () => stored,
+    readUserCss: async () => '',
+    writeSettings: async (text: string) => {
+      const previous = stored;
+      await Promise.resolve();
+      echo(previous);
+      stored = text;
+      return true;
+    },
+    onSettingsChange: (cb: (text: string) => void) => {
+      echo = cb;
+      return () => {};
+    },
+    onUserCssChange: () => () => {},
+  } as unknown as SlickBridge;
+  const config = new ConfigStore(bridge);
+  await config.init();
+  const ids = ['HumanCount', 'Censorship', 'QuickJoin', 'NoTrack'];
+  for (const id of ids) await config.setPluginEnabled(id, true);
+  assert.deepEqual(Object.keys(JSON.parse(stored).plugins), ids);
+});
