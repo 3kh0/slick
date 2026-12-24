@@ -41,6 +41,9 @@ export interface HuddleUiServices {
   /** The "shrink people without video" setting, live (a hook). */
   useParticipantSide: () => 'left' | 'right';
   setParticipantSide: (side: 'left' | 'right') => void;
+  canStayOnTop: boolean;
+  useAlwaysOnTop: () => boolean;
+  setAlwaysOnTop: (onTop: boolean) => void;
   useToolbar: () => { compactControls: boolean; autoHideControls: boolean; pinned: ToolbarButton[] };
   setToolbarOption: (key: 'compactControls' | 'autoHideControls' | ToolbarButton, value: boolean) => void;
   useCompactNoVideo: () => boolean;

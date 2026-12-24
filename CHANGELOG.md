@@ -11,6 +11,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - AntiZalgo stops zalgo text in messages and profiles from covering the screen.
 - MessageLogger can hide deletes and edits while Streamer Mode is on.
 - FocusProfiles can now ask you to choose a profile or continue without one when Slack opens.
+- BetterHuddles can keep the huddle window on top of your other windows.
 
 ### Fixed
 
