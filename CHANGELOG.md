@@ -6,6 +6,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 179
+
 ### New
 
 - AntiZalgo stops zalgo text in messages and profiles from covering the screen.
