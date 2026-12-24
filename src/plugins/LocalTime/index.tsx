@@ -1,10 +1,10 @@
 // Profiles get their own line rather than Slack's LocalTime, which Slack hides while someone is OOO.
 
 import { SlickPlugin } from '$slick';
-import { localTime, otherLocalTime } from './format.ts';
+import { localTime, messageTime, otherLocalTime } from './format.ts';
 import * as meta from './meta.ts';
 
-type Message = { user?: string; bot_id?: string };
+type Message = { user?: string; bot_id?: string; ts?: string };
 type BroadcastPreambleProps = { msg?: Message; children?: React.ReactNode };
 type ThreadHeaderProps = {
   msg?: Message;
@@ -57,15 +57,13 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
 
   private readonly Surfaces = React.createContext<Surface | undefined>(undefined);
 
-  private readonly Clock = ({ userId, className }: { userId: string; className: string }) => {
+  // A message's time is fixed when it's sent, so this doesn't tick.
+  private readonly SentClock = ({ userId, ts, className }: { userId: string; ts: string; className: string }) => {
     const member = this.api.members.useMember(userId);
     const viewer = this.api.members.useMember(this.api.members.getCurrentMemberId() ?? '');
-    const now = React.useSyncExternalStore(
-      subscribe,
-      () => Math.floor(Date.now() / 60_000),
-      () => 0,
-    );
-    const text = otherLocalTime(member?.tz, viewer?.tz ?? systemZone, this.config.use12Hour !== false, now * 60_000);
+    const at = messageTime(ts);
+    if (at === undefined) return null;
+    const text = otherLocalTime(member?.tz, viewer?.tz ?? systemZone, this.config.use12Hour !== false, at);
     if (!text) return null;
     return (
       <span className={className} data-stringify-ignore="">
@@ -122,7 +120,7 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
       if (!isPerson(props.msg)) return <Original {...props} />;
 
       const children = React.Children.toArray(props.children);
-      if (children.some((child) => React.isValidElement(child) && child.type === this.Clock)) {
+      if (children.some((child) => React.isValidElement(child) && child.type === this.SentClock)) {
         return <Original {...props} />;
       }
       const timestamp = children.findIndex(isTimestamp);
@@ -132,9 +130,10 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
       children.splice(
         anchor + 1,
         0,
-        <this.Clock
+        <this.SentClock
           key="slick-local-time"
           userId={props.msg.user}
+          ts={props.msg.ts ?? ''}
           className={`slick-local-time${timestamp !== -1 ? ' slick-local-time--bulleted' : ''}`}
         />,
       );
@@ -147,8 +146,9 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
       return (
         <>
           <Original {...props} omitLinebreak />
-          <this.Clock
+          <this.SentClock
             userId={props.msg.user}
+            ts={props.msg.ts ?? ''}
             className={`slick-local-time${props.omitTimestamp ? '' : ' slick-local-time--bulleted'}`}
           />
           {props.omitLinebreak ? null : <br />}
