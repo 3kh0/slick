@@ -3,13 +3,14 @@
 // also checks activation.
 
 import { app, dialog, ipcMain, Notification, protocol, session, shell, webContents } from 'electron';
-import type { Capability, MainCtx, ProtocolPrivileges, SlickMainPlugin } from '../shared/main.ts';
+import type { Capability, MainCtx, PopupDetails, ProtocolPrivileges, SlickMainPlugin } from '../shared/main.ts';
 import { type PluginSettings, resolveSettings, type SettingsSchema } from '../shared/settings.ts';
 import * as blobStore from './blobStore.js';
 import { isSlackClient, safeMode } from './bridge.js';
 import * as secretStore from './secretStore.js';
 import { createAccountNavigation } from './accountNavigation.ts';
 import { compileRequestPatterns } from './requestPatterns.ts';
+import { pluginPopupOptions } from './popupOptions.ts';
 import { isAccountDiagnosticDetails, logAccountEvent } from './accountDiagnostics.ts';
 
 export const accountNavigation = createAccountNavigation(
@@ -448,6 +449,17 @@ export function windowCreated(window: Electron.BrowserWindow) {
       console.error(`[slick] ${id} window hook failed:`, error);
     }
   }
+}
+
+export function popupOptionsFromPlugins(details: PopupDetails): Electron.BrowserWindowConstructorOptions {
+  if (safeMode()) return {};
+  const plugins = [];
+  for (const [id, entry] of registered) {
+    const { plugin, ctx } = entry;
+    if (!isActive(entry) || !entry.running || !plugin?.popup || !ctx) continue;
+    plugins.push({ id, popup: plugin.popup.bind(plugin, ctx) });
+  }
+  return pluginPopupOptions(details, plugins);
 }
 
 function isActive(entry: Registered): boolean {

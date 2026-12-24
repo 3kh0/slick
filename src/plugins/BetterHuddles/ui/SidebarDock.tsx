@@ -1,0 +1,47 @@
+// The huddle card at the bottom of Slack's channel sidebar, where Slack puts
+// its own huddle controls, while the call is tucked away or in another window.
+
+import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
+import { showsSidebarCard } from './callNavigation.ts';
+import { useCallState, useHuddleUi } from './context.ts';
+import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+
+export function SidebarDock() {
+  const { call, useInlineLayout, useCallSurface } = useHuddleUi();
+  const state = useCallState();
+  const inlineLayout = useInlineLayout();
+  const surface = useCallSurface();
+  const [expanded, setExpanded] = React.useState(false);
+  const [height, setHeight] = React.useState(0);
+  const ref = React.useRef<HTMLDivElement>(null);
+  const { report, notice } = useNotice(call.log);
+  const { dialogs, markup } = useCallDialogsMarkup();
+  const visible = showsSidebarCard({ status: state.status, surface, inlineLayout });
+  if (!visible && expanded) setExpanded(false);
+
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    const view = element?.ownerDocument.defaultView;
+    if (!element || !view) return setHeight(0);
+    const observer = new view.ResizeObserver(() => setHeight(Math.ceil(element.getBoundingClientRect().height)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  if (!visible) return null;
+  return (
+    <div className="sbh-dock" ref={ref} role="region" aria-label="Huddle">
+      {expanded && <MiniStage source="sidebar" />}
+      <HuddleCard
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        dialogs={dialogs}
+        errorNotice={notice}
+        onControlError={report}
+      />
+      {markup}
+      {/* Slack's own huddle card makes room at the end of the channel list through this variable. */}
+      <style>{`body .p-ia4_client { --huddlesWorkspaceHeight: ${height}px; }`}</style>
+    </div>
+  );
+}

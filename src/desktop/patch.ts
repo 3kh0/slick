@@ -115,6 +115,7 @@ export function applyPatches(
   slickResources: string,
   onWindow?: (window: Electron.BrowserWindow) => void,
   onSignIn?: (contents: Electron.WebContents, url: string) => boolean,
+  pluginPopupOptions?: (details: Electron.HandlerDetails) => Electron.BrowserWindowConstructorOptions,
 ) {
   const slackResources = path.dirname(slackAsarPath);
   const tray = trayDir(slickResources);
@@ -210,6 +211,7 @@ export function applyPatches(
         const background = backgroundWindowOptions({
           ...result.overrideBrowserWindowOptions,
           ...popupOptions(details, process.platform),
+          ...pluginPopupOptions?.(details),
         });
         // The next window this contents creates is the one just allowed.
         contents.once('did-create-window', (window: Electron.BrowserWindow) => {

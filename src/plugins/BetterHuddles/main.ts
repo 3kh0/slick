@@ -1,21 +1,274 @@
+import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
-import { BrowserWindow } from 'electron';
-import { HUDDLE_WINDOW_PREFIX, id } from './meta.ts';
+import { id, muteKeys } from './meta.ts';
+import {
+  INK_FRAME_PREFIX,
+  AUTO_PIP_FRAME_PREFIX,
+  isPipFrameName,
+  isPopoutFrameName,
+  isSize,
+  isWindowRect,
+  resizePipRect,
+} from './ui/windowRect.ts';
 
-function applyOnTop(window: BrowserWindow, onTop: boolean) {
-  if (window.isDestroyed() || !window.webContents.mainFrame.name.startsWith(HUDDLE_WINDOW_PREFIX)) return;
-  window.setAlwaysOnTop(onTop);
+const floating = new WeakSet<Electron.BrowserWindow>();
+
+function applyOnTop(window: Electron.BrowserWindow, onTop: boolean) {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+  if (isPopoutFrameName(window.webContents.mainFrame.name)) window.setAlwaysOnTop(onTop);
+}
+
+function findCallWindow(sender: Electron.WebContents, frameName: string): Electron.BrowserWindow | undefined {
+  const page = sender.mainFrame;
+  return BrowserWindow.getAllWindows().find((window) => {
+    if (window.isDestroyed() || window.webContents.isDestroyed()) return false;
+    const { mainFrame, opener } = window.webContents;
+    return mainFrame.name === frameName && opener?.processId === page.processId && opener.routingId === page.routingId;
+  });
+}
+
+function focusWindow(window: Electron.BrowserWindow | null | undefined) {
+  if (!window || window.isDestroyed()) return false;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  return true;
+}
+
+const mac = process.platform === 'darwin';
+
+const savedTranscripts = new Set<string>();
+
+/** Writes `text` to `name` in `folder`, as "name (2).txt" and so on if that's taken. */
+async function saveNewFile(folder: string, name: string, text: string): Promise<string> {
+  const { name: stem, ext } = path.parse(name);
+  for (let copy = 1; copy < 1000; copy++) {
+    const file = path.join(folder, copy === 1 ? name : `${stem} (${copy})${ext}`);
+    try {
+      await fs.writeFile(file, text, { encoding: 'utf8', flag: 'wx' });
+      savedTranscripts.add(file);
+      return file;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error('Too many transcripts with that name in Downloads.');
+}
+
+let shortcut: { owner: Electron.WebContents; key: string; releaseTimer?: ReturnType<typeof setInterval> } | undefined;
+function releaseShortcut() {
+  if (!shortcut) return;
+  clearInterval(shortcut.releaseTimer);
+  globalShortcut.unregister(shortcut.key);
+  shortcut.owner.off('destroyed', releaseShortcut);
+  shortcut.owner.off('did-start-navigation', onNavigate);
+  shortcut = undefined;
+}
+function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
+  if (main && !inPlace) releaseShortcut();
 }
 
 export default {
-  id,
-  capabilities: [],
   ready(ctx) {
-    return ctx.onSettingsChange((settings) => {
-      for (const window of BrowserWindow.getAllWindows()) applyOnTop(window, settings.alwaysOnTop === true);
+    let onTop = ctx.settings.alwaysOnTop === true;
+    const unsubscribe = ctx.onSettingsChange((settings) => {
+      const next = settings.alwaysOnTop === true;
+      if (next === onTop) return;
+      onTop = next;
+      for (const window of BrowserWindow.getAllWindows()) applyOnTop(window, onTop);
     });
+    const lock = () => ctx.emit('lock');
+    powerMonitor.on('lock-screen', lock);
+    return () => {
+      unsubscribe();
+      stopCapture();
+      powerMonitor.off('lock-screen', lock);
+      releaseShortcut();
+    };
   },
+  id,
+  capabilities: ['media'],
   window(ctx, window) {
     applyOnTop(window, ctx.settings.alwaysOnTop === true);
+  },
+  /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
+  popup(_ctx, { frameName }) {
+    if (frameName.startsWith(INK_FRAME_PREFIX))
+      return {
+        show: false,
+        transparent: true,
+        frame: false,
+        hasShadow: false,
+        backgroundColor: '#00000000',
+        skipTaskbar: true,
+        focusable: false,
+        hiddenInMissionControl: true,
+        fullscreenable: false,
+        resizable: false,
+      };
+    if (!isPipFrameName(frameName)) return;
+    return {
+      frame: false,
+      ...(frameName.startsWith(AUTO_PIP_FRAME_PREFIX) ? { show: false } : {}),
+      // Transparent windows can't be resized on Windows and Linux, so only macOS gets the card's rounded corners.
+      ...(mac ? { transparent: true, backgroundColor: '#00000000', type: 'panel' } : {}),
+      hasShadow: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hiddenInMissionControl: true,
+    };
+  },
+  rpc: {
+    ...captureRpc,
+    showInk(ctx, [name, active], sender) {
+      if (
+        !ctx.settings.allowDrawing ||
+        typeof name !== 'string' ||
+        !name.startsWith(INK_FRAME_PREFIX) ||
+        typeof active !== 'boolean'
+      )
+        return false;
+      const window = findCallWindow(sender, name);
+      const bounds = sharingBounds(sender);
+      if (!window || !bounds) return false;
+      window.setIgnoreMouseEvents(!active);
+      if (!floating.has(window)) {
+        floating.add(window);
+        window.setContentProtection(true);
+        window.setAlwaysOnTop(true, 'floating');
+        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+        window.setBounds(bounds);
+        window.showInactive();
+        const follow = setInterval(() => {
+          const rect = sharingBounds(sender);
+          if (!rect || !ctx.settings.allowDrawing || sender.isDestroyed()) {
+            window.close();
+            return;
+          }
+          const previous = window.getBounds();
+          if (
+            previous.x !== rect.x ||
+            previous.y !== rect.y ||
+            previous.width !== rect.width ||
+            previous.height !== rect.height
+          )
+            window.setBounds(rect);
+        }, 300);
+        window.once('closed', () => clearInterval(follow));
+      }
+      return true;
+    },
+    muteShortcut(ctx, [key], sender) {
+      if (shortcut && shortcut.owner !== sender) return false;
+      releaseShortcut();
+      if (!key) return true;
+      if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
+      if (globalShortcut.isRegistered(key)) return false;
+      let held: (() => boolean) | undefined;
+      try {
+        const native = loadHuddleNative();
+        if (native?.muteShortcutHeld)
+          held = () => native.muteShortcutHeld(key.endsWith('Space'), key.startsWith('Alt'));
+      } catch {
+        // Older desktop builds only support a global toggle.
+      }
+      let lastTap = -Infinity;
+      const emit = (phase: 'down' | 'up' | 'tap') =>
+        ctx.emitTo(sender, 'muteShortcut', { key, phase, time: performance.now() });
+      const pressed = () => {
+        const active = shortcut;
+        if (!active || active.releaseTimer) return;
+        if (!held?.()) {
+          const now = performance.now();
+          if (now - lastTap >= 300) emit('tap');
+          lastTap = now;
+          return;
+        }
+        emit('down');
+        active.releaseTimer = setInterval(() => {
+          if (held()) return;
+          clearInterval(active.releaseTimer);
+          active.releaseTimer = undefined;
+          emit('up');
+        }, 20);
+      };
+      if (!globalShortcut.register(key, pressed)) return false;
+      shortcut = { owner: sender, key };
+      sender.once('destroyed', releaseShortcut);
+      sender.on('did-start-navigation', onNavigate);
+      return true;
+    },
+    /** Saves an exported transcript to your Downloads folder, next to any earlier one; resolves to its path. */
+    saveTranscript(_ctx, [fileName, text]) {
+      if (typeof fileName !== 'string' || typeof text !== 'string' || !fileName.endsWith('.txt'))
+        throw new Error('bad arguments');
+      return saveNewFile(app.getPath('downloads'), path.basename(fileName), text);
+    },
+    /** Brings Slack's own window forward, from a click in the call's window or picture in picture. */
+    focusSlack(_ctx, _args, sender) {
+      return focusWindow(BrowserWindow.fromWebContents(sender));
+    },
+    focusHuddle(_ctx, [frameName], sender) {
+      if (!isPopoutFrameName(frameName)) throw new Error('bad arguments');
+      return focusWindow(findCallWindow(sender, frameName));
+    },
+    movePip(_ctx, [frameName, left, top], sender) {
+      if (
+        !isPipFrameName(frameName) ||
+        typeof left !== 'number' ||
+        typeof top !== 'number' ||
+        !Number.isSafeInteger(left) ||
+        !Number.isSafeInteger(top)
+      )
+        throw new Error('bad arguments');
+      // Chromium's moveTo also grows short windows to 100px tall.
+      findCallWindow(sender, frameName)?.setPosition(left, top);
+    },
+    /** Shows a transcript saved by `saveTranscript` in Finder / Explorer. */
+    showTranscript(_ctx, [file]) {
+      if (typeof file !== 'string' || !savedTranscripts.has(file)) throw new Error('bad arguments');
+      shell.showItemInFolder(file);
+    },
+    /** Floats the window above other apps (and on every desktop), then sizes it on its display. */
+    fitPip(_ctx, [frameName, bounds, minimum], sender) {
+      if (!isPipFrameName(frameName) || !isWindowRect(bounds) || !isSize(minimum)) throw new Error('bad arguments');
+      const window = findCallWindow(sender, frameName);
+      if (!window) return false;
+      if (!floating.has(window)) {
+        floating.add(window);
+        window.setContentProtection(true);
+        window.setAlwaysOnTop(true, 'pop-up-menu');
+        // Without skipTransformProcessType, macOS hides Slack's Dock icon to float over full-screen apps.
+        window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+        window.setFullScreenable(false);
+        window.setSkipTaskbar(true);
+        if (mac) window.setHiddenInMissionControl(true);
+      }
+      const display = screen.getDisplayMatching({
+        x: bounds.left,
+        y: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+      }).workArea;
+      const rect = resizePipRect(bounds, bounds, {
+        left: display.x,
+        top: display.y,
+        width: display.width,
+        height: display.height,
+      });
+      window.setMinimumSize(1, 1);
+      window.setResizable(true);
+      window.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+      window.setMinimumSize(Math.round(minimum.width), Math.round(minimum.height));
+      if (frameName.startsWith(AUTO_PIP_FRAME_PREFIX) && !window.isVisible()) window.showInactive();
+      if (mac) window.invalidateShadow();
+      return true;
+    },
   },
 } satisfies SlickMainPlugin;

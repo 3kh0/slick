@@ -34,11 +34,15 @@ async function bundledExports(specifier: string, sandbox: Record<string, unknown
 
 const CLASSES = [
   'AudioProfile',
+  'BackgroundBlurVideoFrameProcessor',
+  'BackgroundReplacementVideoFrameProcessor',
+  'CanvasVideoFrameBuffer',
   'DefaultActiveSpeakerPolicy',
   'DefaultBrowserBehavior',
   'DefaultDeviceController',
   'DefaultEventController',
   'NoOpEventReporter',
+  'NoOpLogger',
   'DefaultMeetingSession',
   'MeetingSessionConfiguration',
   'VideoCodecCapability',
@@ -46,6 +50,7 @@ const CLASSES = [
   'VideoPreferences',
   'VideoPriorityBasedPolicy',
   'VideoPriorityBasedPolicyConfig',
+  'Versioning',
   'VoiceFocusDeviceTransformer',
 ];
 

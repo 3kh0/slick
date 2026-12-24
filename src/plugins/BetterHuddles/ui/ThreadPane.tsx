@@ -11,14 +11,14 @@ type BoundaryProps = { children: React.ReactNode; fallback: React.ReactNode };
 
 // Created on first use: plugin modules load before Slack has published its React global.
 let ThreadBoundary: React.ComponentClass<BoundaryProps> | null = null;
-function threadBoundary(): React.ComponentClass<BoundaryProps> {
+export function sidebarBoundary(): React.ComponentClass<BoundaryProps> {
   ThreadBoundary ??= class extends React.Component<BoundaryProps, { failed: boolean }> {
     state = { failed: false };
     static getDerivedStateFromError() {
       return { failed: true };
     }
     componentDidCatch(error: unknown) {
-      console.error('[slick] [Better Huddles] Slack’s thread pane failed:', error);
+      console.error('[slick] [Better Huddles] Slack’s sidebar failed:', error);
     }
     render() {
       return this.state.failed ? this.props.fallback : this.props.children;
@@ -50,15 +50,15 @@ export function useThreadUnread(): number {
   return unreadReplies(thread, useReplyCount(thread));
 }
 
-export interface ThreadLayout {
+export interface SidebarLayout {
   width: number;
-  /** Too narrow for the thread and the stage side by side, so the thread covers the stage. */
+  /** Too narrow for the sidebar and the stage side by side, so the sidebar covers the stage. */
   overlay: boolean;
   handle: React.HTMLAttributes<HTMLDivElement>;
 }
 
-/** The thread's remembered width, kept within the call window, and a drag / keyboard handle to change it. */
-export function useThreadLayout(windowRef: React.RefObject<HTMLElement | null>, windowWidth: number): ThreadLayout {
+/** The sidebar's remembered width, kept within the call window, and a drag / keyboard handle to change it. */
+export function useSidebarLayout(windowRef: React.RefObject<HTMLElement | null>, windowWidth: number): SidebarLayout {
   const [saved, setSaved] = React.useState(loadWidth);
   const width = clampThreadWidth(saved, windowWidth);
   const commit = (next: number) => {
@@ -77,7 +77,7 @@ export function useThreadLayout(windowRef: React.RefObject<HTMLElement | null>, 
     // Set the variable directly while dragging so the call doesn't re-render on every move.
     const onMove = (move: PointerEvent) => {
       latest = clampThreadWidth(start.width + start.x - move.clientX, windowWidth);
-      windowRef.current?.style.setProperty('--sbh-thread-width', `${latest}px`);
+      windowRef.current?.style.setProperty('--sbh-sidebar-width', `${latest}px`);
     };
     const onUp = () => {
       delete handle.dataset.dragging;
@@ -105,7 +105,7 @@ export function useThreadLayout(windowRef: React.RefObject<HTMLElement | null>, 
     handle: {
       role: 'separator',
       'aria-orientation': 'vertical',
-      'aria-label': 'Resize thread',
+      'aria-label': 'Resize sidebar',
       'aria-valuenow': width,
       'aria-valuemin': clampThreadWidth(0, windowWidth),
       'aria-valuemax': clampThreadWidth(Infinity, windowWidth),
@@ -143,39 +143,55 @@ function useComposerFocus(pane: React.RefObject<HTMLElement | null>) {
   }, [pane, takeThreadFocus]);
 }
 
-export function ThreadPane({ layout }: { layout: ThreadLayout }) {
+/** Slack's own thread view for the huddle, with a close button over its header. */
+export function ThreadChat() {
   const {
     useThread,
     useReplyCount,
     markThreadSeen,
-    closeThread,
+    showSidebar,
+    showProfile,
     showThreadInSlack,
     getSlackThread,
     document: uiDocument,
   } = useHuddleUi();
   const thread = useThread();
   const replies = useReplyCount(thread);
-  const pane = React.useRef<HTMLElement>(null);
+  const pane = React.useRef<HTMLDivElement>(null);
   useComposerFocus(pane);
   React.useEffect(() => {
     if (replies !== undefined) markThreadSeen(replies);
   }, [replies, markThreadSeen]);
   const SlackThread = getSlackThread();
   if (!thread || !SlackThread) return null;
-  const Boundary = threadBoundary();
+  const Boundary = sidebarBoundary();
+  // The embedded thread has no profile pane of its own.
+  const openMember = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target)) return;
+    const sender =
+      target.closest('[data-message-sender]') ??
+      target
+        .closest('.c-message_kit__avatar')
+        ?.closest('.c-message_kit__gutter')
+        ?.querySelector('[data-message-sender]');
+    const id =
+      sender?.getAttribute('data-message-sender') ??
+      target.closest('a[data-member-id]')?.getAttribute('data-member-id');
+    if (!id || !/^[UW][A-Z0-9]+$/.test(id)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showProfile(id);
+  };
   return (
-    <aside
-      ref={pane}
-      className={`sbh-thread${layout.overlay ? ' sbh-thread--overlay' : ''}`}
-      aria-label="Huddle thread"
-    >
-      {!layout.overlay && <div className="sbh-thread-resize" {...layout.handle} />}
+    <div ref={pane} className="sbh-thread" aria-label="Huddle chat" role="region" onClickCapture={openMember}>
       <button
         type="button"
         className="sbh-thread-close"
-        onClick={closeThread}
-        aria-label="Close thread"
-        title="Close thread"
+        onClick={() => void showSidebar(null)}
+        aria-label="Close chat"
+        title="Close chat"
       >
         <Icon name="x" size={18} />
       </button>
@@ -193,6 +209,6 @@ export function ThreadPane({ layout }: { layout: ThreadLayout }) {
       >
         <SlackThread channelId={thread.channelId} threadTs={thread.threadTs} view={uiDocument.defaultView!} />
       </Boundary>
-    </aside>
+    </div>
   );
 }

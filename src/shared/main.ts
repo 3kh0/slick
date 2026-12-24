@@ -133,6 +133,8 @@ export interface MainCtx {
   };
 }
 
+export type PopupDetails = Pick<Electron.HandlerDetails, 'url' | 'frameName' | 'features'>;
+
 export type RpcHandler = (ctx: MainCtx, args: unknown[], sender: Electron.WebContents) => unknown;
 
 export interface SlickMainPlugin {
@@ -148,6 +150,13 @@ export interface SlickMainPlugin {
 
   /** Per Slack BrowserWindow. */
   window?(ctx: MainCtx, window: Electron.BrowserWindow): void;
+
+  /**
+   * Construction options for a popup the renderer opens with `window.open`.
+   * Only Slick's own popups (`about:blank`, a `slick-` window name) are asked;
+   * `webPreferences` is ignored. Return nothing to leave the popup alone.
+   */
+  popup?(ctx: MainCtx, details: PopupDetails): Electron.BrowserWindowConstructorOptions | void;
 
   /** Renderer-callable; the dispatcher only accepts own properties. */
   rpc?: Record<string, RpcHandler>;

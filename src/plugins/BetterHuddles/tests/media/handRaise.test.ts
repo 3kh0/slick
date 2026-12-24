@@ -23,6 +23,7 @@ function harness() {
   let receive: (message: Message) => void = () => {};
   const sent: { topic: string; data: Uint8Array; lifetime?: number }[] = [];
   const changes: Set<string>[] = [];
+  const updates: Map<string, string>[] = [];
   const unsubscribed: string[] = [];
   let fail = false;
   const audioVideo: AudioVideo = {
@@ -42,12 +43,17 @@ function harness() {
   const controls = createHandRaiseControls(audioVideo, {
     roomId: 'R123',
     localUserId: 'U999',
-    onRaisedHandsChanged: (users) => changes.push(users),
+    localAttendeeId: 'local',
+    onStickersChanged: (stickers) => {
+      changes.push(new Set(stickers.keys()));
+      updates.push(stickers);
+    },
   });
   return {
     controls,
     sent,
     changes,
+    updates,
     unsubscribed,
     failSend(value: boolean) {
       fail = value;
@@ -139,7 +145,7 @@ describe('createHandRaiseControls', () => {
     const h = harness();
     t.after(() => h.controls.stop());
     assert.equal(h.sent.length, 0);
-    h.controls.setHandRaised(true);
+    h.controls.setSticker('raised_hand');
     assert.equal(h.sent.length, 0);
     h.controls.start();
     h.controls.start();
@@ -152,7 +158,7 @@ describe('createHandRaiseControls', () => {
     h.controls.stop();
     h.controls.stop();
     h.controls.start();
-    h.controls.setHandRaised(true);
+    h.controls.setSticker('raised_hand');
     assert.deepEqual(h.unsubscribed, [TOPIC]);
     assert.equal(h.sent.length, 3);
     assert.equal(decodeAwarenessMessages(h.sent[2].data)[0].kind, 'close');
@@ -163,17 +169,17 @@ describe('createHandRaiseControls', () => {
     t.after(() => h.controls.stop());
     h.controls.start();
     h.failSend(true);
-    assert.throws(() => h.controls.setHandRaised(true), /Send failed/);
+    assert.throws(() => h.controls.setSticker('raised_hand'), /Send failed/);
     assert.equal(h.changes.length, 0);
     h.failSend(false);
-    h.controls.setHandRaised(true);
-    assert.deepEqual(h.changes, [new Set(['U999'])]);
+    h.controls.setSticker('raised_hand');
+    assert.deepEqual(h.changes, [new Set(['local'])]);
     assert.equal(decodeAwarenessMessages(h.sent.at(-1)!.data)[0].payloads?.[0].fieldValue, 'raised_hand');
     h.failSend(true);
-    assert.throws(() => h.controls.setHandRaised(false), /Send failed/);
+    assert.throws(() => h.controls.setSticker(null), /Send failed/);
     assert.equal(h.changes.length, 1);
     h.failSend(false);
-    h.controls.setHandRaised(false);
+    h.controls.setSticker(null);
     assert.deepEqual(h.changes.at(-1), new Set());
   });
 
@@ -190,18 +196,44 @@ describe('createHandRaiseControls', () => {
     for (const value of ['raised_hand', 'raised_hand::skin-tone-2', 'hand', 'hand::skin-tone-6']) {
       h.receive(broadcast([{ fieldName: 'stickyEmoji', fieldValue: value }]));
     }
-    assert.deepEqual(h.changes, [new Set(['U123'])]);
+    assert.deepEqual(h.changes, [new Set(['a1'])]);
     h.receive(broadcast([{ fieldName: 'other', fieldValue: 'raised_hand' }]));
     assert.deepEqual(h.changes.at(-1), new Set());
   });
 
-  it('aggregates devices and removes only the closing, lowering or departed attendee', (t) => {
+  it('keeps a separate sticker for a second device signed in as you', (t) => {
+    const h = harness();
+    t.after(() => h.controls.stop());
+    h.controls.start();
+    h.controls.setSticker('coffee');
+    const sameAccount = { ...broadcast(), userId: 'U999' };
+    h.receive(sameAccount, { senderExternalUserId: 'T123-U999', senderAttendeeId: 'local' });
+    assert.equal(h.updates.length, 1);
+    h.receive(sameAccount, { senderExternalUserId: 'T123-U999', senderAttendeeId: 'phone' });
+    assert.deepEqual(
+      [...h.updates.at(-1)!],
+      [
+        ['phone', 'raised_hand'],
+        ['local', 'coffee'],
+      ],
+    );
+    for (const value of ['+1', '-1', 'white_check_mark'] as const) {
+      h.controls.setSticker(value);
+      assert.equal(decodeAwarenessMessages(h.sent.at(-1)!.data)[0].payloads?.[0].fieldValue, value);
+    }
+    h.controls.setSticker(null);
+    assert.deepEqual([...h.updates.at(-1)!], [['phone', 'raised_hand']]);
+    h.controls.removeAttendee('phone');
+    assert.equal(h.updates.at(-1)!.size, 0);
+  });
+
+  it('separates devices and removes only the closing, lowering or departed attendee', (t) => {
     const h = harness();
     t.after(() => h.controls.stop());
     h.receive();
     h.receive(broadcast(), { senderAttendeeId: 'a2' });
     h.receive({ ...broadcast(), kind: 'close' });
-    assert.equal(h.changes.length, 1);
+    assert.deepEqual(h.changes, [new Set(['a1']), new Set(['a1', 'a2']), new Set(['a2'])]);
     h.controls.removeAttendee('unknown');
     h.controls.removeAttendee('a2');
     assert.deepEqual(h.changes.at(-1), new Set());
@@ -232,7 +264,7 @@ describe('createHandRaiseControls', () => {
     assert.equal(h.sent.length, 5);
     h.receive(broadcast(), { senderAttendeeId: 'a2' });
     t.mock.timers.tick(35_000);
-    assert.deepEqual(h.changes, [new Set(['U123'])]);
+    assert.deepEqual(h.changes.at(-1), new Set(['a2']));
     t.mock.timers.tick(25_000);
     assert.deepEqual(h.changes.at(-1), new Set());
     h.controls.stop();
@@ -248,15 +280,15 @@ describe('createHandRaiseControls', () => {
     const h = harness();
     t.after(() => h.controls.stop());
     h.controls.start();
-    h.controls.setHandRaised(true);
+    h.controls.setSticker('raised_hand');
     t.mock.timers.tick(30_000);
     h.receive({ ...broadcast(), kind: 'query' });
     const timestamps = h.sent
       .slice(2)
       .map((entry) => decodeAwarenessMessages(entry.data)[0].payloads?.[0].fieldTimestampMs);
     assert.deepEqual(timestamps, [1_800_000_000_000, 1_800_000_000_000, 1_800_000_000_000]);
-    h.controls.setHandRaised(false);
-    h.controls.setHandRaised(true);
+    h.controls.setSticker(null);
+    h.controls.setSticker('raised_hand');
     assert.equal(decodeAwarenessMessages(h.sent.at(-1)!.data)[0].payloads?.[0].fieldTimestampMs, 1_800_000_030_000);
   });
 
@@ -264,7 +296,7 @@ describe('createHandRaiseControls', () => {
     const h = harness();
     t.after(() => h.controls.stop());
     h.controls.start();
-    h.controls.setHandRaised(true);
+    h.controls.setSticker('raised_hand');
     h.failSend(true);
     assert.doesNotThrow(() => h.controls.stop());
     assert.deepEqual(h.unsubscribed, [TOPIC]);

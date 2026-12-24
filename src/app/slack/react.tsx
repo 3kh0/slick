@@ -296,11 +296,22 @@ function memoSlots(fiber: any): any[][] {
   return slots;
 }
 
+// Slack nests cached elements in other elements' props (`huddles={<div>{[<HuddleWorkspace />]}</div>}`).
+const MAX_CACHED_ELEMENT_DEPTH = 8;
+
+function holdsElement(value: any, type: unknown, depth: number): boolean {
+  if (!value || typeof value !== 'object' || depth > MAX_CACHED_ELEMENT_DEPTH) return false;
+  if (Array.isArray(value)) return value.some((item) => holdsElement(item, type, depth + 1));
+  if (!value.$$typeof) return false;
+  if (value.type === type) return true;
+  const props = value.props;
+  if (!props || typeof props !== 'object') return false;
+  for (const key in props) if (holdsElement(props[key], type, depth + 1)) return true;
+  return false;
+}
+
 function cachesElementOf(fiber: any, type: unknown): boolean {
-  const isElement = (value: any) => value?.$$typeof && value.type === type;
-  return memoSlots(fiber).some((slots) =>
-    slots.some((value) => isElement(value) || [value?.props?.children].flat().some(isElement)),
-  );
+  return memoSlots(fiber).some((slots) => slots.some((value) => holdsElement(value, type, 0)));
 }
 
 /** The element's creator; React Compiler caches elements, so its cache must be cleared to resolve the new type. */

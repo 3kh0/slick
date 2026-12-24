@@ -147,7 +147,7 @@ describe('createSpeakingTracker muted state', () => {
 });
 
 describe('createConnectionHealthTracker', () => {
-  it('combines signal strength, network state and reconnects, reporting only changes', () => {
+  it('combines signal strength, network state and ping, reporting only changes', () => {
     const onChange = mockFn();
     const tracker = createConnectionHealthTracker(onChange);
 
@@ -163,13 +163,8 @@ describe('createConnectionHealthTracker', () => {
     tracker.setLocalSignal(0);
     expect(onChange).toHaveBeenLastCalledWith('bad');
 
-    tracker.setReconnecting(true);
-    expect(onChange).toHaveBeenLastCalledWith('reconnecting');
-
     tracker.setLocalSignal(1);
-    expect(onChange).toHaveBeenLastCalledWith('reconnecting');
-
-    tracker.setReconnecting(false);
+    tracker.setNetwork('good');
     expect(onChange).toHaveBeenLastCalledWith('good');
 
     tracker.setNetwork('bad');

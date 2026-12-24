@@ -1,44 +1,51 @@
-import { captionLines, type CaptionLine } from '../captions.ts';
+import { overlayLines, type CaptionLine } from '../captions.ts';
 import { memberDisplayName } from './callText.ts';
+import { CaptionText } from './CaptionText.tsx';
+import { ProfileLink } from './ProfileLink.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
-
-const VISIBLE_LINES = 3;
-const LINE_LIFETIME_MS = 8000;
 
 function CaptionLineView({ line }: { line: CaptionLine }) {
   const { useMember } = useHuddleUi();
   const member = useMember(line.userId);
   return (
     <p className="sbh-cc-line">
-      <strong>{member ? memberDisplayName(member) : 'Someone'}</strong> {line.text}
+      <ProfileLink userId={line.userId} className="sbh-cc-name">
+        {memberDisplayName(member)}
+      </ProfileLink>{' '}
+      <CaptionText words={line.words} />
     </p>
   );
 }
 
-/** The last few things people said, above the controls while your captions are on. */
-export function Captions() {
+/** The last few things people said, bottom left of the stage while your captions are on. */
+export function Captions({ slot, onHeight }: { slot?: React.CSSProperties; onHeight: (height: number) => void }) {
+  const size = useHuddleUi().useSettings().captionSize;
   const state = useCallState();
-  const [now, setNow] = React.useState(() => Date.now());
-  const lines = captionLines(state.captions)
-    .filter((line) => now - line.updatedAt < LINE_LIFETIME_MS)
-    .slice(-VISIBLE_LINES);
-  const nextExpiry = lines.length ? Math.min(...lines.map((line) => line.updatedAt)) + LINE_LIFETIME_MS : 0;
-
-  React.useEffect(() => setNow(Date.now()), [state.captions]);
-  React.useEffect(() => {
-    if (!nextExpiry) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextExpiry - Date.now()));
-    return () => clearTimeout(timer);
-  }, [nextExpiry]);
-
-  if (!lines.length) return null;
+  const lines = overlayLines(state.captions, state.captionsSince);
+  const ref = React.useRef<HTMLDivElement>(null);
+  const visible = lines.length > 0;
+  React.useLayoutEffect(() => {
+    const el = ref.current;
+    const view = el?.ownerDocument.defaultView;
+    if (!el || !view) return onHeight(0);
+    const measure = () => onHeight(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const observer = new view.ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, onHeight]);
+  if (!visible) return null;
   return (
-    <div className="sbh-cc" role="region" aria-label="Captions">
-      <div>
-        {lines.map((line) => (
-          <CaptionLineView key={line.key} line={line} />
-        ))}
-      </div>
+    <div
+      ref={ref}
+      className="sbh-cc"
+      style={{ fontSize: size === 'Small' ? 14 : size === 'Large' ? 20 : 16, ...slot }}
+      role="region"
+      aria-label="Captions"
+    >
+      {lines.map((line) => (
+        <CaptionLineView key={line.key} line={line} />
+      ))}
     </div>
   );
 }

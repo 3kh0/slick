@@ -33,23 +33,24 @@ export const isClipboardHandler = (exp: any) =>
 export const isWindowContext = (exp: any) =>
   exp?.$$typeof === Symbol.for('react.context') && exp.displayName === 'WindowContext';
 
-/** Slack's own thread pane, rendered for `view` from outside Slack's React tree. */
-export function createSlackThread({
-  Provider,
-  Thread,
-  Modals,
-  Clipboard,
-  WindowContext,
-  teamId,
-}: {
+export interface SlackScopeParts {
   Provider: React.ComponentType<ChildWindowProviderProps>;
-  Thread: React.ComponentType<ThreadPaneProps>;
   Modals: React.ComponentType<{ windowId: string }>;
   Clipboard?: React.ComponentType;
   WindowContext: React.Context<WindowContextValue>;
   teamId: () => string | undefined;
-}): React.ComponentType<SlackThreadProps> {
-  // The main window already mounts its own modal container and clipboard handler in Slack's tree.
+}
+
+export type SlackScopeProps = { view: Window; children: React.ReactNode };
+
+/** Slack's store, window and popovers for its own components rendered in `view` from outside Slack's React tree. */
+export function createSlackScope({
+  Provider,
+  Modals,
+  Clipboard,
+  WindowContext,
+  teamId,
+}: SlackScopeParts): React.ComponentType<SlackScopeProps> {
   function WindowChrome() {
     const { windowId, isMainWindow } = React.useContext(WindowContext);
     if (isMainWindow) return null;
@@ -61,16 +62,31 @@ export function createSlackThread({
     );
   }
 
-  return function SlackThread({ channelId, threadTs, view }) {
+  return function SlackScope({ view, children }) {
     const windowRef = React.useMemo(() => new WeakRef(view), [view]);
     const team = teamId();
     if (!team) throw new Error('Slack has no team loaded');
-    const key = `slick-huddle-thread-${channelId}-${threadTs}`;
     return (
       <Provider teamId={team} windowRef={windowRef} windowLabel="huddle-slick">
-        <Thread key={key} channelId={channelId} threadTs={threadTs} serializationKey={key} />
+        {children}
         <WindowChrome />
       </Provider>
+    );
+  };
+}
+
+/** Slack's own thread pane, rendered for `view` from outside Slack's React tree. */
+export function createSlackThread({
+  Thread,
+  ...parts
+}: SlackScopeParts & { Thread: React.ComponentType<ThreadPaneProps> }): React.ComponentType<SlackThreadProps> {
+  const SlackScope = createSlackScope(parts);
+  return function SlackThread({ channelId, threadTs, view }) {
+    const key = `slick-huddle-thread-${channelId}-${threadTs}`;
+    return (
+      <SlackScope view={view}>
+        <Thread key={key} channelId={channelId} threadTs={threadTs} serializationKey={key} />
+      </SlackScope>
     );
   };
 }

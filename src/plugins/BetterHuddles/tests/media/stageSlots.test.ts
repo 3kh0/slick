@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   fitGrid,
+  groupParticipants,
+  prioritizeHands,
+  captionGrid,
+  MAX_PARTICIPANT_TILE_HEIGHT,
+  MIN_PARTICIPANT_TILE_HEIGHT,
   stageSections,
   stripTileSize,
   tileTextScale,
@@ -18,12 +23,13 @@ it('fits two cameras and two square photos beside a share, then scrolls for larg
   assert.equal(stripTileSize([16 / 9, 1], 320, 148, 12), 110);
 });
 
-const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId });
+const photo = (userId: string): StageEntry => ({ kind: 'photo', key: `photo-${userId}`, userId, attendeeId: userId });
 const video = (tileId: number, userId: string, isContent = false): StageEntry => ({
   kind: 'video',
   key: `tile-${tileId}`,
   tile: { tileId, userId, isLocal: false, isContent },
   userId,
+  attendeeId: userId,
 });
 
 function assertPacked(rects: TileRect[], width: number, height: number) {
@@ -114,6 +120,39 @@ describe('stage tiling', () => {
     assert.ok(Math.abs(lastRow[0].x - (1600 - lastRow.at(-1)!.x - lastRow.at(-1)!.width)) <= 1);
   });
 
+  it('stops tiles growing past the cap and keeps them centered', () => {
+    const [alone] = fitGrid([1], 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT });
+    assert.deepEqual(alone, { x: 560, y: 210, width: 480, height: 480 });
+    const pair = fitGrid([1, 16 / 9], 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT });
+    assert.deepEqual(
+      pair.map((rect) => [rect.width, rect.height]),
+      [
+        [480, 480],
+        [853, 480],
+      ],
+    );
+    assert.equal(pair[0].y, pair[1].y);
+    assert.equal(fitGrid([1], 1600, 900, 12)[0].height, 900);
+    assert.equal(
+      fitGrid(Array(9).fill(1), 1600, 900, 12, { maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT })[0].height,
+      310,
+    );
+  });
+
+  it('stops tiles shrinking past the minimum and lets the rows run past the bottom, starting at the top', () => {
+    const limits = { minTileHeight: MIN_PARTICIPANT_TILE_HEIGHT, maxTileHeight: MAX_PARTICIPANT_TILE_HEIGHT };
+    const rects = fitGrid(Array(20).fill(1), 800, 400, 12, limits);
+    assert.ok(rects.every((rect) => rect.width === 160 && rect.height === 160));
+    assert.equal(rects[0].y, 0);
+    assert.equal(new Set(rects.map((rect) => rect.y)).size, 5);
+    assert.equal(Math.max(...rects.map((rect) => rect.x + rect.width)) <= 800, true);
+    assert.equal(rects.at(-1)!.y, 4 * 172);
+    // Narrower than one minimum tile: the tile shrinks to the width instead of overflowing sideways.
+    assert.deepEqual(fitGrid([16 / 9], 200, 100, 12, limits)[0], { x: 0, y: 0, width: 199, height: 112 });
+    // Fits without hitting the minimum: unchanged.
+    assert.deepEqual(fitGrid([1, 1], 1600, 900, 12, limits), fitGrid([1, 1], 1600, 900, 12, { maxTileHeight: 480 }));
+  });
+
   it('returns no tiles without usable space', () => {
     assert.deepEqual(fitGrid([], 100, 100, 12), []);
     assert.deepEqual(fitGrid([1], 0, 100, 12), []);
@@ -143,4 +182,106 @@ describe('tileTextScale', () => {
   it('never goes below half size, so names stay readable', () => {
     assert.equal(tileTextScale(40, 30), 0.5);
   });
+});
+it('keeps both shares and all people in the grid and allows focusing a camera', () => {
+  const entries = [video(1, 'A', true), video(2, 'B', true), video(3, 'A'), photo('B')];
+  const group = stageSections(entries, null, ['tile-1', 'tile-2']);
+  assert.deepEqual(group.main, entries);
+  assert.deepEqual(stageSections(entries, 'tile-3').main, [entries[2]]);
+  assert.deepEqual(stageSections(entries, 'tile-77').main, entries.slice(0, 2));
+});
+it('packs around the bottom left caption slot and never overlaps it', () => {
+  for (const [w, h] of [
+    [940, 540],
+    [370, 420],
+    [720, 340],
+    [1200, 840],
+  ])
+    for (let count = 1; count <= 18; count++) {
+      const { slot, rects } = captionGrid(
+        Array.from({ length: count }, (_, i) => (i % 3 ? 1 : 1.6)),
+        w,
+        h,
+        12,
+        160,
+        480,
+        true,
+      );
+      assert.ok(slot);
+      assert.equal(rects.length, count);
+      assertPacked([...rects, slot], w, h);
+    }
+  const { slot, rects } = captionGrid([1, 1, 1, 1, 1], 960, 600, 12, 160, 480, true);
+  assert.ok(slot && rects.some((r) => r.y === slot.y && r.x > slot.x));
+});
+
+it('keeps people with a hand up ahead of cameras and out of compact photo groups', () => {
+  const entries = [video(1, 'A', true), video(2, 'B'), ...['C', 'D', 'E', 'F', 'G', 'H'].map(photo)];
+  const hands = new Set(['E']);
+  const ranked = prioritizeHands(entries, hands);
+  assert.deepEqual(
+    ranked.slice(0, 3).map((t) => t.userId),
+    ['A', 'E', 'B'],
+  );
+  const groups = groupParticipants(ranked, hands, true);
+  assert.deepEqual(
+    groups.map((g) => g.length),
+    [1, 1, 1, 4, 1],
+  );
+  assert.deepEqual(groups.flat(), ranked);
+  assert.equal(groupParticipants(entries, hands, false).length, entries.length);
+});
+
+it('keeps a small audio call full size until there is media to make room for', () => {
+  const pair = [photo('A'), photo('B')];
+  assert.equal(groupParticipants(pair, new Set(), true).length, 2);
+  assert.equal(groupParticipants([video(1, 'A', true), ...pair], new Set(), true).length, 2);
+});
+
+it('shifts one row only as much as required and keeps its original stream shapes', () => {
+  const ratios = [16 / 9, 1, 1];
+  const { rects, slot } = captionGrid(ratios, 1500, 600, 12, 160, 480, true);
+  assert.ok(slot);
+  assert.equal(rects[0].height, fitGrid(ratios, 1500, 600, 12)[0].height);
+  assert.equal(rects[0].height + rects[0].y, slot.y - 12);
+  assert.equal(slot.y + slot.height, 600);
+  assert.ok(rects[0].width > rects[1].width);
+});
+
+it('reserves only the height of visible captions and keeps the newest line clear of the controls', () => {
+  const layout = (height: number) => captionGrid([16 / 9], 1060, 600, 12, 0, Infinity, true, height);
+  assert.deepEqual(layout(0), { rects: fitGrid([16 / 9], 1060, 600, 12), slot: null });
+  for (const h of [43, 68, 111, 220]) {
+    const { slot, rects } = layout(h);
+    assert.ok(slot);
+    assert.equal(slot.height, Math.min(152, h));
+    assert.equal(slot.maxHeight, 152);
+    assert.equal(rects[0].height + rects[0].y + 12, slot.y);
+    assert.equal(slot.height + slot.y, 600);
+  }
+});
+
+it('packs portrait, wide and square videos beside bottom-anchored captions', () => {
+  for (const [w, h] of [
+    [370, 420],
+    [820, 470],
+    [1024, 720],
+    [1400, 900],
+    [1920, 1080],
+  ]) {
+    for (const ratios of [
+      [9 / 16, 2.4, 1, 1, 1],
+      [16 / 9, 4 / 3, 9 / 16],
+      [1.5, 1.6, 1.78, 1, 1, 1, 1],
+      [2.8],
+      [1, 1],
+    ]) {
+      const { rects, slot } = captionGrid(ratios, w, h, 12, 160, 480, true);
+      assert.ok(slot);
+      assert.equal(slot.y + slot.height, h);
+      assert.equal(rects.length, ratios.length);
+      assertPacked([...rects, slot], w, h);
+      rects.forEach((r, i) => assert.equal(r.width, Math.floor(r.height * ratios[i])));
+    }
+  }
 });

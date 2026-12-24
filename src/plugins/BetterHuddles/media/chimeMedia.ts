@@ -8,20 +8,21 @@ import {
   MeetingSessionConfiguration,
   MeetingSessionStatusCode,
   NoOpEventReporter,
+  Versioning,
   VideoPriorityBasedPolicy,
+  VoiceFocusDeviceTransformer,
   VideoCodecCapability,
   VideoPriorityBasedPolicyConfig,
-  VoiceFocusDeviceTransformer,
   type AudioVideoFacade,
   type AudioVideoObserver,
-  type Logger,
   type MeetingSessionStatus,
-  type VoiceFocusTransformDevice,
 } from './chimeSdk.ts';
-import { transcriptResultFrom } from '../captions.ts';
+import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
+import { peerChannel } from './peer.ts';
 import { createHandRaiseControls } from './handRaise.ts';
-import { createAudioDeviceControls, restoreAudioOutput, type NoiseSuppressor } from './audioDevices.ts';
+import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
+import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
@@ -29,6 +30,7 @@ import {
   createConnectionHealthTracker,
   createParticipantTracker,
   createSpeakingTracker,
+  sharerAttendeeId,
   slackUserIdFromExternalId,
   type MediaSession,
   type MediaSessionOptions,
@@ -60,6 +62,7 @@ function describeStatus(status: MeetingSessionStatus): string {
  * Maps Chime attendees to Slack users as they come and go, feeding their
  * volume into the speaking tracker. Our own attendee id is known up front, so
  * your indicator works even if Slack's ExternalUserId format can't be parsed.
+ * Returns a function that stops the active-speaker detection.
  */
 function watchSpeakers(
   audioVideo: AudioVideoFacade,
@@ -70,22 +73,18 @@ function watchSpeakers(
   const tracker = createSpeakingTracker(options.callbacks.onSpeaking, options.callbacks.onMutedChanged);
   const participants = createParticipantTracker(options.callbacks.onParticipantsChanged);
   const userByAttendee = new Map<string, string>();
-  let lastActiveSpeaker: string | null = null;
-  const onActiveSpeakers = (attendeeIds: string[]) => {
-    let next: string | null = null;
-    for (const attendeeId of attendeeIds) {
-      if (attendeeId.endsWith('#content')) continue;
-      const userId = attendeeId === localAttendeeId ? options.localUserId : (userByAttendee.get(attendeeId) ?? null);
-      if (userId) {
-        next = userId;
-        break;
-      }
-    }
-    if (next !== lastActiveSpeaker) {
-      lastActiveSpeaker = next;
-      options.callbacks.onActiveSpeaker(next);
-    }
+  let activeSpeaker: string | null = null;
+  const reportActiveSpeaker = (attendeeId: string | null) => {
+    if (attendeeId === activeSpeaker) return;
+    activeSpeaker = attendeeId;
+    options.callbacks.onActiveSpeaker(attendeeId);
   };
+  // Chime ranks everyone it has heard lately; only the top one is shown.
+  const onActiveSpeakers = (attendeeIds: string[]) =>
+    reportActiveSpeaker(
+      attendeeIds.find((attendeeId) => sharerAttendeeId(attendeeId) === attendeeId && userByAttendee.has(attendeeId)) ??
+        null,
+    );
   audioVideo.subscribeToActiveSpeakerDetector(new DefaultActiveSpeakerPolicy(), onActiveSpeakers);
   audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present, externalUserId) => {
     const userId = attendeeId === localAttendeeId ? options.localUserId : slackUserIdFromExternalId(externalUserId);
@@ -95,24 +94,24 @@ function watchSpeakers(
       removeAttendee(attendeeId);
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
       userByAttendee.delete(attendeeId);
-      tracker.remove(userId);
-      if (lastActiveSpeaker === userId) {
-        lastActiveSpeaker = null;
-        options.callbacks.onActiveSpeaker(null);
-      }
+      tracker.remove(attendeeId);
+      if (attendeeId === activeSpeaker) reportActiveSpeaker(null);
       return;
     }
     if (userByAttendee.has(attendeeId)) return;
     userByAttendee.set(attendeeId, userId);
     audioVideo.realtimeSubscribeToVolumeIndicator(attendeeId, (_id, volume, muted) =>
-      tracker.update(userId, volume, muted),
+      tracker.update(attendeeId, volume, muted),
     );
   });
   return () => audioVideo.unsubscribeFromActiveSpeakerDetector(onActiveSpeakers);
 }
 
 /** Resolves when Chime reports audio started; rejects if it stops first or takes too long. */
-function waitForStart(audioVideo: AudioVideoFacade, onEndedAfterStart: (reason: string) => void): Promise<void> {
+function waitForStart(
+  audioVideo: AudioVideoFacade,
+  onEndedAfterStart: (reason: string, meetingEnded: boolean) => void,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     let started = false;
     const timer = setTimeout(
@@ -132,7 +131,8 @@ function waitForStart(audioVideo: AudioVideoFacade, onEndedAfterStart: (reason: 
       },
       audioVideoDidStop: (status) => {
         clearTimeout(timer);
-        if (started) onEndedAfterStart(describeStatus(status));
+        if (started)
+          onEndedAfterStart(describeStatus(status), status.statusCode() === MeetingSessionStatusCode.MeetingEnded);
         else reject(new Error(describeStatus(status)));
       },
     };
@@ -142,73 +142,6 @@ function waitForStart(audioVideo: AudioVideoFacade, onEndedAfterStart: (reason: 
 
 function toCodecCapability(codec: SendCodec): VideoCodecCapability {
   return codec === 'vp8' ? VideoCodecCapability.vp8() : VideoCodecCapability.h264ConstrainedBaselineProfile();
-}
-
-function createVoiceFocusSuppressor(logger: Logger, isStopped: () => boolean): NoiseSuppressor {
-  let transformerPromise: Promise<VoiceFocusDeviceTransformer | null> | null = null;
-  let transformDevice: VoiceFocusTransformDevice | null = null;
-  let stopped = false;
-
-  async function ensureTransformer(): Promise<VoiceFocusDeviceTransformer | null> {
-    if (stopped || isStopped()) return null;
-    if (!transformerPromise) {
-      transformerPromise = (async () => {
-        try {
-          if (!(await VoiceFocusDeviceTransformer.isSupported(undefined, { logger }))) {
-            logger.info('Amazon Voice Focus is not supported in this browser; using browser noise suppression.');
-            return null;
-          }
-          const transformer = await VoiceFocusDeviceTransformer.create({}, { logger });
-          if (stopped || isStopped()) {
-            await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
-            return null;
-          }
-          if (!transformer.isSupported()) {
-            logger.info('Amazon Voice Focus is unsupported on this device; using browser noise suppression.');
-            await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
-            return null;
-          }
-          logger.info('Amazon Voice Focus noise suppression ready.');
-          return transformer;
-        } catch (error) {
-          logger.warn(`Amazon Voice Focus unavailable, falling back to browser noise suppression: ${String(error)}`);
-          return null;
-        }
-      })();
-    }
-    return transformerPromise;
-  }
-
-  return {
-    async prepare() {
-      return Boolean(await ensureTransformer());
-    },
-    async wrap(stream) {
-      const transformer = await ensureTransformer();
-      if (!transformer || stopped || isStopped()) return undefined;
-      transformDevice = transformDevice
-        ? await transformDevice.chooseNewInnerDevice(stream)
-        : ((await transformer.createTransformDevice(stream, {
-            agc: { useVoiceFocusAGC: false, useBuiltInAGC: true },
-          })) ?? null);
-      if (stopped || isStopped()) {
-        await transformDevice?.stop().catch(() => {});
-        transformDevice = null;
-        return undefined;
-      }
-      return transformDevice ?? undefined;
-    },
-    async stop() {
-      stopped = true;
-      const device = transformDevice;
-      transformDevice = null;
-      await device?.stop().catch(() => {});
-      const pending = transformerPromise;
-      transformerPromise = null;
-      const transformer = await pending?.catch(() => null);
-      if (transformer) await VoiceFocusDeviceTransformer.destroyVoiceFocus(transformer).catch(() => {});
-    },
-  };
 }
 
 export async function createChimeMediaSession(options: MediaSessionOptions): Promise<MediaSession> {
@@ -226,6 +159,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const browser = new DefaultBrowserBehavior();
   const uplink = uplinkVideoPlan(browserFamily(browser.hasChromiumWebRTC(), browser.name()));
   configuration.enableSimulcastForUnifiedPlanChromiumBasedBrowsers = uplink.simulcast;
+  // Web Audio carries the mic through Voice Focus, and keeps mute on its output across mic swaps.
   const session = new DefaultMeetingSession(
     configuration,
     logger,
@@ -236,35 +170,43 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const localAttendeeId = configuration.credentials?.attendeeId ?? '';
   const speakerOutput = new Audio();
   speakerOutput.autoplay = true;
-  // Before start(), so tiles for people already sharing video aren't missed.
   audioVideo.setAudioProfile(AudioProfile.fullbandSpeechMono(true));
   audioVideo.setContentAudioProfile(new AudioProfile(null, true));
+  // Before start(), so tiles for people already sharing video aren't missed.
   if (uplink.codecs) {
     const codecs = uplink.codecs.map(toCodecCapability);
     audioVideo.setVideoCodecSendPreferences?.(codecs);
     audioVideo.setContentShareVideoCodecPreferences?.(codecs);
   }
-  const video = createChimeVideoControls(audioVideo, options, downlinkPolicy, {
-    ...uplink.capture,
-    ...(options.cameraInputId ? { deviceId: { exact: options.cameraInputId } } : {}),
-  });
+  const video = createChimeVideoControls(
+    audioVideo,
+    options,
+    downlinkPolicy,
+    uplink.capture,
+    logger,
+    configuration.meetingFeatures.contentMaxResolution,
+  );
 
+  const peers = peerChannel(audioVideo, localAttendeeId, (event) => options.callbacks.onPeerEvent?.(event));
   const hands = createHandRaiseControls(audioVideo, {
     roomId: options.roomId,
     localUserId: options.localUserId,
-    onRaisedHandsChanged: options.callbacks.onRaisedHandsChanged,
+    localAttendeeId,
+    onStickersChanged: options.callbacks.onStickersChanged,
   });
   const health = createConnectionHealthTracker(options.callbacks.onConnectionHealth);
-  const onLocalSignal = (signalStrength: number) => health.setLocalSignal(signalStrength);
+  const onLocalSignal = (strength: number) => health.setLocalSignal(strength);
   const onFatalError = (error: Error) => logger.error(`Chime realtime fatal error: ${error.message}`);
-  const healthObserver: AudioVideoObserver = {
+  const connectionObserver: AudioVideoObserver = {
     audioVideoDidStartConnecting: (reconnecting) => {
-      if (reconnecting) {
-        logger.warn('Huddle connection interrupted, reconnecting…');
-        health.setReconnecting(true);
-      }
+      if (!reconnecting) return;
+      logger.warn('Huddle connection interrupted, reconnecting…');
+      options.callbacks.onReconnecting(true);
     },
-    audioVideoDidStart: () => health.setReconnecting(false),
+    audioVideoDidStart: () => {
+      health.setNetwork('good');
+      options.callbacks.onReconnecting(false);
+    },
     connectionDidBecomeGood: () => health.setNetwork('good'),
     connectionDidBecomePoor: () => {
       logger.warn('Huddle connection became poor.');
@@ -287,13 +229,29 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   };
   let stopSpeakers: (() => void) | null = null;
   let stopped = false;
+  let startMuted = options.startMuted;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
-    noiseSuppression: options.noiseSuppression ?? true,
-    suppressor: createVoiceFocusSuppressor(logger, () => stopped),
+    autoGain: options.autoGain,
+    noiseSuppression: options.noiseSuppression,
+    voiceFocus: createVoiceFocus({
+      Transformer: VoiceFocusDeviceTransformer,
+      sdkVersion: Versioning.sdkVersion,
+      logger,
+    }),
+    onProcessing: options.callbacks.onAudioProcessing,
+    deviceChanges: navigator.mediaDevices,
+    onMicUnavailable: (hint) => {
+      startMuted = true;
+      options.callbacks.onMicUnavailable(hint);
+    },
+    onMicRecovered: options.callbacks.onMicRecovered,
+    log: options.log,
   });
   const onTranscriptEvent = (event: unknown) => {
-    if (event && typeof event === 'object' && 'type' in event) {
-      logger.info(`transcription ${String(event.type)}`);
+    const status = transcriptionStatusFrom(event);
+    if (status) {
+      logger.info(`transcription ${status.state}${status.languageCode ? ` (${status.languageCode})` : ''}`);
+      options.callbacks.onTranscriptionStatus(status);
       return;
     }
     const result = transcriptResultFrom(event, ({ attendeeId, externalUserId }) =>
@@ -305,9 +263,14 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (stopped) return;
     stopped = true;
     hands.stop();
+    try {
+      peers.stop();
+    } catch {
+      logger.warn('Peer channel already closed');
+    }
     stopSpeakers?.();
     stopSpeakers = null;
-    audioVideo.removeObserver(healthObserver);
+    audioVideo.removeObserver(connectionObserver);
     audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
@@ -316,33 +279,35 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.stop();
     await audioVideo.stopAudioInput();
     await audio.stop();
+    DefaultDeviceController.closeAudioContext();
     audioVideo.unbindAudioElement();
   }
 
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
     const available = (kind: MediaDeviceKind, id?: string) =>
       devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
-    await audio.setAudioInput(available('audioinput', options.audioInputId));
+    await audio.startMicrophone(available('audioinput', options.audioInputId));
     await audioVideo.bindAudioElement(speakerOutput);
     await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
       logger.warn(message),
     );
     stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
-    audioVideo.addObserver(healthObserver);
+    audioVideo.addObserver(connectionObserver);
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
-    const started = waitForStart(audioVideo, (reason) => {
+    const started = waitForStart(audioVideo, (reason, meetingEnded) => {
+      if (stopped) return;
+      options.callbacks.onEnded(reason, meetingEnded);
       void stop();
-      options.callbacks.onEnded(reason);
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (startMuted) audioVideo.realtimeMuteLocalAudio();
     audioVideo.start();
     await started;
     hands.start();
-    if (options.startMuted) audioVideo.realtimeMuteLocalAudio();
+    if (startMuted) audioVideo.realtimeMuteLocalAudio();
     else audioVideo.realtimeUnmuteLocalAudio();
   } catch (error) {
     await stop();
@@ -352,14 +317,20 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   return {
     setAudioInput: audio.setAudioInput,
     setAudioOutput: audio.setAudioOutput,
+    setAutoGain: audio.setAutoGain,
     setNoiseSuppression: audio.setNoiseSuppression,
-    setHandRaised: hands.setHandRaised,
+    watchInputLevel: audio.watchInputLevel,
+    sendPeer: peers.send,
+    setSticker: hands.setSticker,
     setMuted: (muted) => (muted ? audioVideo.realtimeMuteLocalAudio() : audioVideo.realtimeUnmuteLocalAudio()),
+    setAudioOnly: video.setAudioOnly,
+    setVideoStats: video.setVideoStats,
     setCamera: video.setCamera,
-    setShader: video.setShader,
+    setVideoPlan: video.setVideoPlan,
     setScreenShare: video.setScreenShare,
     bindTile: video.bindTile,
     unbindTile: video.unbindTile,
+    tileStream: video.tileStream,
     setVideoDisplayHeight: video.setVideoDisplayHeight,
     stop,
   };

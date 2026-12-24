@@ -4,7 +4,12 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
+import { createAnnotations } from './annotations.ts';
+import { endedRoom, restartBudget } from './huddleRestart.ts';
+import type { Sticker } from './media/stickers.ts';
+import type { Reaction } from './media/peer.ts';
 import type {
+  CallAttendee,
   ChimeCredentials,
   ConnectionHealth,
   MediaSession,
@@ -13,78 +18,146 @@ import type {
   VideoTile,
 } from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
-import { applyTranscriptResult, type HeldCaptionWord } from './captions.ts';
+import {
+  addEffect,
+  deleteEffect,
+  updateEffect,
+  videoPlan,
+  type BackgroundImage,
+  type VideoPlan,
+} from './media/videoEffects.ts';
+import { NO_AUDIO_PROCESSING, type AudioProcessing, type NoiseSuppression } from './media/voiceFocus.ts';
+import {
+  applyTranscriptResult,
+  type HeldCaptionWord,
+  type TranscriptionStatus,
+  type TranscriptResult,
+} from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
 import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
+
+function withSpeakers(current: CallState, speakingAttendees: Set<string>): CallState {
+  const { attendees, participants, localUserId, lastSpeaker } = current;
+  const speaking = new Set(attendees.filter((a) => speakingAttendees.has(a.attendeeId)).map((a) => a.userId));
+  // Keep call order, with your own device last when people talk over one another.
+  if (speaking.delete(localUserId)) speaking.add(localUserId);
+  const keep = lastSpeaker && (speaking.size ? speaking.has(lastSpeaker) : participants.includes(lastSpeaker));
+  return {
+    ...current,
+    speakingAttendees,
+    speaking,
+    lastSpeaker: keep ? lastSpeaker : (speaking.values().next().value ?? null),
+  };
+}
 
 export type CallStatus = 'idle' | 'joining' | 'connected' | 'failed';
 
 export interface CallState {
   status: CallStatus;
+  rejoining: boolean;
   channelId: string;
   roomId: string;
   muted: boolean;
-  /** Slack user ids currently talking. */
+  micHint: string;
+  /** Slack user ids currently talking, on any of their devices. */
   speaking: Set<string>;
-  /** Primary active speaker from Chime's smoothed active-speaker detector, or null when quiet. */
+  lastSpeaker: string | null;
+  /** Attendee ids currently talking. */
+  speakingAttendees: Set<string>;
+  /** The attendee who has the floor, from Chime's smoothed active-speaker detection; null when it's quiet. */
   activeSpeaker: string | null;
-  /** Slack user ids with their microphone muted (from Chime; may lag a moment). */
-  mutedUsers: Set<string>;
+  /** Attendee ids with their microphone muted (from Chime; may lag a moment). */
+  mutedAttendees: Set<string>;
+  stickers: Map<string, Sticker>;
   raisedHands: Set<string>;
-  /** Local connection / signal quality, including active reconnects. */
-  connectionHealth: ConnectionHealth;
-  /** Chime media region (e.g. `us-east-2`) from rooms.join credentials. */
-  mediaRegion: string;
-  /** Recent WebRTC round-trip time samples (ms), oldest first. */
-  pingHistory: PingSample[];
-  /** Slack user ids connected to the call (from Chime presence). */
+  pinnedAttendees: ReadonlySet<string>;
+  /** Slack user ids connected to the call (from Chime presence), each once. */
   participants: string[];
+  /** Each connection to the call (someone on two devices is two), in join order. */
+  attendees: CallAttendee[];
   /** Your Slack user id in the team the call was joined with. */
   localUserId: string;
+  /** This device's attendee id, once rooms.join hands one out. */
+  localAttendeeId: string;
   /** Date.now() when audio connected. */
   connectedAt: number;
+  /** Your video is on (the camera, or an effect that draws its own picture). */
+  audioOnly: boolean;
   cameraOn: boolean;
-  /** Your video is the shader from `preferences.shaderSource` (sent even with the camera off). */
-  shaderOn: boolean;
   screenSharing: boolean;
   /** Cameras and screen shares to show (yours included), screen shares first. */
   tiles: VideoTile[];
-  /** You turned captions on; Slack keeps transcribing until everyone who did turns them off. */
+  /** You turned the captions over the call on. */
   captionsOn: boolean;
-  /** Words transcribed since you turned captions on, oldest first. */
+  /** When you last turned them on (Date.now()); they show only what was said since. */
+  captionsSince: number;
+  /** The latest transcribed words, oldest first, whoever asked for transcription. */
   captions: HeldCaptionWord[];
+  /** You asked Slack to transcribe (for the captions or the Captions page); Slack keeps going until everyone who asked stops. */
+  transcriptionRequested: boolean;
+  /** Chime says the huddle is being transcribed, for whoever asked. */
+  transcribing: boolean;
+  /** The language captions are generated in, like `en-US`; '' until Chime says. */
+  captionLanguage: string;
+  /** Why transcription last failed, from Chime; '' otherwise. */
+  transcriptionFailure: string;
+  /** Chime lost the connection and is getting it back. */
+  reconnecting: boolean;
+  /** How well your connection is doing, apart from reconnects. */
+  connectionHealth: ConnectionHealth;
+  /** The Chime media region the huddle runs in, like `us-east-2`; '' until connected. */
+  mediaRegion: string;
   /** Why joining failed, or why the call ended on its own; shown in the call window. */
   message: string;
+  /** The noise suppression your microphone is running through. */
+  audioProcessing: AudioProcessing;
+  /** Joined alongside your other devices instead of moving the huddle off them. */
+  multiDevice: boolean;
 }
 
 interface RoomsJoinResponse {
   call?: { call_id?: string; free_willy?: { meeting?: Record<string, unknown>; attendee?: Record<string, unknown> } };
-  huddle?: { id?: string };
+  huddle?: { id?: string; thread_root_ts?: string };
 }
 
 export const IDLE_CALL: CallState = {
   status: 'idle',
+  rejoining: false,
   channelId: '',
   roomId: '',
   muted: false,
+  micHint: '',
   speaking: new Set(),
+  lastSpeaker: null,
+  speakingAttendees: new Set(),
   activeSpeaker: null,
-  mutedUsers: new Set(),
+  mutedAttendees: new Set(),
+  stickers: new Map(),
   raisedHands: new Set(),
-  connectionHealth: 'good',
-  mediaRegion: '',
-  pingHistory: [],
+  pinnedAttendees: new Set(),
   participants: [],
+  attendees: [],
+  localAttendeeId: '',
   localUserId: '',
   connectedAt: 0,
+  audioOnly: false,
   cameraOn: false,
-  shaderOn: false,
   screenSharing: false,
   tiles: [],
   captionsOn: false,
+  captionsSince: 0,
   captions: [],
+  transcriptionRequested: false,
+  transcribing: false,
+  captionLanguage: '',
+  transcriptionFailure: '',
+  reconnecting: false,
+  connectionHealth: 'good',
+  mediaRegion: '',
   message: '',
+  audioProcessing: NO_AUDIO_PROCESSING,
+  multiDevice: false,
 };
 
 /**
@@ -98,6 +171,19 @@ export function preferredHuddleRegion(timeZone: string): string {
     return 'us-west-1';
   }
   return 'us-east-2';
+}
+
+/** The call after Chime announces a change in the huddle's transcription. */
+export function withStatus(state: CallState, { state: change, languageCode, message }: TranscriptionStatus): CallState {
+  const transcribing = change === 'started' || change === 'resumed';
+  return {
+    ...state,
+    transcribing,
+    // Chime won't finish what it was hearing.
+    captions: transcribing ? state.captions : state.captions.filter((word) => !word.partial),
+    captionLanguage: languageCode ?? state.captionLanguage,
+    transcriptionFailure: change === 'failed' ? message || 'Transcription failed.' : '',
+  };
 }
 
 export function credentialsFrom(response: RoomsJoinResponse): ChimeCredentials {
@@ -120,10 +206,20 @@ export interface HuddleCallDeps {
   post?: typeof postSlackMethod;
   /** Where join steps and Chime's messages go; shown (and copyable) in the call window. */
   log?: CallLog;
-  /** Shader code to start from; it outlives any one call. */
+  /** Devices, effects and backgrounds to start from; they outlive any one call. */
   preferences: CallPreferences;
+  /** Your background images (backgroundImages.ts). */
+  backgroundImages?: () => readonly BackgroundImage[];
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
+  autoRejoin?: () => boolean;
+  onMeetingEnded?: () => void;
+  capture?: import('./media/shareAudio.ts').Capture;
+  allowMute?: (userId: string) => boolean;
+  onMutedBy?: (userId: string) => void;
+  onKeyboardMute?: (muted: boolean) => void;
+  onReaction?: (userId: string, reaction: Reaction) => void;
+  onTranscript?: (roomId: string, result: TranscriptResult) => void;
 }
 
 /** What rooms.leave needs to take you out of a room you joined. */
@@ -137,12 +233,17 @@ interface JoinedRoom {
   attendeeId: string;
 }
 
+/** Why you're asking Slack to transcribe: the captions over the call, or the Captions page. */
+export type TranscriptionReason = 'overlay' | 'page';
+
 /** Slack's own client sends `user_initiated`, or `unload` from its page-unload beacon. */
 type LeaveReason = 'user_initiated' | 'unload';
 
-const MAX_PING_SAMPLES = 40;
-
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+
+// About 40 seconds of ping, one reading a second.
+const MAX_PING_SAMPLES = 40;
+const MUTE_HOLD_MS = 300;
 
 export function createHuddleCall({
   teams,
@@ -152,16 +253,46 @@ export function createHuddleCall({
   post = postSlackMethod,
   log = createCallLog(),
   preferences: initialPreferences,
+  backgroundImages = () => [],
   savePreferences = () => {},
+  autoRejoin = () => false,
+  onMeetingEnded = () => {},
+  capture,
+  allowMute = () => false,
+  onMutedBy,
+  onKeyboardMute,
+  onReaction,
+  onTranscript = () => {},
 }: HuddleCallDeps) {
   const state = createValueStore<CallState>(IDLE_CALL);
   const preferences = createValueStore<CallPreferences>(initialPreferences);
+  // Out of `state`: a new reading every second would re-render everything that reads the call.
+  const pings = createValueStore<PingSample[]>([]);
   let media: MediaSession | null = null;
+  let mutePress: { started: number; unmuted: boolean } | null = null;
+  const annotations = createAnnotations(state, (message) => media?.sendPeer?.(message));
   let joinedRoom: JoinedRoom | null = null;
   // The room whose transcription you asked Slack for and haven't released yet.
   let transcribedRoom: JoinedRoom | null = null;
-  // Bumped by every join/leave so a slow join that was cancelled can tell it's stale.
+  // What you want transcription for; one request covers them all.
+  const transcriptionReasons = new Set<TranscriptionReason>();
+  let transcriptionSync: Promise<void> = Promise.resolve();
+  // Ignore late callbacks from a cancelled join or a previous room.
   let attempt = 0;
+  const canRestart = restartBudget();
+  let pendingEnd: {
+    room: JoinedRoom;
+    resume: Pick<CallState, 'muted' | 'cameraOn' | 'multiDevice'>;
+    stopped: Promise<void>;
+    timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+
+  let autoGain = true;
+  let videoStats = false;
+  let videoEpoch = 0;
+  let availableTiles: VideoTile[] = [];
+  let noiseSuppression: NoiseSuppression = 'voiceFocus';
+  const displayHeights = new Map<string, number>();
 
   /**
    * rooms.leave with the arguments Slack's own client sends (its `leaveRoom`
@@ -185,6 +316,7 @@ export function createHuddleCall({
     const room = transcribedRoom;
     if (!room) return;
     transcribedRoom = null;
+    if (joinedRoom === room) state.update((latest) => ({ ...latest, transcriptionRequested: false }));
     try {
       await post(room.team, 'rooms.stopTranscription', { call_id: room.callId }, { keepalive });
       log.add('info', `rooms.stopTranscription sent for ${room.callId}`);
@@ -198,55 +330,151 @@ export function createHuddleCall({
     localUserId: string,
     thisAttempt: number,
     muted: boolean,
-    cameraInputId: string | undefined,
     roomId: string,
   ) {
     const isCurrent = () => thisAttempt === attempt;
     const patch = (change: Partial<CallState>) => isCurrent() && state.update((current) => ({ ...current, ...change }));
     return createMedia({
+      capture,
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
-      noiseSuppression: preferences.get().noiseSuppression,
-      cameraInputId,
+      noiseSuppression,
+      autoGain,
+      videoPlan: currentPlan(),
       credentials,
       roomId,
       localUserId,
       startMuted: muted,
       log: log.add,
       callbacks: {
-        onSpeaking: (speaking) => patch({ speaking }),
-        onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
-        onMutedChanged: (mutedUsers) => patch({ mutedUsers }),
-        onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
-        onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
-        onPing: (ms) => {
-          if (!isCurrent()) return;
-          state.update((current) => ({
-            ...current,
-            pingHistory: [...current.pingHistory.slice(-(MAX_PING_SAMPLES - 1)), { at: Date.now(), ms }],
-          }));
+        onMicUnavailable: (hint) => patch({ micHint: hint, muted: true }),
+        onMicRecovered: () => patch({ micHint: '' }),
+        onPeerEvent: ({ attendeeId, userId, message }) => {
+          const current = state.get();
+          if (
+            !isCurrent() ||
+            current.status !== 'connected' ||
+            attendeeId === current.localAttendeeId ||
+            !current.attendees.some((a) => a.attendeeId === attendeeId && a.userId === userId)
+          )
+            return;
+          if ('value' in message) return onReaction?.(userId, message);
+          if (message.kind !== 'mute') return annotations.receive(attendeeId, message);
+          if (!media || message.target !== current.localAttendeeId || current.muted || !allowMute(userId)) return;
+          media.setMuted(true);
+          state.update((s) => ({ ...s, muted: true }));
+          onMutedBy?.(userId);
         },
-        onTilesChanged: (tiles) => patch({ tiles }),
-        onParticipantsChanged: (participants) => patch({ participants }),
+        onSpeaking: (speakingAttendees) =>
+          isCurrent() && state.update((current) => withSpeakers(current, speakingAttendees)),
+        onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
+        onMutedChanged: (mutedAttendees) => patch({ mutedAttendees }),
+        onStickersChanged: (stickers) => {
+          const raisedHands = new Set<string>();
+          for (const [id, sticker] of stickers) if (sticker === 'raised_hand') raisedHands.add(id);
+          patch({ stickers, raisedHands });
+        },
+        onTilesChanged: (tiles) => {
+          if (thisAttempt !== attempt) return;
+          availableTiles = tiles;
+          if (!state.get().audioOnly) patch({ tiles });
+        },
+        onParticipantsChanged: (attendees) =>
+          isCurrent() &&
+          state.update((current) => {
+            const participants = [...new Set(attendees.map((attendee) => attendee.userId))];
+            const present = new Set(attendees.map(({ attendeeId }) => attendeeId));
+            present.add(current.localAttendeeId);
+            const pinnedAttendees = new Set([...current.pinnedAttendees].filter((id) => present.has(id)));
+            return withSpeakers({ ...current, attendees, participants, pinnedAttendees }, current.speakingAttendees);
+          }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
+        onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),
         onTranscript: (result) => {
-          if (!isCurrent() || !state.get().captionsOn) return;
+          if (!isCurrent()) return;
           state.update((current) => ({
             ...current,
             captions: applyTranscriptResult(current.captions, result, Date.now()),
+            transcribing: true,
+            captionLanguage: result.languageCode ?? current.captionLanguage,
           }));
+          onTranscript(roomId, result);
         },
-        onEnded: (reason) => {
+        onTranscriptionStatus: (status) => isCurrent() && state.update((current) => withStatus(current, status)),
+        onReconnecting: (reconnecting) => patch({ reconnecting }),
+        onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
+        onPing: (ms) =>
+          isCurrent() && pings.update((samples) => [...samples.slice(1 - MAX_PING_SAMPLES), { at: Date.now(), ms }]),
+        onEnded: (reason, meetingEnded) => {
           if (!isCurrent()) return;
+          if (meetingEnded && joinedRoom) {
+            handleEnd(joinedRoom);
+            return;
+          }
           log.add('warn', `call ended by Chime: ${reason}`);
           attempt++;
           media = null;
           joinedRoom = null;
+          transcriptionReasons.clear();
           void releaseTranscription();
           state.set({ ...IDLE_CALL, status: 'failed', message: reason });
         },
       },
     });
+  }
+
+  function clearPendingEnd() {
+    if (pendingEnd) clearTimeout(pendingEnd.timer);
+    pendingEnd = null;
+  }
+
+  function finishEnd() {
+    clearPendingEnd();
+    state.set(IDLE_CALL);
+    onMeetingEnded();
+  }
+
+  // Chime can stop before Slack publishes the room's final timestamps and thread.
+  function handleEnd(room: JoinedRoom, end?: NonNullable<ReturnType<typeof endedRoom>>) {
+    if (!pendingEnd) {
+      const { muted, cameraOn, multiDevice, audioOnly } = state.get();
+      const resume = { muted: muted || !!mutePress?.unmuted, cameraOn: cameraOn && !audioOnly, multiDevice };
+      mutePress = null;
+      attempt++;
+      const session = media;
+      media = null;
+      joinedRoom = null;
+      transcriptionReasons.clear();
+      void releaseTranscription();
+      pings.set([]);
+      const stopped = session?.stop().catch((error) => log.add('warn', describeError(error))) ?? Promise.resolve();
+      pendingEnd = { room, resume, stopped, timer: setTimeout(finishEnd, 5000) };
+    }
+    if (!autoRejoin() || end?.atLimit === false) return finishEnd();
+    const { resume, stopped } = pendingEnd;
+    if (!end?.atLimit || !end.threadTs) {
+      state.set({
+        ...IDLE_CALL,
+        status: 'joining',
+        rejoining: true,
+        channelId: room.channelId,
+        roomId: room.callId,
+        localUserId: room.team.userId,
+        muted: resume.muted,
+        multiDevice: resume.multiDevice,
+      });
+      return;
+    }
+    if (!canRestart(room.callId)) return finishEnd();
+    clearPendingEnd();
+    return join(room.channelId, resume, { room, threadTs: end.threadTs, stopped });
+  }
+
+  function roomEnded(value: unknown) {
+    const room = joinedRoom ?? pendingEnd?.room;
+    if (!room) return;
+    const end = endedRoom(value, room.callId, room.channelId);
+    if (end) return handleEnd(room, end);
   }
 
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
@@ -255,42 +483,81 @@ export function createHuddleCall({
     {
       muted = false,
       cameraOn = false,
-      cameraInputId,
-    }: { muted?: boolean; cameraOn?: boolean; cameraInputId?: string } = {},
+      multiDevice = false,
+    }: { muted?: boolean; cameraOn?: boolean; multiDevice?: boolean } = {},
+    restart?: { room: JoinedRoom; threadTs: string; stopped: Promise<void> },
   ): Promise<void> {
     const current = state.get();
-    const busy = current.status === 'joining' || current.status === 'connected';
+    const busy = !restart && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
     if (busy) await leave();
+    mutePress = null;
     const thisAttempt = ++attempt;
     // Each attempt gets a fresh log, so what you copy is about this call.
-    log.clear();
-    log.add('info', `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}`);
-    state.set({ ...IDLE_CALL, status: 'joining', channelId });
+    if (!restart) log.clear();
+    log.add(
+      'info',
+      `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
+    );
+    availableTiles = [];
+    state.set({
+      ...IDLE_CALL,
+      status: 'joining',
+      channelId,
+      multiDevice,
+      rejoining: !!restart,
+      ...(restart && { muted, localUserId: restart.room.team.userId, roomId: restart.room.callId }),
+    });
+    pings.set([]);
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
     let room: JoinedRoom | null = null;
     try {
-      const candidates = teams();
+      const candidates = restart ? [restart.room.team] : teams();
+      // Your photo while connecting; rooms.join confirms which team (and so which you) it was.
+      if (candidates[0])
+        state.update((joining) => ({ ...joining, localUserId: joining.localUserId || candidates[0].userId }));
       log.add(
         'info',
         `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`,
       );
-      const joined = await joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
-        channel_id: channelId,
-        regions: preferredHuddleRegion(timeZone()),
-      });
-      const roomId = joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
+      const request = () =>
+        joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
+          channel_id: channelId,
+          ...(restart && { thread_ts: restart.threadTs }),
+          regions: preferredHuddleRegion(timeZone()),
+          // Without it, Slack moves the huddle off your other devices.
+          ...(multiDevice && { multidevice: true }),
+        });
+      let joined = await request();
+      const joinedId = () => joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
+      if (restart && joinedId() === restart.room.callId) {
+        if (thisAttempt !== attempt) return;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (thisAttempt !== attempt) return;
+        if (!autoRejoin()) return finishEnd();
+        joined = await request();
+      }
+      const roomId = joinedId();
+      if (restart && (!roomId || roomId === restart.room.callId))
+        throw new Error('Slack did not start a new huddle in this thread.');
       log.add('info', `rooms.join ok with team ${joined.team.id}: room ${roomId || '(no id)'}`);
       if (thisAttempt === attempt) state.update((joining) => ({ ...joining, localUserId: joined.team.userId }));
       const credentials = credentialsFrom(joined.result);
       logCredentials(credentials);
       const attendeeId = typeof credentials.attendee.AttendeeId === 'string' ? credentials.attendee.AttendeeId : '';
+      if (thisAttempt === attempt) state.update((joining) => ({ ...joining, localAttendeeId: attendeeId }));
       if (roomId && attendeeId) room = { team: joined.team, channelId, callId: roomId, attendeeId };
+      if (restart) {
+        const thread = joined.result.huddle?.thread_root_ts;
+        if (thread && thread !== restart.threadTs) throw new Error('Slack returned a huddle in a different thread.');
+        await restart.stopped;
+      }
       if (thisAttempt !== attempt) {
         if (room) await tellSlackWeLeft(room, 'user_initiated');
         return;
       }
-      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, cameraInputId, roomId);
+      const startedWith = noiseSuppression;
+      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, roomId);
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
         await session.stop();
@@ -298,6 +565,7 @@ export function createHuddleCall({
         return;
       }
       media = session;
+      session.setVideoStats?.(videoStats);
       joinedRoom = room;
       if (muted) session.setMuted(true);
       log.add('info', 'audio connected');
@@ -306,17 +574,22 @@ export function createHuddleCall({
       state.update((connecting) => ({
         ...connecting,
         status: 'connected',
+        rejoining: false,
         roomId,
         mediaRegion,
-        muted,
+        muted: connecting.muted || muted,
         connectedAt: Date.now(),
       }));
+      // The setting may have changed while audio was connecting.
+      if (noiseSuppression !== startedWith)
+        session
+          .setNoiseSuppression(noiseSuppression)
+          .catch((error) => log.add('warn', `switching noise suppression failed: ${describeError(error)}`));
       if (cameraOn) {
         try {
-          await session.setCamera(true);
-          if (thisAttempt === attempt) state.update((latest) => ({ ...latest, cameraOn: true }));
+          await toggleVideoSource('cameraOn');
         } catch (error) {
-          log.add('warn', `starting the preview camera failed: ${describeError(error)}`);
+          log.add('warn', `starting the camera failed: ${describeError(error)}`);
         }
       }
     } catch (error) {
@@ -348,11 +621,15 @@ export function createHuddleCall({
   /** Hangs up. `keepalive` is for page unload, so rooms.leave still reaches Slack. */
   async function leave({ keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
     const room = joinedRoom;
+    mutePress = null;
+    clearPendingEnd();
     attempt++;
     const session = media;
     media = null;
     joinedRoom = null;
+    transcriptionReasons.clear();
     state.set(IDLE_CALL);
+    pings.set([]);
     try {
       await session?.stop();
     } catch (error) {
@@ -370,42 +647,114 @@ export function createHuddleCall({
     if (state.get().status === 'failed') state.set(IDLE_CALL);
   }
 
-  function toggleMute(): void {
+  function toggleSticker(value: Sticker) {
     const current = state.get();
     if (current.status !== 'connected' || !media) return;
+    media.setSticker(current.stickers.get(current.localAttendeeId) === value ? null : value);
+  }
+
+  function toggleMute(): void {
+    const current = state.get();
+    if (current.status !== 'connected' || current.micHint || !media) return;
+    mutePress = null;
     media.setMuted(!current.muted);
     state.set({ ...current, muted: !current.muted });
+  }
+
+  function pressMuteKey(started: number) {
+    if (mutePress) return;
+    const { muted } = state.get();
+    toggleMute();
+    if (state.get().muted === muted) return;
+    mutePress = { started, unmuted: muted };
+    onKeyboardMute?.(!muted);
+  }
+
+  function releaseMuteKey(ended: number | 'cancel') {
+    const press = mutePress;
+    mutePress = null;
+    if (!press?.unmuted || state.get().muted || (ended !== 'cancel' && ended - press.started < MUTE_HOLD_MS)) return;
+    toggleMute();
+    if (state.get().muted) onKeyboardMute?.(true);
   }
 
   /** Camera / screen share on↔off. Throws a user-readable error (permission denied, picker cancelled…). */
   async function toggleVideoSource(source: 'cameraOn' | 'screenSharing'): Promise<void> {
     const current = state.get();
     if (current.status !== 'connected' || !media) return;
+    if (current.audioOnly) return;
+    const epoch = videoEpoch;
     const enabled = !current[source];
     const thisAttempt = attempt;
     await (source === 'cameraOn' ? media.setCamera(enabled) : media.setScreenShare(enabled));
-    if (thisAttempt === attempt) state.update((latest) => ({ ...latest, [source]: enabled }));
+    if (thisAttempt !== attempt) return;
+    if (epoch !== videoEpoch) {
+      if (enabled) await (source === 'cameraOn' ? media.setCamera(false) : media.setScreenShare(false));
+      return;
+    }
+    state.update((latest) => ({ ...latest, [source]: enabled }));
   }
 
-  /** Captions on/off. Turning them on throws a user-readable error if Slack refuses. */
+  /** Asks Slack to transcribe while any reason wants it and you're in the room; releases it otherwise. */
+  async function reconcileTranscription(): Promise<void> {
+    for (;;) {
+      const room = joinedRoom;
+      const wanted = !!room && transcriptionReasons.size > 0;
+      if (wanted && transcribedRoom !== room) {
+        await releaseTranscription();
+        try {
+          await post(room.team, 'rooms.startTranscription', { call_id: room.callId });
+        } catch (error) {
+          log.add('warn', `rooms.startTranscription failed: ${describeError(error)}`);
+          throw error;
+        }
+        transcribedRoom = room;
+        log.add('info', `rooms.startTranscription ok for ${room.callId}`);
+        if (joinedRoom === room) state.update((latest) => ({ ...latest, transcriptionRequested: true }));
+        // Left, or stopped wanting it, while Slack was answering: the next pass releases it.
+        continue;
+      }
+      if (!wanted && transcribedRoom) {
+        await releaseTranscription();
+        continue;
+      }
+      return;
+    }
+  }
+
+  /** One request or release at a time, so Slack's count of who asked stays right. */
+  function syncTranscription(): Promise<void> {
+    const run = transcriptionSync.then(reconcileTranscription);
+    transcriptionSync = run.catch(() => {});
+    return run;
+  }
+
+  /** Wants (or stops wanting) transcription for one reason. Throws a user-readable error if Slack refuses. */
+  async function setTranscriptionWanted(reason: TranscriptionReason, wanted: boolean): Promise<void> {
+    if (wanted && (state.get().status !== 'connected' || !joinedRoom)) return;
+    if (wanted) transcriptionReasons.add(reason);
+    else transcriptionReasons.delete(reason);
+    try {
+      await syncTranscription();
+    } catch (error) {
+      transcriptionReasons.delete(reason);
+      throw error;
+    }
+  }
+
+  /** Captions over the call on/off. Turning them on throws a user-readable error if Slack refuses. */
   async function toggleCaptions(): Promise<void> {
     const current = state.get();
     const room = joinedRoom;
     if (current.status !== 'connected' || !room) return;
     const enabled = !current.captionsOn;
-    state.update((latest) => ({ ...latest, captionsOn: enabled, captions: [] }));
-    if (!enabled) return releaseTranscription();
+    state.update((latest) => ({ ...latest, captionsOn: enabled, captionsSince: enabled ? Date.now() : 0 }));
     try {
-      await post(room.team, 'rooms.startTranscription', { call_id: room.callId });
+      await setTranscriptionWanted('overlay', enabled);
     } catch (error) {
-      log.add('warn', `rooms.startTranscription failed: ${describeError(error)}`);
-      if (joinedRoom === room) state.update((latest) => ({ ...latest, captionsOn: false, captions: [] }));
+      if (joinedRoom === room) state.update((latest) => ({ ...latest, captionsOn: false, captionsSince: 0 }));
       throw error;
     }
-    transcribedRoom = room;
-    log.add('info', `rooms.startTranscription ok for ${room.callId}`);
-    // Left, or turned captions off, while Slack was answering.
-    if (joinedRoom !== room || !state.get().captionsOn) await releaseTranscription();
   }
 
   function updatePreferences(change: Partial<CallPreferences>): void {
@@ -416,65 +765,171 @@ export function createHuddleCall({
   async function selectAudioDevice(kind: 'input' | 'output', deviceId: string): Promise<void> {
     const session = media;
     const thisAttempt = attempt;
+    if (!session && state.get().status !== 'joining')
+      return updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
     if (state.get().status !== 'connected' || !session) return;
     await (kind === 'input' ? session.setAudioInput(deviceId) : session.setAudioOutput(deviceId));
-    if (thisAttempt === attempt)
-      updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    if (thisAttempt !== attempt) return;
+    updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
+    if (kind === 'input' && state.get().micHint) state.update((latest) => ({ ...latest, micHint: '' }));
   }
 
-  async function setNoiseSuppression(enabled: boolean): Promise<void> {
+  /** Applies the noise suppression setting, live if you're in a call. */
+  async function setNoiseSuppression(mode: NoiseSuppression): Promise<void> {
+    if (mode === noiseSuppression) return;
+    noiseSuppression = mode;
+    if (state.get().status === 'connected') await media?.setNoiseSuppression(mode);
+  }
+
+  /** What your video is made of, from the saved choices. */
+  function currentPlan(choices: CallPreferences = preferences.get()): VideoPlan {
+    return videoPlan(choices, backgroundImages());
+  }
+
+  /**
+   * Changes the camera, background or effect, live if your video is on. Throws
+   * (ShaderCompileError, a camera error…) without saving the change if the video couldn't follow.
+   */
+  async function setVideoChoice(
+    change: Partial<Pick<CallPreferences, 'videoInputId' | 'background' | 'effectId' | 'effects'>>,
+  ) {
+    const next = { ...preferences.get(), ...change };
     const session = media;
-    const thisAttempt = attempt;
-    if (state.get().status === 'connected' && session) await session.setNoiseSuppression(enabled);
-    if (thisAttempt === attempt) updatePreferences({ noiseSuppression: enabled });
+    if (state.get().status === 'connected' && session) await session.setVideoPlan(currentPlan(next));
+    updatePreferences(change);
   }
 
-  /** Shader on↔off. Throws ShaderCompileError (or a camera error, for shaders that read it). */
-  async function toggleShader(): Promise<void> {
-    const current = state.get();
-    if (current.status !== 'connected' || !media) return;
-    const enabled = !current.shaderOn;
-    const thisAttempt = attempt;
-    await media.setShader(enabled ? preferences.get().shaderSource : null);
-    if (thisAttempt === attempt) state.update((latest) => ({ ...latest, shaderOn: enabled }));
+  /** Saves a new effect (a copy of a built-in, or of one of yours) and uses it. */
+  async function saveNewEffect(name: string, source: string): Promise<string> {
+    const { effects, effect } = addEffect(preferences.get().effects, name, source);
+    await setVideoChoice({ effects, effectId: effect.id });
+    return effect.id;
   }
 
-  /** Saves new shader code, and sends it straight away if the shader is on. */
-  async function setShaderSource(source: string): Promise<void> {
-    if (state.get().shaderOn && media) await media.setShader(source);
-    updatePreferences({ shaderSource: source });
+  /** Saves changes to one of your effects, and uses it. */
+  const saveEffect = (id: string, name: string, source: string) =>
+    setVideoChoice({ effects: updateEffect(preferences.get().effects, id, name, source), effectId: id });
+
+  /** Deletes one of your effects; if it's the one in use, your video goes back to no effect. */
+  async function removeEffect(id: string): Promise<void> {
+    const current = preferences.get();
+    await setVideoChoice({
+      effects: deleteEffect(current.effects, id),
+      effectId: current.effectId === id ? null : current.effectId,
+    });
+  }
+
+  /** After your background images change: a removed one in use is dropped. */
+  function backgroundImagesChanged(): void {
+    const session = media;
+    if (state.get().status === 'connected' && session)
+      session
+        .setVideoPlan(currentPlan())
+        .catch((error) => log.add('warn', `updating your background failed: ${describeError(error)}`));
   }
 
   return {
     state,
-    /** Shader code, kept across calls. */
+    annotations,
+    /** Your recent pings, oldest first. */
+    pings,
+    /** Devices and video choices, kept across calls. */
     preferences,
     /** This attempt's log, for the call window's "Copy logs". */
     log,
     join,
+    roomEnded,
     leave,
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,
-    toggleHand: () => {
-      const current = state.get();
-      if (current.status !== 'connected' || !media) return;
-      media.setHandRaised(!current.raisedHands.has(current.localUserId));
+    pressMuteKey,
+    releaseMuteKey,
+    togglePin(attendeeId: string) {
+      const s = state.get();
+      if (s.status !== 'connected' || !attendeeId) return;
+      if (attendeeId !== s.localAttendeeId && !s.attendees.some((a) => a.attendeeId === attendeeId)) return;
+      const pinnedAttendees = new Set(s.pinnedAttendees);
+      if (!pinnedAttendees.delete(attendeeId)) pinnedAttendees.add(attendeeId);
+      state.set({ ...s, pinnedAttendees });
     },
+    requestMute(target: string) {
+      const s = state.get();
+      if (s.status === 'connected' && target !== s.localAttendeeId && s.attendees.some((a) => a.attendeeId === target))
+        media?.sendPeer?.({ kind: 'mute', target });
+    },
+    react(reaction: Reaction) {
+      const s = state.get();
+      if (s.status !== 'connected' || !media?.sendPeer) return;
+      media.sendPeer(reaction);
+      onReaction?.(s.localUserId, reaction);
+    },
+    setVideoStats: (enabled: boolean) => {
+      videoStats = enabled;
+      media?.setVideoStats?.(enabled);
+    },
+    async toggleAudioOnly() {
+      const current = state.get();
+      if (!media || current.status !== 'connected') return;
+      const audioOnly = !current.audioOnly;
+      const session = media;
+      const epoch = ++videoEpoch;
+      session.setAudioOnly?.(audioOnly);
+      state.update((s) => ({ ...s, audioOnly, tiles: audioOnly ? [] : availableTiles }));
+      if (!audioOnly) return;
+      const stop = async (source: 'cameraOn' | 'screenSharing') => {
+        await (source === 'cameraOn' ? session.setCamera(false) : session.setScreenShare(false));
+        if (media === session) state.update((s) => ({ ...s, [source]: false }));
+      };
+      try {
+        await Promise.all([stop('cameraOn'), stop('screenSharing')]);
+      } catch (e) {
+        if (media === session && epoch === videoEpoch) {
+          session.setAudioOnly?.(false);
+          state.update((s) => ({ ...s, audioOnly: false, tiles: availableTiles }));
+        }
+        throw e;
+      }
+    },
+    toggleHand: () => toggleSticker('raised_hand'),
+    toggleSticker,
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
+    /** Remembers devices for the next call without switching this one. */
+    setDevicePreferences: (
+      change: Partial<Pick<CallPreferences, 'audioInputId' | 'audioOutputId' | 'videoInputId' | 'noiseSuppressionOn'>>,
+    ) => updatePreferences(change),
     setNoiseSuppression,
-    setAudioPreferences: (devices: Pick<CallPreferences, 'audioInputId' | 'audioOutputId'>) =>
-      updatePreferences(devices),
+    setAutoGain: (value: boolean) => {
+      autoGain = value;
+      return media?.setAutoGain?.(value);
+    },
+    /** Your microphone's level (0..1) while in a call, muted or not; returns a function that stops it. */
+    watchInputLevel: (onLevel: (level: number) => void) =>
+      state.get().status === 'connected' && media ? media.watchInputLevel(onLevel) : () => {},
     toggleCaptions,
+    /** The Captions page wants transcription while it's open, so it isn't empty. */
+    setTranscriptionWanted,
     toggleCamera: () => toggleVideoSource('cameraOn'),
     toggleScreenShare: () => toggleVideoSource('screenSharing'),
-    toggleShader,
-    setShaderSource,
+    videoPlan: () => currentPlan(),
+    selectVideoInput: (deviceId: string) => setVideoChoice({ videoInputId: deviceId }),
+    setBackground: (background: string) => setVideoChoice({ background }),
+    setEffect: (effectId: string | null) => setVideoChoice({ effectId }),
+    saveNewEffect,
+    saveEffect,
+    removeEffect,
+    backgroundImagesChanged,
     /** Attaches a <video> to a tile from `state.tiles`; call `unbindTile` when the element goes away. */
     bindTile: (tileId: number, element: HTMLVideoElement) => media?.bindTile(tileId, element),
     unbindTile: (tileId: number) => media?.unbindTile(tileId),
-    setVideoDisplayHeight: (cssPixels: number) => media?.setVideoDisplayHeight(cssPixels),
+    /** A tile's stream, for showing it in a second place (the sidebar card while the stage is popped out). */
+    tileStream: (tileId: number) => media?.tileStream(tileId) ?? null,
+    /** How tall video is on screen in one place (`source`); Chime gets the tallest, 0 = not visible anywhere. */
+    setVideoDisplayHeight: (cssPixels: number, source = 'stage') => {
+      displayHeights.set(source, cssPixels);
+      media?.setVideoDisplayHeight(Math.max(0, ...displayHeights.values()));
+    },
   };
 }
 

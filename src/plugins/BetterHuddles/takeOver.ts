@@ -1,5 +1,14 @@
-// Keep Slack's preview and confirmation flow; replace only the confirmed join.
-export const TAKEN_OVER_THUNKS = ['startHuddle'] as const;
+// Slack's start/join flow keeps its own checks (permissions, capacity, switching
+// huddles); where it would open its preview window or join, the pre-join popover opens instead.
+export const PREVIEW_THUNK = 'openHuddleInviteWindowWithPreviewThunk';
+export const JOIN_THUNK = 'startHuddle';
+export const TAKEN_OVER_THUNKS = [PREVIEW_THUNK, JOIN_THUNK] as const;
+// "You're in this huddle on a different device": the popover asks instead.
+export const MULTI_DEVICE_THUNK = 'openHuddleMultiDeviceModalThunk';
+// What Slack's Leave buttons dispatch.
+export const STOP_THUNK = 'stopHuddle';
+// Command-Shift-H; Slack's own huddle leaves on it, so ours does too.
+export const TOGGLE_THUNKS = ['toggleHuddleInCurrentView', 'toggleHuddleInHighlightedChannel'] as const;
 
 export interface TakeOverRequest {
   channelId: string;
@@ -10,7 +19,7 @@ export interface TakeOverRequest {
 const CONVERSATION_ID = /^[CDG][A-Z0-9]{2,}$/;
 
 /**
- * The huddle to join instead of Slack's, or null to let Slack handle it:
+ * The huddle to offer instead of Slack's, or null to let Slack handle it:
  * standalone huddles (links without a conversation) have no channel to
  * rooms.join, so those stay with Slack.
  */
@@ -26,24 +35,27 @@ export function takeOverRequest(args: unknown): TakeOverRequest | null {
   return { channelId, muted: muted === true };
 }
 
+/** A taken-over thunk's arguments; the preview thunk is a side effect handler, handed the action. */
+export function thunkRequest(name: string, args: unknown[]): TakeOverRequest | null {
+  const first = args[0] as { payload?: unknown } | undefined;
+  return takeOverRequest(name === PREVIEW_THUNK ? first?.payload : first);
+}
+
 export function withoutPreview(args: unknown): unknown {
   return takeOverRequest(args) ? { ...(args as object), overrideJoinPreview: true } : args;
 }
 
-/**
- * Closes windows Slack opened ahead of the dispatch (some entry points open the
- * huddle / preview window synchronously, to dodge popup blockers, and pass it
- * along as a WeakRef in `windowRef` or `previewWindowRef`).
- */
-export function closePreparedWindows(args: unknown): void {
-  if (!args || typeof args !== 'object') return;
-  for (const key of ['windowRef', 'previewWindowRef'] as const) {
-    const ref = (args as Record<string, unknown>)[key] as { deref?: () => unknown } | undefined;
-    const prepared = typeof ref?.deref === 'function' ? (ref.deref() as { close?: () => void } | undefined) : undefined;
-    try {
-      prepared?.close?.();
-    } catch (error) {
-      console.warn(`[slick] [Better Huddles] could not close Slack's ${key} window:`, error);
-    }
-  }
+export interface MultiDeviceRequest {
+  channelId: string;
+  /** Carries on with Slack's start flow, which ends in the popover. */
+  onConfirm: (choice: { isMultiDevice: boolean; overrideJoinPreview: boolean }) => void;
+}
+
+/** The multi device modal's side effect action, for a huddle the popover can offer. */
+export function multiDeviceRequest(args: unknown[]): MultiDeviceRequest | null {
+  const payload = (args[0] as { payload?: unknown } | undefined)?.payload;
+  const request = takeOverRequest(payload);
+  const onConfirm = (payload as { onConfirm?: unknown } | undefined)?.onConfirm;
+  if (!request || typeof onConfirm !== 'function') return null;
+  return { channelId: request.channelId, onConfirm: onConfirm as MultiDeviceRequest['onConfirm'] };
 }

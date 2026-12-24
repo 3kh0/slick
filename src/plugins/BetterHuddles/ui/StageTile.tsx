@@ -2,9 +2,16 @@
 // profile photo while the camera is off, with a name pill and a glowing ring
 // while they talk.
 
+import { useHeld } from './useHeld.ts';
+import { SharePen } from './SharePen.tsx';
+import { useTileVideo } from './useTileVideo.ts';
 import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
+import { stickers, type Sticker } from '../media/stickers.ts';
+import { PeerMuteButton } from './PeerMuteButton.tsx';
+import { useControlTip } from './useControlTip.ts';
+import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 
 interface VideoTileProps {
@@ -16,15 +23,7 @@ interface VideoTileProps {
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
 function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
-  const { call } = useHuddleUi();
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-
-  React.useEffect(() => {
-    const element = videoRef.current;
-    if (!element) return;
-    call.bindTile(tileId, element);
-    return () => call.unbindTile(tileId);
-  }, [call, tileId]);
+  const videoRef = useTileVideo(tileId);
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
   const reportRatio = () => {
@@ -51,71 +50,103 @@ function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
   );
 }
 
+export function SpeakingBars() {
+  return (
+    <span className="sbh-bars" aria-label="Speaking">
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 interface NamePillProps {
+  userId: string | null;
   name: string;
   pronouns: string;
   speaking: boolean;
   muted: boolean;
   screenShare: boolean;
+  /** "Invited" or "Joining soon" for someone who hasn't joined yet. */
+  invite: string;
 }
 
 /** "▮▮▮ Sofia Egan (they/them)"; bars animate while they talk. */
-function NamePill({ name, pronouns, speaking, muted, screenShare }: NamePillProps) {
+function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
+  const title = screenShare ? `${name}'s screen` : name;
   let indicator: React.ReactNode = null;
-  if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
+  if (invite) indicator = <Icon name="user-plus" size={14} />;
+  else if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
   else if (muted)
     indicator = (
       <span className="sbh-pill-muted" aria-label="Muted">
         <Icon name="mic-off" size={14} />
       </span>
     );
-  else if (speaking)
-    indicator = (
-      <span className="sbh-bars" aria-label="Speaking">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-    );
+  else if (speaking) indicator = <SpeakingBars />;
   return (
     <span className="sbh-pill" title={pronouns ? `${name} ${pronouns}` : name}>
       {indicator}
-      <strong>{screenShare ? `${name}'s screen` : name}</strong>
+      <strong>
+        {userId ? (
+          <ProfileLink userId={userId} label={`${name}’s profile`}>
+            {title}
+          </ProfileLink>
+        ) : (
+          title
+        )}
+      </strong>
       {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
+      {invite && <span className="sbh-pill-invite">{invite}</span>}
     </span>
   );
 }
 
-/** On your own tile: send your shader instead of your camera (works with the camera off too). */
-function ShaderToggle({ active, onToggle }: { active: boolean; onToggle: () => void }) {
-  const label = active ? 'Stop your video effect' : 'Send your video effect';
+function TileActions({
+  attendeeId,
+  name,
+  isYou,
+  canMute,
+  muted,
+  pinned,
+  onTogglePin,
+}: Pick<StageTileProps, 'isYou' | 'canMute' | 'muted' | 'onTogglePin'> & {
+  attendeeId: string;
+  name: string;
+  pinned: boolean;
+}) {
+  const { call } = useHuddleUi();
+  const pinLabel = (pinned ? 'Unpin ' : 'Pin ') + (isYou ? 'yourself' : name);
+  const muteLabel = muted ? 'Unmute microphone' : 'Mute microphone';
+  const muteTip = useControlTip(muteLabel);
   return (
-    <button
-      type="button"
-      className={active ? 'sbh-corner-button sbh-corner-button--active' : 'sbh-corner-button'}
-      onClick={onToggle}
-      aria-pressed={active}
-      title={label}
-      aria-label={label}
-    >
-      <Icon name="sparkles" size={14} />
-    </button>
-  );
-}
-
-/** On your own tile, shown while you hover it: opens the video-effect editor. */
-function SettingsButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="sbh-corner-button sbh-corner-button--on-hover"
-      onClick={onClick}
-      title="Edit your video effect"
-      aria-label="Edit your video effect"
-    >
-      <Icon name="settings" size={14} />
-    </button>
+    <div className="sbh-corner">
+      {canMute &&
+        (isYou ? (
+          <button
+            type="button"
+            className="sbh-corner-button"
+            aria-label={muteLabel}
+            {...muteTip}
+            onClick={call.toggleMute}
+          >
+            <Icon name={muted ? 'mic-off' : 'mic'} size={16} />
+          </button>
+        ) : (
+          !muted && <PeerMuteButton attendeeId={attendeeId} name={name} className="sbh-corner-button" />
+        ))}
+      <button
+        type="button"
+        className="sbh-corner-button"
+        aria-label={pinLabel}
+        {...useControlTip(pinLabel)}
+        aria-pressed={pinned}
+        onClick={() => onTogglePin(attendeeId)}
+      >
+        <Icon name="pin" size={16} />
+      </button>
+    </div>
   );
 }
 
@@ -124,17 +155,20 @@ export interface StageTileProps {
   width: number;
   height: number;
   speaking: boolean;
+  /** Chime's active-speaker detection says this tile has the floor. */
   activeSpeaker: boolean;
   muted: boolean;
-  handRaised: boolean;
+  sticker?: Sticker;
   /** This tile is you (your camera, effect or photo). */
   isYou: boolean;
-  shaderOn: boolean;
+  /** Your own camera shows mirrored, like a mirror; not with an effect. */
+  mirrorOwn: boolean;
   onRatio: (aspectRatio: number) => void;
-  onToggleShader: () => void;
-  onOpenSettings: () => void;
-  compactShare: boolean;
-  onToggleCompact: () => void;
+  canMute: boolean;
+  onTogglePin: (attendeeId: string) => void;
+  outline: boolean;
+  canDraw: boolean;
+  videoRatio: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
 }
@@ -146,14 +180,15 @@ export function StageTile({
   speaking,
   activeSpeaker,
   muted,
-  handRaised,
+  sticker,
   isYou,
-  shaderOn,
+  mirrorOwn,
   onRatio,
-  onToggleShader,
-  onOpenSettings,
-  compactShare,
-  onToggleCompact,
+  canMute,
+  onTogglePin,
+  outline,
+  canDraw,
+  videoRatio,
   expanded = false,
   onToggleExpanded,
 }: StageTileProps) {
@@ -164,14 +199,15 @@ export function StageTile({
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
-  const sizeLabel = compactShare ? 'Restore large screen share' : 'Show screen share as participant tile';
-  const talking = speaking && !isScreenShare;
-  const active = activeSpeaker && !isScreenShare;
+
+  const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
+  const hasFloor = activeSpeaker && !isScreenShare;
+  const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
     media = (
-      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && !shaderOn} fit="contain" onRatio={onRatio} />
+      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} fit="contain" onRatio={onRatio} />
     );
   } else if (photoUrl && failedPhoto !== photoUrl) {
     media = (
@@ -187,7 +223,7 @@ export function StageTile({
   } else {
     // No photo: the person's colour fills the whole tile, like a photo would, with initials sized to it.
     media = (
-      <div
+      <span
         className="sbh-initial"
         aria-hidden="true"
         style={{
@@ -196,59 +232,73 @@ export function StageTile({
         }}
       >
         {avatarInitials(label.name)}
-      </div>
+      </span>
     );
   }
 
   return (
     <figure
-      className={`sbh-tile${talking || active ? ' sbh-tile--speaking' : ''}${active ? ' sbh-tile--active-speaker' : ''}`}
+      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
-      {media}
-      {isScreenShare && onToggleExpanded && (
+      {entry.kind === 'video' ? (
+        media
+      ) : (
+        <ProfileLink userId={entry.userId} className="sbh-photo-link" label={`${label.name}’s profile`}>
+          {media}
+        </ProfileLink>
+      )}
+      {isScreenShare && entry.attendeeId && (
+        <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={videoRatio} />
+      )}
+      {entry.kind === 'video' && onToggleExpanded && (
         <button
           type="button"
-          className="sbh-share-expand"
-          aria-label={expanded ? 'Return to grid' : `Expand ${label.name}'s screen`}
+          className={isScreenShare ? 'sbh-share-expand' : 'sbh-share-expand sbh-camera-expand'}
+          aria-label={
+            expanded ? 'Return to previous view' : `Expand ${label.name}'s ${isScreenShare ? 'screen' : 'camera'}`
+          }
           aria-pressed={expanded}
           onClick={onToggleExpanded}
-          title={expanded ? 'Return to grid (Escape)' : 'Expand screen share'}
+          title={
+            expanded ? 'Return to previous view (Escape)' : isScreenShare ? 'Expand screen share' : 'Expand camera'
+          }
         >
           <span>
             <Icon name={expanded ? 'minimize-2' : 'maximize-2'} size={18} />
           </span>
         </button>
       )}
-      {isScreenShare && !expanded && (
-        <button
-          type="button"
-          className="sbh-share-size"
-          title={sizeLabel}
-          aria-label={`${sizeLabel} (${label.name})`}
-          onClick={onToggleCompact}
-        >
-          <Icon name={compactShare ? 'monitor-up' : 'grid-3x3'} size={18} />
-        </button>
-      )}
-      {isYou && !isScreenShare && (
-        <div className="sbh-corner">
-          <SettingsButton onClick={onOpenSettings} />
-          <ShaderToggle active={shaderOn} onToggle={onToggleShader} />
-        </div>
+      {entry.attendeeId && !isScreenShare && (
+        <TileActions
+          attendeeId={entry.attendeeId}
+          name={label.name}
+          isYou={isYou}
+          muted={muted}
+          canMute={canMute}
+          pinned={!!entry.pinned}
+          onTogglePin={onTogglePin}
+        />
       )}
       <figcaption className="sbh-caption">
-        {handRaised && !isScreenShare && (
-          <span className="sbh-hand-badge" role="img" aria-label="Hand raised" title="Hand raised">
-            <Icon name="hand" size={14} />
+        {sticker && !isScreenShare && (
+          <span
+            className="sbh-hand-badge"
+            role="img"
+            aria-label={stickers[sticker].label}
+            title={stickers[sticker].label}
+          >
+            {stickers[sticker].emoji}
           </span>
         )}
         <NamePill
+          userId={entry.kind === 'video' ? entry.userId : null}
           name={label.name}
           pronouns={label.pronouns}
           speaking={talking}
           muted={muted && !isScreenShare}
           screenShare={isScreenShare}
+          invite={invite}
         />
       </figcaption>
     </figure>

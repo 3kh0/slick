@@ -1,7 +1,270 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createAudioDeviceControls, restoreAudioOutput, type NoiseSuppressor } from '../../media/audioDevices.ts';
-import type { AudioTransformDevice, AudioVideoFacade } from '../../media/chimeSdk.ts';
+import { createAudioDeviceControls, levelFromSamples, restoreAudioOutput } from '../../media/audioDevices.ts';
+import type { AudioVideoFacade } from '../../media/chimeSdk.ts';
+import { VoiceFocusUnavailable, type AudioProcessing, type VoiceFocus } from '../../media/voiceFocus.ts';
+
+interface FakeStream {
+  constraints: MediaTrackConstraints;
+  stopped: boolean;
+  live: boolean;
+  getTracks: () => { stop: () => void }[];
+  getAudioTracks: () => unknown[];
+}
+
+function harness({
+  voiceFocusError = null as Error | null,
+  startError = null as Error | null,
+  failVoiceFocusStart = false,
+} = {}) {
+  const streams: FakeStream[] = [];
+  const started: unknown[] = [];
+  const processing: AudioProcessing[] = [];
+  let resolveReady!: () => void;
+  let rejectReady!: (error: Error) => void;
+  const readyPromise = new Promise<void>((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+  });
+  let ready = false;
+  void readyPromise.then(
+    () => (ready = true),
+    () => {},
+  );
+  const voiceFocus: VoiceFocus = {
+    ready: () => readyPromise,
+    isReady: () => ready,
+    device: async (stream) => {
+      if (voiceFocusError) throw voiceFocusError;
+      return { voiceFocus: stream } as never;
+    },
+    destroy: async () => {},
+  };
+  const audioVideo = {
+    startAudioInput: async (device: unknown) => {
+      if (startError) throw startError;
+      if (failVoiceFocusStart && (device as { voiceFocus?: unknown }).voiceFocus) {
+        for (const stream of streams) stream.live = false;
+        throw new Error('AudioWorklet failed');
+      }
+      started.push(device);
+    },
+    stopAudioInput: async () => {},
+  };
+  const capture = async ({ audio }: MediaStreamConstraints) => {
+    const stream: FakeStream = {
+      constraints: audio as MediaTrackConstraints,
+      stopped: false,
+      live: true,
+      getTracks: () => [{ stop: () => (stream.stopped = true) }],
+      getAudioTracks: () => [{ readyState: stream.live ? 'live' : 'ended' }],
+    };
+    streams.push(stream);
+    return stream as unknown as MediaStream;
+  };
+  const make = (noiseSuppression: 'voiceFocus' | 'browser' | 'off' = 'voiceFocus', withVoiceFocus = true) =>
+    createAudioDeviceControls(audioVideo as never, {} as HTMLAudioElement, () => false, {
+      noiseSuppression,
+      voiceFocus: withVoiceFocus ? voiceFocus : null,
+      onProcessing: (next) => processing.push(next),
+      capture,
+    });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return { streams, started, processing, make, resolveReady, rejectReady, settle };
+}
+
+describe('listen-only huddles', () => {
+  function devices() {
+    const changes = new EventTarget();
+    const events: string[] = [];
+    const tracks: (EventTarget & { enabled: boolean })[] = [];
+    let failure = 'NotFoundError';
+    const controls = createAudioDeviceControls(
+      {
+        realtimeMuteLocalAudio: () => events.push('muted'),
+        realtimeUnmuteLocalAudio: () => assert.fail('recovery must not unmute'),
+        realtimeIsLocalAudioMuted: () => true,
+        startAudioInput: async () => {
+          events.push('started');
+        },
+      } as unknown as AudioVideoFacade,
+      {} as HTMLAudioElement,
+      () => false,
+      {
+        deviceChanges: changes,
+        noiseSuppression: 'browser',
+        capture: async () => {
+          events.push('capture');
+          if (failure) throw new DOMException('capture failed', failure);
+          const track = Object.assign(new EventTarget(), { enabled: true });
+          tracks.push(track);
+          return { getAudioTracks: () => [track] } as unknown as MediaStream;
+        },
+        onMicUnavailable: (hint) => events.push(hint),
+        onMicRecovered: () => events.push('recovered'),
+      },
+    );
+    const change = () => changes.dispatchEvent(new Event('devicechange'));
+    return {
+      controls,
+      events,
+      tracks,
+      change,
+      setFailure: (name: string) => {
+        failure = name;
+      },
+    };
+  }
+
+  it('waits through unrelated device changes, recovers once and keeps the source track enabled', async () => {
+    const { controls, events, tracks, change, setFailure } = devices();
+    await controls.startMicrophone('default');
+    assert.deepEqual(events, ['capture', 'muted', 'No microphone was found. Plug one in to talk.']);
+    change();
+    await new Promise(setImmediate);
+    setFailure('');
+    change();
+    change();
+    await new Promise(setImmediate);
+    change();
+    await new Promise(setImmediate);
+    assert.deepEqual(events.slice(3), ['capture', 'capture', 'started', 'recovered']);
+    assert.equal(tracks[0].enabled, true);
+  });
+
+  it('stops retrying when a blocked mic is selected manually or the call ends', async () => {
+    const { controls, events, tracks, change, setFailure } = devices();
+    setFailure('NotAllowedError');
+    await controls.startMicrophone('default');
+    assert.match(events[2], /access was blocked/);
+    setFailure('');
+    await controls.setAudioInput('usb');
+    change();
+    await new Promise(setImmediate);
+    assert.equal(tracks.length, 1);
+    assert.equal(events.at(-1), 'recovered');
+    setFailure('NotFoundError');
+    tracks[0].dispatchEvent(new Event('ended'));
+    await new Promise(setImmediate);
+    assert.ok(events.at(-2)?.includes('disconnected'));
+    await controls.stop();
+    setFailure('');
+    change();
+    await new Promise(setImmediate);
+    assert.equal(tracks.length, 1);
+  });
+});
+
+describe('microphone noise suppression', () => {
+  it('starts on browser suppression, then swaps to Voice Focus once it has loaded', async () => {
+    const h = harness();
+    const audio = h.make();
+    await audio.setAudioInput('mic-1');
+    assert.equal(h.streams[0].constraints.noiseSuppression, true);
+    assert.deepEqual(h.processing, [{ active: 'browser', fallback: '' }]);
+
+    h.resolveReady();
+    await h.settle();
+    assert.equal(h.streams[1].constraints.noiseSuppression, false);
+    assert.equal(h.streams[1].constraints.echoCancellation, true);
+    assert.deepEqual((h.started[1] as { voiceFocus: unknown }).voiceFocus, h.streams[1]);
+    assert.deepEqual(h.processing.at(-1), { active: 'voiceFocus', fallback: '' });
+  });
+
+  it('stays on browser suppression where Voice Focus is unsupported, and says why', async () => {
+    const h = harness();
+    const audio = h.make();
+    await audio.setAudioInput('default');
+    h.rejectReady(new VoiceFocusUnavailable('unsupported', 'no'));
+    await h.settle();
+    assert.equal(h.started.length, 1);
+    assert.deepEqual(h.processing.at(-1), { active: 'browser', fallback: 'unsupported' });
+  });
+
+  it('keeps the browser path when the Voice Focus device fails, releasing the mic it opened', async () => {
+    const h = harness({ voiceFocusError: new Error('worklet failed') });
+    const audio = h.make();
+    await audio.setAudioInput('default');
+    h.resolveReady();
+    await h.settle();
+    assert.equal(h.started.length, 1);
+    assert.equal(h.streams[1].stopped, true);
+    assert.deepEqual(h.processing.at(-1), { active: 'browser', fallback: 'failed' });
+  });
+
+  it('reopens the browser path when a failed swap already stopped the previous mic', async () => {
+    const h = harness({ failVoiceFocusStart: true });
+    const audio = h.make();
+    await audio.setAudioInput('default');
+    h.resolveReady();
+    await h.settle();
+    assert.equal(h.started.at(-1), h.streams.at(-1));
+    assert.equal(h.streams.at(-1)!.constraints.noiseSuppression, true);
+    assert.deepEqual(h.processing.at(-1), { active: 'browser', fallback: 'failed' });
+  });
+
+  it('switches modes live, going straight to Voice Focus once it is loaded', async () => {
+    const h = harness();
+    const audio = h.make();
+    await audio.setAudioInput('mic-1');
+    h.resolveReady();
+    await h.settle();
+
+    await audio.setNoiseSuppression('off');
+    assert.equal(h.streams.at(-1)!.constraints.noiseSuppression, false);
+    assert.equal(h.started.at(-1), h.streams.at(-1));
+    assert.deepEqual(h.processing.at(-1), { active: 'off', fallback: '' });
+
+    await audio.setNoiseSuppression('browser');
+    assert.equal(h.streams.at(-1)!.constraints.noiseSuppression, true);
+
+    const opened = h.streams.length;
+    await audio.setNoiseSuppression('voiceFocus');
+    assert.equal(h.streams.length, opened + 1);
+    assert.deepEqual(h.processing.at(-1), { active: 'voiceFocus', fallback: '' });
+    assert.deepEqual(h.streams.at(-1)!.constraints.deviceId, { exact: 'mic-1' });
+  });
+
+  it('only swaps the newest microphone onto Voice Focus when you switch while it loads', async () => {
+    const h = harness();
+    const audio = h.make();
+    await audio.setAudioInput('mic-1');
+    await audio.setAudioInput('mic-2');
+    h.resolveReady();
+    await h.settle();
+    const voiceFocusStreams = h.streams.filter((stream) => stream.constraints.noiseSuppression === false);
+    assert.deepEqual(
+      voiceFocusStreams.map((stream) => stream.constraints.deviceId),
+      [{ exact: 'mic-2' }],
+    );
+  });
+
+  it('never loads Voice Focus when the setting is off', async () => {
+    const h = harness();
+    const audio = h.make('off');
+    await audio.setAudioInput('default');
+    h.resolveReady();
+    await h.settle();
+    assert.equal(h.started.length, 1);
+    assert.deepEqual(h.processing, [{ active: 'off', fallback: '' }]);
+  });
+
+  it('reports a failed microphone as a device error and stops the stream it opened', async () => {
+    const h = harness({ startError: new Error('NotReadableError') });
+    const audio = h.make('browser');
+    await assert.rejects(audio.setAudioInput('mic-1'));
+    assert.equal(h.streams[0].stopped, true);
+  });
+});
+
+describe('levelFromSamples', () => {
+  it('maps silence to 0 and a full-scale signal to 1', () => {
+    assert.equal(levelFromSamples(new Float32Array(128)), 0);
+    assert.equal(levelFromSamples(new Float32Array(128).fill(1)), 1);
+    const quiet = levelFromSamples(new Float32Array(128).fill(0.01));
+    assert.ok(quiet > 0.2 && quiet < 0.5, `quiet speech level was ${quiet}`);
+  });
+});
 
 function rejectingSpeaker() {
   const chosen: (string | null)[] = [];
@@ -17,19 +280,6 @@ function rejectingSpeaker() {
   return { chosen, controls: createAudioDeviceControls(audioVideo, output, () => false) };
 }
 
-function fakeStream(id: string) {
-  const track = {
-    enabled: true,
-    stopped: 0,
-    stop() {
-      this.stopped++;
-    },
-  };
-  return { id, track, getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream & {
-    track: typeof track;
-  };
-}
-
 describe('speaker the browser lists but refuses', () => {
   it('does not stop a join, and leaves the default speaker in place', async () => {
     const { chosen, controls } = rejectingSpeaker();
@@ -41,71 +291,5 @@ describe('speaker the browser lists but refuses', () => {
 
   it('still reports the error when picked during a call', async () => {
     await assert.rejects(rejectingSpeaker().controls.setAudioOutput('speakers'), { name: 'NotFoundError' });
-  });
-});
-
-describe('noise suppression', () => {
-  it('wraps the mic in Voice Focus without browser noiseSuppression, and toggles cleanly mid-call', async () => {
-    const started: unknown[] = [];
-    const constraintsSeen: MediaTrackConstraints[] = [];
-    let stoppedSuppressor = 0;
-    const transform = { kind: 'vf' } as unknown as AudioTransformDevice;
-    const audioVideo = {
-      realtimeIsLocalAudioMuted: () => false,
-      startAudioInput: async (device: unknown) => void started.push(device),
-    } as unknown as AudioVideoFacade;
-    const suppressor: NoiseSuppressor = {
-      prepare: async () => true,
-      wrap: async () => transform,
-      stop: async () => void stoppedSuppressor++,
-    };
-    const streams = [fakeStream('s1'), fakeStream('s2'), fakeStream('s3')];
-    const controls = createAudioDeviceControls(audioVideo, {} as HTMLAudioElement, () => false, {
-      noiseSuppression: true,
-      suppressor,
-      capture: async (constraints) => {
-        constraintsSeen.push(constraints.audio as MediaTrackConstraints);
-        return streams.shift()!;
-      },
-    });
-
-    await controls.setAudioInput('mic-1');
-    assert.equal(constraintsSeen[0].noiseSuppression, false);
-    assert.deepEqual(constraintsSeen[0].deviceId, { exact: 'mic-1' });
-    assert.equal(started[0], transform);
-
-    await controls.setNoiseSuppression(false);
-    assert.equal(constraintsSeen[1].noiseSuppression, false);
-    assert.deepEqual(constraintsSeen[1].deviceId, { exact: 'mic-1' });
-    assert.equal((started[1] as MediaStream).id, 's2');
-
-    await controls.setNoiseSuppression(true);
-    assert.equal(constraintsSeen[2].noiseSuppression, false);
-    assert.equal(started[2], transform);
-
-    await controls.stop();
-    assert.equal(stoppedSuppressor, 1);
-  });
-
-  it('falls back to browser noiseSuppression when Voice Focus is unavailable', async () => {
-    const started: unknown[] = [];
-    const constraintsSeen: MediaTrackConstraints[] = [];
-    const stream = fakeStream('s1');
-    const audioVideo = {
-      realtimeIsLocalAudioMuted: () => false,
-      startAudioInput: async (device: unknown) => void started.push(device),
-    } as unknown as AudioVideoFacade;
-    const controls = createAudioDeviceControls(audioVideo, {} as HTMLAudioElement, () => false, {
-      noiseSuppression: true,
-      suppressor: { prepare: async () => false, wrap: async () => undefined, stop: async () => {} },
-      capture: async (constraints) => {
-        constraintsSeen.push(constraints.audio as MediaTrackConstraints);
-        return stream;
-      },
-    });
-
-    await controls.setAudioInput('default');
-    assert.equal(constraintsSeen[0].noiseSuppression, true);
-    assert.equal(started[0], stream);
   });
 });

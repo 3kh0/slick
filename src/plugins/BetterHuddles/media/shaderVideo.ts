@@ -1,20 +1,22 @@
-// A fake "camera" drawn by a user-editable fragment shader (WebGL 2) and
-// captured as a MediaStream, so it can replace your camera in a huddle. A
-// shader that calls `camera(uv)` gets your real camera as a texture.
+// Your video as a MediaStream: the camera, then a background (backgrounds.ts),
+// then an effect (a user-editable fragment shader, WebGL 2), drawn onto a canvas
+// and captured. A shader that calls `camera(uv)` gets the camera, background
+// applied, as a texture; one that doesn't replaces the camera entirely.
 
+import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
+import { createBackgroundProcessor, type BackgroundProcessor } from './backgrounds.ts';
 import { mediaDeviceError } from './mediaSession.ts';
-import { ShaderCompileError, shaderErrorLines, usesCamera, VERTEX_SHADER, wrapShaderSource } from './shaderSource.ts';
+import { ShaderCompileError, shaderErrorLines, VERTEX_SHADER, wrapShaderSource } from './shaderSource.ts';
+import { isPlainCamera, samePlan, type BackgroundPlan, type VideoPlan } from './videoEffects.ts';
 
 // 4:3 like most webcams; the stage shows it at this shape, uncropped.
 export const SHADER_OUTPUT_SIZE = { width: 640, height: 480 };
+// Without an effect the camera keeps its own shape, up to this.
+const MAX_CAMERA_OUTPUT = { width: 1280, height: 720 };
 const FRAMES_PER_SECOND = 24;
 const FULL_SCREEN_QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
-
-export interface ShaderVideoSource {
-  stream: MediaStream;
-  /** Stops the animation, the stream, and the camera if it was opened. */
-  stop: () => void;
-}
+const PASSTHROUGH =
+  'void mainImage(out vec4 fragColor, in vec2 fragCoord) { fragColor = camera(fragCoord / iResolution.xy); }';
 
 function createCanvas(width: number, height: number): HTMLCanvasElement {
   return Object.assign(document.createElement('canvas'), { width, height });
@@ -84,18 +86,30 @@ export function checkShaderSource(userSource: string): string[] {
   }
 }
 
+/** The camera's constraints with a device: the chosen one, or (if it's gone) whichever the browser picks. */
+async function openCamera(constraints: MediaTrackConstraints, deviceId: string): Promise<MediaStream> {
+  const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ video, audio: false });
+  try {
+    if (deviceId === 'default') return await open(constraints);
+    try {
+      return await open({ ...constraints, deviceId: { exact: deviceId } });
+    } catch (error) {
+      const name = (error as DOMException)?.name;
+      if (name !== 'NotFoundError' && name !== 'OverconstrainedError') throw error;
+      return await open(constraints);
+    }
+  } catch (error) {
+    throw mediaDeviceError('camera', error);
+  }
+}
+
 interface CameraFeed {
   video: HTMLVideoElement;
   stop: () => void;
 }
 
-async function openCameraFeed(constraints: MediaTrackConstraints): Promise<CameraFeed> {
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
-  } catch (error) {
-    throw mediaDeviceError('camera', error);
-  }
+async function openCameraFeed(constraints: MediaTrackConstraints, deviceId: string): Promise<CameraFeed> {
+  const stream = await openCamera(constraints, deviceId);
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
   const stop = () => stream.getTracks().forEach((track) => track.stop());
   try {
@@ -107,17 +121,25 @@ async function openCameraFeed(constraints: MediaTrackConstraints): Promise<Camer
   return { video, stop };
 }
 
-/** Draws frames of one linked program; uploads the camera (if any) as texture unit 0 each frame. */
-function createRenderer(gl: WebGL2RenderingContext, program: WebGLProgram, feed: CameraFeed | null) {
+interface CameraImage {
+  image: TexImageSource;
+  width: number;
+  height: number;
+}
+
+/** Draws frames of one linked program, the camera image (if any) as texture unit 0. */
+function createRenderer(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  const buffer = gl.createBuffer();
+  const texture = gl.createTexture();
   gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, FULL_SCREEN_QUAD, gl.STATIC_DRAW);
   const position = gl.getAttribLocation(program, 'position');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -136,59 +158,167 @@ function createRenderer(gl: WebGL2RenderingContext, program: WebGLProgram, feed:
     cameraResolution: uniform('iCameraResolution'),
   };
   gl.uniform1i(locations.camera, 0);
-  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
   const startedAt = performance.now();
   let frame = 0;
 
-  return function draw(): void {
-    const video = feed?.video;
-    if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-      gl.uniform2f(locations.cameraResolution, video.videoWidth, video.videoHeight);
-    }
-    gl.uniform3f(locations.resolution, gl.drawingBufferWidth, gl.drawingBufferHeight, 1);
-    gl.uniform1f(locations.time, (performance.now() - startedAt) / 1000);
-    gl.uniform1i(locations.frame, frame++);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  return {
+    draw(camera: CameraImage | null): void {
+      if (camera) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camera.image);
+        gl.uniform2f(locations.cameraResolution, camera.width, camera.height);
+      }
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.uniform3f(locations.resolution, gl.drawingBufferWidth, gl.drawingBufferHeight, 1);
+      gl.uniform1f(locations.time, (performance.now() - startedAt) / 1000);
+      gl.uniform1i(locations.frame, frame++);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    },
+    delete() {
+      gl.deleteProgram(program);
+      gl.deleteBuffer(buffer);
+      gl.deleteTexture(texture);
+    },
   };
 }
 
+export interface VideoPipeline {
+  stream: MediaStream;
+  /**
+   * Switches to another plan without a new stream: background and effect change in place.
+   * Resolves false when the plan needs a new pipeline (another camera, or the camera on↔off).
+   * Rejects (ShaderCompileError, BackgroundUnavailable…) leaving the current video running.
+   */
+  update: (plan: VideoPlan) => Promise<boolean>;
+  stop: () => void;
+}
+
+/** The plain camera: its own track, no canvas in between. */
+async function startPlainCamera(plan: VideoPlan, constraints: MediaTrackConstraints): Promise<VideoPipeline> {
+  const stream = await openCamera(constraints, plan.deviceId);
+  return {
+    stream,
+    update: async (next) => samePlan(plan, next),
+    stop: () => stream.getTracks().forEach((track) => track.stop()),
+  };
+}
+
+function outputSize(hasEffect: boolean, camera: HTMLVideoElement | null) {
+  if (hasEffect || !camera?.videoWidth) return SHADER_OUTPUT_SIZE;
+  const scale = Math.min(1, MAX_CAMERA_OUTPUT.width / camera.videoWidth, MAX_CAMERA_OUTPUT.height / camera.videoHeight);
+  return { width: Math.round(camera.videoWidth * scale), height: Math.round(camera.videoHeight * scale) };
+}
+
 /**
- * Starts a shader as a camera-like MediaStream. Each call makes a new stream:
+ * Starts a plan as a camera-like MediaStream. Each call makes a new stream:
  * Chime stops the tracks of a video input when it's swapped out.
- * `cameraConstraints` are only used if the shader reads the camera.
+ * `cameraConstraints` are only used when the plan reads the camera.
  */
-export async function startShaderStream(
-  userSource: string,
+export async function startVideoPipeline(
+  plan: VideoPlan,
   cameraConstraints: MediaTrackConstraints,
-): Promise<ShaderVideoSource> {
+  logger?: ChimeLogger,
+): Promise<VideoPipeline> {
+  if (isPlainCamera(plan)) return startPlainCamera(plan, cameraConstraints);
   const canvas = createCanvas(SHADER_OUTPUT_SIZE.width, SHADER_OUTPUT_SIZE.height);
   const gl = createContext(canvas);
+  const input = createCanvas(1, 1);
   let feed: CameraFeed | null = null;
-  let draw: () => void;
+  let renderer: ReturnType<typeof createRenderer> | null = null;
+  let background: BackgroundProcessor | null = null;
+  let current = plan;
+  let stopped = false;
+  let drawing: Promise<void> | null = null;
+
+  const startBackground = (next: BackgroundPlan) =>
+    next.kind === 'none' ? Promise.resolve(null) : createBackgroundProcessor(next, logger);
+
+  async function cameraImage(): Promise<CameraImage | null> {
+    const video = feed?.video;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
+    const { videoWidth: width, videoHeight: height } = video;
+    if (!background) return { image: video, width, height };
+    if (input.width !== width || input.height !== height) Object.assign(input, { width, height });
+    input.getContext('2d')!.drawImage(video, 0, 0);
+    const image = await background.process(input, FRAMES_PER_SECOND);
+    return { image, width: image.width, height: image.height };
+  }
+
+  async function drawFrame(): Promise<void> {
+    const camera = await cameraImage();
+    if (stopped || !renderer) return;
+    const size = outputSize(current.effect !== null, feed?.video ?? null);
+    if (canvas.width !== size.width || canvas.height !== size.height) Object.assign(canvas, size);
+    renderer.draw(camera);
+  }
+
+  const tick = () => {
+    if (drawing || stopped) return;
+    drawing = drawFrame()
+      .catch((error: Error) => logger?.warn(`Drawing a video frame failed: ${error.message}`))
+      .finally(() => (drawing = null));
+  };
+
   try {
-    const program = linkShaderProgram(gl, userSource);
-    if (usesCamera(userSource)) feed = await openCameraFeed(cameraConstraints);
-    draw = createRenderer(gl, program, feed);
-    draw();
+    renderer = createRenderer(gl, linkShaderProgram(gl, plan.effect?.source ?? PASSTHROUGH));
+    if (plan.camera) feed = await openCameraFeed(cameraConstraints, plan.deviceId);
+    background = await startBackground(plan.background);
+    await drawFrame();
   } catch (error) {
     feed?.stop();
+    await background?.destroy();
     releaseContext(gl);
     throw error;
   }
 
   // setInterval rather than requestAnimationFrame so the video keeps moving while this tab is in the background.
-  const timer = setInterval(draw, 1000 / FRAMES_PER_SECOND);
+  const timer = setInterval(tick, 1000 / FRAMES_PER_SECOND);
   const stream = canvas.captureStream(FRAMES_PER_SECOND);
   // Keep edges sharp rather than smoothing motion: pixel-art effects stay crisp.
   for (const track of stream.getVideoTracks()) track.contentHint = 'detail';
 
   return {
     stream,
+    async update(next) {
+      if (stopped) return false;
+      if (isPlainCamera(next) || next.camera !== current.camera || (next.camera && next.deviceId !== current.deviceId))
+        return false;
+      if (samePlan(current, next)) return true;
+      const effectChanged = (next.effect?.source ?? null) !== (current.effect?.source ?? null);
+      const program = effectChanged ? linkShaderProgram(gl, next.effect?.source ?? PASSTHROUGH) : null;
+      const backgroundChanged = !samePlan({ ...current, effect: null }, { ...next, effect: null });
+      let nextBackground: BackgroundProcessor | null = null;
+      try {
+        if (backgroundChanged) nextBackground = await startBackground(next.background);
+        await drawing;
+      } catch (error) {
+        if (program) gl.deleteProgram(program);
+        throw error;
+      }
+      if (stopped) {
+        if (program) gl.deleteProgram(program);
+        await nextBackground?.destroy();
+        return false;
+      }
+      if (program) {
+        const previous = renderer;
+        renderer = createRenderer(gl, program);
+        previous?.delete();
+      }
+      if (backgroundChanged) {
+        const previous = background;
+        background = nextBackground;
+        await previous?.destroy();
+      }
+      current = next;
+      return true;
+    },
     stop() {
+      if (stopped) return;
+      stopped = true;
       clearInterval(timer);
       for (const track of stream.getTracks()) track.stop();
       feed?.stop();
+      void (drawing ?? Promise.resolve()).then(() => background?.destroy());
       releaseContext(gl);
     },
   };

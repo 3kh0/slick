@@ -15,21 +15,6 @@ function ensureCurrentRoom(getCall: () => TopicCall, roomId: string): void {
   if (call.status !== 'connected' || !roomId || call.roomId !== roomId) throw new Error('This huddle has ended.');
 }
 
-export async function loadHuddleTopic({
-  getCall,
-  roomId,
-  getRoom,
-}: {
-  getCall: () => TopicCall;
-  roomId: string;
-  getRoom: (roomId: string) => Promise<unknown>;
-}): Promise<string> {
-  ensureCurrentRoom(getCall, roomId);
-  const topic = roomTopic(await getRoom(roomId));
-  ensureCurrentRoom(getCall, roomId);
-  return topic;
-}
-
 export async function setHuddleTopic({
   getCall,
   roomId,
@@ -43,7 +28,6 @@ export async function setHuddleTopic({
 }): Promise<string> {
   ensureCurrentRoom(getCall, roomId);
   const trimmed = topic.trim();
-  if (!trimmed) throw new Error('Enter a topic.');
   if (trimmed.length > HUDDLE_TOPIC_MAX_LENGTH)
     throw new Error(`Topics can be at most ${HUDDLE_TOPIC_MAX_LENGTH} characters.`);
   await rename({ roomId, topic: trimmed });
