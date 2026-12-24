@@ -8,8 +8,14 @@ test('caps stacked combining marks', () => {
   assert.equal(cleanZalgo(`o${marks(80)}k`), `o${marks(3)}k`);
 });
 
+test('caps stacks of script-specific marks', () => {
+  assert.equal(cleanZalgo(`\u0E01${'\u0E47'.repeat(80)}`), `\u0E01${'\u0E47'.repeat(8)}`);
+});
+
 test('leaves ordinary text alone', () => {
-  for (const text of ['Tiếng Việt'.normalize('NFD'), 'ที่นี่', 'हिन्दी', '1\uFE0F\u20E3'])
+  const burmese = ['\u1000\u103C\u102D\u102F\u1038', '\u1015\u103C\u102F\u1036\u1038'];
+  const hebrew = '\u05E9\u05BC\u05C1\u05B8\u0596\u05BD';
+  for (const text of [...burmese, hebrew, 'Tiếng Việt'.normalize('NFD'), 'ที่นี่', 'हिन्दी', '1\uFE0F\u20E3'])
     assert.equal(cleanZalgo(text), text);
 });
 
