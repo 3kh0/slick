@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- BetterHuddles adds Slack’s six virtual camera backgrounds and an “I use Slick” background.
+- BetterHuddles adds six Slack camera backgrounds and a **More backgrounds** shortcut for “I use Slick” and uploads.
 - BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
 - BetterHuddles lets you start picture in picture as a card, a bar or a video preview.
 - BetterHuddles lets you draw together on shared screens when the presenter allows it.

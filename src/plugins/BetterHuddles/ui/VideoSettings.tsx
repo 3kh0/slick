@@ -1,11 +1,12 @@
 // The pieces of the camera menu, shared with the pre-join popover: a live preview
 // of your video, the background tiles and the effect picker.
 
-import { BACKGROUND_PRESETS } from '../media/backgroundPresets.ts';
+import { BACKGROUND_PRESETS, SLACK_BACKGROUND_PRESETS } from '../media/backgroundPresets.ts';
 import { BackgroundUnavailable, backgroundSupportHere } from '../media/backgrounds.ts';
 import { startVideoPipeline, type VideoPipeline } from '../media/shaderVideo.ts';
 import {
   backgroundApplies,
+  MAX_BACKGROUND_IMAGES,
   planKey,
   type BackgroundImage,
   type EffectChoice,
@@ -118,8 +119,7 @@ interface BackgroundTilesProps {
   note: string;
   selected: string;
   disabled: boolean;
-  /** Can add another image. */
-  canAdd: boolean;
+  onMore?: () => void;
   onChoose: (background: string) => void;
   onAdd: (file: File) => void;
   onRemove: (id: string) => void;
@@ -130,7 +130,7 @@ export function BackgroundTiles({
   note,
   selected,
   disabled,
-  canAdd,
+  onMore,
   onChoose,
   onAdd,
   onRemove,
@@ -138,6 +138,7 @@ export function BackgroundTiles({
   const file = React.useRef<HTMLInputElement>(null);
   const [hovered, setHovered] = React.useState<string | null>(null);
   const [focused, setFocused] = React.useState<string | null>(null);
+  const presets = onMore ? SLACK_BACKGROUND_PRESETS : BACKGROUND_PRESETS;
   const preset = BACKGROUND_PRESETS.find(({ id }) => id === (hovered ?? focused ?? selected));
   const caption = note || preset?.label;
   const tile = (id: string, label: string, content: React.ReactNode, className = '') => (
@@ -169,7 +170,7 @@ export function BackgroundTiles({
       <div className="sbh-bg-tiles" role="group" aria-label="Background" aria-disabled={disabled}>
         {tile('none', 'No background', 'None', 'sbh-bg-tile--none')}
         {tile('blur', 'Blur background', 'Blur', 'sbh-bg-tile--blur')}
-        {BACKGROUND_PRESETS.map(({ id, label, url }) =>
+        {presets.map(({ id, label, url }) =>
           tile(
             id,
             label,
@@ -182,6 +183,20 @@ export function BackgroundTiles({
               referrerPolicy="no-referrer"
             />,
           ),
+        )}
+        {onMore && (
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            aria-label="More backgrounds"
+            title="More backgrounds"
+            className="sbh-bg-tile"
+            disabled={disabled}
+            onClick={onMore}
+          >
+            <Icon name="ellipsis" size={20} />
+          </button>
         )}
         {images.map((image, index) => (
           <span key={image.id} className="sbh-bg-image">
@@ -198,32 +213,34 @@ export function BackgroundTiles({
             </button>
           </span>
         ))}
-        {canAdd && (
-          <button
-            type="button"
-            role="menuitem"
-            className="sbh-bg-tile sbh-bg-tile--add"
-            aria-label="Add a background image"
-            title="Add an image"
-            tabIndex={0}
-            disabled={disabled}
-            onClick={() => file.current?.click()}
-          >
-            <Icon name="plus" size={16} />
-            Add image
-          </button>
+        {!onMore && images.length < MAX_BACKGROUND_IMAGES && (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              className="sbh-bg-tile sbh-bg-tile--add"
+              aria-label="Add a background image"
+              title="Add an image"
+              tabIndex={0}
+              disabled={disabled}
+              onClick={() => file.current?.click()}
+            >
+              <Icon name="plus" size={16} />
+              Add image
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const picked = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (picked) onAdd(picked);
+              }}
+            />
+          </>
         )}
-        <input
-          ref={file}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            const picked = event.currentTarget.files?.[0];
-            event.currentTarget.value = '';
-            if (picked) onAdd(picked);
-          }}
-        />
       </div>
     </>
   );

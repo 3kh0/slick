@@ -66,7 +66,7 @@ The call follows the active Slack/Slick theme. The microphone's menu and **Huddl
 The camera's menu opens with a live preview of your video as others will see it, even while your camera is off (the camera is released when the menu closes). Under it:
 
 - **Camera** picks the camera; switching works mid-call and is remembered.
-- **Background** offers **None**, **Blur**, six Slack presets and **I use Slick**. Hover, focus or select a preset to see its name and artist credit where available. Use **+** to add up to 12 personal images. Hover an upload to remove it.
+- **Background** offers **None**, **Blur**, six Slack presets and your uploads. Hover, focus or select a preset to see its name and artist credit where available. Choose **…** (More backgrounds) to open **Video** settings, where you can select **I use Slick** or add up to 12 personal images. Hover an upload to remove it.
 - **Effect**: **None**, the built-in effects (pixel plasma, checkerboard tunnel, 8-bit camera, thermal camera) and your saved effects. Effects that read the camera are tagged **camera**. An effect that doesn't greys out **Background** ("Not used by this effect"), since it never opens the camera. **Edit effects…** opens the editor.
 
 The background is applied first and the effect then reads the result, so `camera(uv)` sees your blurred or replaced background. The start popover uses the same camera, background and effect. Your video is mirrored in your own previews and tile only with no effect.

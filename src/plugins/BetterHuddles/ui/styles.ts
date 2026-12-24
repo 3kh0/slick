@@ -941,7 +941,6 @@ export const CALL_WINDOW_CSS = `
 .sbh-bg-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sbh-bg-tile--blur { background: radial-gradient(circle at 30% 30%, #7d8b9a, #3a4049); color: #ffffff; }
 .sbh-bg-tile--add { display: flex; justify-content: center; gap: 5px; border-style: dashed; }
-.sbh-menu--camera .sbh-bg-tile--add { grid-column: 1 / -1; aspect-ratio: auto; padding: 7px; }
 .sbh-bg-tile:disabled { cursor: default; }
 .sbh-bg-tile:hover:not(:disabled), .sbh-bg-tile:focus-visible { border-color: var(--sbh-control-hover); outline: none; }
 .sbh-bg-tile[aria-checked="true"] { outline: 2px solid var(--sbh-control-text); outline-offset: 1px; }

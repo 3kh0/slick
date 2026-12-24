@@ -3,13 +3,7 @@ import { useControlTip } from './useControlTip.ts';
 
 import { buttonKeys, visibleButtons, type ToolbarButton } from '../meta.ts';
 import { playTestTone } from '../media/audioDevices.ts';
-import {
-  effectChoices,
-  findEffect,
-  MAX_BACKGROUND_IMAGES,
-  selectedVideoInput,
-  videoInputChoices,
-} from '../media/videoEffects.ts';
+import { effectChoices, findEffect, selectedVideoInput, videoInputChoices } from '../media/videoEffects.ts';
 import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
 import { useAudioDevices, useMediaDevices, type AudioChoice } from './AudioSettings.tsx';
 import { callAttendees } from './callText.ts';
@@ -478,6 +472,10 @@ export function CameraMenu({
   const camera = selectedVideoInput(cameras, preferences.videoInputId);
   const blocker = backgroundBlocker(effect);
   const note = blocker || backgroundFailure(preview.error);
+  const openVideoSettings = () => {
+    close();
+    dialogs.settings('Video');
+  };
 
   const change = async (prefix: string, apply: () => Promise<unknown>) => {
     setBusy(true);
@@ -516,7 +514,7 @@ export function CameraMenu({
           note={note}
           selected={blocker ? 'none' : preferences.background}
           disabled={busy || !!blocker}
-          canAdd={images.length < MAX_BACKGROUND_IMAGES}
+          onMore={panel ? undefined : openVideoSettings}
           onChoose={(background) =>
             void change("Couldn't change your background", () => call.setBackground(background))
           }
@@ -546,14 +544,7 @@ export function CameraMenu({
       </div>
       {!panel && (
         <div className="sbh-menu-section">
-          <MenuItem
-            label="Video settings"
-            icon="settings"
-            onSelect={() => {
-              close();
-              dialogs.settings('Video');
-            }}
-          />
+          <MenuItem label="Video settings" icon="settings" onSelect={openVideoSettings} />
         </div>
       )}
     </>
