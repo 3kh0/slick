@@ -13,7 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
-- **Sign In with cookies** on the sign-in screen now opens its window.
+- The `Sign In with cookies` button on the sign-in screen now opens its window.
 - MessageLogger keeps a deleted message at the top of its thread.
 
 ## Build 178
