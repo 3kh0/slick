@@ -295,6 +295,8 @@ async function startSlack(asar: string) {
           loginWithCookies(target, value, accountNavigation.navigate),
         ),
     ));
+  // The sign-in page button sends its IPC before anything else would load the handler.
+  app.once('browser-window-created', () => void getCookieLogin());
   setMenuHandlers({
     openSettings: () => {
       if (!openSettings(BrowserWindow.getAllWindows(), BrowserWindow.getFocusedWindow())) {
