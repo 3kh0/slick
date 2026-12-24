@@ -1,6 +1,7 @@
 // The pieces of the camera menu, shared with the pre-join popover: a live preview
 // of your video, the background tiles and the effect picker.
 
+import { BACKGROUND_PRESETS } from '../media/backgroundPresets.ts';
 import { BackgroundUnavailable, backgroundSupportHere } from '../media/backgrounds.ts';
 import { startVideoPipeline, type VideoPipeline } from '../media/shaderVideo.ts';
 import {
@@ -114,6 +115,7 @@ export function backgroundFailure(previewError: Error | null): string {
 
 interface BackgroundTilesProps {
   images: readonly BackgroundImage[];
+  note: string;
   selected: string;
   disabled: boolean;
   /** Can add another image. */
@@ -125,6 +127,7 @@ interface BackgroundTilesProps {
 
 export function BackgroundTiles({
   images,
+  note,
   selected,
   disabled,
   canAdd,
@@ -133,6 +136,10 @@ export function BackgroundTiles({
   onRemove,
 }: BackgroundTilesProps) {
   const file = React.useRef<HTMLInputElement>(null);
+  const [hovered, setHovered] = React.useState<string | null>(null);
+  const [focused, setFocused] = React.useState<string | null>(null);
+  const preset = BACKGROUND_PRESETS.find(({ id }) => id === (hovered ?? focused ?? selected));
+  const caption = note || preset?.label;
   const tile = (id: string, label: string, content: React.ReactNode, className = '') => (
     <button
       key={id}
@@ -144,56 +151,81 @@ export function BackgroundTiles({
       className={`sbh-bg-tile ${className}`}
       tabIndex={0}
       disabled={disabled}
+      onMouseEnter={() => setHovered(id)}
+      onMouseLeave={() => setHovered(null)}
+      onFocus={() => setFocused(id)}
+      onBlur={() => setFocused(null)}
       onClick={() => selected !== id && onChoose(id)}
     >
       {content}
     </button>
   );
   return (
-    <div className="sbh-bg-tiles" role="group" aria-label="Background" aria-disabled={disabled}>
-      {tile('none', 'No background', 'None', 'sbh-bg-tile--none')}
-      {tile('blur', 'Blur background', 'Blur', 'sbh-bg-tile--blur')}
-      {images.map((image, index) => (
-        <span key={image.id} className="sbh-bg-image">
-          {tile(image.id, `Background image ${index + 1}`, <img src={image.url} alt="" draggable={false} />)}
+    <>
+      <div className="sbh-menu-section-label">
+        <span>Background</span>
+        {caption && <span className="sbh-menu-section-note">{caption}</span>}
+      </div>
+      <div className="sbh-bg-tiles" role="group" aria-label="Background" aria-disabled={disabled}>
+        {tile('none', 'No background', 'None', 'sbh-bg-tile--none')}
+        {tile('blur', 'Blur background', 'Blur', 'sbh-bg-tile--blur')}
+        {BACKGROUND_PRESETS.map(({ id, label, url }) =>
+          tile(
+            id,
+            label,
+            <img
+              src={url}
+              alt=""
+              draggable={false}
+              decoding="async"
+              crossOrigin="anonymous"
+              referrerPolicy="no-referrer"
+            />,
+          ),
+        )}
+        {images.map((image, index) => (
+          <span key={image.id} className="sbh-bg-image">
+            {tile(image.id, `Background image ${index + 1}`, <img src={image.url} alt="" draggable={false} />)}
+            <button
+              type="button"
+              className="sbh-bg-remove"
+              tabIndex={0}
+              aria-label={`Remove background image ${index + 1}`}
+              title="Remove"
+              onClick={() => onRemove(image.id)}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </span>
+        ))}
+        {canAdd && (
           <button
             type="button"
-            className="sbh-bg-remove"
+            role="menuitem"
+            className="sbh-bg-tile sbh-bg-tile--add"
+            aria-label="Add a background image"
+            title="Add an image"
             tabIndex={0}
-            aria-label={`Remove background image ${index + 1}`}
-            title="Remove"
-            onClick={() => onRemove(image.id)}
+            disabled={disabled}
+            onClick={() => file.current?.click()}
           >
-            <Icon name="x" size={12} />
+            <Icon name="plus" size={16} />
+            Add image
           </button>
-        </span>
-      ))}
-      {canAdd && (
-        <button
-          type="button"
-          role="menuitem"
-          className="sbh-bg-tile sbh-bg-tile--add"
-          aria-label="Add a background image"
-          title="Add an image"
-          tabIndex={0}
-          disabled={disabled}
-          onClick={() => file.current?.click()}
-        >
-          <Icon name="plus" size={16} />
-        </button>
-      )}
-      <input
-        ref={file}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(event) => {
-          const picked = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (picked) onAdd(picked);
-        }}
-      />
-    </div>
+        )}
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const picked = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (picked) onAdd(picked);
+          }}
+        />
+      </div>
+    </>
   );
 }
 

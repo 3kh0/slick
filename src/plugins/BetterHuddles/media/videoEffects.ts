@@ -1,5 +1,5 @@
-// What your video is made of: a camera, a background (none, blur or one of
-// your images) and an effect (a built-in shader or one you saved). Pure, so the
+// What your video is made of: a camera, a background (none, blur, a preset
+// or an upload) and an effect (a built-in shader or one you saved). Pure, so the
 // choices and their rules are testable; videoPipeline.ts draws them.
 
 import { usesCamera } from './shaderSource.ts';
@@ -18,12 +18,12 @@ export interface EffectChoice extends SavedEffect {
   camera: boolean;
 }
 
-/** `none`, `blur`, or the id of one of your images. */
+/** `none`, `blur`, a built-in preset or an uploaded image id. */
 export type BackgroundId = string;
 
 export interface BackgroundImage {
   id: string;
-  /** A JPEG data URL, already downscaled (backgroundImages.ts). */
+  /** The full image, either a data URL or a Slack CDN URL. */
   url: string;
 }
 

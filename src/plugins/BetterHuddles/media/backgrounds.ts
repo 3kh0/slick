@@ -5,7 +5,7 @@
 
 import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
 import type { VideoFrameProcessor } from './chimeSdk.ts';
-import { coverCrop } from './backgroundImages.ts';
+import { backgroundImageBlob, coverCrop } from './backgroundImages.ts';
 import type { BackgroundPlan } from './videoEffects.ts';
 
 export type BackgroundSupport = { supported: true } | { supported: false; reason: string };
@@ -28,15 +28,6 @@ export interface BackgroundProcessor {
   /** The frame on `input` with its background changed; blank until the model has loaded. */
   process: (input: HTMLCanvasElement, framerate: number) => Promise<HTMLCanvasElement | OffscreenCanvas>;
   destroy: () => Promise<void>;
-}
-
-function imageBlob(url: string): Blob {
-  const comma = url.indexOf(',');
-  const type = /^data:([^;,]+)/.exec(url)?.[1] ?? 'image/jpeg';
-  const binary = atob(url.slice(comma + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  return new Blob([bytes], { type });
 }
 
 /** An image cropped (not stretched) to `width`×`height`. */
@@ -77,8 +68,14 @@ export async function createBackgroundProcessor(
     processor = await sdk.BackgroundBlurVideoFrameProcessor.create(undefined, { logger });
     if (!processor) throw new BackgroundUnavailable("Background blur couldn't start.");
   } else {
-    const blob = imageBlob(background.url);
-    const bitmap = await createImageBitmap(blob);
+    let blob: Blob;
+    let bitmap: ImageBitmap;
+    try {
+      blob = await backgroundImageBlob(background.url);
+      bitmap = await createImageBitmap(blob);
+    } catch {
+      throw new BackgroundUnavailable("Couldn't load this background. Try another image.");
+    }
     const replacement = await sdk.BackgroundReplacementVideoFrameProcessor.create(undefined, {
       logger,
       imageBlob: blob,

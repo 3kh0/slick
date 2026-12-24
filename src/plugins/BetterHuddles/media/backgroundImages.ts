@@ -1,5 +1,4 @@
-// Your background images: downscaled to a JPEG small enough for one plugin
-// storage value, and kept only in Slick's storage on this machine.
+// Uploaded backgrounds stay in Slick’s local storage. Only Slack presets need a download.
 
 import { createValueStore } from '../valueStore.ts';
 import { MAX_BACKGROUND_IMAGES, type BackgroundImage } from './videoEffects.ts';
@@ -9,6 +8,26 @@ const KEY_PREFIX = 'background:';
 export const MAX_IMAGE_URL_LENGTH = 200_000;
 const SIZES = [1280, 960, 640];
 const QUALITIES = [0.85, 0.7, 0.55];
+
+export async function backgroundImageBlob(url: string): Promise<Blob> {
+  if (url.startsWith('https://a.slack-edge.com/')) {
+    const response = await fetch(url, {
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  }
+  if (!url.startsWith('data:image/')) throw new Error('Invalid background image');
+  const comma = url.indexOf(',');
+  const type = /^data:([^;,]+)/.exec(url)?.[1] ?? 'image/jpeg';
+  const binary = atob(url.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type });
+}
 
 /** Scaled down (never up) to fit `maxWidth`×`maxHeight`, keeping its shape. */
 export function fitWithin(width: number, height: number, maxWidth: number, maxHeight: number) {

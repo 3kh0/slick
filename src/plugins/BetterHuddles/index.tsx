@@ -5,6 +5,7 @@ import { shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
+import { BACKGROUND_PRESETS } from './media/backgroundPresets.ts';
 import { videoPlan } from './media/videoEffects.ts';
 import { createMediaSession } from './media/mediaSession.ts';
 import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
@@ -207,6 +208,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly railTab = createValueStore<RailTabState>('hidden');
   // Your background images, from plugin storage; they never leave this machine.
   private readonly backgrounds = createBackgroundLibrary(this.api.storage);
+  private readonly backgroundImages = () => [...BACKGROUND_PRESETS, ...this.backgrounds.images.get()];
   // Services for the UI Slick puts into Slack's own components (rail tab, sidebar card).
   // A store, because those patches can render before start() has made them.
   private readonly slackUi = createValueStore<HuddleUiServices | null>(null);
@@ -364,7 +366,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       autoRejoin: () => this.config.autoRejoin,
       onMeetingEnded: () => this.showMeetingEnded(),
       preferences: loadPreferences(localStorage),
-      backgroundImages: this.backgrounds.images.get,
+      backgroundImages: this.backgroundImages,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
       allowMute: (userId) => this.config.allowMute && this.canMute(userId),
       onKeyboardMute: this.playMuteSound,
@@ -1027,9 +1029,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         audioInputId={preferences.audioInputId}
         audioOutputId={preferences.audioOutputId}
         videoInputId={preferences.videoInputId}
-        videoPlan={(videoInputId) =>
-          videoPlan({ ...call.preferences.get(), videoInputId }, this.backgrounds.images.get())
-        }
+        videoPlan={(videoInputId) => videoPlan({ ...call.preferences.get(), videoInputId }, this.backgroundImages())}
         useParticipants={() => {
           const key = redux.useReduxState((state) => huddleParticipantKey(state, channelId, selfId)) ?? '';
           return React.useMemo(() => (key ? key.split(',') : []), [key]);

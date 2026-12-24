@@ -66,7 +66,7 @@ The call follows the active Slack/Slick theme. The microphone's menu and **Huddl
 The camera's menu opens with a live preview of your video as others will see it, even while your camera is off (the camera is released when the menu closes). Under it:
 
 - **Camera** picks the camera; switching works mid-call and is remembered.
-- **Background**: **None**, **Blur**, your own images, and **+** to add one (up to 12). Images are shrunk to at most 1280 px and saved as JPEGs in Slick's plugin storage, and cropped, not stretched, to your camera's shape. Hover an image to remove it. Blur and images use the Chime SDK's background processors, which segment each frame locally; where they can't run, the row says why.
+- **Background** offers **None**, **Blur**, six Slack presets and **I use Slick**. Hover, focus or select a preset to see its name and artist credit where available. Use **+** to add up to 12 personal images. Hover an upload to remove it.
 - **Effect**: **None**, the built-in effects (pixel plasma, checkerboard tunnel, 8-bit camera, thermal camera) and your saved effects. Effects that read the camera are tagged **camera**. An effect that doesn't greys out **Background** ("Not used by this effect"), since it never opens the camera. **Edit effects…** opens the editor.
 
 The background is applied first and the effect then reads the result, so `camera(uv)` sees your blurred or replaced background. The start popover uses the same camera, background and effect. Your video is mirrored in your own previews and tile only with no effect.
@@ -82,8 +82,8 @@ The Chime SDK is only used to talk to Slack's huddle media servers:
 - Meeting-event reporting (browser, OS, device, meeting history to Amazon's ingestion service) is off: `media/noTelemetry.ts` drops `EventIngestionUrl`, and `media/chimeMedia.ts` installs the SDK's `NoOpEventReporter`.
 - Only the meeting classes, Voice Focus and the background blur / replacement processors are bundled (`media/chimeSdk.ts`); `chimeMeetingOnly` in `scripts/lib/plugin.ts` keeps the SDK's messaging client, SigV4 and `@aws-sdk/*` out of every build. It also gives the SDK's own files a module-local `var global = globalThis` (the SDK expects webpack's Node-style `global`), so nothing is added to Slack's page.
 - Voice Focus downloads its model, workers and WebAssembly from `static.sdkassets.chime.aws`, Amazon's asset CDN that stock Slack loads them from, with the same query string (SDK version and a coarse browser name). No audio leaves the page this way: processing runs locally, and nothing is reported back.
-- Background blur and images download the SDK's segmentation worker, WebAssembly and model from the same CDN (`/bgblur/…`) the first time you use one; nothing else is fetched. Frames are segmented in a worker on your machine.
-- Background images never leave your machine: they are resized and stored only in Slick's plugin storage (`background:<id>` keys), and removed from it when you remove them. Saved effects and your choices live in the page's localStorage with the other preferences.
+- Background effects download the segmentation worker, WebAssembly and model from the Chime CDN on first use. A worker segments frames locally. Slack’s preset images load from `a.slack-edge.com`. The **I use Slick** image is bundled with Slick.
+- Uploaded backgrounds are resized to at most 1280 px, saved as JPEGs in Slick’s local plugin storage (`background:<id>` keys) and removed when you delete them. Saved effects and the selected background ID live in the page’s localStorage with the other preferences.
 - Logging stays on the page: Chime's messages go to `callLog.ts` (shown, with **Copy logs**, when a join fails or a call drops; Slack tokens and the Chime join token are scrubbed) and warnings to the console (`media/recordingLogger.ts`).
 
 ## Files

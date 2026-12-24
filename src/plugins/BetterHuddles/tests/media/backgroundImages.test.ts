@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { coverCrop, createBackgroundLibrary, fitWithin } from '../../media/backgroundImages.ts';
+import { backgroundImageBlob, coverCrop, createBackgroundLibrary, fitWithin } from '../../media/backgroundImages.ts';
+
+describe('camera background sources', () => {
+  it('decodes the bundled image and uploads locally, without accepting arbitrary remote images', async (t) => {
+    const request = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected request'));
+    for (const type of ['image/webp', 'image/jpeg']) {
+      const blob = await backgroundImageBlob(`data:${type};base64,AQID`);
+      assert.equal(blob.type, type);
+      assert.deepEqual([...(await blob.bytes())], [1, 2, 3]);
+    }
+    await assert.rejects(backgroundImageBlob('https://a.slack-edge.com.example.com/other.jpg'));
+    assert.equal(request.mock.callCount(), 0);
+  });
+
+  it('loads a Slack preset without credentials or a referrer and rejects failed downloads', async (t) => {
+    const url = 'https://a.slack-edge.com/bv1-13/office-landscape-8beb3e5.jpg';
+    const request = t.mock.method(globalThis, 'fetch', async () => new Response('landscape'));
+    assert.equal(await (await backgroundImageBlob(url)).text(), 'landscape');
+    const [source, options] = request.mock.calls[0].arguments;
+    assert.equal(source, url);
+    assert.equal(options?.credentials, 'omit');
+    assert.equal(options?.referrerPolicy, 'no-referrer');
+    request.mock.mockImplementation(async () => new Response(null, { status: 404 }));
+    await assert.rejects(backgroundImageBlob(url), /404/);
+  });
+});
 
 function memoryStorage(initial: Record<string, unknown> = {}) {
   const values = new Map(Object.entries(initial));

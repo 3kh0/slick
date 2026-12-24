@@ -511,12 +511,9 @@ export function CameraMenu({
         />
       </div>
       <div className="sbh-menu-section">
-        <div className="sbh-menu-section-label">
-          <span>Background</span>
-          {note && <span className="sbh-menu-section-note">{note}</span>}
-        </div>
         <BackgroundTiles
           images={images}
+          note={note}
           selected={blocker ? 'none' : preferences.background}
           disabled={busy || !!blocker}
           canAdd={images.length < MAX_BACKGROUND_IMAGES}
