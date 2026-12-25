@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Themes can be imported from a URL.
+
 ## Build 179
 
 ### New
