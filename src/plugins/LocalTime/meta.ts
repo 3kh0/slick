@@ -11,7 +11,7 @@ export const settings = {
   showInMessages: {
     type: 'boolean',
     label: 'Show in messages',
-    description: "Show the time after the sender's name, next to their pronouns.",
+    description: 'Show what time it was for the sender when they sent the message, after their name.',
     default: true,
   },
   showOnProfiles: {

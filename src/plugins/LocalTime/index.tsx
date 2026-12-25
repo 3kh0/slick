@@ -1,10 +1,10 @@
 // Profiles get their own line rather than Slack's LocalTime, which Slack hides while someone is OOO.
 
 import { SlickPlugin } from '$slick';
-import { localTime, otherLocalTime } from './format.ts';
+import { localTime, messageTime, otherLocalTime } from './format.ts';
 import * as meta from './meta.ts';
 
-type Message = { user?: string; bot_id?: string };
+type Message = { user?: string; bot_id?: string; ts?: string };
 type BroadcastPreambleProps = { msg?: Message; children?: React.ReactNode };
 type ThreadHeaderProps = {
   msg?: Message;
@@ -32,7 +32,7 @@ const isHeaderChild = (child: React.ReactNode, prop: string): boolean => {
 const isTimestamp = (child: React.ReactNode) => isHeaderChild(child, 'clickable');
 const isSender = (child: React.ReactNode) => isHeaderChild(child, 'isInteractive');
 
-// One timer for every mounted clock, so a screen of messages doesn't run a timer each.
+// One timer for every mounted profile clock, so they don't run a timer each.
 const listeners = new Set<() => void>();
 let ticker: ReturnType<typeof setInterval> | undefined;
 const subscribe = (listener: () => void) => {
@@ -57,15 +57,12 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
 
   private readonly Surfaces = React.createContext<Surface | undefined>(undefined);
 
-  private readonly Clock = ({ userId, className }: { userId: string; className: string }) => {
+  private readonly Clock = ({ userId, ts, className }: { userId: string; ts?: string; className: string }) => {
     const member = this.api.members.useMember(userId);
     const viewer = this.api.members.useMember(this.api.members.getCurrentMemberId() ?? '');
-    const now = React.useSyncExternalStore(
-      subscribe,
-      () => Math.floor(Date.now() / 60_000),
-      () => 0,
-    );
-    const text = otherLocalTime(member?.tz, viewer?.tz ?? systemZone, this.config.use12Hour !== false, now * 60_000);
+    const sent = messageTime(ts);
+    if (sent === undefined) return null;
+    const text = otherLocalTime(member?.tz, viewer?.tz ?? systemZone, this.config.use12Hour !== false, sent);
     if (!text) return null;
     return (
       <span className={className} data-stringify-ignore="">
@@ -135,6 +132,7 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
         <this.Clock
           key="slick-local-time"
           userId={props.msg.user}
+          ts={props.msg.ts}
           className={`slick-local-time${timestamp !== -1 ? ' slick-local-time--bulleted' : ''}`}
         />,
       );
@@ -149,6 +147,7 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
           <Original {...props} omitLinebreak />
           <this.Clock
             userId={props.msg.user}
+            ts={props.msg.ts}
             className={`slick-local-time${props.omitTimestamp ? '' : ' slick-local-time--bulleted'}`}
           />
           {props.omitLinebreak ? null : <br />}

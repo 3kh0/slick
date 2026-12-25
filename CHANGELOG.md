@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- LocalTime shows what time it was for the sender when they sent a message, not their time now.
+
 ## Build 179
 
 ### New
