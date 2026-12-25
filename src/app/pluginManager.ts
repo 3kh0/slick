@@ -427,7 +427,7 @@ export function pluginUrl(input: string): string {
     throw new Error('That is not a valid URL.');
   }
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('Plugin URLs must use https.');
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('URLs must use https.');
   const blob = url.hostname === 'github.com' && /^\/([^/]+)\/([^/]+)\/blob\/(.+)$/.exec(url.pathname);
   if (blob) return `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}${url.search}`;
   return url.href;
