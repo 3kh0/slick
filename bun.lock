@@ -9,7 +9,7 @@
         "@modelcontextprotocol/server": "^2.6.0",
         "amazon-chime-sdk-js": "^3.33.0",
         "diff": "^9.0.0",
-        "re2js": "^2.11.0",
+        "re2js": "^2.12.0",
         "tar-stream": "^3.3.0",
         "xz-decompress": "^0.2.3",
         "zod": "^4.6.7",
@@ -1057,7 +1057,7 @@
 
     "rc": ["rc@1.2.8", "", { "dependencies": { "deep-extend": "^0.6.0", "ini": "~1.3.0", "minimist": "^1.2.0", "strip-json-comments": "~2.0.1" }, "bin": { "rc": "./cli.js" } }, "sha512-y3bGgqKj3QBdxLbLkomlohkvsA8gdAiUQlSBJnBhfn+BPxg4bc62d8TcBW15wavDfgexCgccckhcZvywyQYPOw=="],
 
-    "re2js": ["re2js@2.11.0", "", {}, "sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q=="],
+    "re2js": ["re2js@2.12.0", "", {}, "sha512-8S7gr9MkhrcdWTW90sQ/Qr9tpe2yljKXRyLznvrTAjxyz1oa3ZJ21el3Sjiyt9noQ7C9AZnvsKsvACW8WOyGEw=="],
 
     "read-binary-file-arch": ["read-binary-file-arch@1.0.6", "", { "dependencies": { "debug": "^4.3.4" }, "bin": { "read-binary-file-arch": "cli.js" } }, "sha512-BNg9EN3DD3GsDXX7Aa8O4p92sryjkmzYYgmgTAc6CA4uGLEDzFfxOxugu21akOxpcXHiEgsYkC6nPsQvLLLmEg=="],
 
