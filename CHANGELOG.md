@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- RichBlocks lets you add buttons, cards, and collapsible sections to messages.
+
 ### Fixed
 
 - ClearURLs, NotShitMarkdown and bChannel no longer treat code block contents as normal text.
