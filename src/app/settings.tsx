@@ -2183,6 +2183,29 @@ function ThemeCard({
   );
 }
 
+const MAX_THEME_BYTES = 256 * 1024;
+const THEME_TOO_LARGE = 'Theme files must be 256 KiB or smaller.';
+
+async function downloadTheme(response: Response): Promise<Blob> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(response.ok ? 'The theme file is empty.' : `The server answered ${response.status}.`);
+  }
+  const reader = response.body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts);
+    size += value.byteLength;
+    if (size > MAX_THEME_BYTES) {
+      await reader.cancel();
+      throw new Error(THEME_TOO_LARGE);
+    }
+    parts.push(new Uint8Array(value));
+  }
+}
+
 function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBridge }) {
   useConfigChanges(config);
   const picker = React.useRef<HTMLInputElement>(null);
@@ -2199,7 +2222,7 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
     setImporting(true);
     try {
       const [file, filename] = await load();
-      if (file.size > 256 * 1024) throw new Error('Theme files must be smaller than 256 KiB.');
+      if (file.size > MAX_THEME_BYTES) throw new Error(THEME_TOO_LARGE);
       const theme = parseThemeJson(await file.text(), filename);
       if (!(await config.importTheme(`imported:${crypto.randomUUID()}`, theme)))
         throw new Error('Could not save the theme.');
@@ -2217,8 +2240,7 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
       const response = await fetch(href, { credentials: 'omit', signal: AbortSignal.timeout(15_000) }).catch(() => {
         throw new Error('Could not download the theme. Check the link, or try a raw GitHub one.');
       });
-      if (!response.ok) throw new Error(`The server answered ${response.status}.`);
-      return [await response.blob(), new URL(href).pathname.split('/').pop()!];
+      return [await downloadTheme(response), new URL(href).pathname.split('/').pop()!];
     });
 
   return (
