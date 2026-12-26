@@ -1,6 +1,6 @@
 # Maintainer: Slick contributors
 pkgname=slick-bin
-pkgver=2.0.100
+pkgver=2.0.180
 pkgrel=1
 pkgdesc='Slack client mod (requires separately installed official Slack)'
 arch=('x86_64')
@@ -12,9 +12,9 @@ conflicts=('slick' 'slick-git')
 source=("Slick-${pkgver}-linux-x64.tar.gz::https://github.com/3kh0/slick/releases/download/v${pkgver##*.}/Slick-${pkgver}-linux-x64.tar.gz"
         "dev.slick.Slick.desktop::https://raw.githubusercontent.com/3kh0/slick/v${pkgver##*.}/packaging/flatpak/dev.slick.Slick.desktop"
         "icon.png::https://raw.githubusercontent.com/3kh0/slick/v${pkgver##*.}/assets/desktop-linux/256.png")
-sha256sums=('REPLACE_WITH_RELEASE_SHA256'
+sha256sums=('df25e3d1f284baa0d00ac28c00a760ae9b2535a358d4a7fcc1054e15a3b9129b'
             '98654abf868cdc3465dd4946a2698e64916bb2ef99b449dbabfd5afc84c8d6ec'
-            '11ad06c58420978f5403a8fd9ca521ea0bf4742ae5fb3ba649f490c794550b2d')
+            'bec7bcb8ebd74e35db8dda047e568bf6282c6a1a098f3ca3ec73ddd1683a1d5e')
 
 package() {
   install -dm755 "$pkgdir/opt/slick" "$pkgdir/usr/bin"
