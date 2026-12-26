@@ -14,7 +14,7 @@ import {
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
-import { callAttendees, memberDisplayName, memberPhotoUrl } from './callText.ts';
+import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames } from './callText.ts';
 import { Captions } from './Captions.tsx';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
@@ -26,22 +26,62 @@ import { useElementSize } from './useElementSize.ts';
 
 const TILE_GAP = 12;
 
-type SpeakerProps = { userId: string; speaking: boolean };
-
-function SpeakerPill({ userId, speaking }: SpeakerProps) {
-  const member = useHuddleUi().useMember(userId);
-  const name = memberDisplayName(member);
+function SpeakerGroup({ users, talking }: { users: string[]; talking: boolean }) {
+  const { useMember } = useHuddleUi();
+  const first = useMember(users[0]);
+  const second = useMember(users[1] ?? '');
+  const names = [memberDisplayName(first), memberDisplayName(second)];
+  const labels = speakerNames(names[0], users.length > 1 ? names[1] : undefined);
   return (
-    <ProfileLink userId={userId} className="sbh-hidden-speaker" label={`${name}’s profile`}>
-      <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
-      <strong>{name}</strong>
-      {speaking && <SpeakingBars />}
-    </ProfileLink>
+    <div className="sbh-hidden-speakers" data-paused={!talking || undefined}>
+      {users.slice(0, 2).map((userId, index) => (
+        <ProfileLink key={userId} userId={userId} className="sbh-hidden-speaker" label={`${names[index]}’s profile`}>
+          <PersonAvatar userId={userId} name={names[index]} photo={memberPhotoUrl(index ? second : first)} />
+        </ProfileLink>
+      ))}
+      <strong>
+        {labels.map((label, index) => (
+          <React.Fragment key={users[index]}>
+            {index > 0 && ' & '}
+            <ProfileLink
+              userId={users[index]}
+              className="sbh-hidden-speaker-name"
+              label={`Open ${names[index]}’s profile`}
+            >
+              {label}
+            </ProfileLink>
+          </React.Fragment>
+        ))}
+        {users.length > 2 && ` +${users.length - 2}`}
+      </strong>
+      {talking && <SpeakingBars />}
+    </div>
   );
 }
 
-function HiddenSpeaker(props: SpeakerProps) {
-  return useHeld(props.speaking, 5000) ? <SpeakerPill {...props} /> : null;
+export function HiddenSpeakers({ view }: { view: ReturnType<typeof useStageView> }) {
+  const { showTalking } = useHuddleUi().useSettings();
+  const { state, entries, hidePhotos } = view;
+  if (!showTalking || !hidePhotos || state.status !== 'connected') return null;
+  const hidden = hiddenAttendees(entries, callAttendees(state));
+  const active = new Set<string>();
+  for (const { attendeeId, userId } of hidden) {
+    const muted = attendeeId === state.localAttendeeId ? state.muted : state.mutedAttendees.has(attendeeId);
+    if (!muted && state.speakingAttendees.has(attendeeId)) active.add(userId);
+  }
+  return <RecentSpeakers active={[...active]} hidden={hidden} />;
+}
+
+function RecentSpeakers({ active, hidden }: { active: string[]; hidden: ReturnType<typeof hiddenAttendees> }) {
+  const last = React.useRef<string[]>([]);
+  const talking = active.length > 0;
+  const held = useHeld(talking, 1500);
+  React.useEffect(() => {
+    if (talking) last.current = active;
+  }, [active, talking]);
+  if (!held) return null;
+  const users = talking ? active : last.current.filter((id) => hidden.some(({ userId }) => userId === id));
+  return users.length ? <SpeakerGroup users={users} talking={talking} /> : null;
 }
 
 /** While the call connects: you, a pulse, and which huddle it is. */
@@ -106,7 +146,13 @@ export function useStageView() {
 }
 
 export function PipStage() {
-  return <Stage view={useStageView()} />;
+  const view = useStageView();
+  return (
+    <>
+      <Stage view={view} />
+      <HiddenSpeakers view={view} />
+    </>
+  );
 }
 
 export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
@@ -115,12 +161,11 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     participantSide,
     compactNoVideo: compact,
     groupPhotos,
-    showTalking,
     highlightActiveSpeaker: highlightActive,
     speakingOutline,
     reserveCaptions,
   } = useSettings();
-  const { state, entries, hidePhotos, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
+  const { state, entries, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
   const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
@@ -253,20 +298,6 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       }}
     >
       {state.status === 'joining' && <Connecting />}
-      {showTalking && hidePhotos && state.status === 'connected' && (
-        <div className="sbh-hidden-speakers">
-          {hiddenAttendees(entries, callAttendees(state)).map(({ attendeeId, userId }) => {
-            const muted = attendeeId === state.localAttendeeId ? state.muted : state.mutedAttendees.has(attendeeId);
-            return (
-              <HiddenSpeaker
-                key={attendeeId}
-                userId={userId}
-                speaking={!muted && state.speakingAttendees.has(attendeeId)}
-              />
-            );
-          })}
-        </div>
-      )}
       {(main.length > 0 || captions) && (
         <div
           className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}

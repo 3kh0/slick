@@ -97,7 +97,7 @@ export const settings = {
   firstShare: pin('Focus one screen at a time when several people share'),
   gridShares: pin('Show everyone and shared screens in an equal grid'),
   speakingOutline: pin('Outline everyone who’s speaking', true),
-  showTalking: pin('Show hidden speakers above the grid'),
+  showTalking: pin('Show hidden speakers at the bottom left'),
   reserveCaptions: pin('Reserve space for captions', true),
   captionSize: {
     type: 'select',

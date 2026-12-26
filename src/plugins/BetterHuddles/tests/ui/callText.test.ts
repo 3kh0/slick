@@ -8,8 +8,15 @@ import {
   memberDisplayName,
   memberPhotoUrl,
   peopleCountLabel,
+  speakerNames,
   talkingTitle,
 } from '../../ui/callText.ts';
+
+it('keeps a lone speaker’s full name and shortens distinct names in a group', () => {
+  assert.deepEqual(speakerNames('Avery Stone'), ['Avery Stone']);
+  assert.deepEqual(speakerNames('Avery Stone', 'Robin Reyes'), ['Avery', 'Robin']);
+  assert.deepEqual(speakerNames('Avery Stone', 'Avery Reyes'), ['Avery Stone', 'Avery Reyes']);
+});
 
 describe('memberDisplayName', () => {
   it('prefers the display name, then real names, then the handle', () => {

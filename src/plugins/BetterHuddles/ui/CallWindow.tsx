@@ -6,7 +6,7 @@ import { HuddleCard, MiniStage } from './HuddleCard.tsx';
 import { CallTheme, CallReactions } from './CallAppearance.tsx';
 import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { Stage, PipStage, useStageView } from './Stage.tsx';
+import { HiddenSpeakers, Stage, PipStage, useStageView } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { WindowHeader } from './WindowHeader.tsx';
@@ -359,7 +359,9 @@ function FullWindow() {
               {notice}
             </p>
           )}
-          <span className="sbh-footer-start" />
+          <div className="sbh-footer-start">
+            <HiddenSpeakers view={stage} />
+          </div>
           <Controls onControlError={report} dialogs={dialogs} />
           <span className="sbh-footer-end">
             <SidebarTabs onControlError={report} />

@@ -81,11 +81,18 @@ export function formatElapsed(seconds: number): string {
   return hours ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
 }
 
+export function speakerNames(first: string, second?: string) {
+  if (!second) return [first];
+  const a = first.split(' ')[0];
+  const b = second.split(' ')[0];
+  return a === b ? [first, second] : [a, b];
+}
+
 /** "Mia is talking", "Mia and Sam are talking", "Mia and 2 others are talking"; the head count while it's quiet. */
-export function talkingTitle(speakerNames: string[], participantCount: number): string {
-  const [first, second] = speakerNames;
+export function talkingTitle(names: string[], participantCount: number): string {
+  const [first, second] = names;
   if (!first) return participantCount > 1 ? `${peopleCountLabel(participantCount)} here` : 'Just you';
-  if (speakerNames.length === 1) return first === 'You' ? 'You are talking' : `${first} is talking`;
-  if (speakerNames.length === 2) return `${first} and ${second === 'You' ? 'you' : second} are talking`;
-  return `${first} and ${speakerNames.length - 1} others are talking`;
+  if (names.length === 1) return first === 'You' ? 'You are talking' : `${first} is talking`;
+  if (names.length === 2) return `${first} and ${second === 'You' ? 'you' : second} are talking`;
+  return `${first} and ${names.length - 1} others are talking`;
 }

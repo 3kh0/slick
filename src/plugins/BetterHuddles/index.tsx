@@ -896,16 +896,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         previous.current = slackTab;
         if (!this.huddleHistory.isPage()) leaveCall();
       }, [rail, slackTab]);
-      const services = React.useSyncExternalStore(this.slackUi.subscribe, this.slackUi.get);
-      if (!rail || state === 'hidden' || !services) return <Original {...props} />;
-      const Provider = huddleUiContext().Provider;
+      if (!rail || state === 'hidden') return <Original {...props} />;
       const huddleTab: RailTab & Record<string, unknown> = {
         id: HUDDLE_TAB_ID,
-        title: (
-          <Provider value={services}>
-            <RailTabTitle />
-          </Provider>
-        ),
+        title: <RailTabTitle />,
         'aria-label': 'Huddle',
         'data-qa': 'tab_rail_slick_huddle_button',
         className: 'p-tab_rail__button',

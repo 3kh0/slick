@@ -18,7 +18,7 @@ In **Huddle settings → General → Picture in picture**, choose **Card**, **Ba
 
 In the desktop app, turn on **Keep the huddle window on top** in **Huddle settings → General** to keep a popped-out call above other apps. It’s off by default. Changes apply immediately to open huddle windows. Picture in picture always floats independently.
 
-Inside Slack, the call fills Slack's content area, so the rail and top bar stay visible. While you're in a huddle, a **Huddle** tab sits at the top of Slack's rail, above Home: a green dot shows while someone is talking and a badge counts new chat replies. Clicking it, or pressing **Control-H** (Control on every platform, even macOS, where it otherwise deletes backwards in text fields), shows the call, or brings its popped-out or picture-in-picture window forward. Picking another rail tab, or jumping to another conversation, tucks the call away into the huddle card. The tab is never saved into Slack's rail order and can't be dragged.
+Inside Slack, the call fills Slack's content area, so the rail and top bar stay visible. While you're in a huddle, a **Huddle** tab sits at the top of Slack's rail, above Home. Clicking it, or pressing **Control-H** (Control on every platform, even macOS, where it otherwise deletes backwards in text fields), shows the call, or brings its popped-out or picture-in-picture window forward. Picking another rail tab, or jumping to another conversation, tucks the call away into the huddle card. The tab is never saved into Slack's rail order and can't be dragged.
 
 The huddle card shows who's talking, the conversation and a timer. It shows the speaker's camera while they're talking and keeps their photo during pauses. It appears in two places.
 
@@ -45,7 +45,7 @@ Captions are off when you join. Use **Turn on captions** in the call controls to
 
 **Caption history** in the sidebar shows the whole huddle's transcript like a conversation: lines grouped under each speaker, with who joined or left, screen shares, raised hands, topic changes, captions starting or stopping and their language, and your connection dropping in between. Opening it turns transcription on while it's open. Anything transcribed while you're in the huddle is kept, whoever turned it on and whether your captions are on or not; only finished lines are saved, per huddle, in Slick's storage on this machine, so rejoining the same huddle (or reloading) brings its history back. Search filters it to matching lines with the line said either side, and the download button saves it all as a .txt file in your Downloads folder (on desktop through the plugin's Electron half, since Slack's app drops downloads it didn't start). Names and photos there, and names in the captions over the call, open that person's profile in Slack, like a message's sender.
 
-Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s settings to hide camera-off tiles. Screen shares and people with raised hands stay visible. This is off by default and changes the layout immediately without reconnecting.
+Turn on **Hide non-video participants** in **Huddle settings** or the plugin’s settings to hide camera-off tiles. Screen shares and people with raised hands stay visible. This is off by default and changes the layout immediately without reconnecting. Enable **Show hidden speakers at the bottom left** to see who’s talking even when the controls hide. Click a speaker’s name or avatar to open their Slack profile. The group fades after 1.5 seconds of silence.
 
 ## Screen sharing
 

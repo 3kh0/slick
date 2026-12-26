@@ -704,6 +704,7 @@ export const CALL_WINDOW_CSS = `
   padding: 8px 18px 18px;
 }
 .sbh-footer-start, .sbh-footer-end { flex: 1 1 0; display: flex; min-width: max-content; }
+.sbh-footer-start { position: relative; align-self: stretch; container: speaker-slot / size; min-width: 0; }
 .sbh-footer-end { justify-content: flex-end; }
 .sbh-notice {
   position: absolute;
@@ -722,11 +723,16 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not([data-picker]):not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-notice)) {
-  visibility: hidden;
-  opacity: 0;
+  --sbh-bar-visibility: hidden;
+  --sbh-bar-opacity: 0;
+}
+.sbh-header, .sbh-footer::before, .sbh-footer > :is(.sbh-controls, .sbh-footer-end) {
+  visibility: var(--sbh-bar-visibility, visible);
+  opacity: var(--sbh-bar-opacity, 1);
 }
 @media (prefers-reduced-motion:no-preference) {
-  .sbh-window--auto > :is(.sbh-header, .sbh-footer) { transition: opacity 140ms ease, visibility 140ms; }
+  .sbh-window--auto .sbh-header, .sbh-window--auto .sbh-footer::before,
+  .sbh-window--auto .sbh-footer > :is(.sbh-controls, .sbh-footer-end) { transition: opacity 140ms ease, visibility 140ms; }
 }
 .sbh-control {
   position: relative;
@@ -1186,19 +1192,35 @@ export const CALL_WINDOW_CSS = `
 .sbh-person-profile:hover strong, .sbh-pill .sbh-profile-link:hover, .sbh-speaker-name:hover { text-decoration: underline; }
 .sbh-mini-profile, .sbh-card-profile { display: flex; }
 .sbh-hidden-speakers {
-  position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none;
+  position: absolute; left: 0; bottom: calc(100% + 64px); z-index: 2;
+  display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(260px, 100vw - 40px);
+  padding: 5px 12px 5px 5px; border-radius: 999px; box-sizing: border-box;
+  background: var(--sbh-pill-bg); color: var(--sbh-pill-text); font-size: 15px;
+  pointer-events: none;
 }
-.sbh-window--auto .sbh-hidden-speakers { top: calc(var(--sbh-header-height) + 6px); }
-.sbh-hidden-speaker {
-  display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 224px;
-  padding: 5px 12px 5px 5px; border-radius: 999px; pointer-events: auto;
-  background: var(--sbh-pill-bg); color: var(--sbh-pill-text);
-  box-shadow: 0 2px 8px #0003; font-size: 14px;
+@container speaker-slot (min-width: 164px) and (height > 0px) {
+  .sbh-hidden-speakers { bottom: 50%; transform: translateY(50%); max-width: 100%; }
+  .sbh-window:not(.sbh-window--auto) .sbh-hidden-speakers { background: transparent; color: inherit; }
+  .sbh-backdrop-image ~ .sbh-footer .sbh-hidden-speakers { background: var(--sbh-pill-bg); color: var(--sbh-pill-text); }
 }
-.sbh-hidden-speaker .sbh-person-avatar { width: 26px; height: 26px; font-size: 11px; border-radius: 50%; }
-.sbh-hidden-speaker strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sbh-hidden-speaker:hover strong { text-decoration: underline; }
+.sbh-pip-media .sbh-hidden-speakers { bottom: 58px; left: 12px; }
+.sbh-hidden-speaker { display: flex; flex: none; border-radius: 50%; pointer-events: auto; }
+.sbh-hidden-speaker + .sbh-hidden-speaker { margin-left: -15px; box-shadow: 0 0 0 2px var(--sbh-stage-bg); }
+.sbh-hidden-speaker .sbh-person-avatar { width: 32px; height: 32px; font-size: 12px; border-radius: 50%; }
+.sbh-hidden-speaker:is(:hover, :focus-visible) { outline: 2px solid var(--sbh-speaking-ring); z-index: 1; }
+.sbh-hidden-speakers:not([data-paused]) .sbh-hidden-speaker { box-shadow: 0 0 0 2px var(--sbh-speaking-ring); }
+.sbh-hidden-speakers strong { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.sbh-hidden-speaker-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+.sbh-hidden-speaker-name:hover { text-decoration: underline; }
+@container speaker-slot (width < 210px) {
+  .sbh-hidden-speakers { gap: 6px; font-size: 13px; padding-right: 7px; }
+  .sbh-hidden-speaker .sbh-person-avatar { width: 26px; height: 26px; font-size: 11px; }
+}
+.sbh-hidden-speakers[data-paused] { opacity: .7; }
+@media (prefers-reduced-motion: no-preference) {
+  .sbh-hidden-speakers[data-paused] { animation: sbh-speaker-fade 1.5s forwards; }
+}
+@keyframes sbh-speaker-fade { 0% { opacity: 1; } 20%, 85% { opacity: .7; } 100% { opacity: 0; } }
 .sbh-tx-gutter > .sbh-profile-link { display: flex; border-radius: 22%; }
 .sbh-captions-saved {
   display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 4px 4px 4px 10px; border-radius: 8px;
@@ -1464,17 +1486,6 @@ export const CALL_WINDOW_CSS = `
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.sbh-rail-icon { position: relative; }
-.sbh-rail-live {
-  position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--dt_color-theme-base-pry, #1a1d21);
-  border-radius: 50%;
-  background: var(--dt_color-brand-core-slack-green, #2eb67d);
 }
 .sbh-cc {
   position: absolute;

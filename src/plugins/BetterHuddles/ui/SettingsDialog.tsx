@@ -667,7 +667,7 @@ function Layout() {
               {cfg.hideNonVideo && (
                 <Switch
                   option="showTalking"
-                  hint="Show their photo and name while they talk and for five seconds after."
+                  hint="Group people with cameras off while they talk. Their names fade after 1.5 seconds of silence."
                 />
               )}
               <Switch option="groupPhotos" />

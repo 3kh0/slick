@@ -16,7 +16,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps the floating controls handy while you share and fits them in one row when you resize the window.
 - BetterHuddles puts your call timer and connection on the left and centers the controls for pins and shared screens.
 - BetterHuddles lets you pin people alongside shared screens and mute them from their tiles.
-- BetterHuddles can show hidden speakers above the grid without moving anyone’s tile.
+- BetterHuddles can show hidden speakers together at the bottom left, even when the controls hide.
 - BetterHuddles opens Slack profiles from participant photos, names and the People list.
 - BetterHuddles lets you join without a microphone and stays muted when you plug one in.
 - BetterHuddles can show picture in picture when you switch away from a huddle on desktop.
