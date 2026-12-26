@@ -18,8 +18,8 @@ export default class NotShitMarkdown extends SlickPlugin<typeof meta.settings> {
   start() {
     this.api.onMessageSendDelta((delta) => {
       // The inline parser mangles a plain-text ``` fence into inline code, so
-      // leave such messages alone (Slack's own code blocks carry a code
-      // attribute and pass through). Join first: Quill splits ops at
+      // leave such messages alone (Slack's own code blocks are line formats,
+      // which transformOps skips). Join first: Quill splits ops at
       // formatting boundaries and a fence can straddle two.
       const text = delta.ops.map((op) => ('insert' in op && typeof op.insert === 'string' ? op.insert : '')).join('');
       if (text.includes('```')) return delta;
