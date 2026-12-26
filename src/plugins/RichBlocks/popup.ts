@@ -67,7 +67,7 @@ function render() {
       ? '' : 'none';
     if (i === sel) row.setAttribute("data-active", "");
     const label = doc.createElement("strong");
-    label.textContent = item;
+    label.textContent = item.includes('+')? item.substring(item.indexOf('+')) : item;
     const desc = doc.createElement("span");
     desc.textContent = descriptions[item];
     row.append(label, desc);
@@ -118,11 +118,12 @@ export function popupHandleKey(e, editor) {
 }
 
 function accept(item) {
+  const realit = item.includes('+')? item.substring(item.indexOf('+')) : item;
   const range = curQuill.getSelection();
   if (!range) return;
   const at = range.index - remove;
   if (remove) curQuill.deleteText(at, remove, "user");
-  curQuill.insertText(at, item, "user");
-  curQuill.setSelection(at + item.length, 0, "user");
+  curQuill.insertText(at, realit, "user");
+  curQuill.setSelection(at + realit.length, 0, "user");
   popupHide(curEditor)
 }

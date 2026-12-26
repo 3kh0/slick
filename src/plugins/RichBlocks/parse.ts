@@ -1,25 +1,26 @@
 import { toMrkDwn, toPlain } from './mrkdwn.ts';
 
-export const OPTS = {
+export const OPTS = { // Also defines order in settings
   context: { nam: "Context blocks" },
   collapse: { nam: "Collapsible blocks" },
-  card: { nam: "Card blocks" },
   button: { nam: "Button blocks" },
+  card: { nam: "Card blocks" },
 
   client: { nam: "Client-specific blocks", power: true },
   json: { nam: "Custom JSON blocks", power: true },
 }
 
-export const validNames = {
+export const validNames = { // Also defines order in popup
   context: [],
   collapse: ["subtitle", "contents"],
   expand: ["subtitle", "contents"],
-  client: ["desktop", "ios", "android"],
-  card: ["title", "subtitle", "image", "subtext"],
   button: ["url", "hover", "style", "whitelist"],
+  card: ["title", "subtitle", "image", "subtext"],
 
+  client: ["desktop", "ios", "android"],
   json: []
 }
+const comb = (keys, val) => Object.fromEntries(keys.map(k => [k, val]));
 export const descriptions = {
   "": "Close the fence block",
   "+": "Close the sub-fence block",
@@ -27,26 +28,26 @@ export const descriptions = {
   context: "Small grey text",
   collapse: "Collapsible section, starts closed",
   expand: "Collapsible section, starts open",
-  "+subtitle": "Smaller text under the title",
-  "+contents": "The section's body",
-  client: "Sections only visible on a specific client",
-  "+desktop": "Content that will only appear on desktop",
-  "+ios": "Content that will only appear on IOS",
-  "+android": "Content that will only appear on Android",
-  card: "Text &/or an image in a bubble layout",
-  "+title": "The title of the card",
-  "+image": "The URL of an image to display",
-  "+subtext": "Text shown below the body",
+  ...comb(["collapse+subtitle", "expand+subtitle", "card+subtitle"], "Smaller text under the title"),
+  ...comb(["collapse+contents", "expand+contents"], "The section's body"),
   button: "A clickable button linking to a url",
-  "+url": "The URL the button will go to",
-  "+hover": "Text on hover if url is not set",
-  "+style": "Change the style to `primary` or `danger` (when has a url)",
-  "+whitelist": "User mentions who are able to see the button. Not private!",
+  "button+url": "The URL the button will go to",
+  "button+hover": "Text on hover if url is not set",
+  "button+style": "Change the style to `primary` or `danger` (when has a url)",
+  "button+whitelist": "User mentions who are able to see the button. Not private!",
+  card: "Text &/or an image in a bubble layout",
+  "card+title": "The title of the card",
+  "card+image": "The URL of an image to display",
+  "card+subtext": "Text shown below the body",
 
+  client: "Sections only visible on a specific client",
+  "client+desktop": "Content that will only appear on desktop",
+  "client+ios": "Content that will only appear on IOS",
+  "client+android": "Content that will only appear on Android",
   json: "Custom block JSON"
 }
 export const powerSubBlocks = [
-  "+whitelist"
+  "button+whitelist"
 ]
 export const groupable = ["card", "button"]
 
@@ -270,15 +271,34 @@ export function getSuggestions(quill, fenceRe, available, power) {
     else if (nam !== '&' && nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
   }
 
+  var items = []
+
   const allowed = fenced !== null && available.includes(fenced)
-  return { remove: m[1].length, items: [
+  var subBlocks = (allowed? (validNames[fenced]??[]) : []).map(k => fenced+'+'+k)
+  if (!power) subBlocks = subBlocks.filter(k => !powerSubBlocks.includes(k))
+
+  if (!sofar) {
+    items = [
       '',
       ...(allowed && groupable.includes(fenced)? ['&'] : []),
-      ...(fenced !== null? ['+'] : []),
-      ...(allowed? (validNames[fenced]??[]) : []).map(k => '+'+k),
+      ...(allowed? ['+'] : []),
+      ...subBlocks,
       ...Object.keys(validNames).filter(k => available.includes(k))
-    ].filter(k =>
-      k.startsWith(sofar) && (!powerSubBlocks.includes(k) || power)
-    )
+    ].filter(k => k.startsWith(sofar))
+  } else if (sofar.startsWith('&')) {
+    if (sofar == '&') items = ['&']
+    else items = []
+  } else if (sofar.startsWith('+')) {
+    if (allowed) {
+      if (sofar == '+') items = ['+', ...subBlocks]
+      else {
+        const sf2 = fenced+sofar
+        items = subBlocks.filter(k => k.startsWith(sf2))
+      }
+    }
+  } else {
+    items = Object.keys(validNames).filter(k => k.startsWith(sofar) && available.includes(k))
   }
+
+  return { remove: m[1].length, items }
 }
