@@ -132,3 +132,17 @@ test('parseWhoCanPost: accepts the thunk shape and a prefs wrapper', () => {
   const wrapped = parseWhoCanPost({ prefs: { who_can_post: 'type:admin' } });
   assert.deepEqual(wrapped.pref_value?.type, ['admin']);
 });
+
+test('deltaCandidateKinds: a code block is marked on its newline', () => {
+  const ops = [{ insert: 'ping @here' }, { insert: '\n', attributes: { 'code-block': true } }];
+  assert.equal(deltaCandidateKinds({ ops }).size, 0);
+  assert.equal(deltaCandidateKinds({ ops: [{ insert: '@channel\n' }, ...ops] }).has('channel'), true);
+});
+
+test('deltaCandidateKinds: formatting a mention as a code block suppresses the broadcast', () => {
+  for (const id of ['BKhere', 'BKchannel', 'UNVERIFIED']) {
+    const mention = { insert: id === 'BKchannel' ? '@channel' : '@here', attributes: { slackmention: { id } } };
+    assert.equal(deltaCandidateKinds({ ops: [mention] }).size, 1);
+    assert.equal(deltaCandidateKinds({ ops: [mention, { insert: '\n', attributes: { 'code-block': true } }] }).size, 0);
+  }
+});
