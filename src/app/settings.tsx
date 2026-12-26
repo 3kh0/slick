@@ -417,7 +417,8 @@ const PREFERENCES_CSS = `
   flex: none;
   max-width: 100%;
 }
-.slick-settings__field-control .c-input_text {
+.slick-settings__field-control .c-input_text,
+.slick-settings__inline > .slick-settings__theme-url {
   margin: 0;
 }
 .slick-settings__inline {
@@ -2266,7 +2267,7 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
         />
         <div className="slick-settings__inline">
           <input
-            className="c-input_text"
+            className="c-input_text slick-settings__theme-url"
             type="url"
             aria-label="Theme URL"
             placeholder="https://example.com/theme.json"
