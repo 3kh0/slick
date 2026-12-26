@@ -3,6 +3,14 @@ name: Nix pins
 # Keeps packaging/nix/pins.json current
 
 on:
+  pull_request:
+    paths:
+      - bun.lock
+      - package.json
+      - flake.nix
+      - flake.lock
+      - packaging/nix/**
+      - .github/workflows/nix.yml
   push:
     branches: [main]
     paths:
@@ -24,15 +32,29 @@ on:
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
-  group: nix-pins
+  group: nix-pins-${{ github.event.pull_request.number || 'sync' }}
   cancel-in-progress: true
 
 jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Verify nodeModulesHash against bun.lock
+        run: nix build .#slick.nodeModules --no-link -L
+
   sync:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     env:
       PINS: packaging/nix/pins.json

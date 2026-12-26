@@ -20,7 +20,8 @@ let
 
   nodeModules = stdenvNoCC.mkDerivation {
     pname = "slick-node-modules";
-    inherit version src;
+    version = builtins.substring 0 12 (builtins.hashFile "sha256" "${src}/bun.lock");
+    inherit src;
     nativeBuildInputs = [ bun ];
     dontConfigure = true;
     dontBuild = true;
