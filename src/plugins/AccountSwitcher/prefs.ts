@@ -1,4 +1,4 @@
-import { isCombo } from './shortcut.ts';
+import { isCombo } from '../../shared/shortcut.ts';
 
 // Per-account display preferences; credential-free, kept in plugin storage.
 export type AccountPrefs = Record<string, { color?: string; shortcut?: string }>;

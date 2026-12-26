@@ -5,6 +5,7 @@
 
 import { forEachExport, findModuleId, getExport, getExportOrWait, getValueSource, waitForExport } from './webpack.ts';
 import { Store } from '../store.ts';
+import { stableComponentName } from './renamedComponents.ts';
 
 const global = globalThis as any;
 
@@ -41,6 +42,11 @@ function isOriginalComponentObject(value: any): value is OriginalComponentObject
 }
 
 export function getComponentName(component: any): string | null {
+  const name = rawComponentName(component);
+  return name && stableComponentName(name);
+}
+
+function rawComponentName(component: any): string | null {
   if (!component) return null;
 
   if (typeof component === 'object') {
@@ -95,11 +101,13 @@ const MISSING_MS = 30_000;
  * cost nothing.
  */
 export function lazyComponent<P extends {}>(
-  name: string,
+  names: string | readonly string[],
   filter?: Filter,
   { eager = false }: { eager?: boolean } = {},
 ): React.ComponentType<P> {
-  const match = componentFilter(name, filter);
+  const matchers = (typeof names === 'string' ? [names] : names).map((name) => componentFilter(name, filter));
+  const match: Filter = (exp) => matchers.some((matches) => matches(exp));
+  const name = typeof names === 'string' ? names : names[0];
   const component = new Store<React.ComponentType<P> | undefined>(undefined);
   let looked = false;
 

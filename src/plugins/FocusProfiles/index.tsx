@@ -85,6 +85,7 @@ const STATE_KEY = 'state';
 const PAGES_KEY = 'sidebarPages';
 const TICK_MS = 30_000;
 const SYNC_MS = 15_000;
+const PICKER_TIMEOUT_MS = 5_000;
 // Our own status change reaches Slack's store over RTM; don't mistake the lag for a manual edit.
 const SETTLE_MS = 60_000;
 const SNOOZE_MINUTES = 24 * 60;
@@ -122,6 +123,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   private emojiPicker!: Store<EmojiTrigger | null>;
   private viewContainer!: Store<ViewContainer | null>;
   private switcher?: SwitcherContext;
+  private choosing = false;
+  private pickerTimeout?: ReturnType<typeof setTimeout>;
   private savedJson = '';
   private writes = 0;
   private reads = 0;
@@ -190,6 +193,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
+    this.finishChoosing();
     if (this.switcher) setSwitcherHost(null);
     for (const timer of this.timers) clearInterval(timer);
     this.timers = [];
@@ -209,6 +213,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   get active(): Profile | undefined {
+    if (this.choosing) return;
     const { profiles, active } = this.state;
     return active ? profiles.find((profile) => profile.id === active) : undefined;
   }
@@ -234,8 +239,19 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.macAvailable = !!native;
     const json = native?.json ?? JSON.stringify(stored);
     if (json === this.savedJson) return;
+    const next = coerceState(stored);
+    if (!next.profiles.length) this.finishChoosing();
+    else if (!this.savedJson && this.api.isStartup && this.config.showOnStartup === true) {
+      this.choosing = true;
+      this.pickerTimeout = setTimeout(() => {
+        if (!this.api.isActive()) return;
+        console.warn('[slick] [Focus Profiles] Startup picker did not open. Resuming the saved profile.');
+        this.finishChoosing();
+        this.apply({ ...this.state });
+      }, PICKER_TIMEOUT_MS);
+    }
     this.savedJson = json;
-    this.apply(coerceState(stored));
+    this.apply(next);
   }
 
   setState = (update: (state: FocusState) => FocusState) => {
@@ -267,7 +283,15 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       });
   };
 
-  setActive = (id: string | null) => this.setState((state) => chooseProfile(state, id));
+  private finishChoosing() {
+    clearTimeout(this.pickerTimeout);
+    this.choosing = false;
+  }
+
+  setActive = (id: string | null) => {
+    this.finishChoosing();
+    this.setState((state) => chooseProfile(state, id));
+  };
 
   private apply(next: FocusState) {
     const before = this.active;
@@ -281,10 +305,14 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.syncStatus();
   }
 
+  private removeUnreadPatches: (() => void)[] = [];
+  private removeGreyPatch: (() => void) | null = null;
+  private removeSilentSidebarPatch: (() => void) | null = null;
+
   private invalidate() {
     this.levels.clear();
     this.version++;
-    this.api.redux.refresh();
+    this.syncReduxPatches(true);
   }
 
   private tick() {
@@ -496,34 +524,81 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private patchUnreads() {
-    const perConversation = (key: string, entry: unknown) =>
-      this.active && this.hides(key) ? clearCounts(entry) : entry;
-    this.api.redux.patchSlice('unreadChannelCounts', perConversation);
-    this.api.redux.patchSlice('filteredUnreadChannelCounts', perConversation);
-    this.api.redux.patchSlice('unreadCounts', (key, value) =>
-      this.active ? adjustTotal(key, value, this.hiddenTotals(), this.hides) : value,
-    );
-    // The Threads page lists these.
-    this.api.redux.patchSlice('allThreads', (key, value) =>
-      this.active && key === 'threads' && Array.isArray(value)
-        ? keep(value, (thread) => !this.hides(String(thread?.threadKey ?? '').split('-')[0]))
-        : value,
-    );
-    // These read other slices, so a per-entry slice patch would keep stale results.
-    this.api.redux.patchState((state) => {
-      if (!this.active) return state;
-      const activity = this.withField(
-        state.activityIA4,
-        'unreadActivityV2BadgeCounts',
-        [state.activity?.itemsByKey],
-        (counts) => adjustActivityBadges(counts, hiddenActivity(state, this.hides)),
-      );
-      const totals = this.withField(state.unreadCounts, 'threadsHasUnreads', [this.hiddenTotals()], (value) =>
-        threadsHaveUnreads(value, this.hiddenTotals()),
-      );
-      if (activity === state.activityIA4 && totals === state.unreadCounts) return state;
-      return { ...state, activityIA4: activity, unreadCounts: totals };
-    });
+    this.syncReduxPatches();
+  }
+
+  private syncReduxPatches(refreshExisting = false) {
+    let changed = false;
+
+    const wantUnread = Boolean(this.active);
+    if (wantUnread && !this.removeUnreadPatches.length) {
+      changed = true;
+      const perConversation = (key: string, entry: unknown) =>
+        this.active && this.hides(key) ? clearCounts(entry) : entry;
+      this.removeUnreadPatches = [
+        this.api.redux.patchSlice('unreadChannelCounts', perConversation),
+        this.api.redux.patchSlice('filteredUnreadChannelCounts', perConversation),
+        this.api.redux.patchSlice('unreadCounts', (key, value) =>
+          this.active ? adjustTotal(key, value, this.hiddenTotals(), this.hides) : value,
+        ),
+        // The Threads page lists these.
+        this.api.redux.patchSlice('allThreads', (key, value) =>
+          this.active && key === 'threads' && Array.isArray(value)
+            ? keep(value, (thread) => !this.hides(String(thread?.threadKey ?? '').split('-')[0]))
+            : value,
+        ),
+        // These read other slices, so a per-entry slice patch would keep stale results.
+        this.api.redux.patchState((state) => {
+          if (!this.active) return state;
+          const activity = this.withField(
+            state.activityIA4,
+            'unreadActivityV2BadgeCounts',
+            [state.activity?.itemsByKey],
+            (counts) => adjustActivityBadges(counts, hiddenActivity(state, this.hides)),
+          );
+          const totals = this.withField(state.unreadCounts, 'threadsHasUnreads', [this.hiddenTotals()], (value) =>
+            threadsHaveUnreads(value, this.hiddenTotals()),
+          );
+          if (activity === state.activityIA4 && totals === state.unreadCounts) return state;
+          return { ...state, activityIA4: activity, unreadCounts: totals };
+        }),
+      ];
+    } else if (!wantUnread && this.removeUnreadPatches.length) {
+      changed = true;
+      const removals = this.removeUnreadPatches;
+      this.removeUnreadPatches = [];
+      for (const remove of removals) remove();
+    }
+
+    const wantGrey = Boolean(this.active?.grey);
+    if (wantGrey !== !!this.removeGreyPatch) {
+      changed = true;
+      if (wantGrey) {
+        this.removeGreyPatch = this.api.redux.patchSlice('userPrefs', (key, value) =>
+          key === 'ia_theme' && this.active?.grey ? GREY_THEME : value,
+        );
+      } else {
+        const remove = this.removeGreyPatch;
+        this.removeGreyPatch = null;
+        remove?.();
+      }
+    }
+
+    const wantSilentSidebar = this.replacesFocusMode;
+    if (wantSilentSidebar !== !!this.removeSilentSidebarPatch) {
+      changed = true;
+      if (wantSilentSidebar) {
+        this.removeSilentSidebarPatch = this.api.redux.patchSlice('silentSidebar', (key, value) =>
+          key === 'focusModeActiveStartTs' && this.replacesFocusMode ? null : value,
+        );
+      } else {
+        const remove = this.removeSilentSidebarPatch;
+        this.removeSilentSidebarPatch = null;
+        remove?.();
+      }
+    }
+
+    if (!changed && refreshExisting) this.api.redux.refresh();
   }
 
   private fieldCache = new WeakMap<object, Map<string, { inputs: unknown[]; version: number; out: object }>>();
@@ -770,7 +845,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     this.api.patchComponent<{ template?: MenuTemplateItem[] }>('MenuFromTemplate', (Original) => (props) => {
       const member = React.useContext(this.ProfileTarget);
       if (!member || !Array.isArray(props.template)) return <Original {...props} />;
-      return <Original {...props} template={this.withProfileMenu(member, props.template)} />;
+      return (
+        <this.ProfileTarget.Provider value={null}>
+          <Original {...props} template={this.withProfileMenu(member, props.template)} />
+        </this.ProfileTarget.Provider>
+      );
     });
     // Avatar context menus bypass the profile's MenuFromTemplate context.
     const addToMember = (template: unknown, member: { id?: string } | undefined) =>
@@ -809,12 +888,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
 
   /** Never writes Slack's focus mode, which syncs across devices; only changes what this window reads. */
   private patchFocusMode() {
-    this.api.redux.patchSlice('userPrefs', (key, value) =>
-      key === 'ia_theme' && this.active?.grey ? GREY_THEME : value,
-    );
-    this.api.redux.patchSlice('silentSidebar', (key, value) =>
-      key === 'focusModeActiveStartTs' && this.replacesFocusMode ? null : value,
-    );
+    this.syncReduxPatches();
     this.api.patchComponent<Data>('SilentSidebarTrigger', (Original) => (props) => {
       this.store.use();
       return this.replacesFocusMode ? <FocusTrigger /> : <Original {...props} />;
@@ -840,6 +914,8 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       store: this.store,
       open: this.switcherOpen,
       anchor: this.switcherAnchor,
+      choosing: () => this.choosing,
+      pickerOpened: () => clearTimeout(this.pickerTimeout),
       setActive: this.setActive,
       openEditor: () => this.openEditor(),
       showButton: () => this.config.showButton === true,
@@ -848,7 +924,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private onKeyDown = (event: KeyboardEvent) => {
-    if (!this.config.shortcut || event.repeat) return;
+    if (this.choosing || !this.config.shortcut || event.repeat) return;
     if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.code !== 'KeyF') return;
     event.preventDefault();
     event.stopPropagation();
@@ -959,7 +1035,7 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private syncStatus() {
-    if (Date.now() < this.statusBackoff) return;
+    if (this.choosing || Date.now() < this.statusBackoff) return;
     this.statusQueue = this.statusQueue
       .then(() => this.applyStatus())
       .catch((error) => {

@@ -4,7 +4,14 @@
 // own huddle client is never involved. Audio starts with the call; camera and
 // screen share are opt-in toggles.
 
-import type { ChimeCredentials, MediaSession, MediaSessionFactory, VideoTile } from './media/mediaSession.ts';
+import type {
+  ChimeCredentials,
+  ConnectionHealth,
+  MediaSession,
+  MediaSessionFactory,
+  PingSample,
+  VideoTile,
+} from './media/mediaSession.ts';
 import type { CallPreferences } from './preferences.ts';
 import { applyTranscriptResult, type HeldCaptionWord } from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
@@ -20,9 +27,17 @@ export interface CallState {
   muted: boolean;
   /** Slack user ids currently talking. */
   speaking: Set<string>;
+  /** Primary active speaker from Chime's smoothed active-speaker detector, or null when quiet. */
+  activeSpeaker: string | null;
   /** Slack user ids with their microphone muted (from Chime; may lag a moment). */
   mutedUsers: Set<string>;
   raisedHands: Set<string>;
+  /** Local connection / signal quality, including active reconnects. */
+  connectionHealth: ConnectionHealth;
+  /** Chime media region (e.g. `us-east-2`) from rooms.join credentials. */
+  mediaRegion: string;
+  /** Recent WebRTC round-trip time samples (ms), oldest first. */
+  pingHistory: PingSample[];
   /** Slack user ids connected to the call (from Chime presence). */
   participants: string[];
   /** Your Slack user id in the team the call was joined with. */
@@ -54,8 +69,12 @@ export const IDLE_CALL: CallState = {
   roomId: '',
   muted: false,
   speaking: new Set(),
+  activeSpeaker: null,
   mutedUsers: new Set(),
   raisedHands: new Set(),
+  connectionHealth: 'good',
+  mediaRegion: '',
+  pingHistory: [],
   participants: [],
   localUserId: '',
   connectedAt: 0,
@@ -121,6 +140,8 @@ interface JoinedRoom {
 /** Slack's own client sends `user_initiated`, or `unload` from its page-unload beacon. */
 type LeaveReason = 'user_initiated' | 'unload';
 
+const MAX_PING_SAMPLES = 40;
+
 const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
 
 export function createHuddleCall({
@@ -185,6 +206,7 @@ export function createHuddleCall({
     return createMedia({
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
+      noiseSuppression: preferences.get().noiseSuppression,
       cameraInputId,
       credentials,
       roomId,
@@ -193,8 +215,17 @@ export function createHuddleCall({
       log: log.add,
       callbacks: {
         onSpeaking: (speaking) => patch({ speaking }),
+        onActiveSpeaker: (activeSpeaker) => patch({ activeSpeaker }),
         onMutedChanged: (mutedUsers) => patch({ mutedUsers }),
         onRaisedHandsChanged: (raisedHands) => patch({ raisedHands }),
+        onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
+        onPing: (ms) => {
+          if (!isCurrent()) return;
+          state.update((current) => ({
+            ...current,
+            pingHistory: [...current.pingHistory.slice(-(MAX_PING_SAMPLES - 1)), { at: Date.now(), ms }],
+          }));
+        },
         onTilesChanged: (tiles) => patch({ tiles }),
         onParticipantsChanged: (participants) => patch({ participants }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
@@ -270,8 +301,16 @@ export function createHuddleCall({
       joinedRoom = room;
       if (muted) session.setMuted(true);
       log.add('info', 'audio connected');
+      const mediaRegion = typeof credentials.meeting.MediaRegion === 'string' ? credentials.meeting.MediaRegion : '';
       // update, not set: tiles and participants may have arrived while connecting.
-      state.update((connecting) => ({ ...connecting, status: 'connected', roomId, muted, connectedAt: Date.now() }));
+      state.update((connecting) => ({
+        ...connecting,
+        status: 'connected',
+        roomId,
+        mediaRegion,
+        muted,
+        connectedAt: Date.now(),
+      }));
       if (cameraOn) {
         try {
           await session.setCamera(true);
@@ -383,6 +422,13 @@ export function createHuddleCall({
       updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
   }
 
+  async function setNoiseSuppression(enabled: boolean): Promise<void> {
+    const session = media;
+    const thisAttempt = attempt;
+    if (state.get().status === 'connected' && session) await session.setNoiseSuppression(enabled);
+    if (thisAttempt === attempt) updatePreferences({ noiseSuppression: enabled });
+  }
+
   /** Shader on↔off. Throws ShaderCompileError (or a camera error, for shaders that read it). */
   async function toggleShader(): Promise<void> {
     const current = state.get();
@@ -417,6 +463,7 @@ export function createHuddleCall({
     },
     selectAudioInput: (deviceId: string) => selectAudioDevice('input', deviceId),
     selectAudioOutput: (deviceId: string) => selectAudioDevice('output', deviceId),
+    setNoiseSuppression,
     setAudioPreferences: (devices: Pick<CallPreferences, 'audioInputId' | 'audioOutputId'>) =>
       updatePreferences(devices),
     toggleCaptions,

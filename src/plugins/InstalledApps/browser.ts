@@ -2,7 +2,7 @@
 // browser's slack.com cookies (the extension needs its optional *.slack.com access).
 
 import type { SlickBrowserPlugin } from '../../extension/mainHost.ts';
-import { appPageData } from './data.ts';
+import { loadAppPage } from './data.ts';
 import { UNAVAILABLE, marketplaceUrl } from './main.ts';
 import { id } from './meta.ts';
 
@@ -12,12 +12,14 @@ const plugin: SlickBrowserPlugin = {
 
   rpc: {
     async marketplace(ctx, [appId, teamId]) {
-      const response = await ctx.net.fetch(marketplaceUrl(appId, teamId), {
-        credentials: 'include',
-        signal: AbortSignal.timeout(15_000),
+      return loadAppPage(String(appId), marketplaceUrl(appId, teamId), async (url) => {
+        const response = await ctx.net.fetch(url, {
+          credentials: 'include',
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.status < 200 || response.status >= 300) throw new Error(UNAVAILABLE);
+        return response.body;
       });
-      if (response.status < 200 || response.status >= 300) throw new Error(UNAVAILABLE);
-      return appPageData(response.body);
     },
   },
 };

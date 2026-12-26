@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appPageData, listInstalledApps } from './data.ts';
+import { appPageData, loadAppPage, listInstalledApps } from './data.ts';
 
 test('paginates a person’s authorizations and deduplicates apps', async () => {
   const calls: Record<string, string>[] = [];
@@ -80,4 +80,29 @@ test('reads only the user IDs, names and channels from a marketplace page', () =
     () => appPageData('<div data-automount-component="AppDirectoryBotUser" data-automount-props="{">'),
     /requires sign-in/,
   );
+});
+
+test('follows the page to its config panel, but only for the same app on slack.com', async () => {
+  const page = (url: string) =>
+    `<div data-automount-component="AppDetailConfigPanel" data-automount-props="{&quot;configPanelUrl&quot;:&quot;${url}&quot;}">`;
+  const panel =
+    '<div data-automount-component="AppDirectoryBotUser" data-automount-props="{&quot;memberships&quot;:[&quot;C1&quot;]}">';
+  const load = async (url: string) => {
+    const seen: string[] = [];
+    const data = await loadAppPage('A123', 'https://slack.com/marketplace/A123?team=E1', async (next) => {
+      seen.push(next);
+      return seen.length === 1 ? page(url) : panel;
+    }).catch(() => null);
+    return { seen: seen.slice(1), memberships: data?.memberships };
+  };
+  const good = 'https://slack.com/marketplace/A123-some-app?config_panel=1';
+  assert.deepEqual(await load(good), { seen: [good], memberships: ['C1'] });
+  assert.deepEqual(await load('/marketplace/A123-some-app?config_panel=1'), { seen: [good], memberships: ['C1'] });
+  for (const bad of [
+    'https://slack.com.example.org/marketplace/A123?config_panel=1',
+    'http://slack.com/marketplace/A123?config_panel=1',
+    'https://slack.com/marketplace/A999?config_panel=1',
+    'https://slack.com/api/A123',
+  ])
+    assert.deepEqual(await load(bad), { seen: [], memberships: undefined });
 });

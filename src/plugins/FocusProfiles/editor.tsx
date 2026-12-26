@@ -70,10 +70,14 @@ const DAY_OPTIONS: SelectOption[] = [
 
 const normalize = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+let timeFormat: { lang: string; format: Intl.DateTimeFormat } | undefined;
 const formatTime = (value: string) => {
+  const lang = document.documentElement.lang || '';
+  if (timeFormat?.lang !== lang) {
+    timeFormat = { lang, format: new Intl.DateTimeFormat(lang || undefined, { hour: 'numeric', minute: '2-digit' }) };
+  }
   const [hours = 0, minutes = 0] = value.split(':').map(Number);
-  return timeFormat.format(new Date(2000, 0, 1, hours, minutes));
+  return timeFormat.format.format(new Date(2000, 0, 1, hours, minutes));
 };
 const HALF_HOURS = Array.from(
   { length: 48 },

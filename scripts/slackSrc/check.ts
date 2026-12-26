@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { CONNECTED, RENAMED_COMPONENTS } from '../../src/app/slack/renamedComponents.ts';
 
 export type Reference = { kind: 'component' | 'thunk'; name: string; file: string; line: number };
 
@@ -49,19 +50,21 @@ export function scanReferences(source: string, file: string): Scan {
     const arg = /^\s*\(\s*/.exec(source.slice(at));
     if (!arg) continue;
     const rest = source.slice(at + arg[0].length);
-    const literal = /^(['"\x60])([A-Za-z_$][\w$]*)\1/.exec(rest);
+    const literal = /^(['"\x60])([A-Za-z_$][\w$]*|Connect\([A-Za-z_$][\w$]*\))\1/.exec(rest);
     const variable = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(rest);
     const matcher = /^\{[^}]*?\bdisplayName\s*:\s*['"]([A-Za-z_$][\w$]*)['"]/.exec(rest);
     const ternary = /^[^,()]*\?\s*(['"][\w$]+['"]\s*:\s*['"][\w$]+['"])/.exec(rest);
     const names = literal
-      ? [literal[2]]
-      : matcher
-        ? [matcher[1]]
-        : ternary
-          ? strings(ternary[1])
-          : variable
-            ? variableNames(source, variable[1], m.index)
-            : [];
+      ? [literal[2].replace(CONNECTED, '$1')]
+      : rest.startsWith('[')
+        ? arrayNames(source, rest)
+        : matcher
+          ? [matcher[1]]
+          : ternary
+            ? strings(ternary[1])
+            : variable
+              ? variableNames(source, variable[1], m.index)
+              : [];
     for (const name of names) scan.refs.push({ kind, name, file, line });
     if (!names.length) scan.unresolved.push({ kind, file, line });
   }
@@ -87,8 +90,10 @@ export function collectReferences(root: string, dirs: string[]): Scan {
 
 // A name counts as an identifier, or as a string only where Slack names things (displayName, thunk name, fetcher).
 export function missingReferences(refs: Reference[], sources: Iterable<string>): Reference[] {
-  const names = [...new Set(refs.map((ref) => ref.name))];
-  if (!names.length) return [];
+  const wanted = new Set(refs.map((ref) => ref.name));
+  const renamed = [...RENAMED_COMPONENTS].filter(([, old]) => wanted.has(old)).map(([current]) => current);
+  const names = [...new Set([...wanted, ...renamed])];
+  if (!wanted.size) return [];
   const alt = names.map((name) => name.replace(/\$/g, '\\$')).join('|');
   const pattern = new RegExp(
     `(?:displayName\\s*[=:]\\s*|\\bname\\s*:\\s*|\\)\\(\\s*)["'\x60](${alt})["'\x60]|(?<![\\w$"'\x60])(${alt})(?=[\\s,;:()=.?}\\]])`,
@@ -96,8 +101,11 @@ export function missingReferences(refs: Reference[], sources: Iterable<string>):
   );
   const seen = new Set<string>();
   for (const source of sources) {
-    for (const m of source.matchAll(pattern)) seen.add(m[1] ?? m[2]);
-    if (seen.size === names.length) break;
+    for (const m of source.matchAll(pattern)) {
+      const name = m[1] ?? m[2]!;
+      seen.add(RENAMED_COMPONENTS.get(name) ?? name);
+    }
+    if ([...wanted].every((name) => seen.has(name))) break;
   }
   return refs.filter((ref) => !seen.has(ref.name));
 }

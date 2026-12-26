@@ -8,7 +8,7 @@ import { setStyle } from './api/css.ts';
 import { openSettingsTab, pluginPanels, requestedTab, settingsTabs, type SettingsTab } from './api/settingsTabs.ts';
 import type { SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
-import type { PluginManager } from './pluginManager.ts';
+import { pluginUrl, type PluginManager } from './pluginManager.ts';
 import { patchComponent, reactReady } from './slack/react.tsx';
 import { builtinThemes, type ThemeJson } from './theme.ts';
 import { parseThemeJson } from '../shared/themes.ts';
@@ -311,6 +311,9 @@ const PREFERENCES_CSS = `
 .slick-settings__status--error {
   color: var(--dt_color-content-imp, #e01e5a);
 }
+.slick-settings__status--warn {
+  color: var(--dt_color-content-war, #d97706);
+}
 .slick-settings__notice {
   margin: 0 0 20px;
   padding: 10px 14px;
@@ -320,9 +323,19 @@ const PREFERENCES_CSS = `
   color: var(--dt_color-content-sec);
   background: var(--dt_color-surf-pry, rgba(127, 127, 127, 0.12));
 }
+.slick-settings__notice--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .slick-settings__notice--error {
   color: var(--dt_color-content-imp, #e01e5a);
   background: var(--dt_color-base-imp, rgba(224, 30, 90, 0.1));
+}
+.slick-settings__notice--warn {
+  color: var(--dt_color-content-war, #d97706);
+  background: rgba(217, 119, 6, 0.12);
 }
 .slick-settings__empty {
   padding: 32px 16px;
@@ -404,13 +417,17 @@ const PREFERENCES_CSS = `
   flex: none;
   max-width: 100%;
 }
-.slick-settings__field-control .c-input_text {
+.slick-settings__field-control .c-input_text,
+.slick-settings__inline > .slick-settings__theme-url {
   margin: 0;
 }
 .slick-settings__inline {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.slick-settings__inline + .slick-settings__themes {
+  margin-top: 12px;
 }
 .slick-settings__inline > .c-input_text {
   flex: 1 1 auto;
@@ -873,8 +890,13 @@ function OverviewPanel({
   useManagerChanges(manager);
   const plugins = manager.info();
   const enabled = plugins.filter((info) => info.enabled).length;
-  const failing = plugins.filter((info) => info.enabled && info.startError);
+  const failing = plugins.filter((info) => info.enabled && (info.startError || info.runtimeError));
   const loaders = { electron: 'Desktop app', extension: 'Browser extension', userscript: 'Userscript' };
+  const subtitle = bridge.safeMode
+    ? 'Safe mode: plugins are disabled for this session'
+    : config.globallyEnabled
+      ? `${enabled} of ${plugins.length} plugins on`
+      : 'Paused: no plugins are running';
   return (
     <div className="slick-settings">
       <header className="slick-settings__hero">
@@ -883,14 +905,29 @@ function OverviewPanel({
         </div>
         <div>
           <h2 className="slick-settings__title">Slick</h2>
-          <div className="slick-settings__subtitle">
-            {config.globallyEnabled ? `${enabled} of ${plugins.length} plugins on` : 'Paused: no plugins are running'}
-          </div>
+          <div className="slick-settings__subtitle">{subtitle}</div>
         </div>
       </header>
+      {bridge.safeMode && (
+        <div role="status" className="slick-settings__notice slick-settings__notice--warn">
+          Safe mode is active for this session. No plugins were loaded.
+        </div>
+      )}
+      {!bridge.safeMode && !config.globallyEnabled && (
+        <div role="status" className="slick-settings__notice slick-settings__notice--row slick-settings__notice--warn">
+          <span>All plugins are paused. Your enabled plugins are remembered.</span>
+          <elements.Button
+            type="outline"
+            size="small"
+            onClick={() => queueConfigWrite(config, () => config.setGloballyEnabled(true))}
+          >
+            Resume
+          </elements.Button>
+        </div>
+      )}
       {failing.length > 0 && (
         <div role="alert" className="slick-settings__notice slick-settings__notice--error">
-          {failing.map((info) => info.name).join(', ')} could not start. Open them under Plugins to see why.
+          {failing.map((info) => info.name).join(', ')} reported a problem. Open them under Plugins to see why or retry.
         </div>
       )}
       <Card title="Version">
@@ -900,6 +937,18 @@ function OverviewPanel({
         <Field label={loaders[bridge.loader] ?? bridge.loader} description="How Slick is loaded into Slack">
           <span className="slick-settings__value">{bridge.loaderVersion}</span>
         </Field>
+        {!bridge.safeMode && (
+          <Field
+            label="Pause all plugins"
+            description="Temporarily stop every plugin without losing which ones are enabled. Useful for troubleshooting."
+          >
+            <Switch
+              checked={!config.globallyEnabled}
+              label="Pause all plugins"
+              onChange={(paused) => queueConfigWrite(config, () => config.setGloballyEnabled(!paused))}
+            />
+          </Field>
+        )}
         <Diagnostics manager={manager} config={config} bridge={bridge} />
       </Card>
       <WhatsNewCards manager={manager} config={config} bridge={bridge} />
@@ -1105,6 +1154,23 @@ function PluginsPanel({
   const plugins = manager.info();
   return (
     <div className="slick-settings" ref={root}>
+      {bridge.safeMode && (
+        <div role="status" className="slick-settings__notice slick-settings__notice--warn">
+          Safe mode is active for this session, so no plugins were loaded.
+        </div>
+      )}
+      {!bridge.safeMode && !config.globallyEnabled && (
+        <div role="status" className="slick-settings__notice slick-settings__notice--row slick-settings__notice--warn">
+          <span>All plugins are paused.</span>
+          <elements.Button
+            type="outline"
+            size="small"
+            onClick={() => queueConfigWrite(config, () => config.setGloballyEnabled(true))}
+          >
+            Resume
+          </elements.Button>
+        </div>
+      )}
       {openId === null ? (
         <PluginList
           plugins={plugins}
@@ -1136,12 +1202,31 @@ function PluginsPanel({
   );
 }
 
-function pluginProblem(info: PluginInfo, config: ConfigStore): string | null {
-  if (!info.enabled || info.running) return null;
-  if (!info.workspaceAllowed) return 'Not enabled in this workspace';
-  if (!config.globallyEnabled) return 'Slick is paused';
-  if (info.startError) return `Could not start: ${info.startError}`;
-  return 'Starting…';
+type PluginHealth = {
+  text: string;
+  severity: 'info' | 'warn' | 'error';
+  retryable?: boolean;
+};
+
+function pluginHealth(info: PluginInfo, config: ConfigStore): PluginHealth | null {
+  if (!info.enabled) return null;
+  if (!info.workspaceAllowed) return { text: 'Not enabled in this workspace', severity: 'info' };
+  if (!config.globallyEnabled) return { text: 'Slick is paused', severity: 'info' };
+  if (info.startError) return { text: `Could not start: ${info.startError}`, severity: 'error', retryable: true };
+  if (!info.running) return { text: 'Starting…', severity: 'info' };
+  if (info.runtimeError) return { text: `Patch error: ${info.runtimeError}`, severity: 'error', retryable: true };
+  if (info.staleComponents.length) {
+    const plural = info.staleComponents.length === 1 ? '' : 's';
+    return {
+      text: `Waiting for Slack component${plural}: ${info.staleComponents.join(', ')}`,
+      severity: 'warn',
+    };
+  }
+  return null;
+}
+
+function hasPluginProblem(info: PluginInfo): boolean {
+  return Boolean(info.enabled && (info.startError || info.runtimeError || info.staleComponents.length));
 }
 
 function PluginList({
@@ -1161,7 +1246,7 @@ function PluginList({
   setFilter: (filter: Filter) => void;
   onOpen: (id: string) => void;
 }) {
-  const failing = plugins.filter((info) => info.startError && info.enabled);
+  const failing = plugins.filter(hasPluginProblem);
   const filters: { id: Filter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: plugins.length },
     { id: 'on', label: 'On', count: plugins.filter((info) => info.enabled).length },
@@ -1255,8 +1340,14 @@ function PluginList({
 }
 
 function PluginRow({ info, config, onOpen }: { info: PluginInfo; config: ConfigStore; onOpen: () => void }) {
-  const problem = pluginProblem(info, config);
+  const health = pluginHealth(info, config);
   const statusId = `slick-plugin-status-${info.id}`;
+  const statusClass =
+    health?.severity === 'error'
+      ? ' slick-settings__status--error'
+      : health?.severity === 'warn'
+        ? ' slick-settings__status--warn'
+        : '';
   return (
     <li className="slick-settings__row" onClick={onOpen}>
       <div className="slick-settings__row-text">
@@ -1273,19 +1364,16 @@ function PluginRow({ info, config, onOpen }: { info: PluginInfo; config: ConfigS
         </button>
         {info.user && <span className="slick-settings__badge">User</span>}
         {info.description && <div className="slick-settings__row-description">{info.description}</div>}
-        {problem && (
-          <div
-            id={statusId}
-            className={`slick-settings__status${info.startError ? ' slick-settings__status--error' : ''}`}
-          >
-            {problem}
+        {health && (
+          <div id={statusId} className={`slick-settings__status${statusClass}`}>
+            {health.text}
           </div>
         )}
       </div>
       <Switch
         checked={info.enabled}
         label={`Enable ${info.name}`}
-        describedBy={problem ? statusId : undefined}
+        describedBy={health ? statusId : undefined}
         onChange={(enabled) => queueConfigWrite(config, () => config.setPluginEnabled(info.id, enabled))}
       />
       <span className="slick-settings__chevron" aria-hidden="true">
@@ -1329,9 +1417,15 @@ function PluginDetail({
 
   const values = config.settingsFor(info.id);
   const entries = Object.entries(info.settings).filter(([, setting]) => settingShown(info.settings, setting, values));
-  const problem = pluginProblem(info, config);
+  const health = pluginHealth(info, config);
   const statusId = `slick-plugin-detail-status-${info.id}`;
   const category = categoryOf(info);
+  const noticeClass =
+    health?.severity === 'error'
+      ? ' slick-settings__notice--error'
+      : health?.severity === 'warn'
+        ? ' slick-settings__notice--warn'
+        : '';
   return (
     <div>
       {back}
@@ -1351,18 +1445,22 @@ function PluginDetail({
         <Switch
           checked={info.enabled}
           label={`Enable ${info.name}`}
-          describedBy={problem ? statusId : undefined}
+          describedBy={health ? statusId : undefined}
           onChange={(enabled) => queueConfigWrite(config, () => config.setPluginEnabled(info.id, enabled))}
         />
       </header>
-      {problem && (
+      {health && (
         <div
           id={statusId}
-          role={info.startError ? 'alert' : undefined}
-          className={`slick-settings__notice${info.startError ? ' slick-settings__notice--error' : ''}`}
+          role={health.severity === 'error' ? 'alert' : undefined}
+          className={`slick-settings__notice${health.retryable ? ' slick-settings__notice--row' : ''}${noticeClass}`}
         >
-          {problem}
-          {info.startError && '. Turn this plugin off and on to retry.'}
+          <span>{health.text}</span>
+          {health.retryable && (
+            <elements.Button type="outline" size="small" onClick={() => void manager.retry(info.id)}>
+              Retry
+            </elements.Button>
+          )}
         </div>
       )}
       {entries.length > 0 && (
@@ -2086,17 +2184,65 @@ function ThemeCard({
   );
 }
 
+const MAX_THEME_BYTES = 256 * 1024;
+const THEME_TOO_LARGE = 'Theme files must be 256 KiB or smaller.';
+
+async function downloadTheme(response: Response): Promise<Blob> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(response.ok ? 'The theme file is empty.' : `The server answered ${response.status}.`);
+  }
+  const reader = response.body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts);
+    size += value.byteLength;
+    if (size > MAX_THEME_BYTES) {
+      await reader.cancel();
+      throw new Error(THEME_TOO_LARGE);
+    }
+    parts.push(new Uint8Array(value));
+  }
+}
+
 function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBridge }) {
   useConfigChanges(config);
   const picker = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState('');
   const [importing, setImporting] = React.useState(false);
+  const [url, setUrl] = React.useState('');
   const themes = builtinThemes();
   const known = new Set(['', 'custom', ...Object.keys(themes), ...Object.keys(config.importedThemes)]);
   const current = known.has(config.theme) ? config.theme : '';
   const select = (theme: string) => queueConfigWrite(config, () => config.setTheme(theme));
   const remove = async (id: string) =>
     setStatus((await config.removeTheme(id)) ? 'Removed imported theme.' : 'Could not remove the theme.');
+  const importJson = async (load: () => Promise<[Blob, string]>) => {
+    setImporting(true);
+    try {
+      const [file, filename] = await load();
+      if (file.size > MAX_THEME_BYTES) throw new Error(THEME_TOO_LARGE);
+      const theme = parseThemeJson(await file.text(), filename);
+      if (!(await config.importTheme(`imported:${crypto.randomUUID()}`, theme)))
+        throw new Error('Could not save the theme.');
+      setStatus(`Imported ${theme.name}.`);
+      setUrl('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not import the theme.');
+    } finally {
+      setImporting(false);
+    }
+  };
+  const importUrl = () =>
+    importJson(async () => {
+      const href = pluginUrl(url);
+      const response = await fetch(href, { credentials: 'omit', signal: AbortSignal.timeout(15_000) }).catch(() => {
+        throw new Error('Could not download the theme. Check the link, or try a raw GitHub one.');
+      });
+      return [await downloadTheme(response), new URL(href).pathname.split('/').pop()!];
+    });
 
   return (
     <div className="slick-settings">
@@ -2113,24 +2259,34 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
           accept=".json,application/json"
           aria-label="Import theme JSON"
           hidden
-          onChange={async (event) => {
+          onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (!file) return;
-            setImporting(true);
-            try {
-              if (file.size > 256 * 1024) throw new Error('Theme files must be smaller than 256 KiB.');
-              const theme = parseThemeJson(await file.text(), file.name);
-              if (!(await config.importTheme(`imported:${crypto.randomUUID()}`, theme)))
-                throw new Error('Could not save the theme.');
-              setStatus(`Imported ${theme.name}.`);
-            } catch (error) {
-              setStatus(error instanceof Error ? error.message : 'Could not import the theme.');
-            } finally {
-              setImporting(false);
-            }
+            if (file) void importJson(async () => [file, file.name]);
           }}
         />
+        <div className="slick-settings__inline">
+          <input
+            className="c-input_text slick-settings__theme-url"
+            type="url"
+            aria-label="Theme URL"
+            placeholder="https://example.com/theme.json"
+            value={url}
+            disabled={importing}
+            onChange={(event) => setUrl(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && url.trim()) void importUrl();
+            }}
+          />
+          <elements.Button
+            type="outline"
+            size="small"
+            disabled={importing || !url.trim()}
+            onClick={() => void importUrl()}
+          >
+            Import from URL
+          </elements.Button>
+        </div>
         <div className="slick-settings__themes" role="radiogroup" aria-label="Theme">
           <ThemeCard
             name="Slack"

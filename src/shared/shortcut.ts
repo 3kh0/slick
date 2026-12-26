@@ -16,12 +16,15 @@ const PUNCTUATION: Record<string, string> = {
 };
 const MAC_SYMBOLS: Record<string, string> = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' };
 
-export const CYCLE_COMBOS = new Set(['Ctrl+Shift+]', 'Ctrl+Shift+[']);
+const COMBO = /^(?:(?:Ctrl|Alt|Shift|Meta)\+)+(?:Enter|[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|[[\]\\;',./\-=`])$/;
 
-const COMBO = /^(?:(?:Ctrl|Alt|Shift|Meta)\+)+(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|[[\]\\;',./\-=`])$/;
-
-export function isCombo(value: unknown): value is string {
-  return typeof value === 'string' && COMBO.test(value) && /(?:Ctrl|Alt|Meta)\+/.test(value);
+export function isCombo(value: unknown, allowEnter = false): value is string {
+  return (
+    typeof value === 'string' &&
+    (allowEnter || !value.endsWith('+Enter')) &&
+    COMBO.test(value) &&
+    /(?:Ctrl|Alt|Meta)\+/.test(value)
+  );
 }
 
 // Physical keys (event.code), so a shortcut survives keyboard layouts and Option-modified characters.
@@ -35,9 +38,9 @@ function keyName(code: string): string | null {
 }
 
 // A shortcut needs Ctrl, Alt or Meta, so typing (even with Shift) never triggers one.
-export function comboFromEvent(event: KeyEventLike): string | null {
+export function comboFromEvent(event: KeyEventLike, allowEnter = false): string | null {
   if (!event.ctrlKey && !event.altKey && !event.metaKey) return null;
-  const key = keyName(event.code);
+  const key = allowEnter && (event.code === 'Enter' || event.code === 'NumpadEnter') ? 'Enter' : keyName(event.code);
   if (!key) return null;
   const held = { Ctrl: event.ctrlKey, Alt: event.altKey, Shift: event.shiftKey, Meta: event.metaKey };
   return [...ORDER.filter((modifier) => held[modifier]), key].join('+');

@@ -1,5 +1,5 @@
 import type { SlickMainPlugin } from '$slick';
-import { appPageData, type AppPageData } from './data.ts';
+import { type AppPageData, loadAppPage } from './data.ts';
 import { id } from './meta.ts';
 
 /** The app's marketplace page, which needs the user's slack.com cookies. Shared with browser.ts. */
@@ -12,12 +12,14 @@ export function marketplaceUrl(appId: unknown, teamId: unknown): string {
 export const UNAVAILABLE = 'App management is unavailable for this session';
 
 export async function marketplace(appId: unknown, teamId: unknown, sender: Electron.WebContents): Promise<AppPageData> {
-  const response = await sender.session.fetch(marketplaceUrl(appId, teamId), {
-    credentials: 'include',
-    signal: AbortSignal.timeout(15_000),
+  return loadAppPage(String(appId), marketplaceUrl(appId, teamId), async (url) => {
+    const response = await sender.session.fetch(url, {
+      credentials: 'include',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) throw new Error(UNAVAILABLE);
+    return response.text();
   });
-  if (!response.ok) throw new Error(UNAVAILABLE);
-  return appPageData(await response.text());
 }
 
 export default {

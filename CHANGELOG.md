@@ -6,6 +6,92 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+## Build 180
+
+### New
+
+- Themes can be imported from a URL.
+- Nicknames lets you set a nickname by right-clicking someone's name or avatar.
+- LocalTime shows the time a message was sent, not the sender's time now.
+
+## Build 179
+
+### New
+
+- AntiZalgo stops zalgo text in messages and profiles from covering the screen.
+- MessageLogger can hide deletes and edits while Streamer Mode is on.
+- FocusProfiles can now ask you to choose a profile or continue without one when Slack opens.
+- BetterHuddles can keep the huddle window on top of your other windows.
+
+### Fixed
+
+- The `Sign In with cookies` button on the sign-in screen now opens its window.
+- MessageLogger keeps a deleted message at the top of its thread.
+- InstalledApps shows who authorized an app and which channels it's in again.
+- FocusProfiles lets you pick icons for your profiles again.
+- Changing several settings quickly no longer loses one of them.
+
+## Build 178
+
+### New
+
+- BetterMentions shows who’s out of office or missing from the channel when you mention a person or group.
+- RestrictedChannelWarning asks before sending a thread reply to an admins-only channel.
+
+### Fixed
+
+- BetterTypingIndicator no longer flickers between names and an others count when there is room in a thread.
+- Slick's window opens right away instead of staying hidden until Slack has loaded, and your theme and custom CSS now show from the start instead of after Slack has loaded.
+
+## Build 177
+
+### Fixed
+
+- ChatTabs no longer lets Slack's pane resize line overlap the top tab bar.
+- BetterBlock hides files from blocked users in messages again.
+- MessageLogger restores saved deleted images inside the message file gallery again.
+
+## Build 176
+
+### New
+
+- ReplyActions lets you send and close a thread, add your message to Saved or To-dos, or set a reminder with one shortcut.
+- ChatTabs now shows tabs in a full-width bar that stays in place as you switch views; set Tab bar position to Above the chat for the old layout.
+
+### Fixed
+
+- PrivateChannelMapper names private channel mentions in messages again.
+- AdminBackend, BetterBlock, FocusProfiles and Nicknames no longer duplicate their profile menu items into submenus.
+- Desktop startup is faster; Slick now loads optional main-process plugins and updater code only when needed.
+
+## Build 175
+
+### New
+
+- Slick settings now let you pause all plugins for troubleshooting, inspect runtime patch errors, and retry failed plugins in one click.
+- BetterHuddles now uses Amazon Voice Focus for noise suppression, enables fullband audio redundancy, highlights the active speaker, and shows connection details.
+- DeArrow also covers YouTube link hover cards and can clean up ALL CAPS titles when no crowdsourced title exists.
+
+### Fixed
+
+- DeArrow now replaces thumbnails with DeArrow's frame preview or a YouTube video frame when a video has no crowdsourced thumbnail submission.
+- DeArrow thumbnails are no longer stretched to 4:3 when replacing YouTube's default thumbnail.
+
+## Build 174
+
+### New
+
+- AccountSwitcher can add accounts from xoxc and xoxd tokens, one at a time or in bulk.
+
+### Fixed
+
+- Catppuccin and other built-in themes no longer tint the active sidebar rail button or darken the thread panel background.
+- Canvas text in the "i hate myself" theme is now black instead of light gray.
+- AccountSwitcher, Nicknames, SwipeActions, FocusProfiles, BetterBlock and AdminBackend show their menu items again after a Slack update hid them.
+- FocusProfiles shows your profiles in its menu again instead of "MenuItem unavailable".
+
+## Build 173
+
 ### New
 
 - HideResolved has a priority button in the message box that turns hiding resolved tickets on and off.
@@ -13,6 +99,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- LastSeen no longer shows relative times in your OS language when it differs from Slack's.
 - BetterHuddles joins huddles on your system speaker when your saved speaker can't be used, instead of failing.
 - BetterHuddles enforces a minimum window size to prevent you losing it.
 - BetterHuddles lets you paste images and files into the huddle chat in a separate window.

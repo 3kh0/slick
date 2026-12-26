@@ -82,6 +82,16 @@ function drop(sheet: Sheet) {
   if (sheet.key !== undefined) keyed.delete(sheet.key);
 }
 
+/** Move a sheet added before Slack's own to the end of the head, so it still wins the cascade. */
+export function raiseStyle(key: string): void {
+  const sheet = keyed.get(key);
+  if (!sheet) return;
+  for (const doc of liveDocuments()) {
+    const element = sheet.elements.get(doc);
+    if (element) doc.head.appendChild(element);
+  }
+}
+
 /**
  * Add or replace a stylesheet. A repeated `key` replaces in place; `null` css
  * removes it. Returns a disposer.

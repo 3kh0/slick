@@ -6,8 +6,9 @@ import { getActiveTeam, readLocalConfig } from '../../app/slack/localConfig.ts';
 import * as meta from './meta.ts';
 import { SendAs } from './actAs.tsx';
 import { makeManageAccounts, MANAGE_CSS } from './manage.tsx';
+import { makeAddTokens, TOKENS_CSS, type ImportResult } from './addTokens.tsx';
 import { accountForShortcut, readPrefs, withShortcut, type AccountPrefs } from './prefs.ts';
-import { comboFromEvent } from './shortcut.ts';
+import { comboFromEvent } from '../../shared/shortcut.ts';
 import { AccountAvatar, MENU_CSS, memberName } from './ui.tsx';
 import {
   captureCandidate,
@@ -63,6 +64,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
   private sendAs: SendAs | null = null;
   private manageModal: { close: () => void } | null = null;
   private addModal: { close: () => void } | null = null;
+  private tokensModal: { close: () => void } | null = null;
   private currentUserId: string | null = null;
   private currentTeamId: string | null = null;
   private currentEnterpriseId: string | null = null;
@@ -77,7 +79,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
       this.wakeCapture?.();
     });
     this.AccountRow = this.makeAccountRow();
-    this.api.setStyle(MENU_CSS + MANAGE_CSS + ADD_CSS, 'manage');
+    this.api.setStyle(MENU_CSS + MANAGE_CSS + ADD_CSS + TOKENS_CSS, 'manage');
     this.installShortcuts();
     void this.api.storage.get('prefs', {}).then((value) => {
       if (!this.api.signal.aborted) this.prefsStore.set(readPrefs(value));
@@ -164,6 +166,8 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     this.manageModal = null;
     this.addModal?.close();
     this.addModal = null;
+    this.tokensModal?.close();
+    this.tokensModal = null;
   }
 
   onSettingsChange() {
@@ -405,6 +409,32 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
     }
   }
 
+  private openTokensDialog() {
+    this.manageModal?.close();
+    this.addModal?.close();
+    this.tokensModal?.close();
+    const AddTokens = makeAddTokens({
+      api: this.api,
+      importTokens: async (pairs) => {
+        const results = await this.api.main.call<ImportResult[]>('importTokens', pairs);
+        await this.refresh();
+        return results;
+      },
+    });
+    this.tokensModal = this.api.modal.openModal({
+      title: 'Add accounts with tokens',
+      body: <AddTokens />,
+      showSubmitButton: false,
+      cancelText: 'Done',
+      onClose: () => {
+        this.tokensModal = null;
+      },
+      onCancel: () => {
+        this.tokensModal = null;
+      },
+    });
+  }
+
   // Your account stays signed in until the browser hands back a sign-in link; the switch happens then.
   private openAddDialog() {
     this.manageModal?.close();
@@ -421,6 +451,7 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
         setStarted(true);
         void this.api.main.call('addAccount').catch((error) => this.log('Add account failed', error));
       };
+      const useTokens = () => this.openTokensDialog();
       const copy = () =>
         void navigator.clipboard.writeText(SIGN_IN_URL).then(
           () => {
@@ -463,6 +494,9 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
               <button type="button" className="c-link--button" onClick={copy}>
                 {copied ? 'Copied' : 'Copy link'}
               </button>
+              <button type="button" className="c-link--button" onClick={useTokens}>
+                Use tokens instead
+              </button>
             </div>
           ) : (
             <div className="slick-add__actions">
@@ -471,6 +505,9 @@ export default class AccountSwitcher extends SlickPlugin<typeof meta.settings> {
               </Button>
               <Button type="outline" size="medium" onClick={copy}>
                 Copy link
+              </Button>
+              <Button type="outline" size="medium" onClick={useTokens}>
+                Use tokens
               </Button>
             </div>
           )}

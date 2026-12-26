@@ -55,7 +55,8 @@ export class ConfigStore {
     this.bridge.onSettingsChange((text) => {
       const next = this.parse(text);
       if (!next.valid) return;
-      this.settingsGeneration++;
+      // the watcher also echoes our own writes, which must not discard one in flight
+      if (JSON.stringify(next.config) !== JSON.stringify(this.stored)) this.settingsGeneration++;
       this.acceptSettings(next.config, !this.bridge.compareAndSwapSettings);
     });
 
@@ -228,6 +229,12 @@ export class ConfigStore {
       .catch(() => false);
     this.updateTail = run;
     return run;
+  }
+
+  setGloballyEnabled(enabled: boolean) {
+    return this.update((config) => {
+      config.enabled = enabled;
+    });
   }
 
   setPluginSetting(id: string, key: string, value: unknown) {

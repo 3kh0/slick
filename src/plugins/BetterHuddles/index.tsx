@@ -48,6 +48,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Moving the call UI must not restart its media session.
   static readonly liveSettings = [
     'layout',
+    'alwaysOnTop',
     'skipPreview',
     'compactNoVideo',
     'participantSide',
@@ -73,6 +74,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   });
   private readonly compactNoVideo = createValueStore(true);
   private readonly hideNonVideo = createValueStore(false);
+  private readonly alwaysOnTop = createValueStore(false);
   private readonly inlineLayout = createValueStore<'page' | 'window' | 'minimized'>('page');
   // Kept while the pane is closed, so the toolbar can count new replies.
   private readonly thread = createValueStore<HuddleThread | null>(null);
@@ -89,6 +91,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
+    this.alwaysOnTop.set(this.config.alwaysOnTop);
     this.inlineLayout.set(this.config.layout === 'separate' ? 'page' : this.config.layout);
     const teams = () => candidateTeams(readLocalConfigTeams(), routeTeamId(location.pathname));
     const call = createHuddleCall({
@@ -192,6 +195,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.hideNonVideo.set(this.config.hideNonVideo);
     this.compactNoVideo.set(this.config.compactNoVideo !== false);
     this.participantSide.set(this.config.participantSide);
+    this.alwaysOnTop.set(this.config.alwaysOnTop);
     if (changed.includes('layout') && this.config.layout !== 'separate') this.inlineLayout.set(this.config.layout);
     if (changed.includes('layout') && this.call && this.call.state.get().status !== 'idle')
       this.presentation?.show(this.config.layout === 'separate');
@@ -243,7 +247,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       open: () =>
         window.open(
           'about:blank',
-          `slick-huddle-${routeTeamId(location.pathname)}`,
+          `${meta.HUDDLE_WINDOW_PREFIX}${routeTeamId(location.pathname)}`,
           'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
         ),
       mount: (doc, detached) => {
@@ -430,6 +434,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useParticipantSide: () => React.useSyncExternalStore(this.participantSide.subscribe, this.participantSide.get),
       setParticipantSide: (side) => {
         void this.api.settings.set('participantSide', side);
+      },
+      canStayOnTop: detached && this.api.loader === 'electron',
+      useAlwaysOnTop: () => React.useSyncExternalStore(this.alwaysOnTop.subscribe, this.alwaysOnTop.get),
+      setAlwaysOnTop: (onTop) => {
+        void this.api.settings.set('alwaysOnTop', onTop);
       },
       useToolbar: () => React.useSyncExternalStore(this.toolbar.subscribe, this.toolbar.get),
       setToolbarOption: (key, value) => {

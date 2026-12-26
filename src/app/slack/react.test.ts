@@ -308,6 +308,17 @@ test("eager lazy components resolve before rendering and carry Slack's component
   assert.equal(Lazy({}).type, TaggedItem);
 });
 
+test('lazy components take the first of several names Slack has shipped', async () => {
+  const { react, load } = fixture();
+  const Lazy = react.lazyComponent(['NewName', 'OldName']);
+  assert.equal(Lazy({}), null);
+  function OldName() {}
+  load({ OldName });
+  await Promise.resolve();
+  assert.equal(Lazy({}).type, OldName);
+  assert.equal(Lazy.displayName, 'Lazy(NewName)');
+});
+
 test('lazy components recover when their module arrives after the missing-component timeout', async () => {
   const { react, load, timers, errors } = fixture();
   const Lazy = react.lazyComponent('LateComponent');
@@ -322,4 +333,30 @@ test('lazy components recover when their module arrives after the missing-compon
   await Promise.resolve();
   assert.equal(Lazy({}).type, LateComponent);
   assert.equal(errors.length, 1);
+});
+
+test('renamed Slack components still match their old name, memoized or not', () => {
+  const { react, core } = fixture();
+  function MenuFromTemplateInner() {}
+  const memo = { $$typeof: Symbol.for('react.memo'), type: MenuFromTemplateInner, compare: null };
+  const remove = react.patchComponent('MenuFromTemplate', () => () => null);
+  assert.notEqual(core.jsx(MenuFromTemplateInner, {}).type, MenuFromTemplateInner);
+  assert.notEqual(core.jsx(memo, {}).type, memo);
+  assert.equal(react.getComponentName(memo), 'MenuFromTemplate');
+  assert.equal(
+    react.getComponentName(function constructor() {}),
+    'constructor',
+  );
+  remove();
+  assert.equal(core.jsx(MenuFromTemplateInner, {}).type, MenuFromTemplateInner);
+});
+
+test('a renamed component wrapped by connect still matches its old name', () => {
+  const { react } = fixture();
+  const connected = { $$typeof: Symbol.for('react.memo'), displayName: 'Connect(BaseEmojiMenuTrigger)' };
+  const named = Object.assign(() => null, { displayName: connected.displayName });
+  assert.equal(react.getComponentName({ ...connected, type: named }), 'Connect(EmojiMenuTrigger)');
+  assert.equal(react.getComponentName(named), 'Connect(EmojiMenuTrigger)');
+  const other = Object.assign(() => null, { displayName: 'Connect(BaseModalContainer)' });
+  assert.equal(react.getComponentName(other), 'Connect(BaseModalContainer)');
 });

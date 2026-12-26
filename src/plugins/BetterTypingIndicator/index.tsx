@@ -52,6 +52,10 @@ export default class BetterTypingIndicator extends SlickPlugin<typeof meta.setti
       .catch((error) => this.log('could not read Slack’s typing phrases', error));
 
     this.api.setStyle(`
+      .p-thread_footer_typing_indicator__text:has(> .slick-typing-indicator) {
+        flex: 1 1 0;
+        min-width: 0;
+      }
       .slick-typing-indicator {
         display: block;
         flex: 1 1 auto;

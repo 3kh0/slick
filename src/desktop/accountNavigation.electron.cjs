@@ -22,10 +22,7 @@ app.whenReady().then(async () => {
         magicHits++;
         for (const window of windows.slice(0, 2)) {
           assert.equal(window.webContents.getURL(), 'about:blank');
-          assert.match(
-            await window.webContents.executeJavaScript('document.body.innerText'),
-            /Finishing your Slack sign-in/,
-          );
+          assert.match(await window.webContents.executeJavaScript('document.body.innerText'), /Switching accounts/);
         }
         assert.equal((await isolated.cookies.get({ name: 'd' })).length, 0);
         await isolated.cookies.set({ url: 'https://app.slack.com', name: 'd', value: 'fake-new-signin-cookie' });

@@ -10,6 +10,8 @@
 
 import { cjsDefault } from './cjsDefault.ts';
 
+import AudioProfileModule from 'amazon-chime-sdk-js/build/audioprofile/AudioProfile.js';
+import DefaultActiveSpeakerPolicyModule from 'amazon-chime-sdk-js/build/activespeakerpolicy/DefaultActiveSpeakerPolicy.js';
 import DefaultBrowserBehaviorModule from 'amazon-chime-sdk-js/build/browserbehavior/DefaultBrowserBehavior.js';
 import DefaultDeviceControllerModule from 'amazon-chime-sdk-js/build/devicecontroller/DefaultDeviceController.js';
 import DefaultEventControllerModule from 'amazon-chime-sdk-js/build/eventcontroller/DefaultEventController.js';
@@ -21,7 +23,12 @@ import VideoCodecCapabilityModule from 'amazon-chime-sdk-js/build/sdp/VideoCodec
 import VideoPreferenceModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreference.js';
 import VideoPriorityBasedPolicyModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicy.js';
 import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicyConfig.js';
+import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
+export const AudioProfile = cjsDefault(AudioProfileModule);
+export type AudioProfile = AudioProfileModule;
+export const DefaultActiveSpeakerPolicy = cjsDefault(DefaultActiveSpeakerPolicyModule);
+export type DefaultActiveSpeakerPolicy = DefaultActiveSpeakerPolicyModule;
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);
 export type DefaultBrowserBehavior = DefaultBrowserBehaviorModule;
 export const DefaultDeviceController = cjsDefault(DefaultDeviceControllerModule);
@@ -44,11 +51,16 @@ export const VideoPriorityBasedPolicy = cjsDefault(VideoPriorityBasedPolicyModul
 export type VideoPriorityBasedPolicy = VideoPriorityBasedPolicyModule;
 export const VideoPriorityBasedPolicyConfig = cjsDefault(VideoPriorityBasedPolicyConfigModule);
 export type VideoPriorityBasedPolicyConfig = VideoPriorityBasedPolicyConfigModule;
+export const VoiceFocusDeviceTransformer = cjsDefault(VoiceFocusDeviceTransformerModule);
+export type VoiceFocusDeviceTransformer = VoiceFocusDeviceTransformerModule;
 
 // A named export: esbuild and Node both read it straight off `module.exports`.
 export { VideoPreferences } from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreferences.js';
+export type { default as AudioTransformDevice } from 'amazon-chime-sdk-js/build/devicecontroller/AudioTransformDevice.js';
 export type { default as AudioVideoFacade } from 'amazon-chime-sdk-js/build/audiovideofacade/AudioVideoFacade.js';
 export type { default as AudioVideoObserver } from 'amazon-chime-sdk-js/build/audiovideoobserver/AudioVideoObserver.js';
 export type { default as ContentShareObserver } from 'amazon-chime-sdk-js/build/contentshareobserver/ContentShareObserver.js';
+export type { default as Logger } from 'amazon-chime-sdk-js/build/logger/Logger.js';
 export type { default as MeetingSessionStatus } from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionStatus.js';
 export type { default as VideoTileState } from 'amazon-chime-sdk-js/build/videotile/VideoTileState.js';
+export type { default as VoiceFocusTransformDevice } from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusTransformDevice.js';

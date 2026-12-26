@@ -165,7 +165,10 @@ export default class SelfCare extends SlickPlugin<typeof meta.settings> {
       }
       message.textContent = String(this.config.message || meta.settings.message.default);
       timer.textContent = countdown(this.until);
-      const backAt = new Date(this.until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const backAt = new Date(this.until).toLocaleString(document.documentElement.lang || undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
       end.textContent = `Your notifications are paused. Slack will be back at ${backAt}.`;
       if (!dialog.open && dialog.isConnected) dialog.showModal();
     }

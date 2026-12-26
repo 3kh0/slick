@@ -45,13 +45,31 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
   static readonly liveSettings = LIVE;
 
   private filter: Filter | undefined;
+  private removePatch: (() => void) | null = null;
+
+  private syncPatch(refreshExisting = false) {
+    const want = Object.keys(this.filter?.wordlists[0]?.list ?? {}).length > 0;
+    if (want !== !!this.removePatch) {
+      if (want) {
+        this.removePatch = this.api.redux.patchSlice<object>('messages', (_channelId, bucket) => {
+          if (!bucket || typeof bucket !== 'object') return bucket;
+          return this.api.redux.mapEntries<SlackMessage>(bucket, (_ts, message) => this.apply(message));
+        });
+      } else {
+        const remove = this.removePatch;
+        this.removePatch = null;
+        remove?.();
+      }
+      return;
+    }
+    // mapEntries memos on the patch version; without a refresh it keeps
+    // serving results masked with the old terms.
+    if (refreshExisting && want) this.api.redux.refresh();
+  }
 
   start() {
     this.compile();
-    this.api.redux.patchSlice<object>('messages', (_channelId, bucket) => {
-      if (!bucket || typeof bucket !== 'object') return bucket;
-      return this.api.redux.mapEntries<SlackMessage>(bucket, (_ts, message) => this.apply(message));
-    });
+    this.syncPatch();
     this.patchMessageRows();
     this.patchSearch();
     this.patchActivityFeed();
@@ -68,9 +86,7 @@ export default class Censorship extends SlickPlugin<typeof meta.settings> {
 
   onSettingsChange() {
     this.compile();
-    // mapEntries memos on the patch version; without a refresh it keeps
-    // serving results masked with the old terms.
-    this.api.redux.refresh();
+    this.syncPatch(true);
   }
 
   private compile() {

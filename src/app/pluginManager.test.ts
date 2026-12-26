@@ -36,7 +36,7 @@ const bundle = await build({
       export const getComponentSource = () => {};
       export const getFiberFromNode = () => {};
       export const getRenderedComponent = () => {};
-      export const patchComponent = () => { globalThis.registrations++; return () => globalThis.registrations--; };
+      export const patchComponent = (_matcher, replacer) => { globalThis.registrations++; globalThis.lastReplacer = replacer; return () => globalThis.registrations--; };
       export const waitForComponent = () => {};
       export const waitForRenderedComponent = () => {};
       export const findModuleId = () => {};
@@ -174,11 +174,14 @@ test('workspace changes dispose resources, restart once and preserve the global 
   assert.equal(f.context.registrations, 1);
   assert.equal(f.starts.length, 1);
   const old = f.starts[0];
+  assert.equal(old.api.isStartup, true);
+  f.manager.ready = true;
   f.navigate('T2');
   assert.equal(old.api.signal.aborted, true);
   assert.equal(old.api.isActive(), false);
   await f.manager.reconcile();
   assert.equal(f.starts.length, 2);
+  assert.equal(f.starts[1].api.isStartup, false);
   assert.equal(f.stops.length, 1);
   assert.equal(f.context.registrations, 1);
   f.navigate('T3');
@@ -408,4 +411,50 @@ test('user plugins use bridge.evaluateUserPlugin when provided and serialize con
   await reloaded.loadUserPlugins();
   assert.equal(seen.length, 4);
   assert.deepEqual(Array.from(reloaded.info(), (i: any) => i.id).toSorted(), ['First', 'Second']);
+});
+
+test('setGloballyEnabled pauses and resumes plugins without forgetting enabled state', async () => {
+  const f = await fixture();
+  await f.manager.reconcile();
+  assert.equal(f.manager.info()[0].running, true);
+  assert.equal(f.manager.info()[0].enabled, true);
+
+  await f.config.setGloballyEnabled(false);
+  await f.manager.reconcile();
+  assert.equal(f.config.globallyEnabled, false);
+  assert.equal(f.manager.info()[0].running, false);
+  assert.equal(f.manager.info()[0].enabled, true);
+
+  await f.config.setGloballyEnabled(true);
+  await f.manager.reconcile();
+  assert.equal(f.config.globallyEnabled, true);
+  assert.equal(f.manager.info()[0].running, true);
+});
+
+test('retry restarts a failed plugin and component patch throws record runtimeError', async () => {
+  const f = await fixture();
+  let failOnce = true;
+  f.setStart(async () => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error('boom on boot');
+    }
+    f.starts.at(-1).api.patchComponent('MessageWrapper', () => {
+      throw new Error('bad props');
+    });
+  });
+
+  await f.manager.reconcile();
+  assert.match(f.manager.info()[0].startError, /boom on boot/);
+  assert.equal(f.manager.info()[0].running, false);
+
+  await f.manager.retry('Probe');
+  assert.equal(f.manager.info()[0].startError, null);
+  assert.equal(f.manager.info()[0].running, true);
+
+  assert.throws(() => f.context.lastReplacer(() => null), /bad props/);
+  assert.match(f.manager.info()[0].runtimeError, /Component patch for "MessageWrapper" failed: bad props/);
+
+  await f.manager.retry('Probe');
+  assert.equal(f.manager.info()[0].runtimeError, null);
 });

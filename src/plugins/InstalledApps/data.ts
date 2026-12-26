@@ -71,20 +71,40 @@ const decode = (text: string) =>
     dec || hex ? String.fromCodePoint(parseInt(dec ?? hex, dec ? 10 : 16)) : (ENTITIES[name.toLowerCase()] ?? entity),
   );
 
+function readProps<T>(html: string, name: string): T | undefined {
+  const tag = new RegExp(`<[a-z]+\\s${ATTRS}data-automount-component="${name}"${ATTRS}>`, 'i').exec(html)?.[0];
+  const raw = tag && /\sdata-automount-props="([^"]*)"/.exec(tag)?.[1];
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(decode(raw)) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a page that loads its authorizations separately gets them from. */
+function configPanelUrl(html: string, appId: string): string | undefined {
+  const path = readProps<{ configPanelUrl?: string }>(html, 'AppDetailConfigPanel')?.configPanelUrl;
+  if (typeof path !== 'string' || !URL.canParse(path, 'https://slack.com')) return undefined;
+  const url = new URL(path, 'https://slack.com');
+  const page = /^\/marketplace\/([A-Z0-9]+)(?:-[^/]*)?$/.exec(url.pathname)?.[1];
+  return url.origin === 'https://slack.com' && page === appId ? url.href : undefined;
+}
+
+export async function loadAppPage(
+  appId: string,
+  url: string,
+  fetchPage: (url: string) => Promise<string>,
+): Promise<AppPageData> {
+  const html = await fetchPage(url);
+  const panel = configPanelUrl(html, appId);
+  return appPageData(panel ? await fetchPage(panel) : html);
+}
+
 /** Reads what the UI uses from slack.com/marketplace: no descriptions, app icons, or page metadata. */
 export function appPageData(html: string): AppPageData {
-  const read = <T>(name: string): T | undefined => {
-    const tag = new RegExp(`<[a-z]+\\s${ATTRS}data-automount-component="${name}"${ATTRS}>`, 'i').exec(html)?.[0];
-    const raw = tag && /\sdata-automount-props="([^"]*)"/.exec(tag)?.[1];
-    if (!raw) return undefined;
-    try {
-      return JSON.parse(decode(raw)) as T;
-    } catch {
-      return undefined;
-    }
-  };
-  const authorizations = read<AppDirectoryAuthorizations>('AppDirectoryAuthorizations');
-  const botUser = read<AppDirectoryBotUser>('AppDirectoryBotUser');
+  const authorizations = readProps<AppDirectoryAuthorizations>(html, 'AppDirectoryAuthorizations');
+  const botUser = readProps<AppDirectoryBotUser>(html, 'AppDirectoryBotUser');
   if (!authorizations && !botUser) throw new Error('App management requires sign-in');
   return {
     authorizations: (authorizations?.authorizations ?? []).map((auth) => ({
