@@ -19,7 +19,8 @@ function useWindowDrag(view: Window, onMoved: () => void) {
   const { movePip } = useHuddleUi();
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     const origin = event.target as Element;
-    if (!event.isPrimary || event.button !== 0 || origin.closest('.sbh-menu, dialog, [popover]')) return;
+    if (!event.isPrimary || event.button !== 0 || origin.closest('.sbh-menu, dialog, [popover], [role="separator"]'))
+      return;
     const button = origin.closest('button');
     if (button && !button.matches('.sbh-profile-link, .sbh-subtitle') && !origin.matches('.sbh-share-expand')) return;
     event.preventDefault();

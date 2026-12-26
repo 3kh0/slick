@@ -18,6 +18,7 @@ import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames } from '
 import { Captions } from './Captions.tsx';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
+import { ParticipantStrip, useStripSize } from './ParticipantStrip.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
 import { StageTile, SpeakingBars } from './StageTile.tsx';
@@ -137,7 +138,8 @@ export function useStageView() {
   const { expanded, featured } = sections;
   React.useEffect(() => {
     if (!expanded && (!featured.length || (chosen !== 'grid' && chosen !== 'shares'))) select('');
-  }, [chosen, expanded?.key, featured.length]);
+    else if (selection && chosen !== selection) select(chosen);
+  }, [selection, chosen, expanded?.key, featured.length]);
   const togglePin = (id: string) => {
     if (!state.pinnedAttendees.has(id) || (expanded?.attendeeId === id && expanded.pinned)) select('');
     call.togglePin(id);
@@ -165,6 +167,8 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     speakingOutline,
   } = useSettings();
   const { state, entries, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
+  const loneShare = featured.length === 1 && !featured[0].pinned ? featured[0] : undefined;
+  const showingLoneShare = !!loneShare && chosen === 'shares';
   const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
@@ -186,7 +190,8 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   const stacked = sidebar.length > 0 && stageSize.width < 640;
   const ratioOf = (entry: StageEntry) =>
     entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
-  const stripSize = stripTileSize(
+  const side = stacked ? 'stacked' : participantSide;
+  const automatic = stripTileSize(
     sidebar.map((entry) => (stacked ? ratioOf(entry) : 1 / ratioOf(entry))),
     stacked ? stageSize.width : stageSize.height,
     Math.max(
@@ -199,6 +204,7 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     ),
     TILE_GAP,
   );
+  const { size: stripSize, handle } = useStripSize(side, stacked ? stageSize.height : stageSize.width, automatic);
   const stripHeight = stacked ? stripSize + 12 : 0;
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
@@ -266,10 +272,11 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       canMute={isLocal(entry) ? !state.micHint : canMuteOthers}
       mirrorOwn={mirrorOwn}
       outline={speakingOutline}
-      expanded={entry.key === expanded?.key}
+      expanded={entry.key === expanded?.key || (showingLoneShare && entry === loneShare)}
       canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
       videoRatio={ratioOf(entry)}
       onToggleExpanded={() => {
+        if (entry === loneShare) return select(showingLoneShare ? 'grid' : 'shares');
         if (chosen === entry.key) return restore();
         before.current = chosen;
         select(entry.key);
@@ -284,14 +291,15 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
 
   return (
     <div
-      className={`sbh-stage sbh-stage--${stacked ? 'stacked' : participantSide}`}
+      className={`sbh-stage sbh-stage--${side}`}
       ref={stageRef}
       tabIndex={-1}
       style={{ gap: TILE_GAP }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && expanded) {
+        if (event.key === 'Escape' && (expanded || showingLoneShare)) {
           event.stopPropagation();
-          restore();
+          if (showingLoneShare) select('grid');
+          else restore();
         }
       }}
     >
@@ -329,16 +337,12 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       )}
       {scrolls && !slot && <div className="sbh-stage-fade" aria-hidden="true" />}
       {sidebar.length > 0 && (
-        <aside
-          className={stacked ? 'sbh-participant-strip sbh-participant-strip--horizontal' : 'sbh-participant-strip'}
-          aria-label="Participants and other screen shares"
-          style={stacked ? { height: stripHeight } : { width: sidebarWidth }}
-        >
+        <ParticipantStrip stacked={stacked} size={stacked ? stripHeight : sidebarWidth} handle={handle}>
           {sidebar.map((entry) => {
             const { width, height } = sidebarSize(entry);
             return renderTile(entry, width, height);
           })}
-        </aside>
+        </ParticipantStrip>
       )}
     </div>
   );

@@ -197,6 +197,7 @@ export function sharingView(
   first: boolean,
   hasPins = false,
 ) {
+  if (!hasPins && shares.length === 1 && selection === 'tile-' + shares[0].tileId) return 'shares';
   if (selection) return selection;
   if (hasPins) return 'shares';
   if (grid) return 'grid';

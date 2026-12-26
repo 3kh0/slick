@@ -37,6 +37,9 @@ it('selects one or both screens only while the matching layout is active', () =>
   expect(sharingView('tile-2', screens, true, false)).toEqual('tile-2');
   expect(sharingView('shares', screens, false, true)).toEqual('shares');
   expect(sharingView('', screens.slice(1), false, true)).toEqual('shares');
+  expect(sharingView('tile-2', screens.slice(1), true, false)).toEqual('shares');
+  expect(sharingView('tile-2', screens.slice(1), true, false, true)).toEqual('tile-2');
+  expect(sharingView('tile-3', screens.slice(1), true, false)).toEqual('tile-3');
   expect(sharingView('', screens, true, true, true)).toEqual('shares');
   expect(sharingView('grid', screens, false, false, true)).toEqual('grid');
 });
