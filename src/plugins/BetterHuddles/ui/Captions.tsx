@@ -22,15 +22,31 @@ export function Captions({ width, height }: { width: number; height: number }) {
   const fontSize = size === 'Small' ? 14 : size === 'Large' ? 20 : 16;
   const { captions, captionsSince } = useCallState();
   const lines = React.useMemo(() => overlayLines(captions, captionsSince), [captions, captionsSince]);
-  if (!lines.length || !height) return null;
+  const viewport = React.useRef<HTMLDivElement>(null);
+  const visible = lines.length > 0 && height > 0;
+  React.useLayoutEffect(() => {
+    const box = viewport.current;
+    const text = box?.firstElementChild;
+    const view = box?.ownerDocument.defaultView;
+    if (!box || !text || !view) return;
+    const observer = new view.ResizeObserver(() => {
+      box.toggleAttribute('data-overflow', text.clientHeight > box.clientHeight);
+    });
+    observer.observe(box);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [visible]);
+  if (!visible) return null;
   // Even single-word turns need at least one line of the available height.
-  const visible = lines.slice(-Math.ceil(height / (fontSize * 1.4)));
+  const recent = lines.slice(-Math.ceil(height / (fontSize * 1.4)));
   return (
-    <div className="sbh-cc" style={{ fontSize, width, height }} role="region" aria-label="Captions">
-      <div className="sbh-cc-lines">
-        {visible.map((line) => (
-          <CaptionLineView key={line.key} line={line} />
-        ))}
+    <div className="sbh-cc" style={{ fontSize, width, maxHeight: height }} role="region" aria-label="Captions">
+      <div className="sbh-cc-viewport" ref={viewport}>
+        <div className="sbh-cc-lines">
+          {recent.map((line) => (
+            <CaptionLineView key={line.key} line={line} />
+          ))}
+        </div>
       </div>
     </div>
   );

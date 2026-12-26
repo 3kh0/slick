@@ -247,11 +247,15 @@ export function captionGrid(
   const maxTileHeight = pair
     ? Math.max(1, Math.min(maxHeight, Math.floor((width - gap) / (ratios[0] + ratios[1]))))
     : maxHeight;
-  const fit = (available: number) =>
-    fitGrid(ratios, width, available, gap, { minTileHeight: minHeight, maxTileHeight });
+  const fit = (available: number) => {
+    // Let captions take up to a fifth of a tile before making the grid scroll.
+    const minimum = captions ? Math.floor(minHeight * 0.8) : minHeight;
+    return fitGrid(ratios, width, available, gap, { minTileHeight: Math.min(minimum, available), maxTileHeight });
+  };
   const full = fit(height);
   if (!captions) return { rects: full, slot: null };
-  const band = Math.min(152, Math.floor(height * 0.3));
+  // Leave room for a full large caption line and the panel padding.
+  const band = Math.min(height, 152, Math.max(44, Math.floor(height * 0.3)));
   const slot = { x: 0, y: height - band, width: Math.min(485, width), height: band };
   const limit = Math.max(1, slot.y - gap);
   const last = full.at(-1);

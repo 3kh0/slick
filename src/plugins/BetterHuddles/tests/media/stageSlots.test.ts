@@ -249,6 +249,24 @@ it('shifts one row only as much as required and keeps its original stream shapes
   assert.ok(rects[0].width > rects[1].width);
 });
 
+it('keeps one row and the latest caption visible in short windows', () => {
+  for (const height of [120, 212, 240]) {
+    const { rects, slot } = captionGrid([16 / 9, 1], 630, height, 12, 160, 480, true);
+    assert.ok(slot && slot.height >= 44);
+    assert.equal(rects.length, 2);
+    assert.ok(rects.every((r) => r.y + r.height + 12 <= slot.y));
+    assertPacked([...rects, slot], 630, height);
+  }
+});
+
+it('fits two rows above captions when only a few pixels would scroll', () => {
+  for (const ratios of [Array(4).fill(16 / 9), Array(6).fill(1)]) {
+    const { rects, slot } = captionGrid(ratios, 935, 472, 12, 160, 480, true);
+    assert.ok(slot && rects.at(-1)!.y + rects.at(-1)!.height + 12 <= slot.y);
+    assert.equal(new Set(rects.map((rect) => rect.y)).size, 2);
+  }
+});
+
 it('reserves a bottom band even before speech and keeps a landscape camera beside a photo', () => {
   const ratios = [16 / 9, 1];
   const { slot, rects } = captionGrid(ratios, 960, 700, 12, 160, 480, true);
@@ -289,6 +307,35 @@ it('leaves six audio participants in two rows of three and compacts only complet
     [1, 1, 4],
   );
   assert.deepEqual(groupParticipants(mixed, new Set(), false).flat(), mixed);
+});
+
+it('groups camera-off tiles in fours and vertical pairs without demoting pins or raised hands', () => {
+  const pinned = { ...photo('pinned'), pinned: true };
+  const hand = photo('hand');
+  const hands = new Set(['hand']);
+  const featured = [video(1, 'presenter', true), pinned, hand, video(2, 'camera')];
+  for (let count = 0; count <= 24; count++) {
+    const photos = Array.from({ length: count }, (_, i) => photo(String(i)));
+    const entries = [...featured, ...photos];
+    const groups = groupParticipants(entries, hands, true);
+    assert.deepEqual(groups.flat(), entries);
+    assert.deepEqual(
+      groups.slice(0, featured.length),
+      featured.map((entry) => [entry]),
+    );
+    const sizes = groups.slice(featured.length).map((group) => group.length);
+    assert.equal(sizes.filter((n) => n === 4).length, Math.floor(count / 4));
+    assert.equal(sizes.filter((n) => n === 2).length, Math.floor((count % 4) / 2));
+    assert.equal(sizes.filter((n) => n === 1).length, count % 2);
+    assert.deepEqual(
+      groupParticipants(entries, hands, false),
+      entries.map((entry) => [entry]),
+    );
+    assert.deepEqual(
+      groupParticipants(photos, hands, true),
+      photos.map((entry) => [entry]),
+    );
+  }
 });
 
 it('packs portrait, wide and square videos above bottom-anchored captions', () => {

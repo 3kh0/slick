@@ -545,13 +545,25 @@ export const CALL_WINDOW_CSS = `
   transition: box-shadow 0.15s ease;
   pointer-events: none;
 }
-.sbh-layout-sample{display:flex;gap:8px;padding:14px;box-sizing:border-box;height:148px;box-sizing:border-box;align-items:stretch;justify-content:center;overflow:hidden;background:var(--sbh-panel-bg);border-radius:10px;position:relative}
-.sbh-layout-sample>span,.sbh-layout-sample>strong{display:grid;place-items:center;flex:1;max-width:120px;max-height:100%;aspect-ratio:1;align-self:center;min-width:0;border-radius:7px;color:white;background:#366064;font-size:13px}
-.sbh-layout-sample>strong{background:#515274;aspect-ratio:16/9;max-width:213px}
-.sbh-layout-sample>span:nth-child(2){background:#624f7a}
-.sbh-layout-sample>span:nth-child(3){background:#545f7b}
-.sbh-layout-sample>span:last-child{background:#725547}
-.sbh-layout-sample .sbh-sample-strip{display:grid;width:68px;flex-shrink:0;gap:4px}
+.sbh-layout-sample {
+  display: flex; gap: 8px; padding: 14px; box-sizing: border-box; height: 148px; align-items: center;
+  justify-content: center; overflow: hidden; background: var(--sbh-panel-bg); border-radius: 10px;
+}
+.sbh-layout-sample :is(span, strong), .sbh-sample-photos[data-grouped] {
+  display: grid; place-items: center; flex: 1; max-width: 120px; max-height: 100%; aspect-ratio: 1;
+  min-width: 0; border-radius: 7px; color: white; background: #366064; font-size: 13px;
+}
+.sbh-layout-sample > strong { background: #515274; aspect-ratio: 16/9; max-width: 213px; }
+.sbh-layout-sample > span:nth-child(2) { background: #624f7a; }
+.sbh-layout-sample > span:last-child { background: #725547; }
+.sbh-sample-photos { display: contents; }
+.sbh-sample-photos[data-grouped] { grid-template-columns: repeat(2, 1fr); gap: 4px; background: none; }
+.sbh-sample-photos[data-grouped] span { width: 100%; font-size: 11px; }
+.sbh-sample-photos span:nth-child(1) { background: #545f7b; }
+.sbh-sample-photos span:nth-child(2) { background: #834959; }
+.sbh-sample-photos span:nth-child(3) { background: #456747; }
+.sbh-sample-photos span:nth-child(4) { background: #725547; }
+.sbh-layout-sample .sbh-sample-strip{align-self:stretch;display:grid;width:68px;flex-shrink:0;gap:4px}
 .sbh-layout-sample .sbh-sample-strip i{border-radius:4px;background:#366064}
 .sbh-layout-sample .sbh-sample-strip i:nth-child(2){background:#624f7a}
 .sbh-layout-sample .sbh-sample-strip i:last-child{background:#725547}
@@ -797,6 +809,17 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-split-toggle:hover:not(:disabled), .sbh-split-toggle[aria-expanded="true"] { opacity: 1; }
 .sbh-split-toggle:disabled { cursor: default; opacity: 0.45; }
+@media (width < 640px) and (height < 560px) {
+  .sbh-window > .sbh-header { padding-block: 4px; gap: 4px; grid-auto-rows: minmax(32px, auto); }
+  .sbh-where:has(+ .sbh-header-end) { grid-column: 1; gap: 6px; }
+  .sbh-where + .sbh-header-end { grid-area: 1 / 3; }
+  .sbh-window > .sbh-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 6px 12px; }
+  .sbh-footer > .sbh-controls { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
+  .sbh-footer .sbh-controls { gap: 4px; }
+  .sbh-footer .sbh-control { width: 32px; height: 32px; }
+  .sbh-footer .sbh-control--danger { width: 40px; }
+  .sbh-footer .sbh-split-toggle { width: 22px; height: 32px; }
+}
 .sbh-menu-anchor { position: relative; display: inline-flex; }
 .sbh-menu {
   position: absolute;
@@ -1515,22 +1538,19 @@ export const CALL_WINDOW_CSS = `
   left: 0;
   bottom: 0;
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
   max-width: 100%;
-  overflow: clip;
-  mask-image: linear-gradient(transparent, black min(18px, 25%));
-  pointer-events: none;
-}
-.sbh-cc-lines {
-  width: 100%;
-  min-width: 0;
   padding: 8px 14px;
   box-sizing: border-box;
   border-radius: 12px;
   background: rgb(12 12 16 / 78%);
   color: white;
   line-height: 1.4;
+  pointer-events: none;
 }
+.sbh-cc-viewport { display: flex; align-items: flex-end; min-height: 0; overflow: clip; }
+.sbh-cc-viewport[data-overflow] { mask-image: linear-gradient(transparent, black clamp(0px, 100% - 1.4em, 18px)); }
+.sbh-cc-lines { width: 100%; min-width: 0; }
 .sbh-cc-line { margin: 0; overflow-wrap: anywhere; }
 .sbh-cc-line:not(:last-child) { opacity: 0.65; margin-bottom: 4px; }
 .sbh-cc-name {

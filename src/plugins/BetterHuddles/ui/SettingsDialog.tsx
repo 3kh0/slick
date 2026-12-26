@@ -636,7 +636,14 @@ function Layout() {
                   AJ
                 </span>
                 <span>SK</span>
-                {!cfg.hideNonVideo && <span>RT</span>}
+                {!cfg.hideNonVideo && (
+                  <div className="sbh-sample-photos" data-grouped={cfg.groupPhotos || undefined}>
+                    <span>RT</span>
+                    <span>MB</span>
+                    <span>LP</span>
+                    <span>CK</span>
+                  </div>
+                )}
                 {!cfg.hideNonVideo && cfg.showInvitedTiles && <span style={{ opacity: 0.5 }}>JT</span>}
               </>
             )}
@@ -672,7 +679,7 @@ function Layout() {
               )}
               <Switch
                 option="groupPhotos"
-                hint="Group photos in pairs or fours alongside video. Audio-only calls keep an even grid."
+                hint="Stack pairs or groups of four beside video. Turn off for equal-height tiles."
               />
               <Switch option="showInvitedTiles" label="Show invited people until they join" />
             </>

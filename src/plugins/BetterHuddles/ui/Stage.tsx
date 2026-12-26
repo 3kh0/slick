@@ -187,7 +187,7 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   };
   const captions = surface !== 'pip' && state.captionsOn;
 
-  const stacked = sidebar.length > 0 && stageSize.width < 640;
+  const stacked = sidebar.length > 0 && stageSize.width < 640 && stageSize.height >= stageSize.width / 2;
   const ratioOf = (entry: StageEntry) =>
     entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
   const side = stacked ? 'stacked' : participantSide;

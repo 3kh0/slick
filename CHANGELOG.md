@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles previews camera-off grouping in Layout settings and fades overflowing captions inside a steady panel.
 - BetterHuddles lets you resize the participant strip beside a shared screen or pinned person.
 - BetterHuddles adds six Slack camera backgrounds and a **More backgrounds** shortcut for “I use Slick” and uploads.
 - BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
