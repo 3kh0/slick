@@ -179,12 +179,8 @@ export function captionLines(words: HeldCaptionWord[]): CaptionLine[] {
   return lines.map(({ endMs: _endMs, ...line }) => line);
 }
 
-/** How many lines the captions over the call show; older ones scroll away as people keep talking. */
-export const OVERLAY_LINES = 3;
-
-/** The newest lines said since captions were turned on (`since`, Date.now()). */
-export function overlayLines(words: HeldCaptionWord[], since: number, count = OVERLAY_LINES): CaptionLine[] {
-  return captionLines(words.filter((word) => word.receivedAt >= since)).slice(-count);
+export function overlayLines(words: HeldCaptionWord[], since: number): CaptionLine[] {
+  return captionLines(words.filter((word) => word.receivedAt >= since));
 }
 
 /** Words of results Chime hasn't finished yet, the ones still being said. */

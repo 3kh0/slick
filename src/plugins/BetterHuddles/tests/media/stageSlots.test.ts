@@ -190,7 +190,7 @@ it('keeps both shares and all people in the grid and allows focusing a camera', 
   assert.deepEqual(stageSections(entries, 'tile-3').main, [entries[2]]);
   assert.deepEqual(stageSections(entries, 'tile-77').main, entries.slice(0, 2));
 });
-it('packs around the bottom left caption slot and never overlaps it', () => {
+it('keeps the scrollable participant area entirely above the caption band', () => {
   for (const [w, h] of [
     [940, 540],
     [370, 420],
@@ -209,10 +209,11 @@ it('packs around the bottom left caption slot and never overlaps it', () => {
       );
       assert.ok(slot);
       assert.equal(rects.length, count);
-      assertPacked([...rects, slot], w, h);
+      assertPacked(rects, w, Math.max(h, ...rects.map((r) => r.y + r.height)));
+      assert.ok(rects.every((r) => r.y + r.height <= slot.y - 12 || r.height <= 160));
     }
   const { slot, rects } = captionGrid([1, 1, 1, 1, 1], 960, 600, 12, 160, 480, true);
-  assert.ok(slot && rects.some((r) => r.y === slot.y && r.x > slot.x));
+  assert.ok(slot && rects.every((r) => r.y + r.height <= slot.y - 12));
 });
 
 it('keeps people with a hand up ahead of cameras and out of compact photo groups', () => {
@@ -226,7 +227,7 @@ it('keeps people with a hand up ahead of cameras and out of compact photo groups
   const groups = groupParticipants(ranked, hands, true);
   assert.deepEqual(
     groups.map((g) => g.length),
-    [1, 1, 1, 4, 1],
+    [1, 1, 1, 1, 4],
   );
   assert.deepEqual(groups.flat(), ranked);
   assert.equal(groupParticipants(entries, hands, false).length, entries.length);
@@ -248,20 +249,49 @@ it('shifts one row only as much as required and keeps its original stream shapes
   assert.ok(rects[0].width > rects[1].width);
 });
 
-it('reserves only the height of visible captions and keeps the newest line clear of the controls', () => {
-  const layout = (height: number) => captionGrid([16 / 9], 1060, 600, 12, 0, Infinity, true, height);
-  assert.deepEqual(layout(0), { rects: fitGrid([16 / 9], 1060, 600, 12), slot: null });
-  for (const h of [43, 68, 111, 220]) {
-    const { slot, rects } = layout(h);
-    assert.ok(slot);
-    assert.equal(slot.height, Math.min(152, h));
-    assert.equal(slot.maxHeight, 152);
-    assert.equal(rects[0].height + rects[0].y + 12, slot.y);
-    assert.equal(slot.height + slot.y, 600);
-  }
+it('reserves a bottom band even before speech and keeps a landscape camera beside a photo', () => {
+  const ratios = [16 / 9, 1];
+  const { slot, rects } = captionGrid(ratios, 960, 700, 12, 160, 480, true);
+  assert.deepEqual(slot, { x: 0, y: 548, width: 485, height: 152 });
+  assert.equal(rects[0].y, rects[1].y);
+  assert.equal(rects[0].x + rects[0].width + 12, rects[1].x);
+  const square = captionGrid(ratios, 700, 700, 12, 160, 480, true);
+  assert.equal(square.rects[0].y, square.rects[1].y);
+  const off = captionGrid(ratios, 960, 700, 12, 160, 480, false);
+  assert.equal(off.slot, null);
+  assert.deepEqual(off.rects, rects);
 });
 
-it('packs portrait, wide and square videos beside bottom-anchored captions', () => {
+it('leaves six audio participants in two rows of three and compacts only complete pairs beside video', () => {
+  const people = ['A', 'B', 'C', 'D', 'E', 'F'].map(photo);
+  const groups = groupParticipants(people, new Set(), true);
+  assert.deepEqual(
+    groups,
+    people.map((person) => [person]),
+  );
+  const positions = fitGrid(
+    groups.map(() => 1),
+    960,
+    520,
+    12,
+  );
+  assert.deepEqual(
+    positions.map((r) => r.y),
+    [0, 0, 0, 266, 266, 266],
+  );
+  const mixed = [video(1, 'G'), ...people];
+  assert.deepEqual(
+    groupParticipants(mixed, new Set(), true).map((g) => g.length),
+    [1, 4, 2],
+  );
+  assert.deepEqual(
+    groupParticipants(mixed.slice(0, -1), new Set(), true).map((g) => g.length),
+    [1, 1, 4],
+  );
+  assert.deepEqual(groupParticipants(mixed, new Set(), false).flat(), mixed);
+});
+
+it('packs portrait, wide and square videos above bottom-anchored captions', () => {
   for (const [w, h] of [
     [370, 420],
     [820, 470],
@@ -276,7 +306,7 @@ it('packs portrait, wide and square videos beside bottom-anchored captions', () 
       [2.8],
       [1, 1],
     ]) {
-      const { rects, slot } = captionGrid(ratios, w, h, 12, 160, 480, true);
+      const { rects, slot } = captionGrid(ratios, w, h, 12, 0, 480, true);
       assert.ok(slot);
       assert.equal(slot.y + slot.height, h);
       assert.equal(rects.length, ratios.length);

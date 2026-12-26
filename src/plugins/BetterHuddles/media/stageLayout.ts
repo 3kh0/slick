@@ -169,23 +169,20 @@ export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string
 }
 
 export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<string>, compact: boolean) {
-  if (!compact || (entries.length < 4 && entries.every((e) => e.kind === 'photo'))) return entries.map((e) => [e]);
+  if (!compact || !entries.some((entry) => entry.kind === 'video')) return entries.map((entry) => [entry]);
   const groups: StageEntry[][] = [];
-  let photos: StageEntry[] = [];
-  const flush = () => {
-    if (photos.length) groups.push(photos);
-    photos = [];
-  };
-  for (const entry of entries) {
-    if (entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId)) {
-      photos.push(entry);
-      if (photos.length === 4) flush();
-    } else {
-      flush();
-      groups.push([entry]);
+  const small = (entry: StageEntry) => entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId);
+  let start = 0;
+  while (start < entries.length) {
+    let end = start;
+    while (end < entries.length && small(entries[end])) end++;
+    if (end === start || (end - start) % 2) groups.push([entries[start++]]);
+    while (start < end) {
+      const next = Math.min(start + 4, end);
+      groups.push(entries.slice(start, next));
+      start = next;
     }
   }
-  flush();
   return groups;
 }
 
@@ -243,35 +240,22 @@ export function captionGrid(
   gap: number,
   minHeight: number,
   maxHeight: number,
-  reserve: boolean,
-  captionHeight = 152,
+  captions: boolean,
 ) {
-  const fit = (values: number[], h = height, minimum = minHeight) =>
-    fitGrid(values, width, h, gap, { minTileHeight: minimum, maxTileHeight: maxHeight });
-  const full = fit(ratios);
-  if (!reserve || !captionHeight) return { rects: full, slot: null };
-  const maxCaption = Math.min(152, Math.floor(height * 0.3));
-  const h = Math.min(maxCaption, captionHeight);
-  const limit = Math.max(0, height - h - gap);
-  const below = { width: Math.min(485, width), height: h, maxHeight: maxCaption, x: 0, y: height - h };
-  const bottom = full.at(-1);
-  if (!bottom) return { rects: full, slot: below };
-  const edge = bottom.y + bottom.height;
-  // Choose the caption column independently of text wrapping, so it can't oscillate with the width.
-  if (full[0].y !== bottom.y && edge - full[0].y + maxCaption + gap > height) {
-    const above = fit(ratios, height - maxCaption - gap, 0);
-    const packed = fit([...ratios, 1.4], height, 0);
-    const last = packed.at(-1);
-    if (last && last.width >= 190 && last.height >= 108 && last.height >= (above[0]?.height ?? 0)) {
-      const first = packed.findIndex((r) => r.y === last.y);
-      if (first < ratios.length) {
-        const slot = { ...last, x: packed[first].x, height: height - last.y, maxHeight: height - last.y };
-        const rects = packed.slice(0, -1).map((r, i) => (i < first ? r : { ...r, x: r.x + last.width + gap }));
-        return { rects, slot };
-      }
-    }
-  }
-  const shift = Math.max(0, edge - limit);
-  const rects = shift <= full[0].y ? full.map((r) => ({ ...r, y: r.y - shift })) : fit(ratios, limit, 0);
-  return { rects, slot: below };
+  const pair = ratios.length === 2 && ratios.includes(1) && width >= height;
+  const maxTileHeight = pair
+    ? Math.max(1, Math.min(maxHeight, Math.floor((width - gap) / (ratios[0] + ratios[1]))))
+    : maxHeight;
+  const fit = (available: number) =>
+    fitGrid(ratios, width, available, gap, { minTileHeight: minHeight, maxTileHeight });
+  const full = fit(height);
+  if (!captions) return { rects: full, slot: null };
+  const band = Math.min(152, Math.floor(height * 0.3));
+  const slot = { x: 0, y: height - band, width: Math.min(485, width), height: band };
+  const limit = Math.max(1, slot.y - gap);
+  const last = full.at(-1);
+  if (!last) return { rects: full, slot };
+  const shift = Math.max(0, last.y + last.height - limit);
+  const rects = shift <= full[0].y ? full.map((rect) => ({ ...rect, y: rect.y - shift })) : fit(limit);
+  return { rects, slot };
 }

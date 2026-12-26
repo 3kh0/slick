@@ -330,7 +330,7 @@ function FullWindow() {
           ...bounds,
           '--sbh-sidebar-width': `${sidebarLayout.width}px`,
           '--sbh-header-height': `${headerHeight}px`,
-          '--sbh-footer-height': `${overlayControls ? 0 : footerHeight}px`,
+          '--sbh-footer-height': `${overlayControls && !state.captionsOn ? 0 : footerHeight}px`,
           '--sbh-reaction-offset': `${footerHeight}px`,
         } as React.CSSProperties
       }
@@ -353,7 +353,7 @@ function FullWindow() {
         )}
       </div>
       {state.status !== 'failed' && (
-        <footer ref={footerRef} className="sbh-footer">
+        <footer ref={footerRef} className="sbh-footer" data-captions={state.captionsOn || undefined}>
           {notice && (
             <p className="sbh-notice" role="status">
               {notice}

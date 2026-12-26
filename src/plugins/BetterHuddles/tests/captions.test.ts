@@ -131,7 +131,7 @@ describe('captionLines', () => {
 });
 
 describe('overlayLines', () => {
-  it('keeps the newest lines said since captions were turned on, however long ago', () => {
+  it('keeps all available turns since captions were turned on, even beyond three lines', () => {
     const words = [
       held('r0', 'U1', 'before', 0, 5),
       held('r1', 'U1', 'one', 10_000, 20),
@@ -141,8 +141,7 @@ describe('overlayLines', () => {
     ];
     const text = (lines: ReturnType<typeof overlayLines>) =>
       lines.map((line) => line.words.map((word) => word.text).join(' '));
-    assert.deepEqual(text(overlayLines(words, 10)), ['two', 'three', 'four']);
-    assert.deepEqual(text(overlayLines(words, 10, 10)), ['one', 'two', 'three', 'four']);
+    assert.deepEqual(text(overlayLines(words, 10)), ['one', 'two', 'three', 'four']);
     assert.equal(overlayLines(words, 10).at(-1)?.words[0].partial, true);
   });
 });

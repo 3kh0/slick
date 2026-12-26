@@ -17,35 +17,21 @@ function CaptionLineView({ line }: { line: CaptionLine }) {
   );
 }
 
-/** The last few things people said, bottom left of the stage while your captions are on. */
-export function Captions({ slot, onHeight }: { slot?: React.CSSProperties; onHeight: (height: number) => void }) {
+export function Captions({ width, height }: { width: number; height: number }) {
   const size = useHuddleUi().useSettings().captionSize;
-  const state = useCallState();
-  const lines = overlayLines(state.captions, state.captionsSince);
-  const ref = React.useRef<HTMLDivElement>(null);
-  const visible = lines.length > 0;
-  React.useLayoutEffect(() => {
-    const el = ref.current;
-    const view = el?.ownerDocument.defaultView;
-    if (!el || !view) return onHeight(0);
-    const measure = () => onHeight(Math.ceil(el.getBoundingClientRect().height));
-    measure();
-    const observer = new view.ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [visible, onHeight]);
-  if (!visible) return null;
+  const fontSize = size === 'Small' ? 14 : size === 'Large' ? 20 : 16;
+  const { captions, captionsSince } = useCallState();
+  const lines = React.useMemo(() => overlayLines(captions, captionsSince), [captions, captionsSince]);
+  if (!lines.length || !height) return null;
+  // Even single-word turns need at least one line of the available height.
+  const visible = lines.slice(-Math.ceil(height / (fontSize * 1.4)));
   return (
-    <div
-      ref={ref}
-      className="sbh-cc"
-      style={{ fontSize: size === 'Small' ? 14 : size === 'Large' ? 20 : 16, ...slot }}
-      role="region"
-      aria-label="Captions"
-    >
-      {lines.map((line) => (
-        <CaptionLineView key={line.key} line={line} />
-      ))}
+    <div className="sbh-cc" style={{ fontSize, width, height }} role="region" aria-label="Captions">
+      <div className="sbh-cc-lines">
+        {visible.map((line) => (
+          <CaptionLineView key={line.key} line={line} />
+        ))}
+      </div>
     </div>
   );
 }

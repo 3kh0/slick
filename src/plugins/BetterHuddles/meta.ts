@@ -98,7 +98,6 @@ export const settings = {
   gridShares: pin('Show everyone and shared screens in an equal grid'),
   speakingOutline: pin('Outline everyone who’s speaking', true),
   showTalking: pin('Show hidden speakers at the bottom left'),
-  reserveCaptions: pin('Reserve space for captions', true),
   captionSize: {
     type: 'select',
     label: 'Caption size',

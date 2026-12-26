@@ -670,7 +670,10 @@ function Layout() {
                   hint="Group people with cameras off while they talk. Their names fade after 1.5 seconds of silence."
                 />
               )}
-              <Switch option="groupPhotos" />
+              <Switch
+                option="groupPhotos"
+                hint="Group photos in pairs or fours alongside video. Audio-only calls keep an even grid."
+              />
               <Switch option="showInvitedTiles" label="Show invited people until they join" />
             </>
           )}
@@ -690,7 +693,6 @@ function CaptionSettings({ general }: { general: () => void }) {
         current={cfg.captionSize}
         choose={(value) => void setSetting('captionSize', value as HuddleSettings['captionSize'])}
       />
-      <Switch option="reserveCaptions" hint="Arrange participants around the captions." />
       <div className="sbh-settings-row">
         Captions on join · {cfg.captionsOnJoin ? 'On' : 'Off'}
         <button type="button" className="sbh-text-button" onClick={general}>

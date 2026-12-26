@@ -163,7 +163,6 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     groupPhotos,
     highlightActiveSpeaker: highlightActive,
     speakingOutline,
-    reserveCaptions,
   } = useSettings();
   const { state, entries, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
   const mirrorOwn = useMirrorOwnVideo();
@@ -183,7 +182,6 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     );
   };
   const captions = surface !== 'pip' && state.captionsOn;
-  const [captionHeight, setCaptionHeight] = React.useState(0);
 
   const stacked = sidebar.length > 0 && stageSize.width < 640;
   const ratioOf = (entry: StageEntry) =>
@@ -208,17 +206,17 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   const large = !!expanded || (chosen !== 'grid' && featured.length > 0);
   const groups = groupParticipants(main, state.raisedHands, groupPhotos);
   const { rects, slot } = captionGrid(
-    groups.map((group) => ratioOf(group[0])),
+    groups.map((group) => (group.length === 2 ? 0.5 : ratioOf(group[0]))),
     Math.max(1, mainWidth - 1),
     Math.max(1, mainHeight - 1),
     TILE_GAP,
     large || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
     large ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
-    captions && reserveCaptions,
-    captionHeight,
+    captions,
   );
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
-  const scrolls = gridHeight > mainHeight;
+  const reserved = slot ? slot.height + TILE_GAP : 0;
+  const scrolls = gridHeight > mainHeight - reserved;
   const sidebarSize = (entry: StageEntry) =>
     stacked
       ? { width: Math.floor(stripSize * ratioOf(entry)), height: stripSize }
@@ -299,37 +297,37 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     >
       {state.status === 'joining' && <Connecting />}
       {(main.length > 0 || captions) && (
-        <div
-          className={`sbh-main-grid${expanded ? ' sbh-expanded-share' : ''}${scrolls ? ' sbh-main-grid--scroll' : ''}`}
-        >
-          {captions && (
-            <Captions
-              onHeight={setCaptionHeight}
-              slot={slot ? { left: slot.x, bottom: 0, maxHeight: slot.maxHeight, width: slot.width } : { bottom: 8 }}
-            />
-          )}
-          {rects.map(({ x, y, width, height }, index) => {
-            const group = groups[index];
-            const size = Math.max(1, Math.floor((Math.min(width, height) - 6) / 2));
-            return (
-              <div
-                className="sbh-grid-cell"
-                key={group[0].key}
-                style={{ left: x, '--sbh-row-top': `${y}px`, width, height } as React.CSSProperties}
-              >
-                {group.length === 1 ? (
-                  renderTile(group[0], width, height)
-                ) : (
-                  <div className="sbh-photo-group">{group.map((entry) => renderTile(entry, size, size))}</div>
-                )}
-              </div>
-            );
-          })}
-          {/* Room to scroll the last row out from behind the controls. */}
-          {scrolls && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
+        <div className="sbh-stage-main">
+          {slot && <Captions width={slot.width} height={slot.height} />}
+          <div
+            className={`sbh-main-grid${scrolls ? ' sbh-main-grid--scroll' : ''}`}
+            style={slot ? { bottom: reserved } : undefined}
+          >
+            {rects.map(({ x, y, width, height }, index) => {
+              const group = groups[index];
+              const size = Math.max(1, Math.floor((height - TILE_GAP) / 2));
+              return (
+                <div
+                  className="sbh-grid-cell"
+                  key={group[0].key}
+                  style={{ left: x, '--sbh-row-top': `${y}px`, width, height } as React.CSSProperties}
+                >
+                  {group.length === 1 ? (
+                    renderTile(group[0], width, height)
+                  ) : (
+                    <div className="sbh-photo-group" style={{ gap: TILE_GAP }}>
+                      {group.map((entry) => renderTile(entry, size, size))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {/* Room to scroll the last row out from behind the controls. */}
+            {scrolls && !slot && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
+          </div>
         </div>
       )}
-      {scrolls && <div className="sbh-stage-fade" aria-hidden="true" />}
+      {scrolls && !slot && <div className="sbh-stage-fade" aria-hidden="true" />}
       {sidebar.length > 0 && (
         <aside
           className={stacked ? 'sbh-participant-strip sbh-participant-strip--horizontal' : 'sbh-participant-strip'}
