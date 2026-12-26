@@ -132,3 +132,9 @@ test('parseWhoCanPost: accepts the thunk shape and a prefs wrapper', () => {
   const wrapped = parseWhoCanPost({ prefs: { who_can_post: 'type:admin' } });
   assert.deepEqual(wrapped.pref_value?.type, ['admin']);
 });
+
+test('deltaCandidateKinds: a code block is marked on its newline', () => {
+  const ops = [{ insert: 'ping @here' }, { insert: '\n', attributes: { 'code-block': true } }];
+  assert.equal(deltaCandidateKinds({ ops }).size, 0);
+  assert.equal(deltaCandidateKinds({ ops: [{ insert: '@channel\n' }, ...ops] }).has('channel'), true);
+});

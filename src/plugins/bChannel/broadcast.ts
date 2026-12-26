@@ -1,6 +1,8 @@
 // Detect @channel / @here in composer content and turn typed mentions into
 // Block Kit broadcasts. Pure, so it can be tested without Slack.
 
+import { codeBlockRuns, type DeltaOp } from '../../shared/delta.ts';
+
 export type BroadcastKind = 'channel' | 'here';
 
 export type DeltaLike = {
@@ -59,7 +61,9 @@ export function deltaBroadcastKinds(delta: DeltaLike | undefined): Set<Broadcast
 export function deltaCandidateKinds(delta: DeltaLike | undefined): Set<BroadcastKind> {
   const kinds = deltaBroadcastKinds(delta);
   let searchable = '';
-  for (const op of delta?.ops ?? []) {
+  const ops = delta?.ops ?? [];
+  const runs = codeBlockRuns(ops as DeltaOp[]);
+  for (const [index, op] of ops.entries()) {
     if (typeof op?.insert !== 'string') continue;
     const mention = op.attributes?.slackmention;
     if (mention) {
@@ -67,7 +71,10 @@ export function deltaCandidateKinds(delta: DeltaLike | undefined): Set<Broadcast
       searchable += keyword ? op.insert : ' ';
       continue;
     }
-    searchable += op.attributes?.code === true || op.attributes?.['code-block'] ? ' ' : op.insert;
+    searchable +=
+      op.attributes?.code === true || op.attributes?.['code-block']
+        ? ' '
+        : runs[index].map((run) => (run.codeBlock ? ' ' : run.text)).join('');
   }
   return textBroadcastKinds(searchable, kinds);
 }
