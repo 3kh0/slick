@@ -168,6 +168,39 @@ export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string
   return entries.toSorted((a, b) => rank(a) - rank(b));
 }
 
+export function tileIdentity(entry: StageEntry) {
+  return entry.attendeeId && !(entry.kind === 'video' && entry.tile.isContent)
+    ? 'person-' + entry.attendeeId
+    : entry.key;
+}
+
+// Keep existing occupants in compatible slots when a camera changes.
+export function keepTileSlots(entries: StageEntry[], previous: string[], hands: ReadonlySet<string>, compact: boolean) {
+  if (!previous.length) return entries;
+  const result = entries.slice();
+  const rank = (entry: StageEntry) =>
+    isFeatured(entry) || entry.kind === 'invited' || hands.has(entry.attendeeId ?? '')
+      ? null
+      : compact
+        ? entry.kind
+        : 'person';
+  for (const kind of compact ? ['video', 'photo'] : ['person']) {
+    const slots = entries.flatMap((entry, i) => (rank(entry) === kind ? [i] : []));
+    const waiting = new Map(slots.map((i) => [tileIdentity(entries[i]), entries[i]]));
+    const holes: number[] = [];
+    for (const i of slots) {
+      const occupant = waiting.get(previous[i]);
+      if (occupant) {
+        result[i] = occupant;
+        waiting.delete(previous[i]);
+      } else holes.push(i);
+    }
+    let next = 0;
+    for (const entry of waiting.values()) result[holes[next++]] = entry;
+  }
+  return result;
+}
+
 export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<string>, compact: boolean) {
   if (!compact || !entries.some((entry) => entry.kind === 'video')) return entries.map((entry) => [entry]);
   const groups: StageEntry[][] = [];
@@ -176,9 +209,9 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
   while (start < entries.length) {
     let end = start;
     while (end < entries.length && small(entries[end])) end++;
-    if (end === start || (end - start) % 2) groups.push([entries[start++]]);
+    if (end === start) groups.push([entries[start++]]);
     while (start < end) {
-      const next = Math.min(start + 4, end);
+      const next = end - start === 5 ? start + 2 : Math.min(start + 4, end);
       groups.push(entries.slice(start, next));
       start = next;
     }
@@ -242,6 +275,7 @@ export function captionGrid(
   minHeight: number,
   maxHeight: number,
   captions: boolean,
+  overlay = false,
 ) {
   const pair = ratios.length === 2 && ratios.includes(1) && width >= height;
   const maxTileHeight = pair
@@ -249,7 +283,7 @@ export function captionGrid(
     : maxHeight;
   const fit = (available: number) => {
     // Let captions take up to a fifth of a tile before making the grid scroll.
-    const minimum = captions ? Math.floor(minHeight * 0.8) : minHeight;
+    const minimum = captions && !overlay ? Math.floor(minHeight * 0.8) : minHeight;
     return fitGrid(ratios, width, available, gap, { minTileHeight: Math.min(minimum, available), maxTileHeight });
   };
   const full = fit(height);
@@ -257,6 +291,7 @@ export function captionGrid(
   // Leave room for a full large caption line and the panel padding.
   const band = Math.min(height, 152, Math.max(44, Math.floor(height * 0.3)));
   const slot = { x: 0, y: height - band, width: Math.min(485, width), height: band };
+  if (overlay) return { rects: full, slot };
   const limit = Math.max(1, slot.y - gap);
   const last = full.at(-1);
   if (!last) return { rects: full, slot };

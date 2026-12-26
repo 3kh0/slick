@@ -300,7 +300,7 @@ function FullWindow() {
   const windowRef = React.useRef<HTMLElement>(null);
   const headerRef = React.useRef<HTMLElement>(null);
   const footerRef = React.useRef<HTMLElement>(null);
-  const { autoHideControls } = useSettings();
+  const { autoHideControls, overlayCaptions } = useSettings();
   const overlayControls = autoHideControls && state.status === 'connected';
   const headerHeight = useBarHeight(headerRef, view, overlayControls);
   const footerHeight = useBarHeight(footerRef, view, state.status !== 'failed');
@@ -329,12 +329,17 @@ function FullWindow() {
     <section
       ref={windowRef}
       className={classes.join(' ')}
+      data-strip={(stage.featured.length > 0 && stage.chosen !== 'grid') || undefined}
       style={
         {
           ...bounds,
           '--sbh-sidebar-width': `${sidebarLayout.width}px`,
           '--sbh-header-height': `${headerHeight}px`,
-          '--sbh-footer-height': `${overlayControls && !state.captionsOn ? 0 : footerHeight}px`,
+          '--sbh-footer-height': `${overlayControls && (!state.captionsOn || overlayCaptions) ? 0 : footerHeight}px`,
+          '--sbh-caption-bottom':
+            overlayControls && overlayCaptions
+              ? Math.min(footerHeight, (bounds?.height ?? viewHeight) / 3) + 'px'
+              : '0px',
           '--sbh-reaction-offset': `${footerHeight}px`,
         } as React.CSSProperties
       }
@@ -353,7 +358,7 @@ function FullWindow() {
         {state.status === 'failed' ? (
           <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
         ) : (
-          <Stage view={stage} />
+          <Stage view={stage} onToggleFullscreen={toggleFullscreen} />
         )}
       </div>
       {state.status !== 'failed' && (

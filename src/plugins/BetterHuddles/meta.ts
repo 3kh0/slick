@@ -110,6 +110,8 @@ export const settings = {
   gridShares: pin('Show everyone and shared screens in an equal grid'),
   speakingOutline: pin('Outline everyone who’s speaking', true),
   showTalking: pin('Show hidden speakers at the bottom left'),
+  overlayCaptions: pin('Overlay captions on the huddle'),
+  captionWidth: { type: 'number', label: 'Caption width', hidden: true, default: 485, min: 220 },
   captionSize: {
     type: 'select',
     label: 'Caption size',
@@ -167,11 +169,13 @@ export const settings = {
   participantSide: {
     hidden: true,
     type: 'select',
-    label: 'Participants beside screen shares',
+    label: 'Participant strip',
     default: 'right',
     options: [
-      { value: 'left', label: 'Left' },
       { value: 'right', label: 'Right' },
+      { value: 'left', label: 'Left' },
+      { value: 'bottom', label: 'Bottom' },
+      { value: 'hidden', label: 'Hide' },
     ],
   },
   hideNonVideo: {
@@ -223,7 +227,9 @@ export const settings = {
 export type HuddleSettings = {
   [K in keyof typeof settings]: (typeof settings)[K] extends { type: 'boolean' }
     ? boolean
-    : (typeof settings)[K] extends { options: readonly { value: infer T }[] }
-      ? T
-      : string;
+    : (typeof settings)[K] extends { type: 'number' }
+      ? number
+      : (typeof settings)[K] extends { options: readonly { value: infer T }[] }
+        ? T
+        : string;
 };

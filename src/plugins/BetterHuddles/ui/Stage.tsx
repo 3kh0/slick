@@ -2,6 +2,8 @@ import {
   buildStageEntries,
   prioritizeHands,
   groupParticipants,
+  tileIdentity,
+  keepTileSlots,
   hiddenAttendees,
   DEFAULT_VIDEO_ASPECT_RATIO,
   captionGrid,
@@ -22,6 +24,7 @@ import { ParticipantStrip, useStripSize } from './ParticipantStrip.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
 import { StageTile, SpeakingBars } from './StageTile.tsx';
+import { useTileMotion } from './useTileMotion.ts';
 import { useHeld } from './useHeld.ts';
 import { useElementSize } from './useElementSize.ts';
 
@@ -106,16 +109,21 @@ function Connecting() {
   );
 }
 
+function orderedKeys(entries: StageEntry[]) {
+  return entries.map((entry) => entry.key);
+}
+
 interface TileRenderer {
   (entry: StageEntry, width: number, height: number): React.ReactNode;
 }
 
 export function useStageView() {
   const { call, useSettings, useInvitees } = useHuddleUi();
-  const { hideNonVideo, showInvitedTiles, gridShares, firstShare } = useSettings();
+  const { hideNonVideo, showInvitedTiles, gridShares, firstShare, groupPhotos } = useSettings();
   const invitees = useInvitees();
   const state = useCallState();
   const [selection, select] = React.useState('');
+  const [stripRevealed, revealStrip] = React.useState(false);
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
   const hidePhotos = hideNonVideo && state.tiles.length > 0;
   const entries =
@@ -134,7 +142,17 @@ export function useStageView() {
     firstShare,
     state.pinnedAttendees.size > 0,
   );
-  const sections = stageSections(prioritizeHands(entries, state.raisedHands), chosen);
+  const slots = React.useRef<string[]>([]);
+  const ordered = keepTileSlots(
+    prioritizeHands(entries, state.raisedHands),
+    slots.current,
+    state.raisedHands,
+    groupPhotos,
+  );
+  React.useLayoutEffect(() => {
+    slots.current = ordered.map(tileIdentity);
+  }, [ordered]);
+  const sections = stageSections(ordered, chosen);
   const { expanded, featured } = sections;
   React.useEffect(() => {
     if (!expanded && (!featured.length || (chosen !== 'grid' && chosen !== 'shares'))) select('');
@@ -144,7 +162,7 @@ export function useStageView() {
     if (!state.pinnedAttendees.has(id) || (expanded?.attendeeId === id && expanded.pinned)) select('');
     call.togglePin(id);
   };
-  return { ...sections, state, entries, hidePhotos, chosen, select, togglePin };
+  return { ...sections, state, entries, hidePhotos, chosen, select, togglePin, stripRevealed, revealStrip };
 }
 
 export function PipStage() {
@@ -157,16 +175,23 @@ export function PipStage() {
   );
 }
 
-export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
+export function Stage({
+  view,
+  onToggleFullscreen,
+}: {
+  view: ReturnType<typeof useStageView>;
+  onToggleFullscreen?: () => void;
+}) {
   const { call, surface, useSettings, canMute } = useHuddleUi();
   const {
     participantSide,
+    overlayCaptions,
     compactNoVideo: compact,
     groupPhotos,
     highlightActiveSpeaker: highlightActive,
     speakingOutline,
   } = useSettings();
-  const { state, entries, chosen, select, main, sidebar, expanded, featured, togglePin } = view;
+  const { state, entries, chosen, select, main, sidebar: others, expanded, featured, togglePin } = view;
   const loneShare = featured.length === 1 && !featured[0].pinned ? featured[0] : undefined;
   const showingLoneShare = !!loneShare && chosen === 'shares';
   const mirrorOwn = useMirrorOwnVideo();
@@ -187,10 +212,20 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   };
   const captions = surface !== 'pip' && state.captionsOn;
 
-  const stacked = sidebar.length > 0 && stageSize.width < 640 && stageSize.height >= stageSize.width / 2;
+  const stacked = participantSide === 'bottom';
+  const cramped =
+    others.length > 0 &&
+    participantSide !== 'hidden' &&
+    surface !== 'pip' &&
+    (stacked ? stageSize.height < 320 : stageSize.width < 460 || stageSize.height < 160);
+  React.useEffect(() => {
+    if (!cramped) view.revealStrip(false);
+  }, [cramped, view.stripRevealed]);
+  const collapsed = cramped && !view.stripRevealed;
+  const sidebar = participantSide === 'hidden' || collapsed ? [] : others;
   const ratioOf = (entry: StageEntry) =>
     entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
-  const side = stacked ? 'stacked' : participantSide;
+  const side = stacked && sidebar.length ? 'stacked' : participantSide === 'left' ? 'left' : 'right';
   const automatic = stripTileSize(
     sidebar.map((entry) => (stacked ? ratioOf(entry) : 1 / ratioOf(entry))),
     stacked ? stageSize.width : stageSize.height,
@@ -204,11 +239,15 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     ),
     TILE_GAP,
   );
-  const { size: stripSize, handle } = useStripSize(side, stacked ? stageSize.height : stageSize.width, automatic);
-  const stripHeight = stacked ? stripSize + 12 : 0;
+  const {
+    size: stripSize,
+    handle,
+    manualSize,
+  } = useStripSize(side, stacked ? stageSize.height : stageSize.width, automatic);
+  const stripHeight = stacked && sidebar.length ? stripSize + 12 : 0;
   const sidebarWidth = sidebar.length ? stripSize + 12 : 0;
   const mainWidth = Math.max(0, stageSize.width - (sidebar.length && !stacked ? sidebarWidth + TILE_GAP : 0));
-  const mainHeight = Math.max(0, stageSize.height - (stacked ? stripHeight + TILE_GAP : 0));
+  const mainHeight = Math.max(0, stageSize.height - (stacked && sidebar.length ? stripHeight + TILE_GAP : 0));
   const large = !!expanded || (chosen !== 'grid' && featured.length > 0);
   const groups = groupParticipants(main, state.raisedHands, groupPhotos);
   const { rects, slot } = captionGrid(
@@ -219,9 +258,15 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
     large || surface === 'pip' ? 0 : MIN_PARTICIPANT_TILE_HEIGHT,
     large ? Infinity : MAX_PARTICIPANT_TILE_HEIGHT,
     captions,
+    overlayCaptions,
+  );
+  useTileMotion(
+    stageRef,
+    JSON.stringify([orderedKeys(main), orderedKeys(sidebar), side, rects]),
+    [stageSize.width, stageSize.height, manualSize].join('/'),
   );
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
-  const reserved = slot ? slot.height + TILE_GAP : 0;
+  const reserved = slot && !overlayCaptions ? slot.height + TILE_GAP : 0;
   const scrolls = gridHeight > mainHeight - reserved;
   const sidebarSize = (entry: StageEntry) =>
     stacked
@@ -260,7 +305,7 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   const canMuteOthers = canMute(state.localUserId);
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
-      key={entry.key}
+      key={tileIdentity(entry)}
       entry={entry}
       width={width}
       height={height}
@@ -275,6 +320,13 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       expanded={entry.key === expanded?.key || (showingLoneShare && entry === loneShare)}
       canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
       videoRatio={ratioOf(entry)}
+      onShareFullscreen={
+        onToggleFullscreen &&
+        (() => {
+          if (!stageRef.current?.ownerDocument.fullscreenElement) select(entry === loneShare ? 'shares' : entry.key);
+          onToggleFullscreen();
+        })
+      }
       onToggleExpanded={() => {
         if (entry === loneShare) return select(showingLoneShare ? 'grid' : 'shares');
         if (chosen === entry.key) return restore();
@@ -296,7 +348,11 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       tabIndex={-1}
       style={{ gap: TILE_GAP }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && (expanded || showingLoneShare)) {
+        if (
+          event.key === 'Escape' &&
+          !event.currentTarget.ownerDocument.fullscreenElement &&
+          (expanded || showingLoneShare)
+        ) {
           event.stopPropagation();
           if (showingLoneShare) select('grid');
           else restore();
@@ -306,10 +362,10 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
       {state.status === 'joining' && <Connecting />}
       {(main.length > 0 || captions) && (
         <div className="sbh-stage-main">
-          {slot && <Captions width={slot.width} height={slot.height} />}
+          {slot && <Captions width={Math.max(1, mainWidth - 1)} height={slot.height} />}
           <div
             className={`sbh-main-grid${scrolls ? ' sbh-main-grid--scroll' : ''}`}
-            style={slot ? { bottom: reserved } : undefined}
+            style={reserved ? { bottom: reserved } : undefined}
           >
             {rects.map(({ x, y, width, height }, index) => {
               const group = groups[index];
@@ -317,13 +373,22 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
               return (
                 <div
                   className="sbh-grid-cell"
-                  key={group[0].key}
+                  key={tileIdentity(group[0])}
                   style={{ left: x, '--sbh-row-top': `${y}px`, width, height } as React.CSSProperties}
                 >
                   {group.length === 1 ? (
                     renderTile(group[0], width, height)
                   ) : (
-                    <div className="sbh-photo-group" style={{ gap: TILE_GAP }}>
+                    <div
+                      className="sbh-photo-group"
+                      style={{
+                        gap: TILE_GAP,
+                        justifyContent:
+                          group.length === 3 && rects.some((r, i) => r.y === y && groups[i].length === 1)
+                            ? 'flex-start'
+                            : 'center',
+                      }}
+                    >
                       {group.map((entry) => renderTile(entry, size, size))}
                     </div>
                   )}
@@ -331,11 +396,22 @@ export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
               );
             })}
             {/* Room to scroll the last row out from behind the controls. */}
-            {scrolls && !slot && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
+            {scrolls && !reserved && <div className="sbh-grid-end" style={{ top: gridHeight }} />}
           </div>
         </div>
       )}
-      {scrolls && !slot && <div className="sbh-stage-fade" aria-hidden="true" />}
+      {scrolls && !reserved && <div className="sbh-stage-fade" aria-hidden="true" />}
+      {collapsed && (
+        <button
+          type="button"
+          className="sbh-restore-strip sbh-header-button"
+          title="Show participant strip"
+          aria-label="Show participant strip"
+          onClick={() => view.revealStrip(true)}
+        >
+          <Icon name="participant-strip" size={18} />
+        </button>
+      )}
       {sidebar.length > 0 && (
         <ParticipantStrip stacked={stacked} size={stacked ? stripHeight : sidebarWidth} handle={handle}>
           {sidebar.map((entry) => {

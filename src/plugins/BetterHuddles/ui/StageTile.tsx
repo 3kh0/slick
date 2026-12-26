@@ -5,7 +5,7 @@
 import { useHeld } from './useHeld.ts';
 import { SharePen } from './SharePen.tsx';
 import { useTileVideo } from './useTileVideo.ts';
-import { nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
+import { tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
 import { stickers, type Sticker } from '../media/stickers.ts';
@@ -88,16 +88,18 @@ function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite
   return (
     <span className="sbh-pill" title={pronouns ? `${name} ${pronouns}` : name}>
       {indicator}
-      <strong>
-        {userId ? (
-          <ProfileLink userId={userId} label={`${name}’s profile`}>
-            {title}
-          </ProfileLink>
-        ) : (
-          title
-        )}
-      </strong>
-      {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
+      <span className="sbh-pill-label">
+        <strong>
+          {userId ? (
+            <ProfileLink userId={userId} label={`${name}’s profile`}>
+              {title}
+            </ProfileLink>
+          ) : (
+            title
+          )}
+        </strong>
+        {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
+      </span>
       {invite && <span className="sbh-pill-invite">{invite}</span>}
     </span>
   );
@@ -171,6 +173,7 @@ export interface StageTileProps {
   videoRatio: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
+  onShareFullscreen?: () => void;
 }
 
 export function StageTile({
@@ -191,17 +194,26 @@ export function StageTile({
   videoRatio,
   expanded = false,
   onToggleExpanded,
+  onShareFullscreen,
 }: StageTileProps) {
-  const { useMember } = useHuddleUi();
+  const { useMember, document: uiDocument } = useHuddleUi();
   const member = useMember(entry.userId ?? '');
   const label = nameWithPronouns(entry.userId ? memberDisplayName(member) : 'Someone', memberPronouns(member));
   const photoUrl = memberPhotoUrl(member);
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
+  const timer = React.useRef<number>(undefined);
+  const view = uiDocument.defaultView!;
+  React.useEffect(() => () => view.clearTimeout(timer.current), [view, entry.key, expanded]);
+  const expandTitle = expanded
+    ? 'Return to previous view (Escape)'
+    : isScreenShare
+      ? 'Expand screen share'
+      : 'Expand camera';
   const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
 
   const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
-  const hasFloor = activeSpeaker && !isScreenShare;
+  const hasFloor = activeSpeaker && talking;
   const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
 
   let media: React.ReactNode;
@@ -238,6 +250,7 @@ export function StageTile({
 
   return (
     <figure
+      data-stage-key={tileIdentity(entry)}
       className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
       style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
     >
@@ -259,9 +272,21 @@ export function StageTile({
             expanded ? 'Return to previous view' : `Expand ${label.name}'s ${isScreenShare ? 'screen' : 'camera'}`
           }
           aria-pressed={expanded}
-          onClick={onToggleExpanded}
+          onClick={(event) => {
+            view.clearTimeout(timer.current);
+            if (!isScreenShare || !onShareFullscreen || !event.detail) return onToggleExpanded();
+            if (event.detail === 1) timer.current = view.setTimeout(onToggleExpanded, 280);
+          }}
+          onDoubleClick={
+            isScreenShare && onShareFullscreen
+              ? () => {
+                  view.clearTimeout(timer.current);
+                  onShareFullscreen();
+                }
+              : undefined
+          }
           title={
-            expanded ? 'Return to previous view (Escape)' : isScreenShare ? 'Expand screen share' : 'Expand camera'
+            isScreenShare && onShareFullscreen ? expandTitle + ' · Double-click to toggle full screen' : expandTitle
           }
         >
           <span>

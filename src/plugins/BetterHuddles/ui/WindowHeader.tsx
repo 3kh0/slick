@@ -1,3 +1,4 @@
+import { settings } from '../meta.ts';
 import type { CallState } from '../huddleCall.ts';
 import type { StageEntry } from '../media/stageLayout.ts';
 import { memberDisplayName } from './callText.ts';
@@ -6,7 +7,7 @@ import { ElapsedTime } from './ElapsedTime.tsx';
 import { focusChoices } from './featured.ts';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { Menu, usePopover } from './Menu.tsx';
+import { Menu, MenuHeading, MenuItem, usePopover } from './Menu.tsx';
 import { SignalIndicator } from './SignalIndicator.tsx';
 import type { useStageView } from './Stage.tsx';
 import { useControlTip } from './useControlTip.ts';
@@ -19,9 +20,10 @@ interface HeaderButtonProps {
   icon: IconName;
   onClick: () => void;
   pressed?: boolean;
+  menuOpen?: boolean;
 }
 
-function HeaderButton({ label, icon, onClick, pressed }: HeaderButtonProps) {
+function HeaderButton({ label, icon, onClick, pressed, menuOpen }: HeaderButtonProps) {
   return (
     <button
       type="button"
@@ -30,6 +32,8 @@ function HeaderButton({ label, icon, onClick, pressed }: HeaderButtonProps) {
       aria-label={label}
       {...useControlTip(label)}
       aria-pressed={pressed}
+      aria-haspopup={menuOpen === undefined ? undefined : 'menu'}
+      aria-expanded={menuOpen}
     >
       <Icon name={icon} size={18} />
     </button>
@@ -52,14 +56,30 @@ function WindowButtons({ fullscreen, onToggleFullscreen }: { fullscreen: boolean
   );
 }
 
-function FocusButton({ entry, view, close }: { entry: StageEntry; view: StageView; close?: () => void }) {
+interface StripMenu {
+  open: boolean;
+  toggle: () => void;
+}
+
+function FocusButton({
+  entry,
+  view,
+  close,
+  menu,
+}: {
+  entry: StageEntry;
+  view: StageView;
+  close?: () => void;
+  menu: StripMenu;
+}) {
   const name = memberDisplayName(useHuddleUi().useMember(entry.userId ?? ''));
   const label = entry.pinned ? 'Focus on ' + name : 'Show screen shared by ' + name;
   const pressed = view.chosen === entry.key;
-  const tip = useControlTip(pressed ? 'Return to the participant strip' : label);
+  const tip = useControlTip(pressed ? 'Participant strip position' : label);
   const select = () => {
     close?.();
-    view.select(pressed ? 'shares' : entry.key);
+    if (pressed) menu.toggle();
+    else view.select(entry.key);
   };
   const avatar = (
     <span className="sbh-focus-avatar">
@@ -77,6 +97,7 @@ function FocusButton({ entry, view, close }: { entry: StageEntry; view: StageVie
         role="menuitemcheckbox"
         tabIndex={-1}
         aria-checked={pressed}
+        aria-haspopup={pressed ? 'menu' : undefined}
         aria-label={label}
         onClick={select}
       >
@@ -92,6 +113,8 @@ function FocusButton({ entry, view, close }: { entry: StageEntry; view: StageVie
       className="sbh-header-button sbh-focus-button"
       aria-label={label}
       {...tip}
+      aria-haspopup={pressed ? 'menu' : undefined}
+      aria-expanded={pressed ? menu.open : undefined}
       aria-pressed={pressed}
       onClick={select}
     >
@@ -100,7 +123,7 @@ function FocusButton({ entry, view, close }: { entry: StageEntry; view: StageVie
   );
 }
 
-function MoreChoices({ entries, view }: { entries: StageEntry[]; view: StageView }) {
+function MoreChoices({ entries, view, menu }: { entries: StageEntry[]; view: StageView; menu: StripMenu }) {
   const { open, setOpen, ref } = usePopover();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -124,7 +147,10 @@ function MoreChoices({ entries, view }: { entries: StageEntry[]; view: StageView
         aria-expanded={open}
         data-selected={entries.some((entry) => entry.key === view.chosen) || undefined}
         {...useControlTip(label)}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (menu.open) menu.toggle();
+          setOpen(!open);
+        }}
       >
         +{entries.length}
         <Icon name="chevron-down" size={12} />
@@ -132,7 +158,7 @@ function MoreChoices({ entries, view }: { entries: StageEntry[]; view: StageView
       {open && (
         <Menu label={label} onClose={close} className="sbh-focus-menu">
           {entries.map((entry) => (
-            <FocusButton key={entry.key} entry={entry} view={view} close={close} />
+            <FocusButton key={entry.key} entry={entry} view={view} menu={menu} close={close} />
           ))}
         </Menu>
       )}
@@ -144,6 +170,15 @@ const FOCUS_SLOT = 40;
 
 function StageSwitcher({ view }: { view: StageView }) {
   const { featured, select, chosen } = view;
+  const { useSettings, setSetting } = useHuddleUi();
+  const { participantSide } = useSettings();
+  const { open, setOpen, ref } = usePopover();
+  const close = () => {
+    setOpen(false);
+    ref.current?.querySelector<HTMLElement>('[aria-pressed=true], [data-selected]')?.focus();
+  };
+  const menu = { open, toggle: () => setOpen(!open) };
+  React.useEffect(() => setOpen(false), [chosen]);
   const list = React.useRef<HTMLDivElement>(null);
   const { width } = useElementSize(list);
   const choices = featured.length === 1 && !featured[0].pinned ? [] : featured;
@@ -154,7 +189,15 @@ function StageSwitcher({ view }: { view: StageView }) {
       ? 'pins and screens'
       : 'screens';
   return (
-    <div className="sbh-share-switch" role="group" aria-label="Huddle layout">
+    <div
+      ref={ref}
+      className="sbh-share-switch"
+      role="group"
+      aria-label="Huddle layout"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <HeaderButton
         label="Show everyone in a grid"
         icon="grid-2x2"
@@ -162,10 +205,11 @@ function StageSwitcher({ view }: { view: StageView }) {
         onClick={() => select('grid')}
       />
       <HeaderButton
-        label={`Show ${subject} with a participant strip`}
+        label={chosen === 'shares' ? 'Participant strip position' : `Show ${subject} with a participant strip`}
+        menuOpen={chosen === 'shares' ? open : undefined}
         icon="participant-strip"
         pressed={chosen === 'shares'}
-        onClick={() => select('shares')}
+        onClick={chosen === 'shares' ? menu.toggle : () => select('shares')}
       />
 
       <div
@@ -174,10 +218,28 @@ function StageSwitcher({ view }: { view: StageView }) {
         style={{ width: choices.length * FOCUS_SLOT, display: choices.length ? undefined : 'none' }}
       >
         {visible.map((entry) => (
-          <FocusButton key={entry.key} entry={entry} view={view} />
+          <FocusButton key={entry.key} entry={entry} view={view} menu={menu} />
         ))}
-        {!!more.length && <MoreChoices entries={more} view={view} />}
+        {!!more.length && <MoreChoices entries={more} view={view} menu={menu} />}
       </div>
+      {open && (
+        <Menu label="Participant strip position" onClose={close} className="sbh-focus-menu">
+          <MenuHeading>Participant strip</MenuHeading>
+          {settings.participantSide.options.map(({ value, label }) => (
+            <MenuItem
+              key={value}
+              role="menuitemradio"
+              label={label}
+              checked={participantSide === value}
+              onSelect={() => {
+                close();
+                view.revealStrip(value !== 'hidden');
+                void setSetting('participantSide', value);
+              }}
+            />
+          ))}
+        </Menu>
+      )}
     </div>
   );
 }
@@ -213,7 +275,7 @@ export function WindowHeader({ headerRef, view, editTopic, fullscreen, onToggleF
             {topic}
           </button>
         )}
-        <span className="sbh-meta">
+        <span className="sbh-meta" data-time={(state.status === 'connected' && !state.reconnecting) || undefined}>
           <CallStatus state={state} />
         </span>
         {state.status === 'connected' && <SignalIndicator />}

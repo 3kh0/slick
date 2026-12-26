@@ -42,7 +42,7 @@ export function useStripSize(side: Side, available: number, automatic: number) {
       event.stopPropagation();
     },
   };
-  return { size, handle };
+  return { size, handle, manualSize: sizes[axis] };
 }
 
 export function ParticipantStrip({

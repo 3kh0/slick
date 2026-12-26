@@ -460,10 +460,15 @@ function ParticipantSide() {
       <select
         className="sbh-select"
         value={useSettings().participantSide}
-        onChange={(event) => void setSetting('participantSide', event.target.value === 'left' ? 'left' : 'right')}
+        onChange={(event) =>
+          void setSetting('participantSide', event.target.value as HuddleSettings['participantSide'])
+        }
       >
-        <option value="left">Left</option>
-        <option value="right">Right</option>
+        {settings.participantSide.options.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
       </select>
     </label>
   );
@@ -612,7 +617,8 @@ function Layout() {
           <div
             aria-hidden="true"
             className="sbh-layout-sample"
-            style={{ flexDirection: strip && cfg.participantSide === 'left' ? 'row-reverse' : 'row' }}
+            data-bottom={(strip && cfg.participantSide === 'bottom') || undefined}
+            style={{ flexDirection: strip && cfg.participantSide === 'left' ? 'row-reverse' : undefined }}
           >
             {sharing && (
               <strong>
@@ -620,11 +626,16 @@ function Layout() {
               </strong>
             )}
             {strip ? (
-              <div className="sbh-sample-strip" style={{ width: cfg.compactNoVideo ? 36 : 68 }}>
-                <i />
-                <i />
-                <i />
-              </div>
+              cfg.participantSide !== 'hidden' && (
+                <div
+                  className="sbh-sample-strip"
+                  style={{ width: cfg.participantSide === 'bottom' ? undefined : cfg.compactNoVideo ? 36 : 68 }}
+                >
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              )
             ) : (
               <>
                 <span
@@ -679,7 +690,7 @@ function Layout() {
               )}
               <Switch
                 option="groupPhotos"
-                hint="Stack pairs or groups of four beside video. Turn off for equal-height tiles."
+                hint="Group two to four photos beside video. Turn off for equal-height tiles."
               />
               <Switch option="showInvitedTiles" label="Show invited people until they join" />
             </>
@@ -699,6 +710,10 @@ function CaptionSettings({ general }: { general: () => void }) {
         items={['Small', 'Medium', 'Large']}
         current={cfg.captionSize}
         choose={(value) => void setSetting('captionSize', value as HuddleSettings['captionSize'])}
+      />
+      <Switch
+        option="overlayCaptions"
+        hint="Keep tiles full size and show captions over the bottom left. Drag the right edge of the captions to resize."
       />
       <div className="sbh-settings-row">
         Captions on join · {cfg.captionsOnJoin ? 'On' : 'Off'}

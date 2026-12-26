@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   fitGrid,
   groupParticipants,
+  keepTileSlots,
+  tileIdentity,
   prioritizeHands,
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
@@ -227,7 +229,7 @@ it('keeps people with a hand up ahead of cameras and out of compact photo groups
   const groups = groupParticipants(ranked, hands, true);
   assert.deepEqual(
     groups.map((g) => g.length),
-    [1, 1, 1, 1, 4],
+    [1, 1, 1, 2, 3],
   );
   assert.deepEqual(groups.flat(), ranked);
   assert.equal(groupParticipants(entries, hands, false).length, entries.length);
@@ -267,6 +269,19 @@ it('fits two rows above captions when only a few pixels would scroll', () => {
   }
 });
 
+it('preserves the entire grid with overlay captions at every size', () => {
+  for (const [width, height] of [
+    [360, 180],
+    [630, 319],
+    [1280, 720],
+  ]) {
+    const ratios = [16 / 9, 1, 1, 1];
+    const overlay = captionGrid(ratios, width, height, 12, 160, 480, true, true);
+    assert.deepEqual(overlay.rects, captionGrid(ratios, width, height, 12, 160, 480, false).rects);
+    assert.ok(overlay.slot && overlay.slot.y + overlay.slot.height === height);
+  }
+});
+
 it('reserves a bottom band even before speech and keeps a landscape camera beside a photo', () => {
   const ratios = [16 / 9, 1];
   const { slot, rects } = captionGrid(ratios, 960, 700, 12, 160, 480, true);
@@ -280,7 +295,7 @@ it('reserves a bottom band even before speech and keeps a landscape camera besid
   assert.deepEqual(off.rects, rects);
 });
 
-it('leaves six audio participants in two rows of three and compacts only complete pairs beside video', () => {
+it('leaves six audio participants in two rows of three and keeps odd groups compact beside video', () => {
   const people = ['A', 'B', 'C', 'D', 'E', 'F'].map(photo);
   const groups = groupParticipants(people, new Set(), true);
   assert.deepEqual(
@@ -304,12 +319,12 @@ it('leaves six audio participants in two rows of three and compacts only complet
   );
   assert.deepEqual(
     groupParticipants(mixed.slice(0, -1), new Set(), true).map((g) => g.length),
-    [1, 1, 4],
+    [1, 2, 3],
   );
   assert.deepEqual(groupParticipants(mixed, new Set(), false).flat(), mixed);
 });
 
-it('groups camera-off tiles in fours and vertical pairs without demoting pins or raised hands', () => {
+it('groups camera-off tiles without oversized remainders or demoting pins or raised hands', () => {
   const pinned = { ...photo('pinned'), pinned: true };
   const hand = photo('hand');
   const hands = new Set(['hand']);
@@ -324,9 +339,9 @@ it('groups camera-off tiles in fours and vertical pairs without demoting pins or
       featured.map((entry) => [entry]),
     );
     const sizes = groups.slice(featured.length).map((group) => group.length);
-    assert.equal(sizes.filter((n) => n === 4).length, Math.floor(count / 4));
-    assert.equal(sizes.filter((n) => n === 2).length, Math.floor((count % 4) / 2));
-    assert.equal(sizes.filter((n) => n === 1).length, count % 2);
+    assert.equal(sizes.length, Math.ceil(count / 4));
+    assert.ok(sizes.every((size) => size <= 4 && (count === 1 || size >= 2)));
+    assert.equal(sizes.filter((size) => size === 3).length, count > 1 ? count % 2 : 0);
     assert.deepEqual(
       groupParticipants(entries, hands, false),
       entries.map((entry) => [entry]),
@@ -336,6 +351,18 @@ it('groups camera-off tiles in fours and vertical pairs without demoting pins or
       photos.map((entry) => [entry]),
     );
   }
+});
+
+it('fills a camera vacancy without reordering unrelated attendees or confusing their share', () => {
+  const start = [video(1, 'X', true), video(2, 'A'), video(3, 'B'), photo('C'), photo('D')];
+  const after = [start[0], start[2], photo('A'), start[3], start[4]];
+  const previous = start.map(tileIdentity);
+  assert.deepEqual(keepTileSlots(after, previous, new Set(), false).map(tileIdentity), previous);
+  assert.deepEqual(
+    keepTileSlots(after, previous, new Set(), true).map((t) => t.userId),
+    ['X', 'B', 'A', 'C', 'D'],
+  );
+  assert.notEqual(tileIdentity(video(4, 'A', true)), tileIdentity(photo('A')));
 });
 
 it('packs portrait, wide and square videos above bottom-anchored captions', () => {
