@@ -1,3 +1,5 @@
+function clear(txt) { return txt.replaceAll("\u200b", '') }
+
 // Splits ops on "\n", applies the line format to each newline, and ends the last line
 function asLines(ops, lineAttrs = {}) {
   const out = []
@@ -5,7 +7,7 @@ function asLines(ops, lineAttrs = {}) {
 
   for (const op of ops) {
     if (typeof op.insert !== "string") { out.push(op); continue }
-    op.insert.replaceAll("\u200b", '').split("\n").forEach((text, i) => {
+    clear(op.insert).split("\n").forEach((text, i) => {
       if (i) newline(op.attributes)
       if (text) out.push({ insert: text, attributes: op.attributes })
     })
@@ -21,9 +23,9 @@ function unparseSectionParts(mdp, elements) {
 
   return elements.flatMap((el) => {
     switch (el.type) {
-      case "mrkdwn": return mdp(el.text.replaceAll("\u200B", ""))
+      case "mrkdwn": return mdp(clear(el.text))
       case "plain_text":
-      case "text": return [{ insert: el.text.replaceAll("\u200B", ""), attributes: el.style }];
+      case "text": return [{ insert: clear(el.text), attributes: el.style }];
       case "link": return [{ insert: el.text || el.url, attributes: { ...el.style, link: el.url } }];
       case "user": return mention(el.style, el.user_id);
       case "channel": return mention(el.style, el.channel_id);
@@ -87,6 +89,19 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
           { insert: fence+'\n' },
         )
         break
+      case "image":
+        const main = clear(b.alt_text)
+        const imurl = b.image_url? clear(b.image_url) : null
+        end.push(
+          { insert: fence+'image\n' },
+          ...(main? asLines([{ insert: main+'\n' }]) : []),
+          ...(b.title? [{ insert: fence+'+title\n' },
+            ...asLines(unparseSectionParts(mdp, [b.title]))] : []),
+          ...(imurl? [{ insert: fence+'+url\n' }, ...asLines([{ insert: imurl+'\n' }])]
+            : [{ insert: fence+'+url\n' }, ...asLines([{ insert: (b.slack_file?.id ?? b.slack_file?.url ?? "")+'\n' }])]),
+          { insert: fence+'\n' },
+        )
+        break
       case "condition":
         end.push(
           { insert: fence+'client\n' },
@@ -117,7 +132,7 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
               ...asLines(unparseSectionParts(mdp, [c.title]))] : []),
             ...(c.subtitle? [ { insert: fence+"+subtitle\n" },
               ...asLines(unparseSectionParts(mdp, [c.subtitle]))] : []),
-            ...(c.hero_image? [ { insert: fence+"+image\n" }, { insert: c.hero_image.image_url+"\n" } ] : []),
+            ...(c.hero_image? [ { insert: fence+"+image\n" }, { insert: clear(c.hero_image.image_url)+"\n" } ] : []),
             ...(c.subtext? [ { insert: fence+"+subtext\n" },
               ...asLines(unparseSectionParts(mdp, [c.subtext]))] : []),
           )
@@ -136,16 +151,18 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
               ...asLines(unparseSectionParts(mdp, [btn.disabled_reason])),
             )
           } else {
-            if (btn.url) lns.push(
+            const url = clear(btn.url)
+            if (url) lns.push(
               { insert: fence+"+url\n" },
-              { insert: btn.url+"\n" },
+              { insert: url+"\n" },
             )
           }
-          if (btn.style) lns.push(
+          const style = clear(btn.style)
+          if (style) lns.push(
             { insert: fence+"+style\n" },
-            { insert: btn.style+"\n" },
+            { insert: style+"\n" },
           )
-          if (btn.visible_to_user_ids) lns.push(
+          if (btn.visible_to_user_ids && btn.visible_to_user_ids.length) lns.push(
             { insert: fence+"+whitelist\n" },
             ...asLines(mdp(btn.visible_to_user_ids.map((usr)=>`<@${usr}>`).join(' ')))
           )

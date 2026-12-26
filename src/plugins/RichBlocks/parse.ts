@@ -4,6 +4,7 @@ export const OPTS = { // Also defines order in settings
   context: { nam: "Context blocks" },
   collapse: { nam: "Collapsible blocks" },
   button: { nam: "Button blocks" },
+  image: { nam: "Image blocks" },
   card: { nam: "Card blocks" },
 
   client: { nam: "Client-specific blocks", power: true },
@@ -15,6 +16,7 @@ export const validNames = { // Also defines order in popup
   collapse: ["subtitle", "contents"],
   expand: ["subtitle", "contents"],
   button: ["url", "hover", "style", "whitelist"],
+  image: ["url", "title"],
   card: ["title", "subtitle", "image", "subtext"],
 
   client: ["desktop", "ios", "android"],
@@ -35,6 +37,9 @@ export const descriptions = {
   "button+hover": "Text on hover if url is not set",
   "button+style": "Change the style to `primary` or `danger` (when has a url)",
   "button+whitelist": "User mentions who are able to see the button. Not private!",
+  image: "An image embedded in the middle of your message",
+  "image+url": "The url (or slack file id) of the image",
+  "image+title": "The title of the image, displayed above",
   card: "Text &/or an image in a bubble layout",
   "card+title": "The title of the card",
   "card+image": "The URL of an image to display",
@@ -107,6 +112,14 @@ function parseChangeBlocks(blocks, type) {
       const uids = toPlain(blocks['whitelist']??[]).match(/(?<=@)U[A-Z0-9]+/g)
       if (uids?.length) btn['visible_to_user_ids'] = uids
       return [{ type: "actions", elements: [btn] }]
+    case "image":
+      const url = toPlain(blocks['url']??[])
+      const title = toPlain(blocks['title']??[])
+      return [{ type: "image",
+        "alt_text": toPlain(blocks['']??[]),
+        ...(url.startsWith('F')? { slack_file: { url } } : { image_url: url }),
+        ...(title? { title: { type: "plain_text", text: title } } : {}),
+      }]
     case "json":
       let data;
       try { data = JSON.parse(toPlain(blocks['']??[])) }
