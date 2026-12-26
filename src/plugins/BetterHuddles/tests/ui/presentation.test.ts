@@ -126,6 +126,38 @@ describe('createCallPresentation', () => {
     assert.equal(log.filter((line) => line === 'preview false').length, 2);
   });
 
+  it('always returns the rail tab to Slack without reopening a detached call', () => {
+    for (const start of ['slack', 'popout', 'pip'] as const) {
+      const { presentation, opened, slack } = setup();
+      presentation.show(start);
+      presentation.showInSlack();
+      presentation.showInSlack();
+      presentation.restore();
+      assert.equal(presentation.surface(), 'slack');
+      assert.equal(slack.closed, false);
+      assert.ok([...opened.pip, ...opened.popout].every((window) => window.closed));
+      presentation.dispose();
+    }
+  });
+
+  it('dismisses visible and pending sharing previews from the tab until the next blur', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const start of ['slack', 'popout', 'pip'] as const) {
+      const { presentation, opened, slack } = setup();
+      presentation.show(start);
+      presentation.setAutoPip(false, true);
+      t.mock.timers.tick(200);
+      presentation.showInSlack();
+      t.mock.timers.tick(200);
+      assert.equal(presentation.surface(), 'slack');
+      assert.ok([...opened.pip, ...opened.popout].every((window) => window.closed));
+      slack.blur();
+      t.mock.timers.tick(200);
+      assert.equal(opened.pip.at(-1)?.closed, false);
+      presentation.dispose();
+    }
+  });
+
   it('reopens a closed window, then forgets it when explicitly moved into Slack', () => {
     const { presentation, opened } = setup();
     presentation.show('popout');

@@ -133,6 +133,11 @@ export function createCallPresentation({
     dispose,
     setAutoPip,
     surface: () => surface,
+    showInSlack() {
+      show('slack');
+      // A share normally keeps a floating toolbar even with Slack in front.
+      dismissPreview();
+    },
     restore: () => show(preferred),
     restoreFull() {
       show(preview ? surface : lastFull);

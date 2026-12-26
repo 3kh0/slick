@@ -805,6 +805,13 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.recordPage();
   };
 
+  private openHuddleTab = () => {
+    if (!this.call || !isActiveCall(this.call.state.get().status)) return;
+    this.inlineLayout.set('page');
+    this.presentation?.showInSlack();
+    this.recordPage();
+  };
+
   private openFullCall = () => {
     if (!this.call || !isActiveCall(this.call.state.get().status)) return;
     const fromPip = this.callSurface.get() === 'pip' || this.autoPipVisible.get();
@@ -903,7 +910,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         'aria-label': 'Huddle',
         'data-qa': 'tab_rail_slick_huddle_button',
         className: 'p-tab_rail__button',
-        onClick: state === 'selected' ? leaveCall : openCall,
+        onClick: this.openHuddleTab,
       };
       return (
         <Original

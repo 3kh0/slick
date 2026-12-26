@@ -51,6 +51,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- BetterHuddles always returns to the full call in Slack when you click the Huddle tab.
 - BetterHuddles keeps the grid steady as captions grow and lays out audio-only calls evenly.
 - BetterHuddles lets you drag the picture-in-picture window by its details or previews without resizing it.
 - BetterHuddles no longer asks you to pick a screen twice on macOS.
