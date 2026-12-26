@@ -68,7 +68,7 @@ function unparseBlocks(mdp, fence, blocks, forceExtra=false, forceJson=false) {
   for (const b of blocks) {
     switch (forceJson? "" : b.type) {
       case "rich_text":
-        end.push(...unparseSections(mdp, b.elements))
+        end.push(...asLines(unparseSections(mdp, b.elements)))
         break
       case "context":
         end.push(
@@ -204,15 +204,15 @@ function unparseBlocks(mdp, fence, blocks, forceExtra=false, forceJson=false) {
         break
     }
   }
-  const last = end.at(-1)
-  if (last?.insert === "\n" && !Object.keys(last.attributes ?? {}).length) end.pop()
   return end
 }
 
 export function unparse(blocks, fence, mdp, forceJson=false) {
   const end = unparseBlocks(mdp, fence, blocks, false, forceJson)
   const last = end.at(-1)
-  if (last?.insert === fence + "\n") {
+  if (last?.insert === "\n" && !Object.keys(last.attributes ?? {}).length) {
+    end.pop()
+  } else if (last?.insert === fence + "\n") {
     end.push({ insert: "\n" })
   }
   return end
