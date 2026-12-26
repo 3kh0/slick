@@ -1,3 +1,5 @@
+const esc = (s = "") => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
 export function toPlain(blocks) {
   if (!Array.isArray(blocks)) return "";
 
@@ -103,7 +105,7 @@ function richTextElementToMrkDwn(el, indent = 0) {
         .join("\n");
 
     case "rich_text_preformatted":
-      return "```\n" + (el.elements || []).map(plainText).join("") + "\n```";
+      return "```\n" + esc((el.elements || []).map(plainText).join("")) + "\n```";
 
     case "rich_text_list": {
       const level = el.indent || indent;
@@ -127,9 +129,9 @@ function inlineElementsToMrkDwn(elements) {
 function inlineElementToMrkDwn(el) {
   switch (el.type) {
     case "text":
-      return applyStyle(el.text || "", el.style);
+      return applyStyle(esc(el.text), el.style);
     case "link": {
-      const label = el.text ? applyStyle(el.text, el.style) : null;
+      const label = el.text ? applyStyle(esc(el.text), el.style) : null;
       return label ? `<${el.url}|${label}>` : `<${el.url}>`;
     }
     case "user":

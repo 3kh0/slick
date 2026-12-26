@@ -15,9 +15,9 @@ export function OptionList({ store, getConfig, onToggle }: {
 
   const pop = showPopup? (<>
     <strong>Popup options</strong>
-    {(Object.keys(OPTS) as OptKey[])
-      .filter((k) => advanced || !(OPTS[k] as { power?: boolean }).power)
-      .map((k) => (
+    {Object.entries(OPTS)
+      .filter(([k, o]) => !o.ref && (advanced || !o.power))
+      .map(([k, o]) => (
         <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <input
             type="checkbox"

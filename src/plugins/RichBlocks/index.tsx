@@ -5,7 +5,7 @@ import { toMrkDwn } from './mrkdwn.ts';
 import { unparse } from './unparse.ts';
 import { OPTS, parseSendBlocks, getSuggestions } from './parse.ts';
 import { EDITOR_CSS, markFences, unmarkFences } from './editor.ts';
-import { POPUP_CSS, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
+import { POPUP_CSS, POPUP_MATCH, popupHide, popupSync, popupHandleKey, setMpl } from './popup.ts';
 
 const EDITOR = ".ql-editor";
 
@@ -55,10 +55,9 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       props.tip?.props?.format === "fence" ? React.createElement(Original, { ...props, tip: "Fence" }) : React.createElement(Original, { ...props })
     );
     this.api.patchComponent("IconButtonBase", (Original) => (props) =>
-      props["data-format"] ? React.createElement(Original, { ...props, "aria-label": "Fence" }) : React.createElement(Original, { ...props })
+      props["data-format"] === "fence" ? React.createElement(Original, { ...props, "aria-label": "Fence" }) : React.createElement(Original, { ...props })
     );
     this.api.patchComponent("TextyStickyFormattingBar", (Original) => (props) => {
-      if (!this.config.toolbar) return React.createElement(Original, props)
       const buttons = React.useMemo(() => props.buttons.toSpliced(3, 0, ["fence"]), [props.buttons]);
 
       const clickfn = ()=>this.onButtonClicked()
@@ -72,6 +71,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         },
         [props.onFormatButtonClick, props.isDisabled, props.activeFormats, clickfn]
       );
+
+      if (!this.config.toolbar) return React.createElement(Original, props)
       return React.createElement(Original, { ...props, buttons, onFormatButtonClick })
     });
 
@@ -177,6 +178,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         if (editor) break;
       }
     }
+    if (!editor) return this.log("No editor found");
     const quill = this.quillOf(editor);
     if (!quill) return this.log("No composer found");
     const range = quill.getSelection(true);
@@ -214,8 +216,9 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
     doc.addEventListener("focusin", (e) => {
       const ed = e.target?.closest?.(EDITOR);
+      if (!ed) return;
       this.lastEditor = ed;
-      if (ed) this.watch(ed);
+      this.watch(ed);
       requestAnimationFrame(() => this.editors.get(ed)?.suggest());
     }, opts);
 
@@ -224,7 +227,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       if (!ed) return;
       const next = e.relatedTarget as Element | null;
       if (next && ed.contains(next)) return;
-      if (next?.closest?.(".rb-popup")) return;
+      if (next?.closest?.(POPUP_MATCH)) return;
       popupHide(ed);
     }, opts);
 
@@ -251,10 +254,12 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         popupHide(editor); return;
       }
       if (this.config.showPopup) {
-        const state = this.store.get();
-        const available = Object.keys(OPTS).filter(
-          (k) => (this.config.advanced || !(OPTS[k].power)) && isOn(state, k),
-        );
+        const state = this.store?.get() ?? {};
+        const available = Object.entries(OPTS).filter(([k, o]) => {
+          const ref = o.ref? OPTS[o.ref] : o
+          const key = o.ref? o.ref : k
+          return (this.config.advanced || !(ref.power)) && isOn(state, key)
+        }).map(([k]) => k);
         popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex(), available, this.config.advanced));
       }
     };

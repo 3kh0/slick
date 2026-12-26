@@ -1,4 +1,4 @@
-import { validNames, groupable } from './parse.ts'
+import { validNames, groupable, mxgroupln } from './parse.ts'
 
 const MARK = "data-fenced";
 export const EDITOR_CSS = `
@@ -11,21 +11,33 @@ export const EDITOR_CSS = `
 
 export function markFences(editor, fenceRe) {
   var fenced = null
+  var groupfence = null
+  var groupamnt = 0
   for (const el of editor.children) {
     var type = fenced? "normal" : null
     const plain = el.tagName === "P" && el.firstChild?.tagName !== "CODE"
     const m = plain ? fenceRe.exec(el.textContent) : null;
     if (m) {
       const nam = m[1].trim().toLowerCase()
-      if (nam === '&') {
-        if (!fenced || !groupable.includes(fenced)) type = "error"
-        else type = "title"
+      if (nam.startsWith('&')) {
+        const nampart = nam.substring(1)
+        if (!fenced || !(groupable[groupfence]??[]).includes(nampart) || groupamnt >= (mxgroupln[groupfence]??-1)) {
+          type = "error"
+          groupfence = fenced = null
+          groupamnt = 0
+        } else {
+          fenced = nampart
+          groupamnt += 1
+          type = "title"
+        }
       } else if (!nam) {
-        fenced = null
+        groupfence = fenced = null
+        groupamnt = 0
         type = "title"
       } else if ((nam[0] === '+' && !fenced) || (nam[0] !== '+' && !Object.hasOwn(validNames, nam))) {
         type = "error"
-        fenced = null
+        groupfence = fenced = null
+        groupamnt = 0
       } else if (nam[0] === '+') {
         if (nam === '+' || validNames[fenced].includes(nam.substring(1))) {
           type = "title"
@@ -33,7 +45,8 @@ export function markFences(editor, fenceRe) {
           type = "error"
         }
       } else {
-        fenced = nam
+        groupfence = fenced = nam
+        groupamnt = 1
         type = "title"
       }
     }

@@ -3,9 +3,11 @@ import { toMrkDwn, toPlain } from './mrkdwn.ts';
 export const OPTS = { // Also defines order in settings
   context: { nam: "Context blocks" },
   collapse: { nam: "Collapsible blocks" },
+  expand: { ref: "collapse" },
   button: { nam: "Button blocks" },
   image: { nam: "Image blocks" },
   card: { nam: "Card blocks" },
+  section: { nam: "Section blocks" },
 
   client: { nam: "Client-specific blocks", power: true },
   json: { nam: "Custom JSON blocks", power: true },
@@ -18,15 +20,16 @@ export const validNames = { // Also defines order in popup
   button: ["url", "hover", "style", "whitelist"],
   image: ["url", "title"],
   card: ["title", "subtitle", "image", "subtext"],
+  section: ["right"],
 
   client: ["desktop", "ios", "android"],
   json: []
 }
+export const GROUP_DESC = "Another element in a grouped layout"
 const comb = (keys, val) => Object.fromEntries(keys.map(k => [k, val]));
 export const descriptions = {
   "": "Close the fence block",
   "+": "Close the sub-fence block",
-  "&": "Another of the last element, in a group",
   context: "Small grey text",
   collapse: "Collapsible section, starts closed",
   expand: "Collapsible section, starts open",
@@ -44,6 +47,8 @@ export const descriptions = {
   "card+title": "The title of the card",
   "card+image": "The URL of an image to display",
   "card+subtext": "Text shown below the body",
+  section: "1-2 columns of text with an optional accessory",
+  "section+right": "The text in the other column",
 
   client: "Sections only visible on a specific client",
   "client+desktop": "Content that will only appear on desktop",
@@ -54,7 +59,16 @@ export const descriptions = {
 export const powerSubBlocks = [
   "button+whitelist"
 ]
-export const groupable = ["card", "button"]
+export const groupable = {
+  card: ["card"],
+  button: ["button"],
+  section: ["button", "image"],
+}
+export const mxgroupln = { // Max items in group, including this one
+  card: 10,
+  button: 25,
+  section: 2
+}
 
 
 function parseChangeBlocks(blocks, type) {
@@ -117,9 +131,14 @@ function parseChangeBlocks(blocks, type) {
       const title = toPlain(blocks['title']??[])
       return [{ type: "image",
         "alt_text": toPlain(blocks['']??[]),
-        ...(url.startsWith('F')? { slack_file: { url } } : { image_url: url }),
+        ...(url.startsWith('F')? { slack_file: { id: url } } : { image_url: url }),
         ...(title? { title: { type: "plain_text", text: title } } : {}),
       }]
+    case "section":
+      const left = { type: "mrkdwn", text: toMrkDwn(blocks['']??[]) }
+      const righttxt = toMrkDwn(blocks['right']??[])
+      if (righttxt) return [{ type: "section", fields: [left, { type: "mrkdwn", text: righttxt }] }]
+      return [{ type: "section", text: left }]
     case "json":
       let data;
       try { data = JSON.parse(toPlain(blocks['']??[])) }
@@ -132,13 +151,24 @@ function parseChangeBlocks(blocks, type) {
   }
 }
 
-function groupBlocks(group, type) {
-  const flat = () => group.flatMap(blocks => parseChangeBlocks(blocks, type))
-  switch (type.toLowerCase()) {
+function groupBlocks(groups, type) {
+  if (groups.length === 0) return []
+  if (groups.length === 1) return parseChangeBlocks(groups[0][0], type)
+  if (mxgroupln[type]) groups = groups.slice(0, mxgroupln[type])
+  const flat = () => groups.flatMap(([blocks, thistype]) => parseChangeBlocks(blocks, thistype))
+  switch (type) {
     case "card":
       return [{ type: "carousel", elements: flat() }]
     case "button":
-      return [{ type: "actions", elements: group.flatMap(blocks => parseChangeBlocks(blocks, type)[0].elements[0]) }]
+      return [{ type: "actions", elements: groups.flatMap(([blocks, thistype]) => parseChangeBlocks(blocks, thistype)[0].elements[0]) }]
+    case "section":
+      let acctyp = groups[1][1]
+      let acry = parseChangeBlocks(groups[1][0], acctyp)[0] // By this point groups.length > 1
+      if (acctyp == "button") acry = acry.elements[0]
+      return [{
+        ...parseChangeBlocks(groups[0][0], "section")[0],
+        accessory: acry
+      }]
     default:
       return flat()
   }
@@ -164,25 +194,25 @@ export function parseSendBlocks(blocks, fenceRe) {
   var out = []
   let group = []
   var fenced = ""
+  var groupfence = ""
   let key = ''
   function finish(next) {
     var isGroup = false
-    if (next === '&') {
-      isGroup = groupable.includes(fenced)
-      next = isGroup ? fenced : ""
+    if (next.startsWith('&')) {
+      const nxt = next.substring(1)
+      isGroup = groupable[groupfence] && groupable[groupfence].includes(nxt)
+      next = isGroup ? nxt : ""
     }
     const isSub = next[0] === '+'
     if (fenced) {
       if (out.length) (buildout[key] ??= []).push(...out)
       if (isSub) key = next.slice(1)
       else {
-        group.push(buildout)
+        group.push([buildout, fenced])
         buildout = {}
         key = ''
         if (!isGroup) {
-          end.push(...(group.length > 1
-            ? groupBlocks(group, fenced)
-            : parseChangeBlocks(group[0], fenced)))
+          end.push(...groupBlocks(group, groupfence))
           group = []
         }
       }
@@ -190,7 +220,10 @@ export function parseSendBlocks(blocks, fenceRe) {
       end.push(...out)
     }
     out = []
-    if (!isSub) fenced = next
+    if (!isSub) {
+      fenced = next
+      if (!isGroup) groupfence = fenced
+    }
   }
   for (const it of blocks) {
     if (it.type !== "rich_text") out.push(it)
@@ -235,7 +268,7 @@ export function parseSendBlocks(blocks, fenceRe) {
             if (subsubit.type !== "text" || subsubit.style?.code) {
               subsubsubfinish()
               subsub.push(subsubit)
-              skip = subsubit.type === "text" && !subsubit.text.endsWith("\n")
+              skip = subsubit.type !== "text" || !subsubit.text.endsWith("\n")
             } else {
               for (const text of subsubit.text.split(/(?<=\n)/)) {
                 subsubsub.push({ ...subsubit, text })
@@ -258,6 +291,12 @@ export function parseSendBlocks(blocks, fenceRe) {
 }
 
 
+function isPlainLine(quill, start) {
+  const f = quill.getFormat(start, 1);
+  if (f.list || f.blockquote || f["code-block"] || f.code) return false;
+  const first = quill.getContents(start, 1).ops[0]?.insert;
+  return typeof first === "string";
+}
 export function getSuggestions(quill, fenceRe, available, power) {
   const range = quill.getSelection();
   if (!range || range.length) return null;
@@ -265,8 +304,7 @@ export function getSuggestions(quill, fenceRe, available, power) {
   if (!line) return null;
 
   const lineStart = range.index - offset;
-  const f = quill.getFormat(lineStart, 1)
-  if (f.list || f.blockquote || f["code-block"] || f.code) return null
+  if (!isPlainLine(quill, lineStart)) return null;
 
   const before = quill.getText(lineStart, offset+1);
   if (!before.endsWith('\n')) return null
@@ -274,14 +312,27 @@ export function getSuggestions(quill, fenceRe, available, power) {
   if (!m) return null
   const sofar = m[1].trim().toLowerCase()
 
-  const above = quill.getText(0, lineStart).split("\n").slice(0, -1);
   let fenced = null;
-  for (const text of above) {
-    const m2 = fenceRe.exec(text);
+  let groupfence = null;
+  let groupamnt = 0;
+  for (const aboveLine of quill.getLines(0, lineStart)) {
+    const start = quill.getIndex(aboveLine);
+    if (!isPlainLine(quill, start)) continue;
+    const m2 = fenceRe.exec(quill.getText(start, aboveLine.length() - 1));
     if (!m2) continue;
     const nam = m2[1].trim().toLowerCase();
-    if (!nam) fenced = null;
-    else if (nam !== '&' && nam[0] !== '+') fenced = Object.hasOwn(validNames, nam) ? nam : null;
+    if (!nam) {
+      groupfence = fenced = null;
+      groupamnt = 0;
+    }
+    else if (nam[0] === '&') {
+      const nampart = nam.substring(1);
+      fenced = groupamnt < (mxgroupln[groupfence]??-1) && (groupable[groupfence]??[]).includes(nampart)? nampart : null;
+      groupamnt += 1
+    } else if (nam[0] !== '+') {
+      groupfence = fenced = Object.hasOwn(validNames, nam) ? nam : null;
+      groupamnt = 1;
+    }
   }
 
   var items = []
@@ -289,18 +340,18 @@ export function getSuggestions(quill, fenceRe, available, power) {
   const allowed = fenced !== null && available.includes(fenced)
   var subBlocks = (allowed? (validNames[fenced]??[]) : []).map(k => fenced+'+'+k)
   if (!power) subBlocks = subBlocks.filter(k => !powerSubBlocks.includes(k))
+  var groupBlocks = (allowed && groupamnt < (mxgroupln[groupfence]??-1)? (groupable[groupfence]??[]) : []).map(k => '&'+k)
 
   if (!sofar) {
     items = [
       '',
-      ...(allowed && groupable.includes(fenced)? ['&'] : []),
+      ...groupBlocks,
       ...(allowed? ['+'] : []),
       ...subBlocks,
       ...Object.keys(validNames).filter(k => available.includes(k))
     ].filter(k => k.startsWith(sofar))
   } else if (sofar.startsWith('&')) {
-    if (sofar == '&') items = ['&']
-    else items = []
+    items = groupBlocks.filter(k => k.startsWith(sofar))
   } else if (sofar.startsWith('+')) {
     if (allowed) {
       if (sofar == '+') items = ['+', ...subBlocks]

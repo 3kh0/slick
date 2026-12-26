@@ -1,4 +1,4 @@
-import { descriptions } from './parse.ts'
+import { GROUP_DESC, descriptions } from './parse.ts'
 
 const POP = "data-fence-popup"
 export const POPUP_CSS = `
@@ -11,6 +11,7 @@ export const POPUP_CSS = `
 [${POP}-row] span { margin-left: auto; opacity: .75; text-align: right; }
 [${POP}-tip] { padding: 4px 8px; font-size: 12px; opacity: .65; }
 `;
+export const POPUP_MATCH = `[${POP}]`
 
 let el: HTMLElement | null = null
 let items: string[] = []
@@ -69,7 +70,7 @@ function render() {
     const label = doc.createElement("strong");
     label.textContent = item.includes('+')? item.substring(item.indexOf('+')) : item;
     const desc = doc.createElement("span");
-    desc.textContent = descriptions[item];
+    desc.textContent = item.startsWith('&')? GROUP_DESC : descriptions[item];
     row.append(label, desc);
     row.addEventListener("mousedown", (e) => { e.preventDefault(); accept(item); });
     el!.appendChild(row);

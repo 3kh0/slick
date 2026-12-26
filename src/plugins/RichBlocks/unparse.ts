@@ -1,4 +1,4 @@
-function clear(txt) { return txt.replaceAll("\u200b", '') }
+function clear(txt) { return (txt??"").replaceAll("\u200b", '') }
 
 // Splits ops on "\n", applies the line format to each newline, and ends the last line
 function asLines(ops, lineAttrs = {}) {
@@ -62,8 +62,9 @@ function unparseSections(mdp, elements, lineAttrs={}) {
   })
 }
 
-function unparseBlocks(mdp, fence, blocks, forceJson=false) {
+function unparseBlocks(mdp, fence, blocks, forceExtra=false, forceJson=false) {
   const end = []
+  const fencesuff = forceExtra? "&" : ""
   for (const b of blocks) {
     switch (forceJson? "" : b.type) {
       case "rich_text":
@@ -71,21 +72,21 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         break
       case "context":
         end.push(
-          { insert: fence+'context\n' },
+          { insert: fence+fencesuff+'context\n' },
           ...asLines(unparseSectionParts(mdp, b.elements)),
           { insert: fence+'\n' },
         )
         break
       case "container":
         end.push(
-          { insert: fence+(b.default_collapsed? 'collapse' : 'expand')+'\n' },
-          ...asLines(b.rich_text_title?
+          { insert: fence+fencesuff+(b.default_collapsed? 'collapse' : 'expand')+'\n' },
+          ...(b.rich_text_title?
               unparseBlocks(mdp, fence+'!', [b.rich_text_title])
-              : unparseSectionParts(mdp, [b.title])),
+              : asLines(unparseSectionParts(mdp, [b.title]))),
           ...(b.subtitle? [{ insert: fence+'+subtitle\n' },
             ...asLines(unparseSectionParts(mdp, [b.subtitle]))] : []),
           { insert: fence+'+contents\n' },
-          ...asLines(unparseBlocks(mdp, fence+'!', b.child_blocks)),
+          ...unparseBlocks(mdp, fence+'!', b.child_blocks),
           { insert: fence+'\n' },
         )
         break
@@ -93,7 +94,7 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         const main = clear(b.alt_text)
         const imurl = b.image_url? clear(b.image_url) : null
         end.push(
-          { insert: fence+'image\n' },
+          { insert: fence+fencesuff+'image\n' },
           ...(main? asLines([{ insert: main+'\n' }]) : []),
           ...(b.title? [{ insert: fence+'+title\n' },
             ...asLines(unparseSectionParts(mdp, [b.title]))] : []),
@@ -104,8 +105,8 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         break
       case "condition":
         end.push(
-          { insert: fence+'client\n' },
-          ...asLines(unparseBlocks(mdp, fence+'!', b.default)),
+          { insert: fence+fencesuff+'client\n' },
+          ...unparseBlocks(mdp, fence+'!', b.default),
         )
         for (const c of b.cases) {
           if (c.conditions?.length !== 1) continue
@@ -115,7 +116,7 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
               ['desktop', 'ios', 'android'].includes(cond.value)) {
             end.push(
               { insert: fence+'+'+cond.value+'\n' },
-              ...asLines(unparseBlocks(mdp, fence+'!', c.blocks)),
+              ...unparseBlocks(mdp, fence+'!', c.blocks),
             )
           }
         }
@@ -123,10 +124,10 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         break
       case "card":
       case "carousel":
-        var fst = true
+        var fst = !forceExtra
         for (const c of b.elements ?? [b]) {
           end.push(
-            { insert: fence+(fst? 'card' : '&')+'\n' },
+            { insert: fence+(fst? '':'&')+'card\n' },
             ...(c.body? asLines(unparseSectionParts(mdp, [c.body])) : []),
             ...(c.title? [ { insert: fence+"+title\n" },
               ...asLines(unparseSectionParts(mdp, [c.title]))] : []),
@@ -140,9 +141,10 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         }
         end.push({ insert: fence+'\n' })
         break
+      case "button":
       case "actions":
-        var fst = true
-        for (const btn of b.elements) {
+        var fst = !forceExtra
+        for (const btn of b.elements ?? [b]) {
           const lns = []
           if (btn.disabled) {
             // When disabled, there is no url (in our parser at least)
@@ -167,7 +169,7 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
             ...asLines(mdp(btn.visible_to_user_ids.map((usr)=>`<@${usr}>`).join(' ')))
           )
           end.push(
-            { insert: fence+(fst? 'button\n' : '&\n') },
+            { insert: fence+(fst? '':'&')+'button\n' },
             ...asLines(unparseSectionParts(mdp, [btn.text])),
             ...lns,
           )
@@ -175,9 +177,27 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
         }
         end.push({ insert: fence+'\n' })
         break
+      case "section":
+        end.push({ insert: fence+fencesuff+'section\n' })
+        if (b.text) {
+          end.push(...asLines(unparseSectionParts(mdp, [b.text])))
+        } else if (b.fields.length <= 1) {
+          if (b.fields.length) end.push(asLines(unparseSectionParts(mdp, b.fields)))
+        } else {
+          const hidx = Math.round(b.fields.length/2)
+          end.push(...asLines(unparseSectionParts(mdp, b.fields.slice(0, hidx))))
+          end.push({ insert: fence+'+right\n' })
+          end.push(...asLines(unparseSectionParts(mdp, b.fields.slice(hidx))))
+        }
+        if (b.accessory) {
+          end.push(...unparseBlocks(mdp, fence, [b.accessory], true))
+        } else {
+          end.push({ insert: fence+'\n' })
+        }
+        break
       default:
         end.push(
-          { insert: fence+'json\n' },
+          { insert: fence+fencesuff+'json\n' },
           ...asLines([{ insert: JSON.stringify(b, (key, value) => key === "block_id" ? undefined : value, 2) }], { 'code-block': true }),
           { insert: fence+'\n' },
         )
@@ -190,7 +210,7 @@ function unparseBlocks(mdp, fence, blocks, forceJson=false) {
 }
 
 export function unparse(blocks, fence, mdp, forceJson=false) {
-  const end = unparseBlocks(mdp, fence, blocks, forceJson)
+  const end = unparseBlocks(mdp, fence, blocks, false, forceJson)
   const last = end.at(-1)
   if (last?.insert === fence + "\n") {
     end.push({ insert: "\n" })
