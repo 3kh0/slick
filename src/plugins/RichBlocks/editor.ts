@@ -21,11 +21,8 @@ export function markFences(editor, fenceRe) {
         if (!fenced || !groupable.includes(fenced)) type = "error"
         else type = "title"
       } else if (!nam) {
-        if (!fenced) { type = "error" }
-        else {
-          fenced = null
-          type = "title"
-        }
+        fenced = null
+        type = "title"
       } else if ((nam[0] === '+' && !fenced) || (nam[0] !== '+' && !Object.hasOwn(validNames, nam))) {
         type = "error"
         fenced = null

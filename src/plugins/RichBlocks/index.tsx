@@ -22,6 +22,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   private docs = new Set();
   private raf = new Map<Element, number>();
   private drop = new Set<string>();
+  private lastEditor = null;
 
   private mrkdwnToDelta?: (state: unknown, text: string) => { ops: any[] };
 
@@ -36,6 +37,43 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     setMpl(this.config.mpl)
 
     this.api.setStyle(EDITOR_CSS + POPUP_CSS)
+
+    const FeatureIcon = (props) => {
+      const size = props.size;
+      const style = size && size !== "inherit" ? { ...props.style, "--s": `${size}px` } : props.style;
+      const rect = (x, y, w, h, rx, props) => React.createElement("rect", { x, y, width: w, height: h, rx, fill: "currentColor", ...props });
+      return React.createElement("svg",
+        { xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 20 20", "data-qhr": true, "data-qa": props.name, "aria-hidden": "true", className: "", style },
+        rect(2, 4.6, 16, 1.6, 1.1), rect(2, 15.2, 16, 1.6, 1.1), rect(3, 9.9, 10, 1.4, 0.8, { opacity: 0.55 })
+      );
+    };
+    const swapIcon = (Original) => (props) =>
+      props.name === "fence" ? React.createElement(FeatureIcon, props) : React.createElement(Original, { ...props });
+    this.api.patchComponent("SvgIcon", swapIcon);
+    this.api.patchComponent("SvgIconPrimitive", swapIcon);
+    this.api.patchComponent("Tooltip", (Original) => (props) =>
+      props.tip?.props?.format === "fence" ? React.createElement(Original, { ...props, tip: "Fence" }) : React.createElement(Original, { ...props })
+    );
+    this.api.patchComponent("IconButtonBase", (Original) => (props) =>
+      props["data-format"] ? React.createElement(Original, { ...props, "aria-label": "Fence" }) : React.createElement(Original, { ...props })
+    );
+    this.api.patchComponent("TextyStickyFormattingBar", (Original) => (props) => {
+      const buttons = React.useMemo(() => props.buttons.toSpliced(3, 0, ["fence"]), [props.buttons]);
+
+      const clickfn = ()=>this.onButtonClicked()
+      const onFormatButtonClick = React.useCallback(
+        (format, meta) => {
+          if (format === "fence") {
+            if (!props.isDisabled && !props.activeFormats?.includes("fence")) clickfn()
+            return;
+          }
+          return props.onFormatButtonClick?.(format, meta);
+        },
+        [props.onFormatButtonClick, props.isDisabled, props.activeFormats, clickfn]
+      );
+      return React.createElement(Original, { ...props, buttons, onFormatButtonClick })
+    });
+
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
       const kept = blocks.filter((b) => !this.drop.has(b.block_id));
@@ -130,6 +168,44 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
     for (const e of this.editors.keys()) this.refresh(e);
   }
 
+  private onButtonClicked() {
+    let editor = this.lastEditor?.isConnected ? this.lastEditor : null;
+    if (!editor) {
+      for (const doc of this.docs) {
+        editor = doc.activeElement?.closest?.(".ql-editor");
+        if (editor) break;
+      }
+    }
+    const quill = this.quillOf(editor);
+    if (!quill) return this.log("No composer found");
+    const range = quill.getSelection(true);
+    if (!range) return;
+    let { index, length } = range;
+
+    if (length === 0) {
+      const [line, offs] = quill.getLine(index);
+      if (offs === 0) {
+        quill.insertText(index, this.fence+(line.length() === 1? '' : '\n'), "user")
+        quill.setSelection(index+this.fence.length, 0, "user");
+      } else {
+        const at = index - offs + line.length()
+        quill.insertText(at, this.fence+'\n', "user")
+        quill.setSelection(at+this.fence.length, 0, "user");
+      }
+    } else {
+      const end = index+length
+      const nlstart = index !== 0 && quill.getText(index - 1, 1) !== '\n'
+      const nlmid = quill.getText(end - 1, 1) !== '\n'
+      quill.insertText(end,
+        (nlmid? '\n' : '')+this.fence+(!nlmid || quill.getText(end, 1) !== '\n'? '\n' : ''),
+        "user")
+      quill.insertText(index,
+        (nlstart? '\n' : '')+this.fence+'\n',
+        "user")
+      quill.setSelection(index+this.fence.length+(nlstart? 1 : 0), 0, "user");
+    }
+  }
+
   private track(doc) {
     if (this.docs.has(doc)) return;
     this.docs.add(doc);
@@ -137,6 +213,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
     doc.addEventListener("focusin", (e) => {
       const ed = e.target?.closest?.(EDITOR);
+      this.lastEditor = ed;
       if (ed) this.watch(ed);
       requestAnimationFrame(() => this.editors.get(ed)?.suggest());
     }, opts);
