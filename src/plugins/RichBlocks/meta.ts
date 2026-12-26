@@ -28,6 +28,12 @@ export const settings = {
   showPopup: {
     type: 'boolean',
     label: 'Show popup',
+    description: "Show the popup when the text cursor is at the end of a fence",
+    default: true,
+  },
+  toolbar: {
+    type: 'boolean',
+    label: 'Show the toolbar button',
     default: true,
   },
 

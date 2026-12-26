@@ -58,6 +58,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       props["data-format"] ? React.createElement(Original, { ...props, "aria-label": "Fence" }) : React.createElement(Original, { ...props })
     );
     this.api.patchComponent("TextyStickyFormattingBar", (Original) => (props) => {
+      if (!this.config.toolbar) return React.createElement(Original, props)
       const buttons = React.useMemo(() => props.buttons.toSpliced(3, 0, ["fence"]), [props.buttons]);
 
       const clickfn = ()=>this.onButtonClicked()
