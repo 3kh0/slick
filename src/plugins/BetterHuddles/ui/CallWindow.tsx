@@ -314,8 +314,11 @@ function FullWindow() {
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   // In Slack's window the call covers its content area; its own window it fills.
   const bounds = useWorkspaceBounds(view, surface === 'slack' && !fullscreen);
-  const viewWidth = useViewSize(view).width;
-  const sidebarLayout = useSidebarLayout(windowRef, bounds?.width ?? viewWidth);
+  const { width: viewWidth, height: viewHeight } = useViewSize(view);
+  const width = bounds?.width ?? viewWidth;
+  const sidebarLayout = useSidebarLayout(windowRef, width);
+  const narrow = width < 640;
+  const small = narrow && (width < 420 || (bounds?.height ?? viewHeight) < 560);
   const showSidebarPane = !!sidebarPage && state.status === 'connected';
   const classes = ['sbh-window', 'sbh-window--filled'];
   if (bounds) classes.push('sbh-window--docked');
@@ -354,7 +357,13 @@ function FullWindow() {
         )}
       </div>
       {state.status !== 'failed' && (
-        <footer ref={footerRef} className="sbh-footer" data-captions={state.captionsOn || undefined}>
+        <footer
+          ref={footerRef}
+          className="sbh-footer"
+          data-narrow={narrow || undefined}
+          data-small={small || undefined}
+          data-captions={state.captionsOn || undefined}
+        >
           {notice && (
             <p className="sbh-notice" role="status">
               {notice}
@@ -363,7 +372,7 @@ function FullWindow() {
           <div className="sbh-footer-start">
             <HiddenSpeakers view={stage} />
           </div>
-          <Controls onControlError={report} dialogs={dialogs} />
+          <Controls onControlError={report} dialogs={dialogs} width={width} narrow={narrow} small={small} />
           <span className="sbh-footer-end">
             <SidebarTabs onControlError={report} />
           </span>

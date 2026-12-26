@@ -1,7 +1,7 @@
 import { useControlTip } from './useControlTip.ts';
 // The call controls under the stage and the sidebar tabs beside them.
 
-import { buttonKeys, visibleButtons, type ToolbarButton } from '../meta.ts';
+import { buttonKeys, fitToolbar, visibleButtons, type ToolbarButton } from '../meta.ts';
 import { playTestTone } from '../media/audioDevices.ts';
 import { effectChoices, findEffect, selectedVideoInput, videoInputChoices } from '../media/videoEffects.ts';
 import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
@@ -711,9 +711,24 @@ interface ControlsProps {
   dialogs: CallDialogs;
 }
 
-export function Controls({ onControlError, dialogs }: ControlsProps) {
-  const { useSettings } = useHuddleUi();
-  const primary = visibleButtons(useSettings());
+export function Controls({
+  onControlError,
+  dialogs,
+  width,
+  narrow,
+  small,
+}: ControlsProps & { width: number; narrow: boolean; small: boolean }) {
+  const { useSettings, useSidebar } = useHuddleUi();
+  const cfg = useSettings();
+  const page = useSidebar();
+  const tabs = [
+    cfg.sidebarChat || page === 'chat',
+    cfg.sidebarPeople || page === 'people',
+    cfg.sidebarCaptions || page === 'captions',
+    cfg.sidebarNotes || page === 'notes',
+  ].filter(Boolean).length;
+  const available = narrow ? width - 24 : width - 36 - 40 - Math.max(0, tabs * 54 - 10);
+  const primary = fitToolbar(visibleButtons(cfg), available, small);
   const specs = useControlSpecs(onControlError, dialogs);
 
   const secondary = buttonKeys.filter((key) => !primary.includes(key));

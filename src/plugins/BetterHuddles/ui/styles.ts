@@ -239,7 +239,7 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-header button { -webkit-app-region: no-drag; }
 .sbh-control-tip {
-  position: fixed; inset: auto; margin: 0; padding: 6px 10px; max-width: min(300px, calc(100vw - 32px)); overflow-wrap:anywhere;
+  position: fixed; inset: auto; margin: 0; padding: 6px 10px; width: max-content; max-width: min(300px, calc(100vw - 32px)); overflow-wrap:anywhere;
   border: 0; border-radius: 7px; pointer-events: none; box-shadow: 0 2px 8px #0003;
   font: 700 13px/18px Slack-Lato, Lato, system-ui, sans-serif; background: #1d1c1d; color: white;
 }
@@ -732,7 +732,6 @@ export const CALL_WINDOW_CSS = `
 .sbh-footer {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 20px;
   padding: 8px 18px 18px;
@@ -813,13 +812,17 @@ export const CALL_WINDOW_CSS = `
   .sbh-window > .sbh-header { padding-block: 4px; gap: 4px; grid-auto-rows: minmax(32px, auto); }
   .sbh-where:has(+ .sbh-header-end) { grid-column: 1; gap: 6px; }
   .sbh-where + .sbh-header-end { grid-area: 1 / 3; }
-  .sbh-window > .sbh-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 6px 12px; }
-  .sbh-footer > .sbh-controls { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
-  .sbh-footer .sbh-controls { gap: 4px; }
-  .sbh-footer .sbh-control { width: 32px; height: 32px; }
-  .sbh-footer .sbh-control--danger { width: 40px; }
-  .sbh-footer .sbh-split-toggle { width: 22px; height: 32px; }
 }
+.sbh-footer[data-narrow] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 6px 12px; }
+.sbh-footer[data-narrow] > .sbh-controls { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
+.sbh-footer > .sbh-controls { flex-wrap: nowrap; }
+.sbh-footer[data-small] .sbh-controls { gap: 4px; }
+.sbh-footer[data-small] .sbh-control { width: 32px; height: 32px; }
+.sbh-footer[data-small] .sbh-control--danger { width: 40px; }
+.sbh-footer[data-small] .sbh-split-toggle { width: 22px; height: 32px; }
+.sbh-footer[data-narrow] > .sbh-controls { position: relative; }
+.sbh-footer[data-narrow] > .sbh-controls > :is(.sbh-menu-anchor,.sbh-split) { position:static; }
+.sbh-footer[data-narrow] .sbh-menu { left: 50%; transform: translateX(-50%); }
 .sbh-menu-anchor { position: relative; display: inline-flex; }
 .sbh-menu {
   position: absolute;

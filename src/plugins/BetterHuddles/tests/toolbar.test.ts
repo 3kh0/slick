@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { settings, buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
+import { fitToolbar, settings, buttonKeys, pinnedButtons, visibleButtons, cardButtons } from '../meta.ts';
 
 it('defaults to six full huddle controls and keeps the three mini card controls', () => {
   const defaults = ['pinMic', 'pinCamera', 'pinShare', 'pinCaptions', 'pinReact', 'pinHand'];
@@ -42,4 +42,14 @@ it('keeps meeting notes opt-in and theme selection pinnable', () => {
 it('bounds card pins, ignores duplicates and unknowns and allows an empty card', () => {
   assert.deepEqual(cardButtons('pinHand,pinMic,unknown,pinHand,pinShare,pinCamera'), ['pinHand', 'pinMic', 'pinShare']);
   assert.deepEqual(cardButtons(''), []);
+});
+
+it('overflows the last pins before wrapping More and Leave', () => {
+  const pins = visibleButtons({});
+  assert.deepEqual(fitToolbar(pins, 502, false), pins);
+  assert.deepEqual(fitToolbar(pins, 448, false), pins.slice(0, 5));
+  assert.deepEqual(fitToolbar(pins, 336, true), pins);
+  assert.deepEqual(fitToolbar(buttonKeys, 336, true), pins);
+  assert.deepEqual(fitToolbar(pins, 240, true), pins.slice(0, 3));
+  assert.deepEqual(fitToolbar(buttonKeys, Infinity, false), buttonKeys);
 });

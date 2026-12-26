@@ -50,6 +50,18 @@ export function visibleButtons(config: Partial<Record<ToolbarButton | 'compactCo
       )
     : pinnedButtons(config);
 }
+export function fitToolbar(pins: ToolbarButton[], width: number, small: boolean) {
+  const [button, split, leave, gap] = small ? [32, 22, 40, 4] : [44, 30, 64, 10];
+  let used = leave;
+  for (let i = 0; i < pins.length; i++) {
+    const key = pins[i];
+    used += gap + button + (key === 'pinMic' || key === 'pinCamera' ? split : 0);
+    const more = i + 1 === buttonKeys.length ? 0 : gap + button;
+    if (used + more > width) return pins.slice(0, i);
+  }
+  return pins;
+}
+
 export const muteKeys = [
   { value: 'CommandOrControl+Shift+Space', label: '⌘ / Ctrl + Shift + Space' },
   { value: 'CommandOrControl+Shift+M', label: '⌘ / Ctrl + Shift + M' },
