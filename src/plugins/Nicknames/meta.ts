@@ -10,7 +10,7 @@ export const settings = {
   names: {
     type: 'names',
     label: 'Nicknames',
-    description: 'Local nicknames, by user or app ID. Set these from a profile or app menu.',
+    description: 'Local nicknames, by user or app ID. Set these from a right-click, profile or app menu.',
     default: {},
   },
 } as const satisfies SettingsSchema;

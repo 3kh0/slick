@@ -8,7 +8,7 @@ import { setStyle } from './api/css.ts';
 import { openSettingsTab, pluginPanels, requestedTab, settingsTabs, type SettingsTab } from './api/settingsTabs.ts';
 import type { SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
-import type { PluginManager } from './pluginManager.ts';
+import { pluginUrl, type PluginManager } from './pluginManager.ts';
 import { patchComponent, reactReady } from './slack/react.tsx';
 import { builtinThemes, type ThemeJson } from './theme.ts';
 import { parseThemeJson } from '../shared/themes.ts';
@@ -417,13 +417,17 @@ const PREFERENCES_CSS = `
   flex: none;
   max-width: 100%;
 }
-.slick-settings__field-control .c-input_text {
+.slick-settings__field-control .c-input_text,
+.slick-settings__inline > .slick-settings__theme-url {
   margin: 0;
 }
 .slick-settings__inline {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.slick-settings__inline + .slick-settings__themes {
+  margin-top: 12px;
 }
 .slick-settings__inline > .c-input_text {
   flex: 1 1 auto;
@@ -2180,17 +2184,65 @@ function ThemeCard({
   );
 }
 
+const MAX_THEME_BYTES = 256 * 1024;
+const THEME_TOO_LARGE = 'Theme files must be 256 KiB or smaller.';
+
+async function downloadTheme(response: Response): Promise<Blob> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(response.ok ? 'The theme file is empty.' : `The server answered ${response.status}.`);
+  }
+  const reader = response.body.getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts);
+    size += value.byteLength;
+    if (size > MAX_THEME_BYTES) {
+      await reader.cancel();
+      throw new Error(THEME_TOO_LARGE);
+    }
+    parts.push(new Uint8Array(value));
+  }
+}
+
 function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBridge }) {
   useConfigChanges(config);
   const picker = React.useRef<HTMLInputElement>(null);
   const [status, setStatus] = React.useState('');
   const [importing, setImporting] = React.useState(false);
+  const [url, setUrl] = React.useState('');
   const themes = builtinThemes();
   const known = new Set(['', 'custom', ...Object.keys(themes), ...Object.keys(config.importedThemes)]);
   const current = known.has(config.theme) ? config.theme : '';
   const select = (theme: string) => queueConfigWrite(config, () => config.setTheme(theme));
   const remove = async (id: string) =>
     setStatus((await config.removeTheme(id)) ? 'Removed imported theme.' : 'Could not remove the theme.');
+  const importJson = async (load: () => Promise<[Blob, string]>) => {
+    setImporting(true);
+    try {
+      const [file, filename] = await load();
+      if (file.size > MAX_THEME_BYTES) throw new Error(THEME_TOO_LARGE);
+      const theme = parseThemeJson(await file.text(), filename);
+      if (!(await config.importTheme(`imported:${crypto.randomUUID()}`, theme)))
+        throw new Error('Could not save the theme.');
+      setStatus(`Imported ${theme.name}.`);
+      setUrl('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not import the theme.');
+    } finally {
+      setImporting(false);
+    }
+  };
+  const importUrl = () =>
+    importJson(async () => {
+      const href = pluginUrl(url);
+      const response = await fetch(href, { credentials: 'omit', signal: AbortSignal.timeout(15_000) }).catch(() => {
+        throw new Error('Could not download the theme. Check the link, or try a raw GitHub one.');
+      });
+      return [await downloadTheme(response), new URL(href).pathname.split('/').pop()!];
+    });
 
   return (
     <div className="slick-settings">
@@ -2207,24 +2259,34 @@ function ThemesPanel({ config, bridge }: { config: ConfigStore; bridge: SlickBri
           accept=".json,application/json"
           aria-label="Import theme JSON"
           hidden
-          onChange={async (event) => {
+          onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            if (!file) return;
-            setImporting(true);
-            try {
-              if (file.size > 256 * 1024) throw new Error('Theme files must be smaller than 256 KiB.');
-              const theme = parseThemeJson(await file.text(), file.name);
-              if (!(await config.importTheme(`imported:${crypto.randomUUID()}`, theme)))
-                throw new Error('Could not save the theme.');
-              setStatus(`Imported ${theme.name}.`);
-            } catch (error) {
-              setStatus(error instanceof Error ? error.message : 'Could not import the theme.');
-            } finally {
-              setImporting(false);
-            }
+            if (file) void importJson(async () => [file, file.name]);
           }}
         />
+        <div className="slick-settings__inline">
+          <input
+            className="c-input_text slick-settings__theme-url"
+            type="url"
+            aria-label="Theme URL"
+            placeholder="https://example.com/theme.json"
+            value={url}
+            disabled={importing}
+            onChange={(event) => setUrl(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && url.trim()) void importUrl();
+            }}
+          />
+          <elements.Button
+            type="outline"
+            size="small"
+            disabled={importing || !url.trim()}
+            onClick={() => void importUrl()}
+          >
+            Import from URL
+          </elements.Button>
+        </div>
         <div className="slick-settings__themes" role="radiogroup" aria-label="Theme">
           <ThemeCard
             name="Slack"

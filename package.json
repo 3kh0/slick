@@ -32,7 +32,7 @@
     "@modelcontextprotocol/server": "^2.6.0",
     "amazon-chime-sdk-js": "^3.33.0",
     "diff": "^9.0.0",
-    "re2js": "^2.11.0",
+    "re2js": "^2.12.0",
     "tar-stream": "^3.3.0",
     "xz-decompress": "^0.2.3",
     "zod": "^4.6.7"
@@ -48,8 +48,8 @@
     "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
     "monaco-editor": "0.58.0",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "typescript": "^7.1.2",
     "web-ext": "^10.10.0"
   }

@@ -16,3 +16,9 @@ export const otherLocalTime = (tz: unknown, viewerTz: unknown, twelveHour: boole
   const text = localTime(tz, twelveHour, now);
   return text && text === localTime(viewerTz, twelveHour, now) ? '' : text;
 };
+
+// Slack timestamps are "seconds.microseconds" strings.
+export const messageTime = (ts: unknown): number | undefined => {
+  if (typeof ts !== 'string' || !/^\d+\.\d+$/.test(ts)) return undefined;
+  return Math.floor(Number(ts) * 1000);
+};

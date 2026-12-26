@@ -63,7 +63,7 @@ function fixture(names: Record<string, string> = {}, rawMembers: Record<string, 
       config,
     );
     const slice = (name: string) => patches.filter((patch) => patch.slice === name);
-    const thunk = (name: string) => thunks.get(name)!((...args: any[]) => args);
+    const thunk = (name: string, original: (...args: any[]) => any = (...args) => args) => thunks.get(name)!(original);
     return { plugin, config, components, patches, slice, thunk, counts: () => ({ refreshes, disposals }) };
   } finally {
     (globalThis as any).React = previousReact;
@@ -116,4 +116,19 @@ test('the profile editor sees and saves your real name while it is open', () => 
   assert.equal(f.thunk('apiCall')(typed)[0], typed);
   f.plugin.stop();
   assert.equal(members.active, false);
+});
+
+test('the right-click member menu offers a nickname, by app for bot users', () => {
+  const f = fixture({ U0OTHER01: 'Pal' }, { U0BOT0001: { is_bot: true, profile: { api_app_id: 'A0APP0001' } } });
+  f.plugin.start();
+  const menu = f.thunk('getMemberContextMenuTemplate', () => () => [{ label: 'Copy link' }]);
+  const items = (id: string) => menu({ id })();
+
+  assert.deepEqual(
+    items('U0OTHER01').map((item: any) => item.label ?? item.type),
+    ['Copy link', 'separator', 'Edit nickname…'],
+  );
+  assert.equal(items('U0NEW0001')[2].label, 'Set nickname…');
+  assert.deepEqual((f.plugin as any).menuTarget('U0BOT0001'), { kind: 'app', id: 'A0APP0001', userId: 'U0BOT0001' });
+  f.plugin.stop();
 });

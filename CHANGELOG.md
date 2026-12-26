@@ -58,6 +58,14 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
 
+## Build 180
+
+### New
+
+- Themes can be imported from a URL.
+- Nicknames lets you set a nickname by right-clicking someone's name or avatar.
+- LocalTime shows the time a message was sent, not the sender's time now.
+
 ## Build 179
 
 ### New

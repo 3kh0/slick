@@ -128,21 +128,29 @@ export default class Nicknames extends SlickPlugin<typeof meta.settings> {
       const next =
         anchor === -1
           ? template
-          : [
-              ...template.slice(0, anchor + 1),
-              {
-                key: ITEM_KEY,
-                label: this.nicknames[target.id] ? 'Edit nickname…' : 'Set nickname…',
-                click: () => this.openNicknameModal(target),
-              },
-              ...template.slice(anchor + 1),
-            ];
+          : [...template.slice(0, anchor + 1), this.menuItem(target), ...template.slice(anchor + 1)];
       return (
         <this.TargetContext.Provider value={null}>
           <Original {...props} template={next} />
         </this.TargetContext.Provider>
       );
     });
+
+    // Right-clicking a name or avatar builds its menu from this thunk, not from the menus above.
+    const add = (id: string | undefined, template: unknown) => this.withMenuItem(id, template);
+    this.api.redux.patchThunk(
+      'getMemberContextMenuTemplate',
+      (original) =>
+        function (this: unknown, ...args: any[]) {
+          const thunk = original.apply(this, args);
+          if (typeof thunk !== 'function') return thunk;
+          const extend = (template: unknown) => add(args[0]?.id, template);
+          return Object.assign(function (this: unknown, ...inner: unknown[]) {
+            const result = thunk.apply(this, inner);
+            return result && typeof result.then === 'function' ? result.then(extend) : extend(result);
+          }, thunk);
+        },
+    );
 
     // The profile editor is seeded from the store, so it would save the nickname.
     this.api.redux.patchThunk('openEditProfileModal', (original) => (...args: unknown[]) => {
@@ -205,6 +213,28 @@ export default class Nicknames extends SlickPlugin<typeof meta.settings> {
     }
 
     return next === args ? request : { ...request, args: next };
+  }
+
+  private menuItem(target: MenuTarget): MenuTemplateItem {
+    return {
+      key: ITEM_KEY,
+      label: this.nicknames[target.id] ? 'Edit nickname…' : 'Set nickname…',
+      click: () => this.openNicknameModal(target),
+    };
+  }
+
+  // Bot users are nicknamed by app, like the app menu, unless the user already has one.
+  private menuTarget(id: string): MenuTarget {
+    const member: SlackMember | undefined = this.api.redux.getRawState()?.members?.[id];
+    const appId = member?.is_bot ? member.profile?.api_app_id : undefined;
+    return typeof appId === 'string' && !this.nicknames[id]
+      ? { kind: 'app', id: appId, userId: id }
+      : { kind: 'member', id };
+  }
+
+  private withMenuItem(memberId: string | undefined, template: unknown): unknown {
+    if (!memberId || !Array.isArray(template) || template.some((item) => item?.key === ITEM_KEY)) return template;
+    return [...template, { type: 'separator' }, this.menuItem(this.menuTarget(memberId))];
   }
 
   private setNickname(id: string, nickname: string) {
