@@ -9,6 +9,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - Themes can be imported from a URL.
+- Nicknames lets you set a nickname by right-clicking someone's name or avatar.
+- LocalTime shows the time a message was sent, not the sender's time now.
 
 ## Build 179
 
