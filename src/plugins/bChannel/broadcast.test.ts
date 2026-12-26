@@ -138,3 +138,11 @@ test('deltaCandidateKinds: a code block is marked on its newline', () => {
   assert.equal(deltaCandidateKinds({ ops }).size, 0);
   assert.equal(deltaCandidateKinds({ ops: [{ insert: '@channel\n' }, ...ops] }).has('channel'), true);
 });
+
+test('deltaCandidateKinds: formatting a mention as a code block suppresses the broadcast', () => {
+  for (const id of ['BKhere', 'BKchannel', 'UNVERIFIED']) {
+    const mention = { insert: id === 'BKchannel' ? '@channel' : '@here', attributes: { slackmention: { id } } };
+    assert.equal(deltaCandidateKinds({ ops: [mention] }).size, 1);
+    assert.equal(deltaCandidateKinds({ ops: [mention, { insert: '\n', attributes: { 'code-block': true } }] }).size, 0);
+  }
+});
