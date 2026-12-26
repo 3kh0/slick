@@ -17,8 +17,8 @@ export const POPUP_MATCH = `[${POP}]`;
 let el: HTMLElement | null = null;
 let items: string[] = [];
 let sel = 0;
-let curEditor: Element;
-let curQuill: Quill;
+let curEditor: Element | null = null;
+let curQuill: Quill | null = null;
 let remove = 0;
 let mpl = 7; // Max Popup Lines, set in the settings
 
@@ -30,6 +30,7 @@ export function popupHide(editor?: any) {
   if (editor && editor !== curEditor) return;
   el?.remove();
   el = null;
+  curEditor = curQuill = null;
   sel = 0;
 }
 
@@ -90,6 +91,7 @@ function render() {
 }
 function place() {
   if (!el) return;
+  if (!curEditor || !curQuill) return;
   const range = curQuill.getSelection();
   if (!range) return;
   const b = curQuill.getBounds(range.index);
@@ -130,11 +132,13 @@ export function popupHandleKey(e: KeyboardEvent, editor: Element) {
 
 function accept(item: string) {
   const realit = item.includes('+') ? item.substring(item.indexOf('+')) : item;
+  if (!curEditor || !curQuill) return;
   const range = curQuill.getSelection();
   if (!range) return;
+  const quill = curQuill;
   const at = range.index - remove;
-  if (remove) curQuill.deleteText(at, remove, 'user');
-  curQuill.insertText(at, realit, 'user');
-  curQuill.setSelection(at + realit.length, 0, 'user');
+  if (remove) quill.deleteText(at, remove, 'user');
+  quill.insertText(at, realit, 'user');
+  quill.setSelection(at + realit.length, 0, 'user');
   popupHide(curEditor);
 }

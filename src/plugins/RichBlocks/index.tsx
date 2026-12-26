@@ -25,7 +25,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   private docs = new Set<Document>();
   private raf = new Map<Element, number>();
   private drop = new Set<string>();
-  private lastEditor: Element | null = null;
+  private lastEditor?: WeakRef<Element>;
 
   private mrkdwnToDelta?: (state: unknown, text: string) => { ops: any[] };
 
@@ -108,21 +108,31 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
 
     this.api.onMessageSendBlocks((blocks) => {
       if (!Array.isArray(blocks)) return blocks;
-      const kept = blocks.filter((b) => typeof b.block_id !== 'string' || !this.drop.has(b.block_id));
-      return parseSendBlocks(kept, this.getFenceRegex());
+      const kept = this.drop.size ? blocks.filter((b) => !b.block_id || !this.drop.has(JSON.stringify(b))) : blocks;
+      return parseSendBlocks(kept.length === blocks.length ? blocks : kept, this.getFenceRegex());
     });
     this.api.patchComponent<Record<string, any>>('BaseEditMessage', (Original) => (props) => {
       const ref = React.useRef<HTMLDivElement>(null);
       React.useEffect(() => {
-        const values = [props, props.message, props.item].flatMap((o) => Object.values(o ?? {}));
-        const find = (re: RegExp) => values.find((v) => typeof v === 'string' && re.test(v)) as string | undefined;
-
-        const ts = find(/^\d{9,11}\.\d{6}$/);
-        const channel = find(/^[CDG][A-Z0-9]{6,}$/);
+        const { ts, channelId: channel, initialEditOps } = props;
         if (!ts || !channel || !ref.current) return;
         const blocks: SlackBlock[] | undefined = this.api.redux.getRawState()?.messages?.[channel]?.[ts]?.blocks;
 
         if (!blocks?.some((b) => b.type !== 'rich_text')) return;
+        const originals = blocks.filter((b) => b.type !== 'rich_text' && b.block_id).map((b) => JSON.stringify(b));
+        const remember = () => originals.forEach((block) => this.drop.add(block));
+        const cleanup = () => originals.forEach((block) => this.drop.delete(block));
+        if (initialEditOps) {
+          if (
+            initialEditOps.some(
+              (op: { insert?: unknown }) => typeof op.insert === 'string' && this.getFenceRegex().test(op.insert),
+            )
+          ) {
+            remember();
+            return cleanup;
+          }
+          return;
+        }
         if (!this.mrkdwnToDelta) return;
         const state = this.api.redux.getRawState();
         const parse = (text: string) => this.mrkdwnToDelta!(state, text).ops;
@@ -132,10 +142,9 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         let quill: Quill | null;
         const fill = () =>
           queueMicrotask(() => {
+            if (!ref.current) return;
             quill?.setContents(ops, 'user');
-            blocks.forEach((b) => {
-              if (b.type !== 'rich_text' && b.block_id) this.drop.add(b.block_id);
-            });
+            remember();
           });
 
         const check = () => {
@@ -158,6 +167,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         return () => {
           observer.disconnect();
           quill?.off('text-change', fill);
+          cleanup();
         };
       }, []);
 
@@ -206,7 +216,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
   }
 
   private onButtonClicked() {
-    let editor = this.lastEditor?.isConnected ? this.lastEditor : null;
+    const last = this.lastEditor?.deref();
+    let editor = last?.isConnected ? last : null;
     if (!editor) {
       for (const doc of this.docs) {
         editor = doc.activeElement?.closest('.ql-editor') ?? null;
@@ -254,7 +265,7 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       (e) => {
         const ed = (e.target as Element | null)?.closest?.(EDITOR);
         if (!ed) return;
-        this.lastEditor = ed;
+        this.lastEditor = new WeakRef(ed);
         this.watch(ed);
         requestAnimationFrame(() => this.editors.get(ed)?.suggest());
       },
@@ -269,7 +280,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
         const next = e.relatedTarget as Element | null;
         if (next && ed.contains(next)) return;
         if (next?.closest?.(POPUP_MATCH)) return;
-        popupHide(ed);
+        this.editors.get(ed)?.off();
+        this.editors.delete(ed);
       },
       opts,
     );
@@ -283,7 +295,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
       opts,
     );
 
-    doc.querySelectorAll(EDITOR).forEach((ed) => this.watch(ed));
+    doc.querySelectorAll(EDITOR).forEach((ed) => (ed === doc.activeElement ? this.watch(ed) : this.refresh(ed)));
+    doc.defaultView?.addEventListener('pagehide', () => this.docs.delete(doc), opts);
   }
 
   private quillOf(editor: Element): Quill | null {

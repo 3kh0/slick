@@ -1,4 +1,5 @@
-import type { SlackBlock } from './mrkdwn.ts';
+import { toMrkDwn, toPlain, type SlackBlock } from './mrkdwn.ts';
+
 export type Quill = {
   getFormat(index: number, length: number): Record<string, unknown>;
   getContents(index: number, length: number): { ops: { insert: unknown }[] };
@@ -17,7 +18,6 @@ export type Quill = {
   off(event: string, fn: (range: unknown) => void): void;
 };
 type Line = { length(): number };
-import { toMrkDwn, toPlain } from './mrkdwn.ts';
 
 export const OPTS: Record<string, { nam?: string; ref?: string; power?: boolean }> = {
   // Also defines order in settings
@@ -199,7 +199,7 @@ function parseChangeBlocks(blocks: Parts, type: string): SlackBlock[] {
 function groupBlocks(groups: [Parts, string][], type: string) {
   if (groups.length === 0) return [];
   if (groups.length === 1) return parseChangeBlocks(groups[0][0], type);
-  if (mxgroupln[type]) groups = groups.slice(0, mxgroupln[type]);
+
   const flat = () => groups.flatMap(([blocks, thistype]) => parseChangeBlocks(blocks, thistype));
   switch (type) {
     case 'card':
@@ -248,14 +248,18 @@ export function parseSendBlocks(blocks: SlackBlock[], fenceRe: RegExp) {
   var fenced = '';
   var groupfence = '';
   let key = '';
+  let changed = false;
+  let invalid = false;
   function finish(next: string) {
-    var isGroup = false;
-    if (next.startsWith('&')) {
-      const nxt = next.substring(1);
-      isGroup = groupable[groupfence] && groupable[groupfence].includes(nxt);
-      next = isGroup ? nxt : '';
-    }
-    const isSub = next[0] === '+';
+    const isGroup = next.startsWith('&');
+    const isSub = next.startsWith('+');
+    if (isGroup) {
+      next = next.slice(1);
+      if (!groupable[groupfence]?.includes(next) || group.length + 1 >= mxgroupln[groupfence]) invalid = true;
+    } else if (isSub) {
+      if (!fenced || (next !== '+' && !validNames[fenced].includes(next.slice(1)))) invalid = true;
+    } else if (next && !Object.hasOwn(validNames, next)) invalid = true;
+    if (invalid) return;
     if (fenced) {
       if (out.length) (buildout[key] ??= []).push(...out);
       if (isSub) key = next.slice(1);
@@ -302,6 +306,9 @@ export function parseSendBlocks(blocks: SlackBlock[], fenceRe: RegExp) {
             if (!subsubsub.length) return;
             const m = !skip && fenceRe.exec(subsubsub.reduce((acc, e) => acc + e.text, ''));
             if (m) {
+              const name = m[1].trim().toLowerCase();
+              if (!name && !fenced) invalid = true;
+              changed = true;
               // drop the newline before the fence
               const last = subsub.at(-1);
               if (last?.type === 'text' && last.text.endsWith('\n')) {
@@ -310,7 +317,7 @@ export function parseSendBlocks(blocks: SlackBlock[], fenceRe: RegExp) {
               }
               subsubfinish();
               subfinish();
-              finish(m[1].trim().toLowerCase());
+              finish(name);
             } else {
               subsub.push(...subsubsub);
             }
@@ -338,6 +345,7 @@ export function parseSendBlocks(blocks: SlackBlock[], fenceRe: RegExp) {
       subfinish();
     }
   }
+  if (!changed || invalid) return blocks;
   finish('');
   return ensureNotEmpty(end);
 }
