@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
+
 ## Build 181
 
 ### New
