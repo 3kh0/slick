@@ -127,3 +127,14 @@ test('appendQuote leaves a blank line after a Markdown quote', () => {
   const written = [{ insert: '> hi\n' }];
   assert.deepEqual(appendQuote([newline], written, 'markdown'), { ops: [...written, newline], cursor: 6 });
 });
+
+test('quoteOps silences unresolved mentions and any spelling of a broadcast', () => {
+  const unresolved = { insert: '@channel', attributes: { slackmention: { id: 'UNVERIFIED' } } };
+  const nameless = { insert: '@team', attributes: { slackmention: {} } };
+  assert.deepEqual(quoteOps([unresolved, nameless, { insert: ' @HERE <!channel>' }]), [
+    { insert: '@\u200bchannel', attributes: {} },
+    { insert: '@\u200bteam', attributes: {} },
+    { insert: ' @\u200bHERE <\u200b!channel>' },
+    quote,
+  ]);
+});

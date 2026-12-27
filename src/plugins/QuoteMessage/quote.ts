@@ -30,10 +30,12 @@ function toLines(ops: readonly DeltaOp[]): Line[] {
 // Quoting must not ping a channel or user group again. The zero-width space stops Slack re-linking the text.
 function silenced(op: DeltaOp & { insert: string }): DeltaOp {
   const { slackmention, ...attributes } = op.attributes ?? {};
-  if (!slackmention) return { ...op, insert: op.insert.replace(/@(?=(channel|here|everyone)\b)/g, '@\u200b') };
-  // Broadcast ids start BK and user group ids S; people and channels stay linked.
-  if (!/^(BK|S)/.test(slackmention.id ?? '')) return op;
-  return { insert: op.insert.replace('@', '@\u200b'), attributes };
+  const id: string = slackmention?.id ?? '';
+  // Only a known person or channel stays linked; broadcasts, groups and unresolved mentions don't.
+  if (slackmention && id !== 'UNVERIFIED' && /^[UWCGD][A-Z0-9]+$/.test(id)) return op;
+  const insert = op.insert.replace(/<!/g, '<\u200b!');
+  if (slackmention) return { insert: insert.replace('@', '@\u200b'), attributes };
+  return { ...op, insert: insert.replace(/@(?=(channel|here|everyone)\b)/gi, '@\u200b') };
 }
 
 // Slack quotes lists and code with `border`.
