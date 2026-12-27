@@ -10,6 +10,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
 
+### Fixed
+
+- RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
+
 ## Build 181
 
 ### New
