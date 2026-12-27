@@ -143,9 +143,9 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         if (actions) this.recent.set(props.messageContainerType ?? '', actions);
         if (discoverButtons(config, actions) !== config)
           queueMicrotask(() => {
-            if (!this.api.isActive()) return;
+            if (!this.api.isActive() || latest.current !== props) return;
             const current = this.store.get();
-            const next = discoverButtons(current, this.toolbarActions(latest.current));
+            const next = discoverButtons(current, actions);
             if (next !== current) this.update(next);
           });
         // contextual shortcuts bind only while mounted, so keyboard focus keeps it offscreen like stock

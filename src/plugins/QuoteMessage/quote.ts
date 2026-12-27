@@ -78,7 +78,13 @@ function written(op: DeltaOp, syntax: keyof typeof MARKS): DeltaOp[] {
   // Markers must hug the text, not the spaces around it.
   const [, before, text, after] = op.insert.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
   if (!text) return [op];
-  let result = text;
+  let result =
+    syntax === 'markdown' && !op.attributes?.code
+      ? text
+          .replace(/[\\`*_~[\]<>#|]/g, '\\$&')
+          .replace(/^(\d+)([.)])(?=\s)/, '$1\\$2')
+          .replace(/^([-+])(?=\s)/, '\\$1')
+      : text;
   for (const [name, mark] of Object.entries(MARKS[syntax]).toReversed())
     if (op.attributes?.[name]) result = `${mark}${result}${mark}`;
   // A written-out link is text again, so its URL must not spell a broadcast either.
@@ -119,7 +125,11 @@ export function appendQuote(
   const spacer: DeltaOp[] = syntax === 'markdown' ? [{ insert: '\n' }] : [];
   const block = [...quote, ...spacer];
   const size = length(draft);
-  if (size <= 1) return { ops: block, cursor: length(block) };
+  if (size <= 1) {
+    const keys = Object.keys(draft[0]?.attributes ?? {});
+    if (keys.length) block.push({ retain: 1, attributes: Object.fromEntries(keys.map((key) => [key, null])) });
+    return { ops: block, cursor: length(quote) + spacer.length };
+  }
 
   // The format of the draft's last two lines, and whether the very last one is empty.
   const newlines = draft.flatMap((op) =>

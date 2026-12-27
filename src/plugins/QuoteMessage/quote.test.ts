@@ -156,3 +156,21 @@ test('a broadcast running into other text is still silenced once marks split it 
   assert.equal(text(writtenQuoteOps(source, 'markdown')), '> **@\u200bchannel**s\n');
   assert.equal(text(writtenQuoteOps(source, 'mrkdwn')), '> *@\u200bchannel*s\n');
 });
+
+test('appendQuote clears formatting on an empty reply line', () => {
+  for (const attributes of [{ list: 'bullet', indent: 1 }, { 'code-block': true }, { blockquote: true }]) {
+    assert.deepEqual(appendQuote([{ insert: '\n', attributes }], hi), {
+      ops: [...hi, { retain: 1, attributes: Object.fromEntries(Object.keys(attributes).map((key) => [key, null])) }],
+      cursor: 3,
+    });
+  }
+});
+
+test('Markdown keeps literal markup separate from formatting and code', () => {
+  const source = [
+    { insert: '**literal** [label](url) ' },
+    { insert: 'a_b', attributes: { bold: true } },
+    { insert: ' a_b', attributes: { code: true } },
+  ];
+  assert.equal(text(writtenQuoteOps(source, 'markdown')), '> \\*\\*literal\\*\\* \\[label\\](url) **a\\_b** `a_b`\n');
+});

@@ -18,7 +18,7 @@ export type MenuProps = {
 export type MessageMenuContext = { channelId?: string; ts?: string; threadTs?: string; messageContainerType?: string };
 export type MessageMenuAction = { id: string; name: string; icon?: string; 'data-qa'?: string; onSelect: () => void };
 export type ToolbarAction = { id: string; name: string; icon: string; onSelect: (event: React.MouseEvent) => void };
-type ToolbarEntry = { id?: string; name?: unknown; icon?: unknown };
+type ToolbarEntry = { id?: string; name?: unknown; icon?: unknown; slickAction?: ToolbarAction };
 export type ToolbarProps = MessageMenuContext & {
   actionsForButtons?: ToolbarEntry[];
   persistActions?: boolean;
@@ -70,8 +70,9 @@ const getMessageActions = (context: MessageMenuContext) =>
 
 /** The hover toolbar's list with plugin buttons in it, for plugins that filter or reorder it. */
 function withToolbarActions(props: ToolbarProps): ToolbarEntry[] | undefined {
-  const added = collect(toolbarActions, props).map(({ id, name, icon }) => ({ id, name, icon }));
-  return props.actionsForButtons && withActions<ToolbarEntry>(props.actionsForButtons, added);
+  if (props.persistActions || !props.actionsForButtons) return props.actionsForButtons;
+  const added = collect(toolbarActions, props).map((action) => ({ ...action, slickAction: action }));
+  return withActions<ToolbarEntry>(props.actionsForButtons, added);
 }
 
 export const menuReady = (async () => {
@@ -128,17 +129,14 @@ export const menuReady = (async () => {
     (Original) => (props) => {
       usePatchVersion();
       const { slickToolbarHandled, ...nativeProps } = props;
-      const custom = props.persistActions ? [] : collect(toolbarActions, props);
       const list = slickToolbarHandled ? props.actionsForButtons : withToolbarActions(props);
       const order = list?.map((action) => action.id ?? '') ?? [];
-      const ids = new Set(custom.map((action) => action.id));
+      const custom = list?.flatMap((entry) => entry.slickAction ?? []) ?? [];
       return (
-        <Toolbar.Provider value={{ order, actions: custom.filter((action) => order.includes(action.id)) }}>
+        <Toolbar.Provider value={{ order, actions: custom }}>
           <Original
             {...nativeProps}
-            actionsForButtons={
-              custom.length ? list?.filter((action) => !ids.has(action.id ?? '')) : props.actionsForButtons
-            }
+            actionsForButtons={custom.length ? list?.filter((entry) => !entry.slickAction) : props.actionsForButtons}
           />
         </Toolbar.Provider>
       );
