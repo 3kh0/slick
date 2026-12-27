@@ -1,9 +1,10 @@
 // Owns its menu markup rather than depend on the unverified props of Slack's
 // private MenuFromTemplate.
 
-import { patchComponent, reactReady } from '../slack/react.tsx';
+import { lazyComponent, patchComponent, reactReady } from '../slack/react.tsx';
 import { reduxReady } from '../slack/redux.ts';
 import type { MenuTemplateItem } from './elements.ts';
+import { placeButtons, withActions } from './toolbar.ts';
 
 export type { MenuTemplateItem };
 
@@ -14,8 +15,24 @@ export type MenuProps = {
   children?: React.ReactNode;
 };
 
-export type MessageMenuContext = { channelId?: string; ts?: string; threadTs?: string };
+export type MessageMenuContext = { channelId?: string; ts?: string; threadTs?: string; messageContainerType?: string };
 export type MessageMenuAction = { id: string; name: string; icon?: string; 'data-qa'?: string; onSelect: () => void };
+export type ToolbarAction = { id: string; name: string; icon: string; onSelect: (event: React.MouseEvent) => void };
+type ToolbarEntry = { id?: string; name?: unknown; icon?: unknown; slickAction?: ToolbarAction };
+export type ToolbarProps = MessageMenuContext & {
+  actionsForButtons?: ToolbarEntry[];
+  persistActions?: boolean;
+  /** Set by a plugin that already merged the plugin buttons into `actionsForButtons`. */
+  slickToolbarHandled?: boolean;
+};
+type ToolbarButtonProps = {
+  actionId: string;
+  'aria-label': string;
+  label: string;
+  icon: string;
+  'data-qa': string;
+  onClick: (event: React.MouseEvent) => void;
+};
 type MessageMenuProps = MessageMenuContext & {
   actions?: (Record<string, any> & { id?: string; submenuActions?: Record<string, any>[] })[][];
   slickMessageActionsHandled?: boolean;
@@ -23,31 +40,54 @@ type MessageMenuProps = MessageMenuContext & {
   onSelectAction?: (...args: any[]) => unknown;
   onTriggerClose?: (event?: unknown) => void;
 };
-const messageActions = new Set<(context: MessageMenuContext) => MessageMenuAction[]>();
+type Provider<T> = (context: MessageMenuContext) => T[];
+const messageActions = new Set<Provider<MessageMenuAction>>();
+const toolbarActions = new Set<Provider<ToolbarAction>>();
 
-function addMessageActions(provider: (context: MessageMenuContext) => MessageMenuAction[]): () => void {
-  messageActions.add(provider);
+function register<T>(providers: Set<Provider<T>>, provider: Provider<T>): () => void {
+  providers.add(provider);
   return () => {
-    messageActions.delete(provider);
+    providers.delete(provider);
   };
 }
 
-function getMessageActions(context: MessageMenuContext): MessageMenuAction[] {
-  const actions = new Map<string, MessageMenuAction>();
-  for (const provider of messageActions) {
+function collect<T extends { id: string }>(providers: Set<Provider<T>>, context: MessageMenuContext): T[] {
+  const actions = new Map<string, T>();
+  for (const provider of providers) {
     try {
-      for (const action of provider(context))
-        actions.set(action.id, { ...action, 'data-qa': action['data-qa'] ?? action.id });
+      for (const action of provider(context)) actions.set(action.id, action);
     } catch (error) {
-      console.error('[slick] message menu provider failed:', error);
+      console.error('[slick] message action provider failed:', error);
     }
   }
   return [...actions.values()];
 }
 
+const addMessageActions = (provider: Provider<MessageMenuAction>) => register(messageActions, provider);
+
+const getMessageActions = (context: MessageMenuContext) =>
+  collect(messageActions, context).map((action) => ({ ...action, 'data-qa': action['data-qa'] ?? action.id }));
+
+/** The hover toolbar's list with plugin buttons in it, for plugins that filter or reorder it. */
+function withToolbarActions(props: ToolbarProps): ToolbarEntry[] | undefined {
+  if (props.persistActions || !props.actionsForButtons) return props.actionsForButtons;
+  const added = collect(toolbarActions, props).map((action) => ({ ...action, slickAction: action }));
+  return withActions<ToolbarEntry>(props.actionsForButtons, added);
+}
+
 export const menuReady = (async () => {
   await reactReady;
-  const { usePatchVersion } = await reduxReady;
+  const { usePatchVersion, refresh } = await reduxReady;
+
+  // Toolbars already on screen have to pick up a plugin being turned on or off.
+  const addToolbarActions = (provider: Provider<ToolbarAction>) => {
+    const remove = register(toolbarActions, provider);
+    refresh();
+    return () => {
+      remove();
+      refresh();
+    };
+  };
   patchComponent<MessageMenuProps>('MAMenu', (Original) => (props) => {
     usePatchVersion();
     const { slickMessageActionsHandled, ...nativeProps } = props;
@@ -76,6 +116,54 @@ export const menuReady = (async () => {
         }}
       />
     );
+  });
+
+  // Registered before any plugin's patch, so this sees the list Slack will actually render.
+  const Toolbar = React.createContext<{ order: string[]; actions: ToolbarAction[] } | null>(null);
+  const ToolbarButton = lazyComponent<ToolbarButtonProps>('MessageActionButton');
+  patchComponent<ToolbarProps>(
+    {
+      displayName: 'MessageActions',
+      filter: (type: any) => typeof type?.prototype?.renderMessageActions === 'function',
+    },
+    (Original) => (props) => {
+      usePatchVersion();
+      const { slickToolbarHandled, ...nativeProps } = props;
+      const list = slickToolbarHandled ? props.actionsForButtons : withToolbarActions(props);
+      const order = list?.map((action) => action.id ?? '') ?? [];
+      const custom = list?.flatMap((entry) => entry.slickAction ?? []) ?? [];
+      return (
+        <Toolbar.Provider value={{ order, actions: custom }}>
+          <Original
+            {...nativeProps}
+            actionsForButtons={custom.length ? list?.filter((entry) => !entry.slickAction) : props.actionsForButtons}
+          />
+        </Toolbar.Provider>
+      );
+    },
+  );
+  patchComponent<{ dataQA?: string; children?: React.ReactNode }>('MessageActionGroup', (Original) => (props) => {
+    const toolbar = React.useContext(Toolbar);
+    if (!toolbar?.actions.length || props.dataQA !== 'message-actions') return <Original {...props} />;
+    const buttons = toolbar.actions.map(({ id, name, icon, onSelect }): [string, React.ReactElement] => [
+      id,
+      <ToolbarButton
+        key={`${id}_button`}
+        actionId={id}
+        aria-label={name}
+        label={name}
+        icon={icon}
+        data-qa={id}
+        onClick={onSelect}
+      />,
+    ]);
+    // Slack nests its buttons in an array. Flattening it would re-key and remount every one of them.
+    const children = (Array.isArray(props.children) ? [...props.children] : [props.children]) as React.ReactNode[];
+    const at = children.findIndex(Array.isArray);
+    if (at < 0) return <Original {...props} />;
+    const keyOf = (child: React.ReactNode) => (React.isValidElement(child) ? String(child.key) : '');
+    children[at] = placeButtons(children[at] as React.ReactNode[], keyOf, toolbar.order, new Map(buttons));
+    return <Original {...props}>{children}</Original>;
   });
 
   function Menu({ template, position, children }: MenuProps) {
@@ -203,7 +291,7 @@ export const menuReady = (async () => {
     );
   }
 
-  return { Menu, addMessageActions, getMessageActions };
+  return { Menu, addMessageActions, getMessageActions, addToolbarActions, withToolbarActions };
 })();
 
 export type MenuAPI = Awaited<typeof menuReady>;
