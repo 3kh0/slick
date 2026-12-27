@@ -19,23 +19,41 @@ function toLines(ops: readonly DeltaOp[]): Line[] {
       if (part === '\n') {
         lines.at(-1)!.format = op.attributes;
         lines.push({ content: [] });
-      } else if (part) lines.at(-1)!.content.push(silenced({ ...op, insert: part }));
+      } else if (part) lines.at(-1)!.content.push(unlinked({ ...op, insert: part }));
     }
   }
   const blank = ({ content, format }: Line) => !content.length && !format?.list && !format?.['code-block'];
   while (lines.length && blank(lines.at(-1)!)) lines.pop();
-  return lines;
+  return lines.map(({ content, format }) => ({ content: silenced(content), format }));
 }
 
 // Quoting must not ping a channel or user group again. The zero-width space stops Slack re-linking the text.
-function silenced(op: DeltaOp & { insert: string }): DeltaOp {
+const BROADCAST = /@(?=(channel|here|everyone)\b)|<(?=!)/gi;
+
+// Only a known person or channel stays linked; broadcasts, groups and unresolved mentions don't.
+function unlinked(op: DeltaOp & { insert: string }): DeltaOp {
   const { slackmention, ...attributes } = op.attributes ?? {};
   const id: string = slackmention?.id ?? '';
-  // Only a known person or channel stays linked; broadcasts, groups and unresolved mentions don't.
-  if (slackmention && id !== 'UNVERIFIED' && /^[UWCGD][A-Z0-9]+$/.test(id)) return op;
-  const insert = op.insert.replace(/<!/g, '<\u200b!');
-  if (slackmention) return { insert: insert.replace('@', '@\u200b'), attributes };
-  return { ...op, insert: insert.replace(/@(?=(channel|here|everyone)\b)/gi, '@\u200b') };
+  if (!slackmention || (id !== 'UNVERIFIED' && /^[UWCGD][A-Z0-9]+$/.test(id))) return op;
+  return { insert: op.insert.replace('@', '@\u200b'), attributes };
+}
+
+// Matched on the whole line, since formatting can split `@channel` across ops.
+function silenced(content: DeltaOp[]): DeltaOp[] {
+  const plain = (op: DeltaOp) =>
+    'insert' in op && typeof op.insert === 'string' && !op.attributes?.slackmention ? op.insert : undefined;
+  const line = content.map((op) => plain(op) ?? '\0').join('');
+  const breaks = Array.from(line.matchAll(BROADCAST), (match) => match.index + 1);
+  let start = 0;
+  return content.map((op) => {
+    const text = plain(op);
+    const from = start;
+    start += text?.length ?? 1;
+    if (text === undefined) return op;
+    const cuts = [0, ...breaks.filter((at) => at > from && at <= start).map((at) => at - from), text.length];
+    const insert = cuts.slice(1).map((end, i) => text.slice(cuts[i], end));
+    return { ...op, insert: insert.join('\u200b') };
+  });
 }
 
 // Slack quotes lists and code with `border`.
@@ -62,7 +80,8 @@ function written(op: DeltaOp, syntax: keyof typeof MARKS): DeltaOp[] {
   let result = text;
   for (const [name, mark] of Object.entries(MARKS[syntax]).toReversed())
     if (op.attributes?.[name]) result = `${mark}${result}${mark}`;
-  const link: unknown = op.attributes?.link;
+  // A written-out link is text again, so its URL must not spell a broadcast either.
+  const link: unknown = op.attributes?.link?.replace(BROADCAST, (char: string) => encodeURIComponent(char));
   if (typeof link === 'string' && link !== text)
     result = syntax === 'markdown' ? `[${result}](${link})` : `${result} (${link})`;
   else if (typeof link === 'string') result = link;

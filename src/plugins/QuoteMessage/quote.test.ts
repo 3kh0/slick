@@ -138,3 +138,15 @@ test('quoteOps silences unresolved mentions and any spelling of a broadcast', ()
     quote,
   ]);
 });
+
+test('quoteOps silences a broadcast split by formatting', () => {
+  assert.deepEqual(
+    quoteOps([{ insert: '@cha' }, { insert: 'nnel <', attributes: { bold: true } }, { insert: '!here>' }]),
+    [{ insert: '@\u200bcha' }, { insert: 'nnel <\u200b', attributes: { bold: true } }, { insert: '!here>' }, quote],
+  );
+});
+
+test('writtenQuoteOps encodes a broadcast hidden in a link', () => {
+  const source = [{ insert: 'docs', attributes: { link: 'https://a.test/@here<!channel>' } }];
+  assert.equal(text(writtenQuoteOps(source, 'markdown')), '> [docs](https://a.test/%40here%3C!channel>)\n');
+});
