@@ -10,6 +10,7 @@ import {
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
   PARTICIPANT_ASPECT_RATIO,
+  stageCells,
   stageSections,
   sharingView,
   stripTileSize,
@@ -367,8 +368,7 @@ export function Stage({
             className={`sbh-main-grid${scrolls ? ' sbh-main-grid--scroll' : ''}`}
             style={reserved ? { bottom: reserved } : undefined}
           >
-            {rects.map(({ x, y, width, height }, index) => {
-              const group = groups[index];
+            {stageCells(groups, rects).map(({ x, y, width, height, group, alignLeft }) => {
               const size = Math.max(1, Math.floor((height - TILE_GAP) / 2));
               return (
                 <div
@@ -381,13 +381,7 @@ export function Stage({
                   ) : (
                     <div
                       className="sbh-photo-group"
-                      style={{
-                        gap: TILE_GAP,
-                        justifyContent:
-                          group.length === 3 && rects.some((r, i) => r.y === y && groups[i].length === 1)
-                            ? 'flex-start'
-                            : 'center',
-                      }}
+                      style={{ gap: TILE_GAP, justifyContent: alignLeft ? 'flex-start' : 'center' }}
                     >
                       {group.map((entry) => renderTile(entry, size, size))}
                     </div>

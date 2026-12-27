@@ -51,6 +51,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- BetterHuddles centers incomplete rows of profile photos and groups invitees with people whose cameras are off.
 - BetterHuddles lets you leave or stop sharing from picture in picture without bringing Slack forward.
 - BetterHuddles always returns to the full call in Slack when you click the Huddle tab.
 - BetterHuddles keeps the grid steady as captions grow and lays out audio-only calls evenly.

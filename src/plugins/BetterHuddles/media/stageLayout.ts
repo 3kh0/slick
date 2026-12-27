@@ -204,7 +204,8 @@ export function keepTileSlots(entries: StageEntry[], previous: string[], hands: 
 export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<string>, compact: boolean) {
   if (!compact || !entries.some((entry) => entry.kind === 'video')) return entries.map((entry) => [entry]);
   const groups: StageEntry[][] = [];
-  const small = (entry: StageEntry) => entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId);
+  const small = (entry: StageEntry) =>
+    entry.kind === 'invited' || (entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId));
   let start = 0;
   while (start < entries.length) {
     let end = start;
@@ -217,6 +218,31 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
     }
   }
   return groups;
+}
+
+export function stageCells(groups: StageEntry[][], rects: TileRect[]) {
+  const cells: (TileRect & { group: StageEntry[]; alignLeft: boolean })[] = [];
+  for (let start = 0; start < rects.length;) {
+    const first = rects[start];
+    let end = start + 1;
+    while (end < rects.length && rects[end].y === first.y) end++;
+    const row = groups.slice(start, end);
+    const mixed = row.some((group) => group.length === 1);
+    if (!mixed && row.length > 1 && row.some((group) => group.length === 3)) {
+      // Preserve who's above whom, but center the short line across all the columns.
+      const top = row.flatMap((group) => group.slice(0, Math.ceil(group.length / 2)));
+      const bottom = row.flatMap((group) => group.slice(Math.ceil(group.length / 2)));
+      const last = rects[end - 1];
+      cells.push({ ...first, width: last.x + last.width - first.x, group: [...top, ...bottom], alignLeft: false });
+    } else {
+      for (let i = start; i < end; i++) {
+        const group = groups[i];
+        cells.push({ ...rects[i], group, alignLeft: mixed && group.length === 3 });
+      }
+    }
+    start = end;
+  }
+  return cells;
 }
 
 function isFeatured(entry: StageEntry) {

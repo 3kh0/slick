@@ -9,6 +9,7 @@ import {
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
+  stageCells,
   stageSections,
   stripTileSize,
   tileTextScale,
@@ -351,6 +352,55 @@ it('groups camera-off tiles without oversized remainders or demoting pins or rai
       photos.map((entry) => [entry]),
     );
   }
+});
+
+it('centers the last three photos across the same four columns with seven or eleven photos', () => {
+  for (const count of [7, 11]) {
+    const entries = [video(1, 'camera'), ...Array.from({ length: count }, (_, i) => photo(String(i)))];
+    const groups = groupParticipants(entries, new Set(), true);
+    const rects = fitGrid([16 / 9, ...groups.slice(1).map(() => 1)], 1775, 982, 12, { maxTileHeight: 480 });
+    const cells = stageCells(groups, rects);
+    const last = cells.at(-1)!;
+    assert.equal(last.group.length, 7);
+    assert.equal(last.alignLeft, false);
+    assert.equal(last.width, 2 * last.height + 12);
+    assert.ok(Math.abs(2 * last.x + last.width - 1775) <= 1);
+    const [a, b, c, d, e, f, g] = entries.slice(-7);
+    assert.deepEqual(last.group, [a, b, e, f, c, d, g]);
+    assert.deepEqual(
+      cells.slice(0, -1).flatMap((cell) => cell.group),
+      entries.slice(0, -7),
+    );
+    assert.deepEqual(groups.flat(), entries);
+  }
+});
+
+it('keeps a trio aligned with the left of its column alongside a camera', () => {
+  const entries = [video(1, 'camera'), ...['A', 'B', 'C'].map(photo)];
+  const groups = groupParticipants(entries, new Set(), true);
+  const cells = stageCells(groups, fitGrid([16 / 9, 1], 1500, 480, 12));
+  assert.equal(cells.length, 2);
+  assert.equal(cells[1].alignLeft, true);
+});
+
+it('groups invited and joining people with camera-off participants when compact grouping is active', () => {
+  const invited: StageEntry[] = ['D', 'E', 'F'].map((userId) => ({
+    kind: 'invited',
+    key: 'invited-' + userId,
+    userId,
+    attendeeId: null,
+    status: userId === 'E' ? 'joining-soon' : 'invited',
+  }));
+  const people = [...['A', 'B', 'C'].map(photo), ...invited];
+  const entries = [video(1, 'camera'), video(2, 'camera2'), ...people];
+  const groups = groupParticipants(entries, new Set(), true);
+  assert.deepEqual(
+    groups.map((group) => group.length),
+    [1, 1, 4, 2],
+  );
+  assert.deepEqual(groups.flat(), entries);
+  assert.equal(groupParticipants(entries, new Set(), false).length, entries.length);
+  assert.equal(groupParticipants(people, new Set(), true).length, people.length);
 });
 
 it('fills a camera vacancy without reordering unrelated attendees or confusing their share', () => {
