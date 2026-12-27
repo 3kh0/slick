@@ -54,6 +54,16 @@ export function appendQuote(draft: readonly DeltaOp[], quote: DeltaOp[]): { ops:
   };
 }
 
+/** Where the button goes among the toolbar's child keys: after Reply in thread, which thread replies don't have. */
+export function buttonSlot(keys: string[]): number {
+  for (const name of ['comment_button', 'add_reaction_button']) {
+    const at = keys.findIndex((key) => key.endsWith(name));
+    if (at >= 0) return at + 1;
+  }
+  // Otherwise just before the overflow menu, which Slack renders last.
+  return Math.max(0, keys.length - 1);
+}
+
 export const inThread = (container?: string) => container === 'Thread' || container === 'Threads';
 
 /** The composer replying where the message was clicked. Menus don't always say where that was. */

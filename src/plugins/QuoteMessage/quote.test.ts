@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendQuote, pickComposer, quoteOps } from './quote.ts';
+import { appendQuote, buttonSlot, pickComposer, quoteOps } from './quote.ts';
 
 const newline = { insert: '\n' };
 const quote = { insert: '\n', attributes: { blockquote: true } };
@@ -80,4 +80,12 @@ test('pickComposer replies where the message was clicked', () => {
   assert.equal(pickComposer(all, { channelId: 'C1', ts: '1.0', threadTs: '1.0' }), main);
   assert.equal(pickComposer([main], { ...reply, container: 'Thread' }), undefined);
   assert.equal(pickComposer(all, { channelId: 'C3', ts: '1.0' }), undefined);
+});
+
+test('buttonSlot puts the button after reply in thread, then add reaction, then before the overflow menu', () => {
+  const keys = ['.0', '.1:$add_reaction_button', '.1:$comment_button', '.1:$share_message_button', '.2'];
+  assert.equal(buttonSlot(keys), 3);
+  assert.equal(buttonSlot(keys.filter((key) => !key.includes('comment'))), 2);
+  assert.equal(buttonSlot(['.0', '.1:$share_message_button', '.2']), 2);
+  assert.equal(buttonSlot([]), 0);
 });

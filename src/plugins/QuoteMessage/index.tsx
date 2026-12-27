@@ -1,6 +1,6 @@
 import { type DeltaOp, type SlackMessage, SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
-import { appendQuote, inThread, pickComposer, quoteOps, type Target } from './quote.ts';
+import { appendQuote, buttonSlot, inThread, pickComposer, quoteOps, type Target } from './quote.ts';
 
 type Quill = {
   getContents(): { ops: DeltaOp[] };
@@ -66,10 +66,10 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
         const Button = this.api.getComponent<ButtonProps>('MessageActionButton');
         if (!target || !Button || props.dataQA !== 'message-actions') return <Original {...props} />;
         const children = React.Children.toArray(props.children);
-        // Sits just before the overflow menu, which Slack renders last.
+        const at = buttonSlot(children.map((child) => String((child as React.ReactElement).key)));
         return (
           <Original {...props}>
-            {children.slice(0, -1)}
+            {children.slice(0, at)}
             <Button
               key={ACTION}
               actionId={ACTION}
@@ -79,7 +79,7 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
               data-qa={ACTION}
               onClick={(event) => void this.quote(target, event.currentTarget.ownerDocument)}
             />
-            {children.at(-1)}
+            {children.slice(at)}
           </Original>
         );
       },
