@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
+- MessageLogger no longer turns button text red in deleted messages.
 
 ## Build 181
 

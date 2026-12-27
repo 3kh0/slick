@@ -609,7 +609,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     const deleted =
       this.config.deletedStyle === 'opacity'
         ? `.slick-ml-deleted { opacity: 0.5 !important; }`
-        : `.slick-ml-deleted, .slick-ml-deleted * { color: #e01e5a !important; }`;
+        : `.slick-ml-deleted, .slick-ml-deleted :not(.c-button, .c-button *) { color: #e01e5a !important; }`;
     return `
       ${deleted}
       .slick-ml-edited-original { display: block; padding: 4px 20px 0 0; opacity: .62; white-space: pre-wrap; word-break: break-word; }
