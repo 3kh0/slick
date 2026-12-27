@@ -103,20 +103,43 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
 
       if (!target || !key) return null;
       const muted = subscribed === false;
-      const label = muted ? 'Subscribe' : 'Unsubscribe';
-      const tip = muted ? 'Get notified about new replies' : 'Turn off notifications for replies';
+      const label = muted ? 'Get notified about new replies' : 'Turn off notifications for replies';
       return (
-        <Tooltip tip={tip} position="top">
+        <Tooltip tip={label} position="top">
           <button
             type="button"
-            className="c-button-unstyled slick-unsubscribe-button"
+            className="c-button-unstyled c-icon_button c-icon_button--size_smedium c-wysiwyg_container__button c-icon_button--default slick-unsubscribe-button"
             aria-label={label}
             aria-pressed={muted}
             disabled={busy}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void this.toggle(target, key)}
           >
-            {label}
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {muted ? (
+                <>
+                  <path d="M8.6 8.6A6 6 0 0 0 6 13c0 3.5-1.5 5-2.5 6h13.8" />
+                  <path d="M18 13a6 6 0 0 0-7.7-5.7" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                  <path d="M3 3l18 18" />
+                </>
+              ) : (
+                <>
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                </>
+              )}
+            </svg>
           </button>
         </Tooltip>
       );
@@ -134,30 +157,8 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
       </Original>
     ));
     this.api.setStyle(
-      `.slick-unsubscribe-button {
-        display: inline-flex;
-        align-items: center;
-        flex-shrink: 0;
-        height: 28px;
-        margin: 0 2px;
-        padding: 0 8px;
-        border-radius: 6px;
-        font-size: 13px;
-        font-weight: 700;
-        line-height: 1;
-        color: var(--dt_color-content-pry);
-        white-space: nowrap;
-      }
-      .slick-unsubscribe-button:hover:not(:disabled) {
-        background: var(--dt_color-surf-pry, var(--dt_color-base-ter));
-      }
-      .slick-unsubscribe-button[aria-pressed="true"] {
-        color: var(--dt_color-content-sec);
-      }
-      .slick-unsubscribe-button:disabled {
-        opacity: 0.6;
-        cursor: progress;
-      }`,
+      `.slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-hgl-1, #1d9bd1); }
+      .slick-unsubscribe-button:disabled { opacity: 0.6; cursor: progress; }`,
       'button',
     );
   }

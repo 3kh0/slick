@@ -160,9 +160,10 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
 
   const first = ctx.renderComposer({ channelId, threadTs });
   assert.ok(first);
-  assert.equal(first.props.children.props.children, 'Unsubscribe');
+  assert.equal(first.props.children.props['aria-label'], 'Turn off notifications for replies');
   assert.equal(first.props.children.props['aria-pressed'], false);
-  assert.doesNotMatch(first.props.children.props.className, /\bc-wysiwyg_container__button\b/);
+  assert.equal(first.props.children.props.children.type, 'svg');
+  assert.match(first.props.children.props.className, /\bc-icon_button\b/);
 
   ctx.flushEffects();
   await Promise.resolve();
@@ -189,8 +190,9 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
 
   const second = ctx.renderComposer({ channelId, threadTs });
   assert.ok(second);
-  assert.equal(second.props.children.props.children, 'Subscribe');
+  assert.equal(second.props.children.props['aria-label'], 'Get notified about new replies');
   assert.equal(second.props.children.props['aria-pressed'], true);
+  assert.equal(second.props.children.props.children.type, 'svg');
   assert.ok(ctx.getSelectorCalls() >= 3);
 });
 
