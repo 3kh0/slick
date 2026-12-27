@@ -104,9 +104,10 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
           sendMessage?: unknown;
           forceMarkdownMode?: boolean;
           useWysiwyg?: boolean;
+          isPlainTextModeEnabledPref?: boolean;
         } | null;
         if (props?.forceMarkdownMode) syntax = 'markdown';
-        else if (props?.useWysiwyg === false) syntax = 'mrkdwn';
+        else if (props?.useWysiwyg === false || props?.isPlainTextModeEnabledPref) syntax = 'mrkdwn';
         if (quill && typeof props?.channelId === 'string' && typeof props.sendMessage === 'function')
           return [{ channelId: props.channelId, threadTs: props.threadTs, quill, syntax }];
       }
