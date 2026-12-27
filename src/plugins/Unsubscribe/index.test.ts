@@ -72,7 +72,7 @@ function setup(initialState: Record<string, any> = {}) {
   const api = {
     isActive: () => active,
     elements: { Tooltip },
-    getComponent: (name: string) => (name === 'Toast' ? Toast : undefined),
+    getComponent: (name: string) => (name === 'Toast' ? Toast : undefined) as any,
     patchComponent: (name: string, factory: (Original: any) => any) => {
       patches.set(name, factory);
       return () => patches.delete(name);
@@ -131,6 +131,9 @@ function setup(initialState: Record<string, any> = {}) {
     flushEffects,
     setActive: (next: boolean) => {
       active = next;
+    },
+    setGetComponent: (next: (name: string) => any) => {
+      api.getComponent = next;
     },
     getSelectorCalls: () => selectorCalls,
   };
@@ -237,6 +240,22 @@ test('stop clears state and suppresses toasts from in-flight failures', async ()
   rejectUpdate(new Error('cancelled'));
   await new Promise((resolve) => setImmediate(resolve));
 
+  assert.equal(ctx.dispatched.filter((d) => d.name === 'enqueueToast').length, 0);
+});
+
+test('missing Toast does not reject a successful unsubscribe', async () => {
+  const ctx = setup({ threadSub: { [key]: { subscribed: true } } });
+  ctx.handlers.set('updateThreadSubscription', async (args) => {
+    ctx.state.threadSub[key] = { subscribed: args.subscribed };
+  });
+  const rendered = ctx.renderComposer({ channelId, threadTs });
+  assert.ok(rendered);
+  ctx.setGetComponent(() => {
+    throw new Error('[slick] could not find component: Toast');
+  });
+  rendered.props.children.props.onClick();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ctx.dispatched.filter((d) => d.name === 'updateThreadSubscription').length, 1);
   assert.equal(ctx.dispatched.filter((d) => d.name === 'enqueueToast').length, 0);
 });
 

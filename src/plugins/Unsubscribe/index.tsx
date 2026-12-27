@@ -35,11 +35,13 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
 
   private toast(message: string) {
     if (!this.api.isActive()) return;
-    const Toast = this.api.getComponent<{ duration: number; children: React.ReactNode }>('Toast');
-    if (!Toast) return;
-    void this.api.redux
-      .dispatchThunk('enqueueToast', { element: <Toast duration={TOAST_MS}>{message}</Toast> })
-      .catch(() => {});
+    try {
+      const Toast = this.api.getComponent<{ duration: number; children: React.ReactNode }>('Toast');
+      if (!Toast) return;
+      void this.api.redux
+        .dispatchThunk('enqueueToast', { element: <Toast duration={TOAST_MS}>{message}</Toast> })
+        .catch(() => {});
+    } catch {}
   }
 
   private async ensureSubscription(target: ThreadTarget, key: string) {
