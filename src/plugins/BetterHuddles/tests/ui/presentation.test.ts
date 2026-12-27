@@ -25,7 +25,7 @@ function fakeWindow(name: string) {
   };
 }
 
-function setup({ blocked = false } = {}) {
+function setup({ blocked = false, focusPip }: { blocked?: boolean; focusPip?: (name: string) => void } = {}) {
   const slack = fakeWindow('slack');
   const slackDocument = Object.assign(slack.document, { defaultView: slack });
   const log: string[] = [];
@@ -33,6 +33,7 @@ function setup({ blocked = false } = {}) {
   const opened: Record<string, ReturnType<typeof fakeWindow>[]> = { popout: [], pip: [] };
   const presentation = createCallPresentation({
     document: slackDocument,
+    focusPip,
     open: (surface: WindowSurface, automatic) => {
       if (blocked) return null;
       const window = fakeWindow(automatic ? 'automatic' : surface);
@@ -220,6 +221,38 @@ describe('createCallPresentation', () => {
       'mount pip as pip',
       'surface pip',
     ]);
+  });
+
+  it('leaves desktop PiP inactive until explicitly requested and never focuses Slack on leave', () => {
+    const focused: string[] = [];
+    const { presentation, slack, opened } = setup({ focusPip: (name) => focused.push(name) });
+    presentation.show('pip');
+    assert.equal(opened.pip[0].focused, 0);
+    assert.deepEqual(focused, []);
+    presentation.restore();
+    assert.deepEqual(focused, ['pip']);
+    presentation.show('slack');
+    assert.equal(opened.pip[0].closed, true);
+    assert.equal(slack.focused, 0);
+  });
+
+  it('stops sharing and leaves without bringing either full window forward', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    for (const full of ['slack', 'popout'] as const) {
+      const { presentation, slack, restored, opened } = setup();
+      presentation.show(full);
+      const owner = full === 'slack' ? slack : opened.popout[0];
+      const initial = owner.focused;
+      presentation.setAutoPip(false, true);
+      t.mock.timers.tick(200);
+      presentation.setAutoPip(false, false);
+      assert.ok(opened.pip[0].closed);
+      assert.equal(presentation.surface(), full);
+      assert.equal(owner.focused, initial);
+      presentation.show('slack');
+      assert.deepEqual(restored, []);
+      assert.equal(slack.focused, 0);
+    }
   });
 
   it('brings an open window forward instead of reopening it', () => {

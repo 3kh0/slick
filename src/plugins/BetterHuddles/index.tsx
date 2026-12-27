@@ -1097,7 +1097,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
     if (!this.api.isActive() || !this.call) return;
     const call = this.call;
+    const focusPip =
+      this.api.loader === 'electron'
+        ? (frameName: string) => {
+            this.api.main.call('focusPip', frameName).catch((error) => {
+              console.warn('[slick] [Better Huddles] Could not focus picture in picture.', error);
+            });
+          }
+        : undefined;
     this.presentation = createCallPresentation({
+      focusPip,
       document,
       open: (surface, automatic) =>
         surface === 'pip'
@@ -1114,6 +1123,20 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         const detached = surface !== 'slack';
         const stopKeys = detached && doc.defaultView ? this.watchMuteKeys(doc.defaultView) : undefined;
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
+        const enableKeyboard = (event: Event) => {
+          const view = doc.defaultView;
+          if (!view || doc.hasFocus() || !(event.target instanceof view.Element)) return;
+          if (
+            event.target.closest(
+              'dialog[open], .sbh-toolbar-picker:popover-open, .sbh-menu, [aria-haspopup="menu"][aria-expanded="false"]',
+            )
+          )
+            focusPip?.(view.name);
+        };
+        if (surface === 'pip' && focusPip) {
+          doc.addEventListener('pointerdown', enableKeyboard, true);
+          doc.addEventListener('toggle', enableKeyboard, true);
+        }
         const host = doc.createElement('div');
         host.className = 'sbh-host';
         // Slack's react-modal hides this from screen readers while a menu or dialog is open in the window.
@@ -1132,6 +1155,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         );
         return () => {
           stopKeys?.();
+          doc.removeEventListener('pointerdown', enableKeyboard, true);
+          doc.removeEventListener('toggle', enableKeyboard, true);
           restore();
           root.unmount();
           host.remove();

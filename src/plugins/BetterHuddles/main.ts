@@ -6,7 +6,6 @@ import type { SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
 import {
   INK_FRAME_PREFIX,
-  AUTO_PIP_FRAME_PREFIX,
   isPipFrameName,
   isPopoutFrameName,
   isSize,
@@ -39,6 +38,7 @@ function focusWindow(window: Electron.BrowserWindow | null | undefined) {
 }
 
 const mac = process.platform === 'darwin';
+const canToggleFocus = mac || process.platform === 'win32';
 
 const savedTranscripts = new Set<string>();
 
@@ -112,7 +112,9 @@ export default {
     if (!isPipFrameName(frameName)) return;
     return {
       frame: false,
-      ...(frameName.startsWith(AUTO_PIP_FRAME_PREFIX) ? { show: false } : {}),
+      show: false,
+      // Clicking a floating control must not activate Slack when the card closes.
+      ...(canToggleFocus ? { focusable: false, acceptFirstMouse: true } : {}),
       // Transparent windows can't be resized on Windows and Linux, so only macOS gets the card's rounded corners.
       ...(mac ? { transparent: true, backgroundColor: '#00000000', type: 'panel' } : {}),
       hasShadow: true,
@@ -218,6 +220,14 @@ export default {
       if (!isPopoutFrameName(frameName)) throw new Error('bad arguments');
       return focusWindow(findCallWindow(sender, frameName));
     },
+    focusPip(_ctx, [frameName], sender) {
+      if (!isPipFrameName(frameName)) throw new Error('bad arguments');
+      const window = findCallWindow(sender, frameName);
+      if (!window) return false;
+      if (canToggleFocus) window.setFocusable(true);
+      window.focus();
+      return true;
+    },
     movePip(_ctx, [frameName, left, top], sender) {
       if (
         !isPipFrameName(frameName) ||
@@ -249,6 +259,11 @@ export default {
         window.setFullScreenable(false);
         window.setSkipTaskbar(true);
         if (mac) window.setHiddenInMissionControl(true);
+        if (canToggleFocus) {
+          window.on('blur', () => {
+            if (!window.isDestroyed()) window.setFocusable(false);
+          });
+        }
       }
       const display = screen.getDisplayMatching({
         x: bounds.left,
@@ -266,7 +281,7 @@ export default {
       window.setResizable(true);
       window.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
       window.setMinimumSize(Math.round(minimum.width), Math.round(minimum.height));
-      if (frameName.startsWith(AUTO_PIP_FRAME_PREFIX) && !window.isVisible()) window.showInactive();
+      if (!window.isVisible()) window.showInactive();
       if (mac) window.invalidateShadow();
       return true;
     },

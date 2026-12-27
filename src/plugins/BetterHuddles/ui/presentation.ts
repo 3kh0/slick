@@ -14,6 +14,7 @@ export function createCallPresentation({
   onSurfaceChange = () => {},
   onAutoPipChange = () => {},
   onRestorePopout,
+  focusPip,
 }: {
   document: Document;
   open: (surface: WindowSurface, automatic?: boolean) => Surface | null;
@@ -24,6 +25,7 @@ export function createCallPresentation({
   onSurfaceChange?: (surface: CallSurface) => void;
   onAutoPipChange?: (visible: boolean) => void;
   onRestorePopout?: (frameName: string) => void;
+  focusPip?: (frameName: string) => void;
 }) {
   let popup: Surface | null = null;
   let unmount: (() => void) | null = null;
@@ -115,7 +117,8 @@ export function createCallPresentation({
     preferred = next;
     if (next !== 'pip') lastFull = next;
     if (unmount && next === surface) {
-      popup?.focus();
+      if (popup && next === 'pip' && focusPip) focusPip(popup.name);
+      else popup?.focus();
       return;
     }
     const window = next === 'slack' ? null : open(next);
@@ -125,7 +128,7 @@ export function createCallPresentation({
     }
     release()?.close();
     attach(next, window);
-    popup?.focus();
+    if (next !== 'pip' || !focusPip) popup?.focus();
   }
 
   return {
