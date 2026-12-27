@@ -108,7 +108,7 @@ function comparableText(message: SlackMessage, other: SlackMessage): string | un
 }
 
 export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['messages', 'react', 'redux', 'rtm', 'menu'] as const;
+  static readonly requiredAPIs = ['members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -139,6 +139,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private seenRow = false;
   private images: ImageArchive | null = null;
   private readonly expanded = new Set<string>();
+  private ignoredSenders = new Set<string>();
 
   private readonly EditContext = React.createContext<{
     id: string;
@@ -157,6 +158,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     // while Slack is booting, and the listeners below must not wait on it.
     void this.restore().catch((error) => console.error('[slick] MessageLogger could not restore its log:', error));
 
+    this.resolveIgnored();
     this.api.rtm.on('message', (event) => {
       if (event.hidden || isDeleteEvent(event) || isChangeEvent(event)) return;
       this.remember(event);
@@ -190,6 +192,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange() {
+    this.resolveIgnored();
     this.api.setStyle(this.css(), 'deleted');
     // Apply lowered retention now, not at the next delete.
     if (this.cap()) this.flush();
@@ -359,9 +362,23 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   private skipIgnored(...messages: (SlackMessage | undefined)[]): boolean {
-    const ignored = this.senderIds(this.config.ignoreEditsFrom);
+    const ignored = this.ignoredSenders;
     if (!ignored.size) return false;
     return messages.some((msg) => this.senderIdsIn(msg).some((id) => ignored.has(id)));
+  }
+
+  /** Bot messages sent under a custom name carry the app's ID but not its user ID. */
+  private resolveIgnored() {
+    const ignored = this.senderIds(this.config.ignoreEditsFrom);
+    this.ignoredSenders = ignored;
+    for (const id of [...ignored].filter((sender) => /^[UW][A-Z0-9]+$/.test(sender)))
+      void this.api.members
+        .getMember(id)
+        .then((member) => {
+          for (const botId of [member?.profile?.api_app_id, member?.profile?.bot_id])
+            if (typeof botId === 'string' && botId) ignored.add(botId);
+        })
+        .catch(() => {});
   }
 
   private senderIds(value: string | undefined): Set<string> {

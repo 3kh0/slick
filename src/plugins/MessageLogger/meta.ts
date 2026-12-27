@@ -64,8 +64,10 @@ export const settings = {
   ignoreEditsFrom: {
     type: 'text',
     label: 'Ignore messages from',
-    description: 'Skip edits and deletes from these comma-separated app, user, or bot IDs (e.g. A08GT3TM7A4)',
+    description:
+      'Skip edits and deletes from these people and apps. Also takes comma-separated app, user, or bot IDs (e.g. A08GT3TM7A4)',
     default: '',
+    pick: 'senders',
   },
   allowBotEditsFrom: {
     type: 'text',

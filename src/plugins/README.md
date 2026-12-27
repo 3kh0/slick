@@ -169,7 +169,7 @@ Supported types, defined in [`shared/settings.ts`](../shared/settings.ts):
 | ---------- | ----------------------------------------------------------------------------------------------------------------- |
 | `boolean`  | Boolean `default`.                                                                                                |
 | `number`   | Numeric `default`, optional `min` / `max`.                                                                        |
-| `text`     | String `default`, optional `maxLength`.                                                                           |
+| `text`     | String `default`, optional `maxLength`. `pick: 'senders'` edits a comma-separated ID list with a search box.      |
 | `color`    | Hex color string `default`.                                                                                       |
 | `select`   | String `default`, `options: [{ value, label }]`.                                                                  |
 | `file`     | String `default`, optional `accept` extension list.                                                               |
