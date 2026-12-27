@@ -1,6 +1,8 @@
 // Detect @channel / @here in composer content and turn typed mentions into
 // Block Kit broadcasts. Pure, so it can be tested without Slack.
 
+import { codeBlockRuns, type DeltaOp } from '../../shared/delta.ts';
+
 export type BroadcastKind = 'channel' | 'here';
 
 export type DeltaLike = {
@@ -46,28 +48,22 @@ export function broadcastKinds(value: unknown, out = new Set<BroadcastKind>()): 
   return out;
 }
 
-export function deltaBroadcastKinds(delta: DeltaLike | undefined): Set<BroadcastKind> {
-  const kinds = new Set<BroadcastKind>();
-  for (const op of delta?.ops ?? []) {
-    const id = op?.attributes?.slackmention?.id;
-    if (id === 'BKchannel') kinds.add('channel');
-    if (id === 'BKhere') kinds.add('here');
-  }
-  return kinds;
-}
-
 export function deltaCandidateKinds(delta: DeltaLike | undefined): Set<BroadcastKind> {
-  const kinds = deltaBroadcastKinds(delta);
+  const kinds = new Set<BroadcastKind>();
   let searchable = '';
-  for (const op of delta?.ops ?? []) {
-    if (typeof op?.insert !== 'string') continue;
-    const mention = op.attributes?.slackmention;
-    if (mention) {
-      const keyword = mention.id === 'BKchannel' || mention.id === 'BKhere' || mention.id === 'UNVERIFIED';
-      searchable += keyword ? op.insert : ' ';
-      continue;
+  const ops = delta?.ops ?? [];
+  const runs = codeBlockRuns(ops as DeltaOp[]);
+  for (const [index, op] of ops.entries()) {
+    const id = op.attributes?.slackmention?.id;
+    for (const { text, codeBlock } of runs[index]) {
+      if (codeBlock || op.attributes?.code || op.attributes?.['code-block']) {
+        searchable += ' ';
+        continue;
+      }
+      if (id === 'BKchannel') kinds.add('channel');
+      if (id === 'BKhere') kinds.add('here');
+      searchable += !id || id === 'UNVERIFIED' ? text : ' ';
     }
-    searchable += op.attributes?.code === true || op.attributes?.['code-block'] ? ' ' : op.insert;
   }
   return textBroadcastKinds(searchable, kinds);
 }

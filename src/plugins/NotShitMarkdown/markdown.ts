@@ -1,4 +1,5 @@
 import type { DeltaOp } from '$slick';
+import { codeBlockRuns } from '../../shared/delta.ts';
 
 export type MarkdownConfig = {
   bold: boolean;
@@ -145,13 +146,16 @@ export function parseMarkdown(text: string, active: Attributes, config: Markdown
 export function transformOps(ops: DeltaOp[], config: MarkdownConfig): DeltaOp[] {
   let changed = false;
   const out: DeltaOp[] = [];
-  for (const op of ops) {
+  const runs = codeBlockRuns(ops);
+  for (const [index, op] of ops.entries()) {
     const insert = inserted(op);
     if (typeof insert !== 'string' || op.attributes?.code === true || op.attributes?.['code-block'] === true) {
       out.push(op);
       continue;
     }
-    const parsed = parseMarkdown(insert, op.attributes ?? {}, config);
+    const parsed = runs[index].flatMap(({ text, codeBlock }) =>
+      codeBlock ? [{ ...op, insert: text }] : parseMarkdown(text, op.attributes ?? {}, config),
+    );
     if (parsed.length === 1 && inserted(parsed[0]) === insert && parsed[0].attributes === undefined && !op.attributes) {
       out.push(op);
       continue;

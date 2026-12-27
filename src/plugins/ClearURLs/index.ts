@@ -3,6 +3,7 @@
 // Slack page cannot reach GitHub.
 
 import { SlickPlugin, type Delta } from '$slick';
+import { codeBlockRuns } from '../../shared/delta.ts';
 import { cleanText, cleanUrl, compileExtraRules, type ExtraRule, type Provider } from './clean.ts';
 import { compileProviders } from './clean.ts';
 import * as meta from './meta.ts';
@@ -75,20 +76,28 @@ export default class ClearURLs extends SlickPlugin<typeof meta.settings> {
     if (!this.providers.length && !this.extra.length) return delta;
 
     let fenced = false;
-    for (const op of delta.ops) {
+    const runs = codeBlockRuns(delta.ops);
+    for (const [index, op] of delta.ops.entries()) {
       const insert = (op as { insert?: unknown }).insert;
       // Object inserts are embeds; code is left alone even if it contains a URL.
       const code = op.attributes?.code === true || op.attributes?.['code-block'] === true;
       const touchesFence = typeof insert === 'string' && (fenced || insert.includes('```'));
       if (typeof insert === 'string' && !code) {
-        const cleaned = this.cleanOutsideFences(insert, fenced);
+        let cleaned = '';
+        for (const { text, codeBlock } of runs[index]) {
+          if (codeBlock) {
+            cleaned += text;
+            continue;
+          }
+          cleaned += this.cleanOutsideFences(text, fenced);
+          fenced = this.fenceState(text, fenced);
+        }
         if (cleaned !== insert) (op as { insert?: unknown }).insert = cleaned;
-        fenced = this.fenceState(insert, fenced);
       }
 
       // A link pasted over text carries the URL as an attribute, cleaned separately.
       const link = op.attributes?.link;
-      if (typeof link === 'string' && !code && !touchesFence) {
+      if (typeof link === 'string' && !code && !touchesFence && !runs[index].some((run) => run.codeBlock)) {
         const cleaned = cleanUrl(link, this.providers, this.extra);
         if (cleaned !== link) op.attributes!.link = cleaned;
       }

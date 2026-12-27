@@ -66,3 +66,14 @@ test('disabled syntax remains literal', () => {
     { insert: 'italic', attributes: { italic: true } },
   ]);
 });
+
+test('leaves code block lines alone, which Quill marks on their newline', () => {
+  const input: DeltaOp[] = [{ insert: '**x** __init__' }, { insert: '\n', attributes: { 'code-block': true } }];
+  assert.equal(transformOps(input, all), input);
+  assert.deepEqual(transformOps([{ insert: '**bold**\n**code**' }, input[1]], all), [
+    { insert: 'bold', attributes: { bold: true } },
+    { insert: '\n' },
+    { insert: '**code**' },
+    input[1],
+  ]);
+});

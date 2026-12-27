@@ -59,6 +59,16 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
 
+## Build 181
+
+### New
+
+- RichBlocks lets you add buttons, cards, and collapsible sections to messages.
+
+### Fixed
+
+- ClearURLs, NotShitMarkdown and bChannel no longer treat code block contents as normal text.
+
 ## Build 180
 
 ### New
