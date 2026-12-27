@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendQuote, pickComposer, quoteOps } from './quote.ts';
+import type { DeltaOp } from '../../shared/delta.ts';
+import { appendQuote, pickComposer, quoteOps, writtenQuoteOps } from './quote.ts';
 
 const newline = { insert: '\n' };
 const quote = { insert: '\n', attributes: { blockquote: true } };
@@ -80,4 +81,49 @@ test('pickComposer replies where the message was clicked', () => {
   assert.equal(pickComposer(all, { channelId: 'C1', ts: '1.0', threadTs: '1.0' }), main);
   assert.equal(pickComposer([main], { ...reply, container: 'Thread' }), undefined);
   assert.equal(pickComposer(all, { channelId: 'C3', ts: '1.0' }), undefined);
+  assert.equal(pickComposer([main], { ...reply, container: 'Search' }), undefined);
+});
+
+test('quoteOps silences channel and group mentions but keeps people', () => {
+  const mention = (id: string, label: string) => ({ insert: label, attributes: { slackmention: { id, label } } });
+  const person = mention('U1', '@sam');
+  assert.deepEqual(quoteOps([mention('BKchannel', '@channel'), mention('S1', '@team'), person, { insert: ' @here' }]), [
+    { insert: '@\u200bchannel', attributes: {} },
+    { insert: '@\u200bteam', attributes: {} },
+    person,
+    { insert: ' @\u200bhere' },
+    quote,
+  ]);
+});
+
+test('quoteOps keeps a heading’s emphasis', () => {
+  assert.deepEqual(quoteOps([{ insert: 'Title' }, { insert: '\n', attributes: { header: 2 } }]), [
+    { insert: 'Title', attributes: { bold: true } },
+    quote,
+  ]);
+});
+
+const text = (ops: DeltaOp[]) => ops.map((op) => (op as { insert?: unknown }).insert).join('');
+
+test('writtenQuoteOps writes quotes, formatting, lists and code out as text', () => {
+  const source = [
+    { insert: 'big ', attributes: { bold: true } },
+    { insert: 'site', attributes: { link: 'https://a.test' } },
+    { insert: '\n\nitem' },
+    { insert: '\n', attributes: { list: 'ordered', indent: 1 } },
+    { insert: 'a **b**' },
+    { insert: '\n', attributes: { 'code-block': true } },
+    { insert: 'c' },
+    { insert: '\n', attributes: { 'code-block': true } },
+  ];
+  assert.equal(
+    text(writtenQuoteOps(source, 'markdown')),
+    '> **big** [site](https://a.test)\n> \n>   1. item\n> ```\n> a **b**\n> c\n> ```\n',
+  );
+  assert.match(text(writtenQuoteOps(source, 'mrkdwn')), /^> \*big\* site \(https:\/\/a\.test\)\n/);
+});
+
+test('appendQuote leaves a blank line after a Markdown quote', () => {
+  const written = [{ insert: '> hi\n' }];
+  assert.deepEqual(appendQuote([newline], written, 'markdown'), { ops: [...written, newline], cursor: 6 });
 });

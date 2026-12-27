@@ -22,20 +22,21 @@ test('withActions leaves a list that already has the button alone', () => {
   assert.equal(withActions(actions, quote), actions);
 });
 
-const children = ['.0', '.1:$add_reaction_button', '.1:$comment_button', '.1:$share_button', '.2'];
+// Slack's inner button array: keys are `<id>_button`.
+const children = ['add_reaction_button', 'comment_button', 'share_button'];
 const place = (order: string[], rendered = children) =>
   placeButtons(rendered, (key) => key, order, new Map([['quote', 'quote_button']]));
 
 test('placeButtons follows the list order', () => {
-  assert.deepEqual(place(['add_reaction', 'comment', 'quote', 'share']).indexOf('quote_button'), 3);
-  assert.deepEqual(place(['add_reaction', 'comment', 'share', 'quote']).indexOf('quote_button'), 4);
-  assert.deepEqual(place(['quote', 'add_reaction', 'comment']).indexOf('quote_button'), 1);
+  assert.equal(place(['add_reaction', 'comment', 'quote', 'share']).indexOf('quote_button'), 2);
+  assert.equal(place(['add_reaction', 'comment', 'share', 'quote']).indexOf('quote_button'), 3);
+  assert.equal(place(['quote', 'add_reaction', 'comment']).indexOf('quote_button'), 0);
 });
 
 test('placeButtons skips buttons Slack did not render', () => {
   const reply = children.filter((key) => !key.includes('comment'));
-  assert.equal(place(['add_reaction', 'comment', 'quote', 'share'], reply).indexOf('quote_button'), 2);
-  assert.deepEqual(place(['quote'], ['.0', '.2']), ['.0', 'quote_button', '.2']);
+  assert.equal(place(['add_reaction', 'comment', 'quote', 'share'], reply).indexOf('quote_button'), 1);
+  assert.deepEqual(place(['quote'], []), ['quote_button']);
 });
 
 test('placeButtons leaves out buttons missing from the list', () => {

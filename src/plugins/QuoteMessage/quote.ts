@@ -2,12 +2,13 @@ import type { DeltaOp } from '../../shared/delta.ts';
 
 export type Target = { channelId: string; ts: string; threadTs?: string; container?: string };
 
-// Quill formats a whole line on its trailing newline. Slack quotes lists and code with `border`.
-const quoted = (format: DeltaOp['attributes']) =>
-  format?.list || format?.['code-block'] ? { ...format, border: 1 } : { blockquote: true };
+/** `rich` is Slack's normal composer; the other two send what is typed, so the quote has to be written out. */
+export type Syntax = 'rich' | 'markdown' | 'mrkdwn';
+type Line = { content: DeltaOp[]; format?: DeltaOp['attributes'] };
 
-export function quoteOps(ops: readonly DeltaOp[]): DeltaOp[] {
-  const lines: { content: DeltaOp[]; format?: DeltaOp['attributes'] }[] = [{ content: [] }];
+// Quill formats a whole line on its trailing newline.
+function toLines(ops: readonly DeltaOp[]): Line[] {
+  const lines: Line[] = [{ content: [] }];
   for (const op of ops) {
     if (!('insert' in op)) continue;
     if (typeof op.insert !== 'string') {
@@ -18,22 +19,85 @@ export function quoteOps(ops: readonly DeltaOp[]): DeltaOp[] {
       if (part === '\n') {
         lines.at(-1)!.format = op.attributes;
         lines.push({ content: [] });
-      } else if (part) lines.at(-1)!.content.push({ ...op, insert: part });
+      } else if (part) lines.at(-1)!.content.push(silenced({ ...op, insert: part }));
     }
   }
-  const blank = ({ content, format }: (typeof lines)[number]) =>
-    !content.length && !format?.list && !format?.['code-block'];
+  const blank = ({ content, format }: Line) => !content.length && !format?.list && !format?.['code-block'];
   while (lines.length && blank(lines.at(-1)!)) lines.pop();
-  return lines.flatMap(({ content, format }) => [...content, { insert: '\n', attributes: quoted(format) }]);
+  return lines;
+}
+
+// Quoting must not ping a channel or user group again. The zero-width space stops Slack re-linking the text.
+function silenced(op: DeltaOp & { insert: string }): DeltaOp {
+  const { slackmention, ...attributes } = op.attributes ?? {};
+  if (!slackmention) return { ...op, insert: op.insert.replace(/@(?=(channel|here|everyone)\b)/g, '@\u200b') };
+  // Broadcast ids start BK and user group ids S; people and channels stay linked.
+  if (!/^(BK|S)/.test(slackmention.id ?? '')) return op;
+  return { insert: op.insert.replace('@', '@\u200b'), attributes };
+}
+
+// Slack quotes lists and code with `border`.
+const quoted = (format: DeltaOp['attributes']) =>
+  format?.list || format?.['code-block'] ? { ...format, border: 1 } : { blockquote: true };
+
+// A quote can't hold a heading, so keep its emphasis.
+const emphasised = ({ content, format }: Line) =>
+  format?.header ? content.map((op) => ({ ...op, attributes: { ...op.attributes, bold: true } })) : content;
+
+export const quoteOps = (ops: readonly DeltaOp[]): DeltaOp[] =>
+  toLines(ops).flatMap((line) => [...emphasised(line), { insert: '\n', attributes: quoted(line.format) }]);
+
+const MARKS = {
+  markdown: { bold: '**', italic: '_', strike: '~~', code: '`' },
+  mrkdwn: { bold: '*', italic: '_', strike: '~', code: '`' },
+};
+
+function written(op: DeltaOp, syntax: keyof typeof MARKS): DeltaOp[] {
+  if (!('insert' in op) || typeof op.insert !== 'string' || op.attributes?.slackmention) return [op];
+  // Markers must hug the text, not the spaces around it.
+  const [, before, text, after] = op.insert.match(/^(\s*)([\s\S]*?)(\s*)$/)!;
+  if (!text) return [op];
+  let result = text;
+  for (const [name, mark] of Object.entries(MARKS[syntax]).toReversed())
+    if (op.attributes?.[name]) result = `${mark}${result}${mark}`;
+  const link: unknown = op.attributes?.link;
+  if (typeof link === 'string' && link !== text)
+    result = syntax === 'markdown' ? `[${result}](${link})` : `${result} (${link})`;
+  else if (typeof link === 'string') result = link;
+  return [{ insert: before + result + after }];
+}
+
+/** The quote as typed `>` lines, for composers that drop formatting attributes on send. */
+export function writtenQuoteOps(ops: readonly DeltaOp[], syntax: keyof typeof MARKS): DeltaOp[] {
+  const lines = toLines(ops);
+  return lines.flatMap(({ content, format }, i) => {
+    const code = !!format?.['code-block'];
+    const fence = { insert: '> ```\n' };
+    const list = format?.list ? `${'  '.repeat(format.indent ?? 0)}${format.list === 'ordered' ? '1.' : '-'} ` : '';
+    return [
+      ...(code && !lines[i - 1]?.format?.['code-block'] ? [fence] : []),
+      { insert: `> ${list}` },
+      ...(code ? content : emphasised({ content, format }).flatMap((op) => written(op, syntax))),
+      { insert: '\n' },
+      ...(code && !lines[i + 1]?.format?.['code-block'] ? [fence] : []),
+    ];
+  });
 }
 
 const length = (ops: readonly DeltaOp[]) =>
   ops.reduce((sum, op) => sum + ('insert' in op && typeof op.insert === 'string' ? op.insert.length : 1), 0);
 
 /** Appends a quote to a draft (which always ends in a newline) and leaves the cursor on a plain line below it. */
-export function appendQuote(draft: readonly DeltaOp[], quote: DeltaOp[]): { ops: DeltaOp[]; cursor: number } {
+export function appendQuote(
+  draft: readonly DeltaOp[],
+  quote: DeltaOp[],
+  syntax: Syntax = 'rich',
+): { ops: DeltaOp[]; cursor: number } {
+  // Markdown pulls the next line into the quote unless a blank one comes first.
+  const spacer: DeltaOp[] = syntax === 'markdown' ? [{ insert: '\n' }] : [];
+  const block = [...quote, ...spacer];
   const size = length(draft);
-  if (size <= 1) return { ops: quote, cursor: length(quote) };
+  if (size <= 1) return { ops: block, cursor: length(block) };
 
   // The format of the draft's last two lines, and whether the very last one is empty.
   const newlines = draft.flatMap((op) =>
@@ -45,12 +109,12 @@ export function appendQuote(draft: readonly DeltaOp[], quote: DeltaOp[]): { ops:
   const quotedLine = (format?: DeltaOp['attributes']) => !!(format?.blockquote || format?.border);
   const emptyLast = text.endsWith('\n\n') && !Object.keys(newlines.at(-1)!).length && !quotedLine(newlines.at(-2));
 
-  if (emptyLast) return { ops: [{ retain: size - 1 }, ...quote], cursor: size - 1 + length(quote) };
+  if (emptyLast) return { ops: [{ retain: size - 1 }, ...block], cursor: size - 1 + length(block) };
   // Keep two quotes from merging into one block.
   const gap: DeltaOp[] = quotedLine(newlines.at(-1)) ? [{ insert: '\n' }] : [];
   return {
-    ops: [{ retain: size }, ...gap, ...quote, { insert: '\n' }],
-    cursor: size + length(gap) + length(quote),
+    ops: [{ retain: size }, ...gap, ...block, { insert: '\n' }],
+    cursor: size + length(gap) + length(block),
   };
 }
 
@@ -66,5 +130,6 @@ export function pickComposer<T extends { channelId: string; threadTs?: string }>
   const thread = here.find((composer) => composer.threadTs === (threadTs ?? ts));
   if (inThread(container)) return thread;
   if (container === 'Channel') return main;
-  return threadTs && threadTs !== ts ? (thread ?? main) : (main ?? thread);
+  // A reply with no thread composer open (e.g. from Search) must not land in the channel.
+  return threadTs && threadTs !== ts ? thread : (main ?? thread);
 }

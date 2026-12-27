@@ -64,7 +64,6 @@ function collect<T extends { id: string }>(providers: Set<Provider<T>>, context:
 }
 
 const addMessageActions = (provider: Provider<MessageMenuAction>) => register(messageActions, provider);
-const addToolbarActions = (provider: Provider<ToolbarAction>) => register(toolbarActions, provider);
 
 const getMessageActions = (context: MessageMenuContext) =>
   collect(messageActions, context).map((action) => ({ ...action, 'data-qa': action['data-qa'] ?? action.id }));
@@ -77,7 +76,17 @@ function withToolbarActions(props: ToolbarProps): ToolbarEntry[] | undefined {
 
 export const menuReady = (async () => {
   await reactReady;
-  const { usePatchVersion } = await reduxReady;
+  const { usePatchVersion, refresh } = await reduxReady;
+
+  // Toolbars already on screen have to pick up a plugin being turned on or off.
+  const addToolbarActions = (provider: Provider<ToolbarAction>) => {
+    const remove = register(toolbarActions, provider);
+    refresh();
+    return () => {
+      remove();
+      refresh();
+    };
+  };
   patchComponent<MessageMenuProps>('MAMenu', (Original) => (props) => {
     usePatchVersion();
     const { slickMessageActionsHandled, ...nativeProps } = props;
@@ -117,6 +126,7 @@ export const menuReady = (async () => {
       filter: (type: any) => typeof type?.prototype?.renderMessageActions === 'function',
     },
     (Original) => (props) => {
+      usePatchVersion();
       const { slickToolbarHandled, ...nativeProps } = props;
       const custom = props.persistActions ? [] : collect(toolbarActions, props);
       const list = slickToolbarHandled ? props.actionsForButtons : withToolbarActions(props);
@@ -149,12 +159,13 @@ export const menuReady = (async () => {
         onClick={onSelect}
       />,
     ]);
-    const children = React.Children.toArray(props.children) as React.ReactElement[];
-    return (
-      <Original {...props}>
-        {placeButtons(children, (child) => String(child.key), toolbar.order, new Map(buttons))}
-      </Original>
-    );
+    // Slack nests its buttons in an array. Flattening it would re-key and remount every one of them.
+    const children = (Array.isArray(props.children) ? [...props.children] : [props.children]) as React.ReactNode[];
+    const at = children.findIndex(Array.isArray);
+    if (at < 0) return <Original {...props} />;
+    const keyOf = (child: React.ReactNode) => (React.isValidElement(child) ? String(child.key) : '');
+    children[at] = placeButtons(children[at] as React.ReactNode[], keyOf, toolbar.order, new Map(buttons));
+    return <Original {...props}>{children}</Original>;
   });
 
   function Menu({ template, position, children }: MenuProps) {

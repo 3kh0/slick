@@ -22,7 +22,7 @@ export function placeButtons<T>(children: T[], keyOf: (child: T) => string, orde
     if (found >= 0) after = found;
     else if (added.has(id)) {
       const first = result.findIndex((child) => keyOf(child).endsWith('_button'));
-      after = after >= 0 ? after + 1 : first >= 0 ? first : Math.max(0, result.length - 1);
+      after = after >= 0 ? after + 1 : first >= 0 ? first : result.length;
       result.splice(after, 0, added.get(id)!);
     }
   }

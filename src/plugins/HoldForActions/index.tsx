@@ -33,7 +33,7 @@ const STORAGE_KEY = 'toolbar';
 const NO_MORE_CLASS = 'slick-hfa-no-more';
 
 export default class HoldForActions extends SlickPlugin<typeof meta.settings> implements EditorHost {
-  static readonly requiredAPIs = ['elements', 'menu'] as const;
+  static readonly requiredAPIs = ['elements', 'menu', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -117,6 +117,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         const held = this.held.use();
         const threadsOnly = this.threadsOnly.use();
         const config = this.store.use();
+        this.api.redux.usePatchVersion();
         const [popover, setPopover] = React.useState(false);
         const latest = React.useRef(props);
         latest.current = props;
