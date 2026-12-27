@@ -286,7 +286,11 @@ function createScopedAPI(
       });
     },
     get menu() {
-      return (menu ??= { ...base.menu, addMessageActions: tracked(base.menu.addMessageActions) });
+      return (menu ??= {
+        ...base.menu,
+        addMessageActions: tracked(base.menu.addMessageActions),
+        addToolbarActions: tracked(base.menu.addToolbarActions),
+      });
     },
     get modal() {
       return base.modal;

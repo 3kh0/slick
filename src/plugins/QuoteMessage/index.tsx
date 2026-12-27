@@ -1,6 +1,6 @@
 import { type DeltaOp, type SlackMessage, SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
-import { appendQuote, buttonSlot, inThread, pickComposer, quoteOps, type Target } from './quote.ts';
+import { appendQuote, inThread, pickComposer, quoteOps, type Target } from './quote.ts';
 
 type Quill = {
   getContents(): { ops: DeltaOp[] };
@@ -10,16 +10,6 @@ type Quill = {
 };
 type Composer = { channelId: string; threadTs?: string; quill: Quill };
 type ToMrkdwnDelta = (state: unknown, text: string) => { ops: DeltaOp[] };
-type ToolbarProps = { channelId?: string; ts?: string; threadTs?: string; messageContainerType?: string };
-type ButtonProps = {
-  actionId: string;
-  'aria-label': string;
-  label: string;
-  icon: string;
-  'data-qa': string;
-  onClick: (event: React.MouseEvent) => void;
-};
-
 const ACTION = 'slick_quote_message';
 const LABEL = 'Quote message';
 
@@ -35,61 +25,29 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
   private popouts = new Set<Document>();
 
   start() {
-    const toolbar = React.createContext<Target | null>(null);
     this.api.onDocument((doc) => {
       this.popouts.add(doc);
       doc.defaultView?.addEventListener('pagehide', () => this.popouts.delete(doc), { signal: this.api.signal });
     });
-    this.api.patchComponent<ToolbarProps>(
-      {
-        displayName: 'MessageActions',
-        filter: (type: any) => typeof type?.prototype?.renderMessageActions === 'function',
-      },
-      (Original) => (props) => {
-        const { channelId, ts, threadTs, messageContainerType: container } = props;
-        // Only places with a composer of their own get the button.
-        const target =
-          channelId && ts && (container === 'Channel' || inThread(container))
-            ? { channelId, ts, threadTs, container }
-            : null;
-        return (
-          <toolbar.Provider value={target}>
-            <Original {...props} />
-          </toolbar.Provider>
-        );
-      },
+    this.api.menu.addToolbarActions(({ channelId, ts, threadTs, messageContainerType: container }) =>
+      // Only places with a composer of their own get the button.
+      channelId && ts && (container === 'Channel' || inThread(container))
+        ? [
+            {
+              id: ACTION,
+              name: LABEL,
+              icon: 'quote',
+              onSelect: (event) =>
+                void this.quote({ channelId, ts, threadTs, container }, event.currentTarget.ownerDocument),
+            },
+          ]
+        : [],
     );
-    this.api.patchComponent<{ dataQA?: string; children?: React.ReactNode }>(
-      'MessageActionGroup',
-      (Original) => (props) => {
-        const target = React.useContext(toolbar);
-        const Button = this.api.getComponent<ButtonProps>('MessageActionButton');
-        if (!target || !Button || props.dataQA !== 'message-actions') return <Original {...props} />;
-        const children = React.Children.toArray(props.children);
-        const at = buttonSlot(children.map((child) => String((child as React.ReactElement).key)));
-        return (
-          <Original {...props}>
-            {children.slice(0, at)}
-            <Button
-              key={ACTION}
-              actionId={ACTION}
-              aria-label={LABEL}
-              label={LABEL}
-              icon="quote"
-              data-qa={ACTION}
-              onClick={(event) => void this.quote(target, event.currentTarget.ownerDocument)}
-            />
-            {children.slice(at)}
-          </Original>
-        );
-      },
-    );
-    this.api.menu.addMessageActions((context) => {
-      const { channelId, ts, threadTs, messageContainerType: container } = context as ToolbarProps;
-      return channelId && ts
+    this.api.menu.addMessageActions(({ channelId, ts, threadTs, messageContainerType: container }) =>
+      channelId && ts
         ? [{ id: ACTION, name: LABEL, onSelect: () => void this.quote({ channelId, ts, threadTs, container }) }]
-        : [];
-    });
+        : [],
+    );
   }
 
   async quote(target: Target, doc = [...this.popouts].find((popout) => popout.hasFocus()) ?? document) {
