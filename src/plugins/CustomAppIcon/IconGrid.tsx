@@ -3,7 +3,6 @@ import { ICONS, type ImportResult, SLACK_ICONS, type Theme } from './icons.ts';
 export type IconGridHost = {
   selection: { use(): string };
   appearance: { use(): string };
-  autoInvert: { use(): boolean };
   theme: { use(): Theme };
   loadPreviews(appearance: string): Promise<Record<string, string> | null>;
   loadCustomPreview(): Promise<string | null>;
@@ -127,8 +126,7 @@ function RemoveMenu({ x, y, onRemove, dismiss }: { x: number; y: number; onRemov
 
 export function IconGrid({ host }: { host: IconGridHost }) {
   const icon = host.selection.use();
-  const chosen = host.appearance.use();
-  const appearance = host.autoInvert.use() ? 'light' : chosen;
+  const appearance = host.appearance.use();
   const theme = host.theme.use();
   const [revision, setRevision] = React.useState(0);
   const [menu, setMenu] = React.useState<{ x: number; y: number } | null>(null);

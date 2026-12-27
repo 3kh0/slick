@@ -18,11 +18,10 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
   static readonly authors = meta.authors;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
-  static readonly liveSettings = ['icon', 'appearance', 'autoInvert'];
+  static readonly liveSettings = ['icon', 'appearance'];
 
   selection!: Store<string>;
   appearance!: Store<string>;
-  autoInvert!: Store<boolean>;
   theme!: Store<Theme>;
   custom!: Store<string | null>;
   web: typeof webTarget | null = null;
@@ -31,7 +30,6 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
     const web = (this.web = this.api.loader === 'electron' ? null : webTarget);
     this.selection = new this.api.Store(String(this.config.icon));
     this.appearance = new this.api.Store(String(this.config.appearance));
-    this.autoInvert = new this.api.Store(this.config.autoInvert === true);
     this.theme = new this.api.Store<Theme>(web ? web.browserTheme() : 'light');
     if (web) this.startWeb(web);
     else {
@@ -65,8 +63,7 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
     });
     this.api.patchComponent<{ href?: string }>('Favicon', (Original) => (props) => {
       const icon = this.selection.use();
-      const appearance = this.appearance.use();
-      const theme = this.themeFor(this.autoInvert.use() ? 'system' : appearance, this.theme.use());
+      const theme = this.themeFor(this.appearance.use(), this.theme.use());
       const custom = this.custom.use();
       const source = icon === 'custom' ? custom : tab.TAB_ICONS[tab.TAB_ALIASES[icon] ?? icon]?.[theme];
       const href = tab.useTabIcon(source, React.useContext(badgeState));
@@ -85,7 +82,6 @@ export default class CustomAppIcon extends SlickPlugin<typeof meta.settings> imp
   onSettingsChange() {
     this.selection.set(String(this.config.icon));
     this.appearance.set(String(this.config.appearance));
-    this.autoInvert.set(this.config.autoInvert === true);
   }
 
   loadPreviews(appearance: string) {
