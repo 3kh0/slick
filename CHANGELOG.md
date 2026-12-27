@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
+
 ## Build 181
 
 ### New
