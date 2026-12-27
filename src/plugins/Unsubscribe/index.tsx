@@ -1,9 +1,10 @@
 import { SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
-import { composerThread, subscriptionState, type ThreadTarget } from './thread.ts';
+import { composerThreadKey, parseThreadKey, subscriptionState, type ThreadTarget } from './thread.ts';
 
 type ComposerProps = { channelId?: string; threadTs?: string };
-type ComposerContextValue = ComposerProps;
+
+const TOAST_MS = 4000;
 
 export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['redux', 'elements'] as const;
@@ -15,10 +16,17 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
   static readonly settings = meta.settings;
 
   private busy = new Set<string>();
+  private checked = new Set<string>();
   private listeners = new Set<() => void>();
 
   start() {
     this.installButton();
+  }
+
+  stop() {
+    this.busy.clear();
+    this.checked.clear();
+    this.listeners.clear();
   }
 
   private notify() {
@@ -30,24 +38,32 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
     const Toast = this.api.getComponent<{ duration: number; children: React.ReactNode }>('Toast');
     if (!Toast) return;
     void this.api.redux
-      .dispatchThunk('enqueueToast', { element: <Toast duration={4000}>{message}</Toast> })
+      .dispatchThunk('enqueueToast', { element: <Toast duration={TOAST_MS}>{message}</Toast> })
       .catch(() => {});
   }
 
-  private async ensureSubscription(target: ThreadTarget) {
-    if (subscriptionState(this.api.redux.getRawState(), target) !== undefined) return;
-    await this.api.redux.dispatchThunk('getSubscribed', { channelId: target.channelId, threadTs: target.threadTs });
+  private async ensureSubscription(target: ThreadTarget, key: string) {
+    if (subscriptionState(this.api.redux.getRawState(), key) !== undefined) return;
+    await this.api.redux.dispatchThunk('getSubscribed', {
+      channelId: target.channelId,
+      threadTs: target.threadTs,
+    });
   }
 
-  private async toggle(target: ThreadTarget) {
-    const key = `${target.channelId}-${target.threadTs}`;
+  private fetchSubscription(target: ThreadTarget, key: string) {
+    if (!this.api.isActive() || this.checked.has(key)) return;
+    this.checked.add(key);
+    void this.ensureSubscription(target, key).catch(() => {});
+  }
+
+  private async toggle(target: ThreadTarget, key: string) {
     if (this.busy.has(key) || !this.api.isActive()) return;
     this.busy.add(key);
     this.notify();
     try {
-      await this.ensureSubscription(target);
+      await this.ensureSubscription(target, key);
       if (!this.api.isActive()) return;
-      const subscribed = subscriptionState(this.api.redux.getRawState(), target) !== false;
+      const subscribed = subscriptionState(this.api.redux.getRawState(), key) !== false;
       await this.api.redux.dispatchThunk('updateThreadSubscription', {
         channelId: target.channelId,
         ts: target.threadTs,
@@ -57,7 +73,7 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
       if (!this.api.isActive()) return;
       this.toast(subscribed ? 'Turned off notifications for replies.' : 'You’ll get notifications for new replies.');
     } catch {
-      this.toast('Couldn’t update thread notifications.');
+      if (this.api.isActive()) this.toast('Couldn’t update thread notifications.');
     } finally {
       this.busy.delete(key);
       this.notify();
@@ -66,7 +82,7 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
 
   private installButton() {
     const { Tooltip } = this.api.elements;
-    const ComposerContext = React.createContext<ComposerContextValue>({});
+    const ThreadContext = React.createContext<string | undefined>(undefined);
     const subscribe = (listener: () => void) => {
       this.listeners.add(listener);
       return () => this.listeners.delete(listener);
@@ -74,23 +90,16 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
 
     const Button = () => {
       this.api.redux.usePatchVersion();
-      const composer = React.useContext(ComposerContext);
-      const target = this.api.redux.useReduxState((state) =>
-        composerThread(state, composer.channelId, composer.threadTs),
-      );
-      const subscribed = this.api.redux.useReduxState((state) =>
-        target ? subscriptionState(state, target) : undefined,
-      );
-      const busy = React.useSyncExternalStore(subscribe, () =>
-        target ? this.busy.has(`${target.channelId}-${target.threadTs}`) : false,
-      );
+      const key = React.useContext(ThreadContext);
+      const target = React.useMemo(() => parseThreadKey(key), [key]);
+      const subscribed = this.api.redux.useReduxState((state) => (key ? subscriptionState(state, key) : undefined));
+      const busy = React.useSyncExternalStore(subscribe, () => (key ? this.busy.has(key) : false));
 
       React.useEffect(() => {
-        if (!target || subscribed !== undefined) return;
-        void this.ensureSubscription(target).catch(() => {});
-      }, [target?.channelId, target?.threadTs, subscribed]);
+        if (target && key && subscribed === undefined) this.fetchSubscription(target, key);
+      }, [target, key, subscribed]);
 
-      if (!target) return null;
+      if (!target || !key) return null;
       const muted = subscribed === false;
       const label = muted ? 'Subscribe' : 'Unsubscribe';
       const tip = muted ? 'Get notified about new replies' : 'Turn off notifications for replies';
@@ -98,12 +107,12 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
         <Tooltip tip={tip} position="top">
           <button
             type="button"
-            className="c-button-unstyled c-wysiwyg_container__button slick-unsubscribe-button"
+            className="c-button-unstyled slick-unsubscribe-button"
             aria-label={label}
             aria-pressed={muted}
             disabled={busy}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => void this.toggle(target)}
+            onClick={() => void this.toggle(target, key)}
           >
             {label}
           </button>
@@ -112,9 +121,9 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
     };
 
     this.api.patchComponent<ComposerProps>('TextyButtons', (Original) => (props) => (
-      <ComposerContext.Provider value={{ channelId: props.channelId, threadTs: props.threadTs }}>
+      <ThreadContext.Provider value={composerThreadKey(props.channelId, props.threadTs)}>
         <Original {...props} />
-      </ComposerContext.Provider>
+      </ThreadContext.Provider>
     ));
     this.api.patchComponent<{ children?: React.ReactNode }>('TextyButtonOverflow', (Original) => (props) => (
       <Original {...props}>
@@ -126,17 +135,27 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
       `.slick-unsubscribe-button {
         display: inline-flex;
         align-items: center;
+        flex-shrink: 0;
         height: 28px;
+        margin: 0 2px;
         padding: 0 8px;
         border-radius: 6px;
         font-size: 13px;
         font-weight: 700;
+        line-height: 1;
         color: var(--dt_color-content-pry);
         white-space: nowrap;
       }
-      .slick-unsubscribe-button:hover { background: var(--dt_color-surf-ter); }
-      .slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-sec); }
-      .slick-unsubscribe-button:disabled { opacity: 0.6; cursor: progress; }`,
+      .slick-unsubscribe-button:hover:not(:disabled) {
+        background: var(--dt_color-surf-pry, var(--dt_color-base-ter));
+      }
+      .slick-unsubscribe-button[aria-pressed="true"] {
+        color: var(--dt_color-content-sec);
+      }
+      .slick-unsubscribe-button:disabled {
+        opacity: 0.6;
+        cursor: progress;
+      }`,
       'button',
     );
   }
