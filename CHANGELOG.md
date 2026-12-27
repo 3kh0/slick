@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Unsubscribe adds a composer button that turns off notifications for thread replies.
+
 ## Build 181
 
 ### New
