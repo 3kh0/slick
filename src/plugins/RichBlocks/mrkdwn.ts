@@ -159,8 +159,10 @@ function inlineElementToMrkDwn(el: SlackBlock) {
       return `<!${el.range}>`;
     case 'emoji':
       return `:${el.name}:`;
+    case 'color':
+      return applyStyle(el.value, el.style);
     default:
-      return ''; // e.g. date, color: ignored for now
+      return ''; // e.g. date: ignored for now
   }
 }
 
@@ -172,6 +174,8 @@ function plainText(el: SlackBlock) {
       return `:${el.name}:`;
     case 'link':
       return el.url || '';
+    case 'color':
+      return el.value || '';
     case 'user':
       return '@' + el.user_id;
     case 'usergroup':
