@@ -114,7 +114,9 @@ function setup(initialState: Record<string, any> = {}) {
     const overflow = patches.get('TextyButtonOverflow')!(() => null);
     const result = overflow({});
     const Button = result.props.children[1].type;
-    return Button();
+    const inner = Button();
+    if (!inner || typeof inner.type !== 'function') return inner;
+    return inner.type(inner.props);
   };
 
   const flushEffects = () => {
@@ -147,6 +149,7 @@ test('channel composers do not render a button even when a thread view is open',
   });
   const rendered = ctx.renderComposer({ channelId });
   assert.equal(rendered, null);
+  assert.equal(ctx.getSelectorCalls(), 0);
   ctx.flushEffects();
   assert.deepEqual(ctx.dispatched, []);
 });
@@ -160,8 +163,9 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
 
   const first = ctx.renderComposer({ channelId, threadTs });
   assert.ok(first);
-  assert.equal(first.props.children.props['aria-label'], 'Turn off notifications for replies');
-  assert.equal(first.props.children.props['aria-pressed'], false);
+  assert.equal(first.props.children.props['aria-label'], 'Checking thread notifications…');
+  assert.equal(first.props.children.props['aria-pressed'], undefined);
+  assert.equal(first.props.children.props['aria-busy'], true);
   assert.equal(first.props.children.props.children.type, 'svg');
   assert.match(first.props.children.props.className, /\bc-icon_button\b/);
 
@@ -259,6 +263,39 @@ test('missing Toast does not reject a successful unsubscribe', async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(ctx.dispatched.filter((d) => d.name === 'updateThreadSubscription').length, 1);
   assert.equal(ctx.dispatched.filter((d) => d.name === 'enqueueToast').length, 0);
+});
+
+test('toggle reuses an in-flight getSubscribed request instead of fetching twice', async () => {
+  const ctx = setup({ threadSub: {} });
+  let resolveFetch!: () => void;
+  ctx.handlers.set(
+    'getSubscribed',
+    () =>
+      new Promise<void>((resolve) => {
+        resolveFetch = resolve;
+      }),
+  );
+  ctx.handlers.set('updateThreadSubscription', async (args) => {
+    ctx.state.threadSub[key] = { subscribed: args.subscribed };
+  });
+
+  const rendered = ctx.renderComposer({ channelId, threadTs });
+  assert.ok(rendered);
+  ctx.flushEffects();
+  rendered.props.children.props.onClick();
+  await Promise.resolve();
+  assert.equal(ctx.dispatched.filter((d) => d.name === 'getSubscribed').length, 1);
+
+  ctx.state.threadSub[key] = { subscribed: false };
+  resolveFetch();
+  await new Promise((resolve) => setImmediate(resolve));
+  const update = ctx.dispatched.find((d) => d.name === 'updateThreadSubscription');
+  assert.deepEqual(update?.args, {
+    channelId,
+    ts: threadTs,
+    subscribed: true,
+    messageContainerType: 'thread',
+  });
 });
 
 test('stylesheet avoids removed --dt_color-surf-ter token', () => {
