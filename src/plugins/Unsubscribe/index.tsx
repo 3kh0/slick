@@ -157,7 +157,8 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
       </Original>
     ));
     this.api.setStyle(
-      `.slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-hgl-1, #1d9bd1); }
+      `.slick-unsubscribe-button { color: var(--dt_color-content-imp, #e01e5a); }
+      .slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-sec); }
       .slick-unsubscribe-button:disabled { opacity: 0.6; cursor: progress; }`,
       'button',
     );
