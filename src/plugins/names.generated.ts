@@ -58,6 +58,7 @@ export const PLUGINS = [
   'RestrictedChannelWarning',
   'RichBlocks',
   'SelfCare',
+  'ShiftDelete',
   'ShowRealUser',
   'ShowSendingBot',
   'ShutUpSlackbot',
