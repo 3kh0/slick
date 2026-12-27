@@ -5,6 +5,45 @@ import { composerThreadKey, parseThreadKey, subscriptionState, type ThreadTarget
 type ComposerProps = { channelId?: string; threadTs?: string };
 
 const TOAST_MS = 4000;
+const BUTTON_CLASS =
+  'c-button-unstyled c-icon_button c-icon_button--size_smedium c-wysiwyg_container__button c-icon_button--default slick-unsubscribe-button';
+const BUTTON_CSS = `
+.slick-unsubscribe-button { color: var(--dt_color-content-imp, #e01e5a); }
+.slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-sec); }
+.slick-unsubscribe-button[aria-busy="true"] { opacity: 0.55; }
+.slick-unsubscribe-button:disabled { opacity: 0.6; cursor: progress; }
+`;
+
+const BELL_PATHS = ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'] as const;
+const BELL_OFF_PATHS = [
+  'M8.6 8.6A6 6 0 0 0 6 13c0 3.5-1.5 5-2.5 6h13.8',
+  'M18 13a6 6 0 0 0-7.7-5.7',
+  'M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  'M3 3l18 18',
+] as const;
+
+const preventFocusLoss = (event: React.MouseEvent) => event.preventDefault();
+
+function BellIcon({ muted }: { muted: boolean }) {
+  const paths = muted ? BELL_OFF_PATHS : BELL_PATHS;
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
 
 export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['redux', 'elements'] as const;
@@ -18,7 +57,7 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
   private busy = new Set<string>();
   private checked = new Set<string>();
   private pending = new Map<string, Promise<void>>();
-  private listeners = new Set<() => void>();
+  private listeners = new Map<string, Set<() => void>>();
 
   start() {
     this.installButton();
@@ -31,8 +70,23 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
     this.listeners.clear();
   }
 
-  private notify() {
-    for (const listener of this.listeners) listener();
+  private subscribeBusy(key: string, listener: () => void) {
+    let set = this.listeners.get(key);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(key, set);
+    }
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+      if (set.size === 0) this.listeners.delete(key);
+    };
+  }
+
+  private notify(key: string) {
+    const set = this.listeners.get(key);
+    if (!set) return;
+    for (const listener of set) listener();
   }
 
   private toast(message: string) {
@@ -73,7 +127,7 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
   private async toggle(target: ThreadTarget, key: string) {
     if (this.busy.has(key) || !this.api.isActive()) return;
     this.busy.add(key);
-    this.notify();
+    this.notify(key);
     try {
       await this.ensureSubscription(target, key);
       if (!this.api.isActive()) return;
@@ -90,22 +144,26 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
       if (this.api.isActive()) this.toast('Couldn’t update thread notifications.');
     } finally {
       this.busy.delete(key);
-      this.notify();
+      this.notify(key);
     }
   }
 
   private installButton() {
     const { Tooltip } = this.api.elements;
     const ThreadContext = React.createContext<string | undefined>(undefined);
-    const subscribe = (listener: () => void) => {
-      this.listeners.add(listener);
-      return () => this.listeners.delete(listener);
-    };
 
-    const Toggle = ({ threadKey }: { threadKey: string }) => {
+    const Toggle = React.memo(({ threadKey }: { threadKey: string }) => {
       const target = React.useMemo(() => parseThreadKey(threadKey), [threadKey]);
       const subscribed = this.api.redux.useReduxState((state) => subscriptionState(state, threadKey));
-      const busy = React.useSyncExternalStore(subscribe, () => this.busy.has(threadKey));
+      const subscribe = React.useCallback(
+        (listener: () => void) => this.subscribeBusy(threadKey, listener),
+        [threadKey],
+      );
+      const getBusy = React.useCallback(() => this.busy.has(threadKey), [threadKey]);
+      const busy = React.useSyncExternalStore(subscribe, getBusy);
+      const onClick = React.useCallback(() => {
+        if (target) void this.toggle(target, threadKey);
+      }, [target, threadKey]);
 
       React.useEffect(() => {
         if (target && subscribed === undefined) this.fetchSubscription(target, threadKey);
@@ -123,43 +181,19 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
         <Tooltip tip={label} position="top">
           <button
             type="button"
-            className="c-button-unstyled c-icon_button c-icon_button--size_smedium c-wysiwyg_container__button c-icon_button--default slick-unsubscribe-button"
+            className={BUTTON_CLASS}
             aria-label={label}
             aria-pressed={loading ? undefined : muted}
             aria-busy={loading || busy || undefined}
             disabled={busy}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => void this.toggle(target, threadKey)}
+            onMouseDown={preventFocusLoss}
+            onClick={onClick}
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              {muted ? (
-                <>
-                  <path d="M8.6 8.6A6 6 0 0 0 6 13c0 3.5-1.5 5-2.5 6h13.8" />
-                  <path d="M18 13a6 6 0 0 0-7.7-5.7" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                  <path d="M3 3l18 18" />
-                </>
-              ) : (
-                <>
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                </>
-              )}
-            </svg>
+            <BellIcon muted={muted} />
           </button>
         </Tooltip>
       );
-    };
+    });
 
     const Button = () => {
       const key = React.useContext(ThreadContext);
@@ -177,12 +211,6 @@ export default class Unsubscribe extends SlickPlugin<typeof meta.settings> {
         <Button />
       </Original>
     ));
-    this.api.setStyle(
-      `.slick-unsubscribe-button { color: var(--dt_color-content-imp, #e01e5a); }
-      .slick-unsubscribe-button[aria-pressed="true"] { color: var(--dt_color-content-sec); }
-      .slick-unsubscribe-button[aria-busy="true"] { opacity: 0.55; }
-      .slick-unsubscribe-button:disabled { opacity: 0.6; cursor: progress; }`,
-      'button',
-    );
+    this.api.setStyle(BUTTON_CSS, 'button');
   }
 }

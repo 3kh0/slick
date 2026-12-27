@@ -30,7 +30,9 @@ const bundle = await build({
           ctx.Provider = ({ value, children }) => ({ type: ctx, props: { value, children } });
           return ctx;
         },
+        memo: (fn) => fn,
         useContext: (ctx) => ctx.value,
+        useCallback: (fn) => fn,
         useMemo: (fn) => fn(),
         useEffect: (fn) => { globalThis.__effects.push(fn); },
         useSyncExternalStore: (subscribe, getSnapshot) => {
@@ -166,7 +168,9 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
   assert.equal(first.props.children.props['aria-label'], 'Checking thread notifications…');
   assert.equal(first.props.children.props['aria-pressed'], undefined);
   assert.equal(first.props.children.props['aria-busy'], true);
-  assert.equal(first.props.children.props.children.type, 'svg');
+  const icon = first.props.children.props.children;
+  assert.equal(icon.type.name, 'BellIcon');
+  assert.equal(icon.props.muted, false);
   assert.match(first.props.children.props.className, /\bc-icon_button\b/);
 
   ctx.flushEffects();
@@ -196,7 +200,7 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
   assert.ok(second);
   assert.equal(second.props.children.props['aria-label'], 'Get notified about new replies');
   assert.equal(second.props.children.props['aria-pressed'], true);
-  assert.equal(second.props.children.props.children.type, 'svg');
+  assert.equal(second.props.children.props.children.props.muted, true);
   assert.ok(ctx.getSelectorCalls() >= 3);
 });
 
@@ -296,6 +300,48 @@ test('toggle reuses an in-flight getSubscribed request instead of fetching twice
     subscribed: true,
     messageContainerType: 'thread',
   });
+});
+
+test('busy notifications are scoped to the toggled thread key', async () => {
+  const otherTs = '1798379043.000001';
+  const ctx = setup({
+    threadSub: {
+      [key]: { subscribed: true },
+      [threadKey(channelId, otherTs)]: { subscribed: true },
+    },
+  });
+  let resolveUpdate!: () => void;
+  ctx.handlers.set(
+    'updateThreadSubscription',
+    () =>
+      new Promise<void>((resolve) => {
+        resolveUpdate = resolve;
+      }),
+  );
+
+  const hooks = globalThis as typeof globalThis & {
+    __subscriptions: Array<(listener: () => void) => () => void>;
+  };
+  let targetNotified = 0;
+  let otherNotified = 0;
+  const first = ctx.renderComposer({ channelId, threadTs })!;
+  const unsubTarget = hooks.__subscriptions[0]!(() => {
+    targetNotified += 1;
+  });
+  ctx.renderComposer({ channelId, threadTs: otherTs });
+  const unsubOther = hooks.__subscriptions[0]!(() => {
+    otherNotified += 1;
+  });
+
+  first.props.children.props.onClick();
+  await Promise.resolve();
+  resolveUpdate();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(targetNotified, 2);
+  assert.equal(otherNotified, 0);
+  unsubTarget();
+  unsubOther();
 });
 
 test('stylesheet avoids removed --dt_color-surf-ter token', () => {
