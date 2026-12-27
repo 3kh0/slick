@@ -28,7 +28,8 @@ function toLines(ops: readonly DeltaOp[]): Line[] {
 }
 
 // Quoting must not ping a channel or user group again. The zero-width space stops Slack re-linking the text.
-const BROADCAST = /@(?=(channel|here|everyone)\b)|<(?=!)/gi;
+// No word boundary: formatting markers can add one after `@channel` once written out.
+const BROADCAST = /@(?=channel|here|everyone)|<(?=!)/gi;
 
 // Only a known person or channel stays linked; broadcasts, groups and unresolved mentions don't.
 function unlinked(op: DeltaOp & { insert: string }): DeltaOp {

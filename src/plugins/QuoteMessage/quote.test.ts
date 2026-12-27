@@ -150,3 +150,9 @@ test('writtenQuoteOps encodes a broadcast hidden in a link', () => {
   const source = [{ insert: 'docs', attributes: { link: 'https://a.test/@here<!channel>' } }];
   assert.equal(text(writtenQuoteOps(source, 'markdown')), '> [docs](https://a.test/%40here%3C!channel>)\n');
 });
+
+test('a broadcast running into other text is still silenced once marks split it off', () => {
+  const source = [{ insert: '@channel', attributes: { bold: true } }, { insert: 's' }];
+  assert.equal(text(writtenQuoteOps(source, 'markdown')), '> **@\u200bchannel**s\n');
+  assert.equal(text(writtenQuoteOps(source, 'mrkdwn')), '> *@\u200bchannel*s\n');
+});
