@@ -16,11 +16,18 @@ export const settings = {
     options: [...ICONS.map((icon) => ({ value: icon.id, label: icon.label })), { value: 'custom', label: 'Custom' }],
     hidden: true,
   },
+  autoInvert: {
+    type: 'boolean',
+    label: 'Auto-switch inverted icons',
+    description: 'Use the normal icon in light mode and its inverted design in dark mode.',
+    default: false,
+  },
   appearance: {
     type: 'select',
     label: 'Appearance',
     description: 'System follows your icon style on macOS, and light or dark mode everywhere else.',
     default: 'system',
+    when: { setting: 'autoInvert', is: false },
     options: [
       { value: 'system', label: 'System' },
       { value: 'light', label: 'Light' },

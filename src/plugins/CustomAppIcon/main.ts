@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { SlickMainPlugin } from '$slick';
 import { app, nativeImage, nativeTheme, systemPreferences } from 'electron';
 import { applyAppIcon, applyWindowIcon, defaultAppIcon, fitIcon, platformIcon } from '../../desktop/appIcon.ts';
-import { ICONS, type ImportResult, type Theme } from './icons.ts';
+import { ICONS, type ImportResult, pairedIcon, type Theme } from './icons.ts';
 import darkFlat from './icons/dark-flat.png';
 import dark from './icons/dark.png';
 import light from './icons/light.png';
@@ -147,15 +147,21 @@ export default {
     let generation = 0;
     let shown = '';
     let lastTheme = systemTheme();
-    const keyFor = () => `${String(ctx.settings.icon)}:${themeFor(ctx.settings.appearance)}`;
+    // Auto-switch picks the design from light or dark mode and always draws its light artwork.
+    const choice = () => {
+      const auto = ctx.settings.autoInvert === true;
+      const selected = String(ctx.settings.icon);
+      const icon = auto ? pairedIcon(selected, systemDark()) : selected;
+      const theme = auto ? 'light' : themeFor(ctx.settings.appearance);
+      return { auto, icon, theme, key: `${icon}:${theme}` };
+    };
     refresh = () => {
-      const icon = String(ctx.settings.icon);
-      const appearance = ctx.settings.appearance;
-      const theme = themeFor(appearance);
-      const key = keyFor();
+      const { auto, icon, theme, key } = choice();
       const run = ++generation;
       // The app's own icon follows the macOS icon style, Clear and Tinted included; elsewhere it is the light design.
-      const native = icon === 'slick' && (process.platform === 'darwin' ? appearance === 'system' : theme === 'light');
+      const native =
+        icon === 'slick' &&
+        (process.platform === 'darwin' ? !auto && ctx.settings.appearance === 'system' : theme === 'light');
       const pick = icon === 'custom' ? Promise.resolve(custom) : native ? Promise.resolve(null) : iconFor(icon, theme);
       void pick.then((image) => {
         if (run !== generation) return;
@@ -171,7 +177,7 @@ export default {
     const onTheme = () => {
       const theme = systemTheme();
       if (theme !== lastTheme) ctx.emit('theme-changed', (lastTheme = theme));
-      if (keyFor() !== shown) refresh?.();
+      if (choice().key !== shown) refresh?.();
     };
     // AppleInterfaceStyle can lag the notification slightly.
     let themeTimer: ReturnType<typeof setTimeout> | undefined;
