@@ -4,7 +4,7 @@ import { modalReady } from './api/modal.tsx';
 import type { SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
 import type { PluginManager } from './pluginManager.ts';
-import type { UpdateCheck, UpdateStatus } from './updateStatus.ts';
+import { megabytes, type UpdateCheck, type UpdateStatus } from './updateStatus.ts';
 
 const RELEASES_URL = 'https://github.com/3kh0/slick/releases';
 const COLLAPSED_ITEMS = 4;
@@ -367,8 +367,6 @@ function useUpdateStatus(bridge: SlickBridge): UpdateStatus | null {
   }, [bridge]);
   return status;
 }
-
-const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 
 type PanelView = { title: string; sub: string; action?: string; icon: IconName };
 
