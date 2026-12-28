@@ -3,6 +3,7 @@
 // onPopoverOpen/onPopoverClose, which keeps it mounted until they close.
 
 import { SlickPlugin } from '$slick';
+import type { ToolbarProps as SlackToolbarProps } from '../../app/api/menu.tsx';
 import { ToolbarEditor, type EditorHost } from './editor.tsx';
 import {
   type Action,
@@ -18,13 +19,11 @@ import {
 } from './helpers.ts';
 import * as meta from './meta.ts';
 
-type ToolbarProps = {
+type ToolbarProps = Omit<SlackToolbarProps, 'actionsForButtons'> & {
   actionsForButtons?: Action[];
   showQuickReactions?: boolean;
   hasKeyboardFocus?: boolean;
   renderOffscreen?: boolean;
-  persistActions?: boolean;
-  messageContainerType?: string;
   actionContainerClassName?: string;
   onPopoverOpen?: () => void;
   onPopoverClose?: (event?: unknown) => void;
@@ -34,7 +33,7 @@ const STORAGE_KEY = 'toolbar';
 const NO_MORE_CLASS = 'slick-hfa-no-more';
 
 export default class HoldForActions extends SlickPlugin<typeof meta.settings> implements EditorHost {
-  static readonly requiredAPIs = ['elements'] as const;
+  static readonly requiredAPIs = ['elements', 'menu', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -118,6 +117,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         const held = this.held.use();
         const threadsOnly = this.threadsOnly.use();
         const config = this.store.use();
+        this.api.redux.usePatchVersion();
         const [popover, setPopover] = React.useState(false);
         const latest = React.useRef(props);
         latest.current = props;
@@ -138,13 +138,14 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         if (props.persistActions) return <Original {...props} />;
         const scoped = !threadsOnly || THREAD_CONTAINERS.includes(props.messageContainerType ?? '');
         const revealed = held || popover || !scoped;
-        const plan = planToolbar(config, props.actionsForButtons, revealed);
-        if (props.actionsForButtons) this.recent.set(props.messageContainerType ?? '', props.actionsForButtons);
-        if (discoverButtons(config, props.actionsForButtons) !== config)
+        const actions = this.toolbarActions(props);
+        const plan = planToolbar(config, actions, revealed);
+        if (actions) this.recent.set(props.messageContainerType ?? '', actions);
+        if (discoverButtons(config, actions) !== config)
           queueMicrotask(() => {
-            if (!this.api.isActive()) return;
+            if (!this.api.isActive() || latest.current !== props) return;
             const current = this.store.get();
-            const next = discoverButtons(current, latest.current.actionsForButtons);
+            const next = discoverButtons(current, actions);
             if (next !== current) this.update(next);
           });
         // contextual shortcuts bind only while mounted, so keyboard focus keeps it offscreen like stock
@@ -155,6 +156,7 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
           <Original
             {...props}
             actionsForButtons={plan.actions}
+            slickToolbarHandled
             showQuickReactions={props.showQuickReactions !== false && plan.quickReactions}
             actionContainerClassName={
               plan.more ? props.actionContainerClassName : [props.actionContainerClassName, NO_MORE_CLASS].join(' ')
@@ -165,6 +167,10 @@ export default class HoldForActions extends SlickPlugin<typeof meta.settings> im
         );
       },
     );
+  }
+
+  private toolbarActions(props: ToolbarProps): Action[] | undefined {
+    return this.api.menu.withToolbarActions(props) as Action[] | undefined;
   }
 
   onSettingsChange(): void {
