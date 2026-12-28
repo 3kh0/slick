@@ -77,3 +77,30 @@ test('leaves code block lines alone, which Quill marks on their newline', () => 
     input[1],
   ]);
 });
+
+test('leaves markers inside URLs alone', () => {
+  for (const text of [
+    'https://github.com/pallets/flask/blob/main/src/flask/__init__.py',
+    'https://example.test/_next_/static',
+    'https://example.test/?q=*foo*&r=~~bar~~',
+    'www.example.test/__tests__/a',
+    'example.test/_drafts_/a',
+  ])
+    assert.deepEqual(parse(text), [{ insert: text }]);
+});
+
+test('still formats around a URL', () => {
+  for (const [marker, attribute] of [
+    ['**', 'bold'],
+    ['__', 'bold'],
+    ['_', 'italic'],
+    ['~~', 'strike'],
+  ])
+    assert.deepEqual(parse(`${marker}see https://example.test/a_b${marker}`), [
+      { insert: 'see https://example.test/a_b', attributes: { [attribute]: true } },
+    ]);
+});
+
+test('double underscores inside a word are literal', () => {
+  assert.deepEqual(parse('my__init__file'), [{ insert: 'my__init__file' }]);
+});

@@ -18,7 +18,7 @@ export function canOpenEmphasis(text: string, at: number, marker: string): boole
   const previous = text[at - 1] ?? '';
   const next = text[at + marker.length] ?? '';
   if (!next || /\s/.test(next)) return false;
-  if (marker[0] === '_' && marker.length === 1 && isWord(previous)) return false;
+  if (marker[0] === '_' && isWord(previous)) return false;
   return true;
 }
 
@@ -26,7 +26,7 @@ export function canCloseEmphasis(text: string, at: number, marker: string): bool
   const previous = text[at - 1] ?? '';
   const next = text[at + marker.length] ?? '';
   if (!previous || /\s/.test(previous)) return false;
-  if (marker[0] === '_' && marker.length === 1 && isWord(next)) return false;
+  if (marker[0] === '_' && isWord(next)) return false;
   return true;
 }
 
@@ -36,9 +36,17 @@ function escaped(text: string, at: number): boolean {
   return slashes % 2 === 1;
 }
 
-function closingMarker(text: string, marker: string, from: number): number {
+// A trailing marker is left out so `_see https://a.test_` can still close.
+const URL = /(?:https?:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+\/)[^\s<>`|]*[^\s<>`|*_~.,;:!?'"\]]/gi;
+
+function urlMask(text: string): (at: number) => boolean {
+  const ranges = Array.from(text.matchAll(URL), (match) => [match.index, match.index + match[0].length]);
+  return (at) => ranges.some(([start, end]) => at >= start && at < end);
+}
+
+function closingMarker(text: string, marker: string, from: number, inUrl: (at: number) => boolean): number {
   for (let at = text.indexOf(marker, from); at !== -1; at = text.indexOf(marker, at + 1)) {
-    if (escaped(text, at) || !canCloseEmphasis(text, at, marker)) continue;
+    if (inUrl(at) || escaped(text, at) || !canCloseEmphasis(text, at, marker)) continue;
     // In a run of three stars the final two close bold, leaving the first to
     // close a nested italic span.
     if (marker.length === 2 && text[at + marker.length] === marker[0]) continue;
@@ -76,6 +84,7 @@ function push(out: DeltaOp[], insert: string, attributes: Attributes): void {
 
 export function parseMarkdown(text: string, active: Attributes, config: MarkdownConfig): DeltaOp[] {
   const out: DeltaOp[] = [];
+  const inUrl = urlMask(text);
   let plain = '';
   const flush = () => {
     push(out, plain, active);
@@ -108,10 +117,10 @@ export function parseMarkdown(text: string, active: Attributes, config: Markdown
     ];
     let formatted = false;
     for (const [marker, setting, attribute] of markers) {
-      if (!config[setting] || !text.startsWith(marker, at) || escaped(text, at)) continue;
+      if (!config[setting] || !text.startsWith(marker, at) || inUrl(at) || escaped(text, at)) continue;
       if (marker.length === 1 && (text[at - 1] === marker || text[at + 1] === marker)) continue;
       if (!canOpenEmphasis(text, at, marker)) continue;
-      const end = closingMarker(text, marker, at + marker.length);
+      const end = closingMarker(text, marker, at + marker.length, inUrl);
       if (end === -1 || !/\S/.test(text.slice(at + marker.length, end))) continue;
       flush();
       out.push(...parseMarkdown(text.slice(at + marker.length, end), { ...active, [attribute]: true }, config));
