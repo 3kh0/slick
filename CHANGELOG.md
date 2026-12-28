@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- NotShitMarkdown no longer breaks links that contain `_`, `*` or `~`, like a link to `__init__.py`.
+
 ## Build 182
 
 ### New
