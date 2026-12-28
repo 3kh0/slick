@@ -1,4 +1,5 @@
-import { parseIds, senderOf, senderOptions, SLACK_ID, takeIds, type Sender } from './idList.ts';
+import { channelOf, entryOptions, isId, parseIds, senderOf, takeIds, type Entry, type Kind } from './idList.ts';
+import { getCachedChannel } from './slack/channels.ts';
 import { membersReady, type MembersAPI } from './slack/members.ts';
 import { dispatchThunk, getRawState } from './slack/redux.ts';
 
@@ -127,28 +128,60 @@ export const ID_LIST_CSS = `
 }
 `;
 
-async function searchSenders(query: string, onResults: (results: unknown, done: boolean) => void): Promise<void> {
-  const results = await dispatchThunk<unknown[] & { promise?: Promise<unknown> }>('autocompleteMembers', {
-    query,
+const LABELS: Record<Kind, { sigil: RegExp; placeholder: string; empty: string }> = {
+  senders: { sigil: /^@/, placeholder: 'Search for a person or app', empty: 'No people or apps found' },
+  channels: { sigil: /^#/, placeholder: 'Search for a channel', empty: 'No channels found' },
+};
+
+async function searchSlack(
+  kind: Kind,
+  query: string,
+  onResults: (results: unknown, done: boolean) => void,
+): Promise<void> {
+  const thunk = kind === 'senders' ? 'autocompleteMembers' : 'autocompleteChannels';
+  const results = await dispatchThunk<unknown[] & { promise?: Promise<unknown> }>(thunk, {
     enableBroadcastKeywords: false,
     enableUserGroups: false,
+    query,
     limit: 20,
-    searcherKey: 'slick-settings',
+    searcherKey: `slick-settings-${kind}`,
   });
   onResults(results, !results?.promise);
   // Slack answers from its cache first, then again once the server has replied.
   if (results?.promise) onResults(await results.promise, true);
 }
 
-function Chip({ id, onRemove }: { id: string; onRemove: () => void }) {
+function SenderChip({ id, onRemove }: { id: string; onRemove: () => void }) {
   // Fixed for the chip's lifetime, so the hook order can't change when members load.
   const [useMember] = React.useState(() => members?.useMember ?? (() => undefined));
-  const member = useMember(/^[UW]/.test(id) && SLACK_ID.test(id) ? id : '');
-  const sender = senderOf(member);
-  const name = sender?.name ?? getRawState()?.bots?.[id]?.name ?? id;
+  const sender = senderOf(useMember(/^[UW]/.test(id) && isId('senders', id) ? id : ''));
+  return (
+    <Chip id={id} name={sender?.name ?? getRawState()?.bots?.[id]?.name} image={sender?.image} onRemove={onRemove} />
+  );
+}
+
+function ChannelChip({ id, onRemove }: { id: string; onRemove: () => void }) {
+  const [, refresh] = React.useReducer((count: number) => count + 1, 0);
+  const name = channelOf(getCachedChannel(id))?.name;
+  React.useEffect(() => {
+    if (name || !isId('channels', id)) return;
+    let cancelled = false;
+    dispatchThunk('ensureChannelsArePresent', { channelIds: [id], reason: 'slick' })
+      .then(() => {
+        if (!cancelled) refresh();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [id, name]);
+  return <Chip id={id} name={name} onRemove={onRemove} />;
+}
+
+function Chip({ id, name = id, image, onRemove }: { id: string; name?: string; image?: string; onRemove: () => void }) {
   return (
     <span className="slick-id-list__chip" title={id}>
-      {sender?.image && <img className="slick-id-list__image" src={sender.image} alt="" />}
+      {image && <img className="slick-id-list__image" src={image} alt="" />}
       <span className="slick-id-list__name">{name}</span>
       <button type="button" className="slick-id-list__remove" aria-label={`Remove ${name}`} onClick={onRemove}>
         ×
@@ -157,7 +190,19 @@ function Chip({ id, onRemove }: { id: string; onRemove: () => void }) {
   );
 }
 
-export function IdListField({ id, value, save }: { id: string; value: string; save: (value: string) => void }) {
+export function IdListField({
+  id,
+  kind,
+  value,
+  save,
+}: {
+  id: string;
+  kind: Kind;
+  value: string;
+  save: (value: string) => void;
+}) {
+  const labels = LABELS[kind];
+  const EntryChip = kind === 'senders' ? SenderChip : ChannelChip;
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(false);
   const [found, setFound] = React.useState<{ query: string; results: unknown; done: boolean } | null>(null);
@@ -167,16 +212,16 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
   const input = React.useRef<HTMLInputElement>(null);
 
   const ids = parseIds(value);
-  const search = query.trim().replace(/^@/, '');
+  const search = query.trim().replace(labels.sigil, '');
 
   React.useEffect(() => {
     if (!open) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      searchSenders(search, (results, done) => {
+      searchSlack(kind, search, (results, done) => {
         if (!cancelled) setFound({ query: search, results, done });
       }).catch((error) => {
-        console.error('[slick] could not search for people:', error);
+        console.error('[slick] could not search Slack:', error);
         if (!cancelled) setFound({ query: search, results: [], done: true });
       });
     }, 120);
@@ -184,7 +229,7 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, search]);
+  }, [open, kind, search]);
 
   React.useLayoutEffect(() => {
     if (!open || !box.current) return;
@@ -192,7 +237,7 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
     setBelow(rect.top < 330 && window.innerHeight - rect.bottom > rect.top);
   }, [open]);
 
-  const options = senderOptions(search, found, ids);
+  const options = entryOptions(kind, search, found, ids);
   const current = Math.min(active, options.length - 1);
 
   React.useEffect(() => {
@@ -201,8 +246,8 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
 
   const add = (added: string[]) => save([...new Set([...ids, ...added])].join(', '));
   const remove = (removed: string) => save(ids.filter((other) => other !== removed).join(', '));
-  const choose = (sender: Sender) => {
-    add([sender.id]);
+  const choose = (entry: Entry) => {
+    add([entry.id]);
     setQuery('');
     setActive(0);
     input.current?.focus();
@@ -240,7 +285,7 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
       }}
     >
       {ids.map((chosen) => (
-        <Chip key={chosen} id={chosen} onRemove={() => remove(chosen)} />
+        <EntryChip key={chosen} id={chosen} onRemove={() => remove(chosen)} />
       ))}
       <input
         ref={input}
@@ -254,14 +299,14 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
         aria-activedescendant={open && options.length ? `${id}-option-${current}` : undefined}
         autoComplete="off"
         spellCheck={false}
-        placeholder={ids.length ? '' : 'Search for a person or app'}
+        placeholder={ids.length ? '' : labels.placeholder}
         value={query}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         onChange={(event) => {
-          const { ids: added, rest } = takeIds(event.currentTarget.value);
+          const { ids: added, rest } = takeIds(kind, event.currentTarget.value);
           if (added.length) add(added);
           setQuery(rest);
           setActive(0);
@@ -276,25 +321,25 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
           // Keeps focus in the input, so a click lands before blur closes the list.
           onMouseDown={(event) => event.preventDefault()}
         >
-          {options.map((sender, index) => (
+          {options.map((entry, index) => (
             <div
-              key={sender.id}
+              key={entry.id}
               id={`${id}-option-${index}`}
               className="slick-id-list__option"
               role="option"
               aria-selected={index === current}
               onMouseMove={() => setActive(index)}
-              onClick={() => choose(sender)}
+              onClick={() => choose(entry)}
             >
-              {sender.image && <img className="slick-id-list__image" src={sender.image} alt="" />}
-              <span className="slick-id-list__name">{sender.name}</span>
-              {sender.detail && <span className="slick-id-list__detail">{sender.detail}</span>}
+              {entry.image && <img className="slick-id-list__image" src={entry.image} alt="" />}
+              <span className="slick-id-list__name">{entry.name}</span>
+              {entry.detail && <span className="slick-id-list__detail">{entry.detail}</span>}
             </div>
           ))}
           {!options.length && (
             <div className="slick-id-list__option" role="status">
               <span className="slick-id-list__detail">
-                {found?.done && found.query === search ? 'No people or apps found' : 'Searching…'}
+                {found?.done && found.query === search ? labels.empty : 'Searching…'}
               </span>
             </div>
           )}
