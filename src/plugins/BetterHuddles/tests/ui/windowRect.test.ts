@@ -84,6 +84,67 @@ describe('pipSize', () => {
   });
 });
 
+it('keeps Wayland shadows out of the desktop card, menu, minimum and remembered position', () => {
+  const sizes: number[][] = [];
+  const pip = createPipWindow({
+    storage: { getItem: () => null, setItem: () => {} },
+    startSize: () => pipStartSize('card', true),
+    float: async (_, rect, minimum) => {
+      sizes.push([rect.width, rect.height, minimum.width, minimum.height]);
+      Object.assign(view, {
+        innerWidth: rect.width,
+        innerHeight: rect.height,
+        outerWidth: rect.width + 32,
+        outerHeight: rect.height + 42,
+      });
+      return true;
+    },
+  });
+  const opens: string[] = [];
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 100,
+    screenY: 200,
+    innerWidth: 380,
+    innerHeight: 60,
+    outerWidth: 412,
+    outerHeight: 102,
+    open: (_url: string, _name: string, features: string) => opens.push(features),
+  } as unknown as Window;
+  for (let i = 0; i < 3; i++) {
+    pip.open(view, 'pip');
+    pip.fit(view, null);
+    pip.remember(view);
+    assert.match(opens[i], /width=380,height=60/);
+  }
+  assert.match(opens[2], /left=100,top=200/);
+  pip.fit(view, 'menu');
+  pip.fit(view, null);
+  assert.deepEqual(sizes, [
+    [380, 60, 320, 56],
+    [380, 60, 320, 56],
+    [380, 60, 320, 56],
+    [380, 420, 320, 56],
+    [380, 60, 320, 56],
+  ]);
+});
+
+it('still includes the browser window frame when resizing a web popup', () => {
+  const pip = createPipWindow({ storage: { getItem: () => null, setItem: () => {} } });
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 100,
+    screenY: 200,
+    innerWidth: 380,
+    innerHeight: 102,
+    outerWidth: 390,
+    outerHeight: 142,
+    resizeTo: (width: number, height: number) => assert.deepEqual([width, height], [390, 142]),
+    moveTo: (left: number, top: number) => assert.deepEqual([left, top], [100, 200]),
+  } as unknown as Window;
+  pip.fit(view, null);
+});
+
 it('restores the compact height after opening a menu and keeps the same resize limits at every size', () => {
   let saved: string | null = null;
   const storage = {

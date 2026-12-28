@@ -53,6 +53,13 @@ export function createPipWindow({
     }
   }
 
+  // Electron sizes the frameless card by its content. Wayland includes shadows in outerWidth/Height.
+  function windowSize(view: Window) {
+    return float
+      ? { width: view.innerWidth, height: view.innerHeight }
+      : { width: view.outerWidth, height: view.outerHeight };
+  }
+
   const original = new WeakMap<Window, WindowRect>();
   function fit(view: Window, panel: 'menu' | 'dialog' | null, attempt = 0) {
     if (view.closed) return;
@@ -61,9 +68,10 @@ export function createPipWindow({
       if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, panel, attempt + 1), READY_DELAY_MS);
       return;
     }
-    const chrome = { width: view.outerWidth - view.innerWidth, height: view.outerHeight - view.innerHeight };
-    const outer = (size: Size) => ({ width: size.width + chrome.width, height: size.height + chrome.height });
-    const current = { left: view.screenX, top: view.screenY, width: view.outerWidth, height: view.outerHeight };
+    const size = windowSize(view);
+    const chrome = { width: size.width - view.innerWidth, height: size.height - view.innerHeight };
+    const outer = (content: Size) => ({ width: content.width + chrome.width, height: content.height + chrome.height });
+    const current = { left: view.screenX, top: view.screenY, ...size };
     const saved = original.get(view);
     if (panel && !saved) original.set(view, current);
     if (!panel) original.delete(view);
@@ -107,7 +115,7 @@ export function createPipWindow({
 
     remember(view: Window) {
       if (view.closed || !view.innerWidth || !view.innerHeight) return;
-      const position = { left: view.screenX, bottom: view.screenY + view.outerHeight };
+      const position = { left: view.screenX, bottom: view.screenY + windowSize(view).height };
       currentCall = { ...position, width: view.innerWidth, height: view.innerHeight };
       try {
         storage.setItem(STORAGE_KEY, JSON.stringify(position));
