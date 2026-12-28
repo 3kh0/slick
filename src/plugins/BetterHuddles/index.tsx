@@ -1347,6 +1347,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       effectDrafts: this.effectDrafts,
       useSettings: () => React.useSyncExternalStore(this.huddleSettings.subscribe, this.huddleSettings.get),
       setSetting: async (key, value) => {
+        if (
+          key === 'shareAudio' &&
+          value === true &&
+          this.api.loader === 'electron' &&
+          navigator.platform.startsWith('Linux') &&
+          this.config.linuxShareApp
+        ) {
+          await this.api.settings.set('linuxShareApp', '');
+        }
         await this.api.settings.set(key, value);
       },
       useShortcutConflict: () => React.useSyncExternalStore(this.shortcutConflict.subscribe, this.shortcutConflict.get),
@@ -1354,6 +1363,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       setSlackPref: async (pref, value) => {
         await this.api.redux.dispatchThunk('setUserPrefByApi', { pref, value });
       },
+      linuxAudioApps: () => this.api.main.call('linuxAudioApps'),
       useShareAudio: () => React.useSyncExternalStore(this.sharingAudio.subscribe, this.sharingAudio.get),
       toggleScreenShare: async () => {
         const rect = doc.activeElement?.getBoundingClientRect();

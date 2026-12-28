@@ -592,6 +592,49 @@ function CameraControl({
   );
 }
 
+function LinuxAudioSource() {
+  const { useSettings, linuxAudioApps, setSetting } = useHuddleUi();
+  const { linuxShareApp } = useSettings();
+  const [apps, setApps] = React.useState<{ label: string; value: string }[] | null>();
+  React.useEffect(() => {
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      const next = await linuxAudioApps().catch(() => null);
+      if (closed) return;
+      setApps(next);
+      timer = setTimeout(refresh, 2000);
+    };
+    void refresh();
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+    };
+  }, [linuxAudioApps]);
+  const unavailable = linuxShareApp && apps && !apps.some((a) => a.value === linuxShareApp);
+  return (
+    <div className="sbh-menu-section sbh-share-source">
+      <span className="sbh-menu-section-label">Audio source</span>
+      <Dropdown
+        label="Audio source"
+        selected={linuxShareApp}
+        placeholder={apps ? 'App unavailable' : 'Loading…'}
+        options={[{ value: '', label: 'Desktop' }, ...(apps ?? [])]}
+        onChoose={(value) => void setSetting('linuxShareApp', value)}
+      />
+      <span className="sbh-hint">
+        {apps === null
+          ? 'Audio unavailable. Check pactl, parec and your audio service.'
+          : unavailable
+            ? 'Silent until this app plays audio again.'
+            : linuxShareApp
+              ? 'Only this app’s audio is shared.'
+              : 'All apps except Slick and Slack, even when sharing a window.'}
+      </span>
+    </div>
+  );
+}
+
 function ShareMenu({ close, dialogs }: { close: () => void; dialogs: CallDialogs }) {
   const { desktop, useSettings, setSetting } = useHuddleUi();
   const { shareAudio } = useSettings();
@@ -603,9 +646,7 @@ function ShareMenu({ close, dialogs }: { close: () => void; dialogs: CallDialogs
         role="menuitemcheckbox"
         className="sbh-menu-item sbh-menu-switch"
         tabIndex={-1}
-        disabled={linux}
-        title={linux ? 'Screen audio is unavailable on Linux' : undefined}
-        aria-checked={!linux && shareAudio}
+        aria-checked={shareAudio}
         onClick={() => void setSetting('shareAudio', !shareAudio)}
       >
         <span className="sbh-menu-icon">
@@ -614,6 +655,7 @@ function ShareMenu({ close, dialogs }: { close: () => void; dialogs: CallDialogs
         <span className="sbh-menu-label">Include audio</span>
         <span className="sbh-switch" aria-hidden="true" />
       </button>
+      {linux && shareAudio && <LinuxAudioSource />}
       <MenuSeparator />
       <MenuItem
         icon="settings"

@@ -251,6 +251,7 @@ export async function packageDesktop({
         executableArgs: ['--no-sandbox'],
       },
       deb: {
+        recommends: ['libappindicator3-1', 'pulseaudio-utils'],
         artifactName: selectedArch === Arch.arm64 ? 'slick_${version}_arm64.deb' : 'slick_${version}_amd64.deb',
         packageName: 'slick',
         maintainer: 'Echo <github@3kh0.net>',

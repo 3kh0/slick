@@ -16,6 +16,7 @@ Source2:        slick.metainfo.xml
 AutoReqProv:    no
 
 Requires:       slack
+Recommends:     pulseaudio-utils
 
 ExclusiveArch:  x86_64
 

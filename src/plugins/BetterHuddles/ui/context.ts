@@ -45,6 +45,7 @@ export interface HuddleUiServices {
   setSlackPref: (pref: string, value: boolean) => Promise<void>;
   openSettings: (section?: SettingsPage) => void;
   desktop: boolean;
+  linuxAudioApps: () => Promise<{ label: string; value: string }[]>;
   useShareAudio: () => boolean;
   toggleScreenShare: () => Promise<void>;
   effectDrafts: Map<string, { name: string; source: string }>;

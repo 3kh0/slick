@@ -180,7 +180,11 @@ export function createChimeVideoControls(
     async (signal) => {
       options.log?.('info', 'Screen share: opening picker');
       const stream = await (options.capture?.(limits, signal) ?? captureScreen(limits, false, false));
-      options.log?.('info', 'Screen share: source selected, audio ' + (stream.getAudioTracks().length ? 'on' : 'off'));
+      options.log?.(
+        'info',
+        'Screen share: source selected, audio ' +
+          (stream.getAudioTracks().some((track) => track.enabled) ? 'on' : 'off'),
+      );
       return stream;
     },
     options.callbacks.onScreenShareEnded,

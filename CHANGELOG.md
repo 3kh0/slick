@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles on Linux lets you share desktop audio or a single app and switch sources without interrupting your screen share.
 - BetterHuddles adds a screen picker on Windows and X11, isolated app audio on Windows 11 and quality settings up to 30 fps.
 - QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
 - BetterHuddles lets you move or hide the participant strip, resize or overlay captions, and double-click shared screens for full screen.

@@ -128,6 +128,7 @@ export const settings = {
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
   shareAudio: pin('Include audio when sharing my screen'),
+  linuxShareApp: { type: 'text', hidden: true, label: 'Linux audio source', default: '' },
   shareResolution: {
     type: 'select',
     hidden: true,

@@ -1,3 +1,4 @@
+import { audioApps, startLinuxAudio, stopLinuxAudio } from './linuxAudio.ts';
 import { stopWindowsAudio } from './windowsAudio.ts';
 import { preparePicker, finishPicker, stopPicker } from './sharePicker.ts';
 import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
@@ -14,6 +15,8 @@ import {
   isWindowRect,
   resizePipRect,
 } from './ui/windowRect.ts';
+
+const slickPids = () => new Set([process.pid, ...app.getAppMetrics().map((metric) => metric.pid)]);
 
 const floating = new WeakSet<Electron.BrowserWindow>();
 
@@ -89,6 +92,7 @@ export default {
       stopCapture();
       stopPicker();
       stopWindowsAudio();
+      stopLinuxAudio();
       powerMonitor.off('lock-screen', lock);
       releaseShortcut();
     };
@@ -142,6 +146,15 @@ export default {
     },
     finishSharePicker(ctx, [key, success], sender) {
       return finishPicker(ctx, sender, key, success);
+    },
+    linuxAudioApps() {
+      return audioApps(slickPids);
+    },
+    startLinuxAudio(ctx, [key], sender) {
+      return startLinuxAudio(ctx, sender, key, slickPids);
+    },
+    stopLinuxAudio(_ctx, [key], sender) {
+      stopLinuxAudio(sender, key);
     },
     stopWindowsAudio(_ctx, [key], sender) {
       stopWindowsAudio(sender, key);

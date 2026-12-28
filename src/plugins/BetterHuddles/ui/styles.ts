@@ -892,6 +892,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-menu-heading { padding: 8px 10px 4px 34px; font-size: 12px; font-weight: 700; opacity: 0.65; }
 .sbh-menu-separator { height: 1px; margin: 6px 4px; background: var(--sbh-panel-border); }
 .sbh-menu--share {width:248px}
+.sbh-share-source {padding:4px 6px}
+.sbh-share-source .sbh-hint {margin:6px 4px 0;font-size:12px;line-height:1.35;white-space:normal;opacity:.75}
 .sbh-menu--share .sbh-menu-item {min-height:38px}
 .sbh-menu--share .sbh-menu-switch {padding-left:6px}
 .sbh-menu-switch .sbh-menu-label {flex:1}

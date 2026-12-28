@@ -188,8 +188,10 @@ for (const mode of ['window', 'cancel', 'portal'] as const) {
     assert.deepEqual(
       requests,
       mode === 'portal'
-        ? ['prepareSharePicker', 'picker']
-        : ['prepareSharePicker', 'picker', 'finishSharePicker', 'stopWindowsAudio'],
+        ? ['prepareSharePicker', 'picker', 'startLinuxAudio', 'stopLinuxAudio']
+        : mode === 'cancel'
+          ? ['prepareSharePicker', 'picker', 'finishSharePicker']
+          : ['prepareSharePicker', 'picker', 'finishSharePicker', 'stopWindowsAudio'],
     );
   });
 }

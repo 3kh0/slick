@@ -9,6 +9,7 @@ function nativeAudio(
   sampleRate: number,
   signal: AbortSignal,
   notify: (text: string) => void,
+  standby = false,
 ) {
   const { MediaStreamTrackGenerator } = window as unknown as {
     MediaStreamTrackGenerator: new (options: { kind: 'audio' }) => Generator;
@@ -17,7 +18,8 @@ function nativeAudio(
   const writer = track.writable.getWriter();
   let samples = 0;
   const waiting = setTimeout(() => {
-    if (!samples && !signal.aborted) notify('No audio received from the selected source. Video sharing is still on.');
+    if (!standby && !samples && track.enabled && !signal.aborted)
+      notify('No audio received from the selected source. Video sharing is still on.');
   }, 5000);
   const off = main.on('shareAudio:' + key, (data) => {
     if (!(data instanceof Uint8Array) || !data.length || data.length % 4 || signal.aborted) return;
@@ -39,6 +41,7 @@ function nativeAudio(
   });
   const offEnd = main.on('shareAudioEnded:' + key, () => {
     if (signal.aborted) return;
+    clearTimeout(waiting);
     track.stop();
     track.dispatchEvent(new Event('ended'));
     notify('Screen audio stopped. Video sharing is still on.');
@@ -73,6 +76,7 @@ export async function shareDisplay(
   anchor?: { frame: string; x: number; y: number },
 ) {
   const macPicker = !!main && navigator.platform.startsWith('Mac');
+  const linux = !!main && navigator.platform.startsWith('Linux');
   const key = crypto.randomUUID();
   const watching = macPicker && (await main.call<boolean>('watchShare', key).catch(() => false));
   const custom =
@@ -87,12 +91,14 @@ export async function shareDisplay(
       .call<{ source: ShareSource; sampleRate?: number } | 'cancelled' | undefined>('finishSharePicker', key, success)
       .catch(() => undefined);
   };
+  let linuxStarted = false;
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     void finish();
-    if (custom) void main.call('stopWindowsAudio', key).catch(() => {});
+    if (linuxStarted) void main?.call('stopLinuxAudio', key).catch(() => {});
+    if (custom && !linux) void main.call('stopWindowsAudio', key).catch(() => {});
     if (watching) void main.call('stopShare', key).catch(() => {});
   };
   if (signal.aborted) {
@@ -127,6 +133,15 @@ export async function shareDisplay(
       track.stop();
     }
   try {
+    if (linux && !released) {
+      // Chime negotiates audio once. Keep a disabled track ready for the live switch.
+      linuxStarted = true;
+      if ((await main.call<boolean>('startLinuxAudio', key)) && !released) {
+        const track = nativeAudio(main, key, 48000, signal, notify, !audio);
+        track.enabled = audio;
+        stream.addTrack(track);
+      }
+    }
     if (custom && selection && selection !== 'cancelled' && selection.sampleRate)
       stream.addTrack(nativeAudio(main, key, selection.sampleRate, signal, notify));
     if (watching) {
@@ -143,7 +158,7 @@ export async function shareDisplay(
   } catch {
     release();
   }
-  if (video.readyState === 'ended') {
+  if (signal.aborted || video.readyState === 'ended') {
     stream.getTracks().forEach((track) => track.stop());
     throw new DOMException('Sharing stopped', 'AbortError');
   }

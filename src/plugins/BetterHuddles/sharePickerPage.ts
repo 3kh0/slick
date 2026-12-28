@@ -40,11 +40,11 @@ export const pickerPage = `<!doctype html>
   find('close').onclick = () => finish(-1);
   document.onkeydown = event => { if (event.key === 'Escape') finish(-1) };
   share.onclick = event => { if (event.isTrusted) finish(selected) };
-  window.populate = (items, audio, screenFirst) => {
+  window.populate = (items, audio, screenFirst, linuxHint) => {
     function show(screen) {
       find('windows').setAttribute('aria-pressed', !screen);
       find('displays').setAttribute('aria-pressed', screen);
-      find('hint').textContent = audio ? (screen ? 'Other apps’ audio only. Slick is excluded.' : 'Includes audio from this app. Slick is excluded.') : 'Video only';
+      find('hint').textContent = linuxHint || (audio ? (screen ? 'Other apps’ audio only. Slick is excluded.' : 'Includes audio from this app. Slick is excluded.') : 'Video only');
       grid.replaceChildren();
       grid.scrollTop = 0;
       selected = -1;

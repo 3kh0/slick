@@ -309,16 +309,12 @@ function ScreenSharing() {
     : navigator.platform.startsWith('Mac')
       ? 'On macOS 15.2 or later, a window shares its app’s audio. A full screen shares other apps’ audio and excludes this huddle.'
       : linux
-        ? 'Screen audio is unavailable on Linux.'
+        ? 'Desktop shares all playback except Slick and Slack. Choose a single app from the screen sharing menu.'
         : 'On Windows 11, share sound from the selected app or other apps on your screen. Slick audio is excluded.';
   return (
     <>
       <h3>Audio</h3>
-      {linux ? (
-        <span className="sbh-hint">{hint}</span>
-      ) : (
-        <Switch option="shareAudio" label="Include audio" hint={hint} />
-      )}
+      <Switch option="shareAudio" label="Include audio" hint={hint} />
       <h3>Video quality</h3>
       {(['shareResolution', 'shareFrameRate'] as const).map((key) => (
         <label key={key} className="sbh-settings-field">

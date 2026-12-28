@@ -80,7 +80,15 @@ async function choose(
     }));
     const screenFirst =
       tab === JSON.stringify('screen') ? items.some((item) => item.screen) : !items.some((item) => !item.screen);
-    await page.executeJavaScript(`window.populate(${JSON.stringify(items)},${audio},${screenFirst})`);
+    const linuxHint =
+      process.platform === 'linux' && audio
+        ? ctx.settings.linuxShareApp
+          ? 'Audio from the chosen app only'
+          : 'Desktop audio except Slick and Slack'
+        : '';
+    await page.executeJavaScript(
+      `window.populate(${JSON.stringify(items)},${audio},${screenFirst},${JSON.stringify(linuxHint)})`,
+    );
     const result = page.executeJavaScript('window.choice');
     const closed = new Promise<undefined>((resolve) => popup.once('closed', () => resolve(undefined)));
     popup.show();
@@ -143,14 +151,14 @@ export function preparePicker(
     )
       return null;
     started = true;
-    const audio = process.platform === 'win32' && includeAudio === true && ctx.settings.shareAudio === true;
+    const audio = includeAudio === true && ctx.settings.shareAudio === true;
     const video = await choose(ctx, owner, x, y, audio, controller.signal);
     if (!video || controller.signal.aborted) {
       current.result = 'cancelled';
       return null;
     }
     current.result = video.id.startsWith('screen:') ? 'screen' : 'window';
-    if (audio) current.audioId = video.id;
+    if (audio && process.platform === 'win32') current.audioId = video.id;
     return { video };
   });
   const timer = setTimeout(stopPicker, 120000);
