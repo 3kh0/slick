@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- SkipConfirm lets you skip selected confirmation dialogs every time or while holding a key.
 - MessageLogger can ignore edits and deletes in channels you pick.
 - MessageLogger lets you search for the people and apps to ignore instead of pasting IDs.
 - Unsubscribe adds a composer button that turns off notifications for thread replies.
