@@ -32,3 +32,23 @@ test('neutralizeBlocks passes the escape through', () => {
   const [block] = neutralizeBlocks(blocks, '\\') as any[];
   assert.equal(block.elements[0].elements[0].text, 'he and they');
 });
+
+test('keeps the whole verb when dropping the third person ending', () => {
+  for (const [verb, plural] of [
+    ['lies', 'lie'],
+    ['dies', 'die'],
+    ['ties', 'tie'],
+    ['freezes', 'freeze'],
+    ['sneezes', 'sneeze'],
+    ['amazes', 'amaze'],
+    ['caches', 'cache'],
+    ['focuses', 'focus'],
+    ['quizzes', 'quiz'],
+    ['buzzes', 'buzz'],
+    ['waltzes', 'waltz'],
+    ['tries', 'try'],
+    ['watches', 'watch'],
+    ['goes', 'go'],
+  ])
+    assert.equal(neutralize(`he ${verb}`), `they ${plural}`);
+});
