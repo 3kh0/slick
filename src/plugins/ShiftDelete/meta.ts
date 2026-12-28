@@ -9,15 +9,11 @@ export const defaultEnabled = false;
 
 export const settings = {
   key: {
-    type: 'select',
-    label: 'Modifier key',
-    description: 'Hold this key to reveal the quick delete button and skip the delete confirmation.',
+    type: 'text',
+    label: 'Hold key',
+    description: 'Hold this key to reveal the quick delete button and skip Slack’s delete confirmation.',
     default: 'shift',
-    options: [
-      { value: 'shift', label: 'Shift' },
-      { value: 'alt', label: 'Alt / Option' },
-      { value: 'control', label: 'Ctrl' },
-      { value: 'meta', label: 'Cmd / Meta' },
-    ],
+    hidden: true,
+    maxLength: 64,
   },
 } as const satisfies SettingsSchema;

@@ -58,6 +58,8 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
   const closed: unknown[] = [];
   const logs: unknown[][] = [];
   const styles: { css: string; key?: string }[] = [];
+  const panels: (() => unknown)[] = [];
+  const saved: { key: string; value: unknown }[] = [];
   const providers: ((context: any) => any[])[] = [];
   const patches = new Map<string, (original: unknown) => (props: any) => any>();
   const win = eventTarget();
@@ -102,6 +104,16 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
     },
     setStyle(css: string, key?: string) {
       styles.push({ css, key });
+    },
+    settings: {
+      panel(render: () => unknown) {
+        panels.push(render);
+        return () => {};
+      },
+      set(key: string, value: unknown) {
+        saved.push({ key, value });
+        return Promise.resolve();
+      },
     },
     patchComponent(name: string | { displayName?: string }, replace: (original: unknown) => (props: any) => any) {
       patches.set(typeof name === 'string' ? name : (name.displayName ?? ''), replace);
@@ -156,6 +168,8 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
     closed,
     logs,
     styles,
+    panels,
+    saved,
     patches,
     window: win,
     provider,
@@ -173,6 +187,10 @@ test('declares metadata and delegates a normal Delete click', (t) => {
   assert.equal(ShiftDelete.defaultEnabled, false);
   assert.deepEqual(ShiftDelete.requiredAPIs, ['members', 'menu', 'redux']);
   assert.deepEqual(ShiftDelete.liveSettings, ['key']);
+  assert.equal(ShiftDelete.settings.key.type, 'text');
+  assert.equal(ShiftDelete.settings.key.hidden, true);
+  assert.equal(ShiftDelete.settings.key.default, 'shift');
+  assert.equal(f.panels.length, 1);
 
   const { onSelectAction } = f.renderMenu();
   const event = modifiers(null);
@@ -216,7 +234,33 @@ test('Shift + Delete deletes through Slack’s thunk and closes the menu', (t) =
   ]);
 });
 
-test('Shift does not change other message actions', (t) => {
+test('accepts an arbitrary key for the menu shortcut', (t) => {
+  const f = fixture(t, { config: { key: '4' } });
+  const { onSelectAction } = f.renderMenu();
+  const context = { channelId: CHANNEL, ts: TS };
+
+  f.window.dispatch('keydown', { key: '4', code: 'Digit4' });
+  assert.equal(onSelectAction(modifiers(null), { id: 'delete_message' }, context), true);
+  assert.deepEqual(f.dispatched, [
+    {
+      name: 'animateAndDeleteMessageApi',
+      args: {
+        channelId: CHANNEL,
+        ts: TS,
+        deleteThread: false,
+        rollupTimestamps: [],
+      },
+    },
+  ]);
+
+  f.window.dispatch('keyup', { key: '4', code: 'Digit4' });
+  const event = modifiers(null);
+  const action = { id: 'delete_message' };
+  assert.equal(onSelectAction(event, action, context), 'delegated');
+  assert.deepEqual(f.calls, [[event, action, context]]);
+});
+
+test('does not change other message actions', (t) => {
   const f = fixture(t);
   const { onSelectAction } = f.renderMenu();
   const event = modifiers('shift');
@@ -368,6 +412,24 @@ test('uses the configured modifier key for menu and quick delete', (t) => {
   assert.equal(f.dispatched.length, 0);
   assert.equal(onSelectAction(modifiers('alt'), action, context), true);
   assert.equal(f.dispatched.length, 1);
+});
+
+test('shows the quick action while an arbitrary key is held', (t) => {
+  const f = fixture(t, { config: { key: '4' } });
+  const context = { channelId: CHANNEL, ts: TS };
+  assert.deepEqual(f.provider(context), []);
+
+  f.window.dispatch('keydown', { key: '4', code: 'Digit4' });
+  assert.equal(f.provider(context).length, 1);
+  f.window.dispatch('pointermove', modifiers(null));
+  assert.equal(f.provider(context).length, 1);
+
+  f.window.dispatch('keyup', { key: '4', code: 'Digit4' });
+  assert.deepEqual(f.provider(context), []);
+  f.window.dispatch('keydown', { key: '!', code: 'Digit4', shiftKey: true });
+  assert.equal(f.provider(context).length, 1);
+  f.window.dispatch('keyup', { key: '!', code: 'Digit4', shiftKey: true });
+  assert.deepEqual(f.provider(context), []);
 });
 
 test('hides the quick action for other people’s messages', (t) => {

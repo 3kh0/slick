@@ -1,13 +1,18 @@
-import { SlickPlugin } from '$slick';
+import { SlickPlugin, type SlickAPI } from '$slick';
 import type { MessageMenuContext, ToolbarAction, ToolbarProps as SlackToolbarProps } from '../../app/api/menu.tsx';
 import {
   type ActionDescriptor,
+  capturedKey,
+  DEFAULT_KEY,
   isDeleteAction,
   isModifierHeld,
+  isModifierKey,
   isOwnMessage,
+  isTriggerHeld,
+  keyLabel,
   type ModifierEvent,
   type Rollup,
-  resolveModifier,
+  resolveBinding,
   rollupTimestamps,
 } from './helpers.ts';
 import * as meta from './meta.ts';
@@ -24,6 +29,96 @@ const QUICK_DELETE_ACTION = 'slick_shift_delete';
 const QUICK_DELETE_CSS =
   'button[data-qa="slick_shift_delete"], button[data-qa="slick_shift_delete"] svg, button[data-qa="slick_shift_delete"] path { color: var(--dt_color-content-imp) !important; } ' +
   'button[data-qa="slick_shift_delete"] path { fill: var(--dt_color-content-imp) !important; }';
+const SETTINGS_CSS = `
+  .slick-sd-key-editor { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+  .slick-sd-key-title { font-weight: 700; font-size: 14px; color: inherit; }
+  .slick-sd-key-hint { margin: 0; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; }
+  .slick-sd-key-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .slick-sd-key-button, .slick-sd-key-reset { height: 34px; padding: 0 12px; border-radius: 7px;
+    border: 1px solid var(--dt_color-otl-ter, #fff2); background: none; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+  .slick-sd-key-button { display: inline-flex; align-items: center; justify-content: center; min-width: 96px; }
+  .slick-sd-key-button:hover, .slick-sd-key-reset:hover { border-color: var(--dt_color-content-sec, #fff8); }
+  .slick-sd-key-button[data-recording="true"] { border-color: var(--dt_color-content-hgl-1, #1d9bd1);
+    box-shadow: 0 0 0 1px var(--dt_color-content-hgl-1, #1d9bd1); color: var(--dt_color-content-sec, inherit); }
+  .slick-sd-key-button kbd { font: inherit; font-weight: 600; letter-spacing: .3px; }
+`;
+
+function KeyEditor({
+  api,
+  initialKey,
+  onError,
+}: {
+  api: SlickAPI;
+  initialKey: string;
+  onError: (error: unknown) => void;
+}) {
+  const [binding, setBinding] = React.useState(() => resolveBinding(initialKey));
+  const [recording, setRecording] = React.useState(false);
+  const ref = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (recording) ref.current?.focus();
+  }, [recording]);
+
+  const stop = () => setRecording(false);
+  const save = async (next: string) => {
+    const normalized = resolveBinding(next);
+    const previous = binding;
+    setBinding(normalized);
+    try {
+      await api.settings.set('key', normalized);
+    } catch (error) {
+      setBinding(previous);
+      onError(error);
+    }
+  };
+
+  return (
+    <div className="slick-sd-key-editor">
+      <div className="slick-sd-key-title">{meta.settings.key.label}</div>
+      <p className="slick-sd-key-hint">{meta.settings.key.description}</p>
+      <div className="slick-sd-key-row">
+        <button
+          ref={ref}
+          type="button"
+          className="slick-sd-key-button"
+          data-recording={recording ? 'true' : 'false'}
+          aria-label={recording ? 'Press any key. Escape cancels.' : `Hold key ${keyLabel(binding)}. Press to change.`}
+          onClick={() => setRecording(true)}
+          onBlur={stop}
+          onKeyDown={(event) => {
+            if (!recording) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.key === 'Escape') return stop();
+            const next = capturedKey(event.nativeEvent);
+            if (!next) return;
+            stop();
+            void save(next);
+          }}
+          onKeyUp={(event) => {
+            if (!recording) return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          {recording ? 'Press a key…' : <kbd>{keyLabel(binding)}</kbd>}
+        </button>
+        <button
+          type="button"
+          className="slick-sd-key-reset"
+          onClick={() => {
+            stop();
+            void save(DEFAULT_KEY);
+          }}
+        >
+          Reset to Shift
+        </button>
+      </div>
+      {recording && <p className="slick-sd-key-hint">Press any key. Escape cancels.</p>}
+    </div>
+  );
+}
 
 export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['members', 'menu', 'redux'] as const;
@@ -40,12 +135,20 @@ export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
   start() {
     this.watchDocument(document);
     this.api.onDocument((doc) => this.watchDocument(doc));
-    this.api.setStyle(QUICK_DELETE_CSS, 'danger-color');
+    this.api.setStyle(QUICK_DELETE_CSS + SETTINGS_CSS, 'styles');
+    this.api.settings.panel(() => (
+      <KeyEditor
+        api={this.api}
+        initialKey={resolveBinding(this.config.key)}
+        onError={(error) => this.log('could not save key', error)}
+      />
+    ));
     this.api.menu.addToolbarActions((context) => this.toolbarActions(context));
     this.api.patchComponent<MenuProps>('MAMenu', (Original) => (props) => {
       const onSelectAction: SelectAction = (event, action, ...rest) => {
         const context = rest[0] ?? {};
-        if (isModifierHeld(event, resolveModifier(this.config.key)) && isDeleteAction(action)) {
+        const binding = resolveBinding(this.config.key);
+        if (isTriggerHeld(event, binding, this.held.get()) && isDeleteAction(action)) {
           const channelId = context.channelId ?? props.channelId;
           const ts = context.ts ?? props.ts;
           if (channelId && ts) {
@@ -108,7 +211,16 @@ export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
     const win = doc.defaultView;
     if (!win) return;
     const sync = (event: KeyboardEvent | PointerEvent) => {
-      const next = isModifierHeld(event, resolveModifier(this.config.key));
+      const binding = resolveBinding(this.config.key);
+      let next: boolean;
+      if (isModifierKey(binding)) {
+        next = isModifierHeld(event, binding);
+      } else if (event.type === 'keydown' || event.type === 'keyup') {
+        if (capturedKey(event as KeyboardEvent) !== binding) return;
+        next = event.type === 'keydown';
+      } else {
+        return;
+      }
       if (next !== this.held.get()) this.held.set(next);
     };
     const release = () => {
