@@ -190,6 +190,7 @@ export default {
     app.on('browser-window-focus', onTheme);
     nativeTheme.on('updated', onTheme);
     return () => {
+      generation++;
       app.off('browser-window-created', onWindow);
       app.off('browser-window-focus', onTheme);
       nativeTheme.off('updated', onTheme);

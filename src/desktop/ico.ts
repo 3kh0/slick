@@ -19,8 +19,19 @@ export function encodeIco(images: Array<{ size: number; png: Uint8Array }>): Buf
   return Buffer.concat([header, ...images.map(({ png }) => png)]);
 }
 
-export function ownsIcon(icon: string | undefined, exe: string, dir: string): boolean {
+export function ownsIcon(
+  icon: string | undefined,
+  exe: string,
+  dir: string,
+  index = 0,
+  isDefault?: (file: string) => boolean,
+): boolean {
+  if (index !== 0) return false;
   if (!icon) return true;
   const file = icon.toLowerCase();
-  return file === exe.toLowerCase() || path.win32.dirname(file) === dir.toLowerCase();
+  return (
+    file === exe.toLowerCase() ||
+    (path.win32.dirname(file) === dir.toLowerCase() && /^[a-f0-9]{16}\.ico$/.test(path.win32.basename(file))) ||
+    !!isDefault?.(icon)
+  );
 }

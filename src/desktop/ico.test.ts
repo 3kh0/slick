@@ -22,7 +22,9 @@ test('ownsIcon leaves icons the user picked alone', () => {
   const exe = 'C:\\Slick\\Slick.exe';
   const dir = 'C:\\Users\\me\\Slick\\slick\\shortcut-icons';
   assert.equal(ownsIcon('', exe, dir), true);
+  assert.equal(ownsIcon(exe, exe, dir, 1), false);
+  assert.equal(ownsIcon(`${dir}\\my-icon.ico`, exe, dir), false);
   assert.equal(ownsIcon('c:\\slick\\slick.exe', exe, dir), true);
-  assert.equal(ownsIcon(`${dir}\\abc.ico`, exe, dir), true);
+  assert.equal(ownsIcon(`${dir}\\abcdef1234567890.ico`, exe, dir), true);
   assert.equal(ownsIcon('C:\\Users\\me\\Pictures\\cat.ico', exe, dir), false);
 });

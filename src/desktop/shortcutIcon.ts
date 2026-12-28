@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, shell } from 'electron';
+import installerIcon from '../../assets/icon.ico';
 import { encodeIco, ownsIcon } from './ico.ts';
 import { settingsDir } from './paths.ts';
 
@@ -35,37 +36,48 @@ function writeIcon(image: Electron.NativeImage, dir: string): string {
   );
   // Explorer caches icons by path, so each design needs its own.
   const file = path.join(dir, `${createHash('sha256').update(ico).digest('hex').slice(0, 16)}.ico`);
-  if (!fs.existsSync(file)) {
+  if (!fs.existsSync(file) || fs.statSync(file).size !== ico.length) {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, ico);
+    const temp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(temp, ico);
+      fs.renameSync(temp, file);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
   }
   return file;
 }
 
-// The taskbar draws a pinned app from its shortcut, not its window. null goes back to the exe's icon.
+// install.ps1 points source installs at the checkout's assets/icon.ico.
+function isInstallerIcon(file: string): boolean {
+  if (!/^[a-z]:\\.*\\assets\\icon\.ico$/i.test(file)) return false;
+  return fs.statSync(file).size === installerIcon.length && fs.readFileSync(file).equals(installerIcon);
+}
+
 export function applyShortcutIcon(image: Electron.NativeImage | null): void {
   if (process.platform !== 'win32' || !app.isPackaged) return;
   const exe = process.execPath;
   const dir = path.join(settingsDir(), 'shortcut-icons');
+  let icon: string | undefined;
+  let files: string[];
   try {
-    const icon = image ? writeIcon(image, dir) : exe;
-    let updated = true;
-    for (const file of shortcuts()) {
-      try {
-        const link = shell.readShortcutLink(file);
-        if (link.target.toLowerCase() !== exe.toLowerCase() || !ownsIcon(link.icon, exe, dir)) continue;
-        if ((link.icon || exe).toLowerCase() === icon.toLowerCase()) continue;
-        if (!shell.writeShortcutLink(file, 'update', { target: link.target, icon, iconIndex: 0 })) updated = false;
-      } catch (error) {
-        updated = false;
-        console.error(`[slick] could not update the icon of ${file}:`, error);
-      }
-    }
-    if (!updated || !fs.existsSync(dir)) return;
-    for (const name of fs.readdirSync(dir)) {
-      if (path.join(dir, name) !== icon) fs.rmSync(path.join(dir, name), { force: true });
-    }
+    files = shortcuts();
   } catch (error) {
-    console.error('[slick] could not update shortcut icons:', error);
+    console.error('[slick] could not locate shortcuts:', error);
+    return;
+  }
+  for (const file of files) {
+    try {
+      const link = shell.readShortcutLink(file);
+      if (link.target.toLowerCase() !== exe.toLowerCase()) continue;
+      if (!ownsIcon(link.icon, exe, dir, link.iconIndex, image ? isInstallerIcon : undefined)) continue;
+      icon ??= image ? writeIcon(image, dir) : exe;
+      if ((link.icon || exe).toLowerCase() === icon.toLowerCase()) continue;
+      if (!shell.writeShortcutLink(file, 'update', { target: link.target, icon, iconIndex: 0 }))
+        console.error(`[slick] could not update the icon of ${file}`);
+    } catch (error) {
+      console.error(`[slick] could not update the icon of ${file}:`, error);
+    }
   }
 }
