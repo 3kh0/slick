@@ -20,7 +20,7 @@ const bundle = await build({
         Fragment: Symbol.for('react.fragment'),
         createElement: (type, props, ...children) => ({
           type,
-          props: { ...props, children: children.length <= 1 ? children[0] : children },
+          props: { ...props, children: children.length === 0 ? props?.children : children.length === 1 ? children[0] : children },
         }),
         createContext: (defaultValue) => {
           const ctx = {
@@ -31,6 +31,7 @@ const bundle = await build({
           return ctx;
         },
         memo: (fn) => fn,
+        useState: (initial) => [globalThis.__failed ?? initial, value => { globalThis.__failed = value; }],
         useContext: (ctx) => ctx.value,
         useCallback: (fn) => fn,
         useMemo: (fn) => fn(),
@@ -61,9 +62,11 @@ function setup(initialState: Record<string, any> = {}) {
   let selectorCalls = 0;
 
   const hooks = globalThis as typeof globalThis & {
+    __failed?: boolean;
     __effects: Array<() => void>;
     __subscriptions: Array<(listener: () => void) => () => void>;
   };
+  hooks.__failed = undefined;
   hooks.__effects = [];
   hooks.__subscriptions = [];
 
@@ -114,11 +117,14 @@ function setup(initialState: Record<string, any> = {}) {
     const provider = providerEl.type(providerEl.props);
     provider.type.value = provider.props.value;
     const overflow = patches.get('TextyButtonOverflow')!(() => null);
-    const result = overflow({});
-    const Button = result.props.children[1].type;
-    const inner = Button();
-    if (!inner || typeof inner.type !== 'function') return inner;
-    return inner.type(inner.props);
+    const native = [{ type: 'button', props: {} }];
+    const result = overflow({ children: native });
+    if (!props.threadTs) {
+      assert.equal(result.props.children, native);
+      return null;
+    }
+    const toggle = result.props.children[1];
+    return toggle.type(toggle.props);
   };
 
   const flushEffects = () => {
@@ -158,7 +164,9 @@ test('channel composers do not render a button even when a thread view is open',
 
 test('thread composer renders stable primitive selectors, fetches once, and toggles subscription', async () => {
   const ctx = setup({ threadSub: {} });
-  ctx.handlers.set('getSubscribed', async () => {});
+  ctx.handlers.set('getSubscribed', async () => {
+    ctx.state.threadSub[key] = { subscribed: true };
+  });
   ctx.handlers.set('updateThreadSubscription', async (args) => {
     ctx.state.threadSub[key] = { subscribed: args.subscribed };
   });
@@ -182,7 +190,7 @@ test('thread composer renders stable primitive selectors, fetches once, and togg
   await Promise.resolve();
   assert.equal(ctx.dispatched.filter((d) => d.name === 'getSubscribed').length, 1);
 
-  const button = first.props.children;
+  const button = ctx.renderComposer({ channelId, threadTs })!.props.children;
   button.props.onClick();
   await new Promise((resolve) => setImmediate(resolve));
 
@@ -269,7 +277,7 @@ test('missing Toast does not reject a successful unsubscribe', async () => {
   assert.equal(ctx.dispatched.filter((d) => d.name === 'enqueueToast').length, 0);
 });
 
-test('toggle reuses an in-flight getSubscribed request instead of fetching twice', async () => {
+test('loading deduplicates lookups and ignores clicks until the state is known', async () => {
   const ctx = setup({ threadSub: {} });
   let resolveFetch!: () => void;
   ctx.handlers.set(
@@ -286,12 +294,18 @@ test('toggle reuses an in-flight getSubscribed request instead of fetching twice
   const rendered = ctx.renderComposer({ channelId, threadTs });
   assert.ok(rendered);
   ctx.flushEffects();
+  assert.equal(rendered.props.children.props.disabled, true);
+  ctx.renderComposer({ channelId, threadTs });
+  ctx.flushEffects();
   rendered.props.children.props.onClick();
   await Promise.resolve();
   assert.equal(ctx.dispatched.filter((d) => d.name === 'getSubscribed').length, 1);
 
   ctx.state.threadSub[key] = { subscribed: false };
   resolveFetch();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(!ctx.dispatched.some((d) => d.name === 'updateThreadSubscription'));
+  ctx.renderComposer({ channelId, threadTs })!.props.children.props.onClick();
   await new Promise((resolve) => setImmediate(resolve));
   const update = ctx.dispatched.find((d) => d.name === 'updateThreadSubscription');
   assert.deepEqual(update?.args, {
@@ -350,3 +364,34 @@ test('stylesheet avoids removed --dt_color-surf-ter token', () => {
   assert.ok(buttonCss.length > 0);
   assert.doesNotMatch(buttonCss, /--dt_color-surf-ter/);
 });
+
+for (const failure of ['rejected', 'missing']) {
+  test(`a ${failure} subscription lookup can be retried without changing notifications`, async () => {
+    const ctx = setup({ threadSub: {} });
+    ctx.handlers.set('getSubscribed', async () => {
+      if (failure === 'rejected') throw new Error('offline');
+    });
+    const button = () => ctx.renderComposer({ channelId, threadTs })!.props.children.props;
+    button();
+    ctx.flushEffects();
+    await new Promise((resolve) => setImmediate(resolve));
+    const retry = button();
+    assert.match(retry['aria-label'], /retry/);
+    assert.equal(retry.disabled, false);
+    assert.equal(retry['aria-pressed'], undefined);
+    ctx.handlers.set('getSubscribed', async () => {
+      ctx.state.threadSub[key] = { subscribed: false };
+    });
+    retry.onClick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      ctx.dispatched.map((d) => d.name),
+      ['getSubscribed', 'getSubscribed'],
+    );
+    const loaded = button();
+    assert.equal(loaded['aria-pressed'], true);
+    delete ctx.state.threadSub[key];
+    loaded.onClick();
+    assert.equal(ctx.dispatched.length, 2);
+  });
+}
