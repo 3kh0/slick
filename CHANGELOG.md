@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
+
 ## Build 182
 
 ### New
