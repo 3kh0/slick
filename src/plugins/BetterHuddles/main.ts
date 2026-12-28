@@ -1,3 +1,5 @@
+import { stopWindowsAudio } from './windowsAudio.ts';
+import { preparePicker, finishPicker, stopPicker } from './sharePicker.ts';
 import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -85,6 +87,8 @@ export default {
     return () => {
       unsubscribe();
       stopCapture();
+      stopPicker();
+      stopWindowsAudio();
       powerMonitor.off('lock-screen', lock);
       releaseShortcut();
     };
@@ -128,6 +132,20 @@ export default {
   },
   rpc: {
     ...captureRpc,
+    prepareSharePicker(ctx, [key, frameName, x, y, audio], sender) {
+      const owner =
+        isPopoutFrameName(frameName) || isPipFrameName(frameName)
+          ? findCallWindow(sender, frameName)
+          : BrowserWindow.fromWebContents(sender);
+      if (!owner || typeof key !== 'string' || key.length > 64) throw new Error('Missing share window');
+      return preparePicker(ctx, sender, owner, key, x, y, audio);
+    },
+    finishSharePicker(ctx, [key, success], sender) {
+      return finishPicker(ctx, sender, key, success);
+    },
+    stopWindowsAudio(_ctx, [key], sender) {
+      stopWindowsAudio(sender, key);
+    },
     showInk(ctx, [name, active], sender) {
       if (
         !ctx.settings.allowDrawing ||

@@ -1,7 +1,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PluginChannel } from '../../../../app/bridge.ts';
-import { shareDisplay } from '../../media/shareAudio.ts';
+import { ShareCancelled, shareDisplay } from '../../media/shareAudio.ts';
 import { screenShare } from '../../media/screenShare.ts';
 
 const limits = { videoWidth: 1920, videoHeight: 1080, videoFrameRate: 30 };
@@ -118,3 +118,78 @@ it('cancelling the picker releases the native request without retrying or sharin
   await assert.rejects(share.set(true), /cancelled/);
   assert.deepEqual(requests, ['watchShare', 'picker', 'stopShare']);
 });
+
+for (const mode of ['window', 'cancel', 'portal'] as const) {
+  it('uses one desktop picker and never falls back to system loopback for ' + mode, async (t) => {
+    const requests: string[] = [];
+    const video = Object.assign(new EventTarget(), { getSettings: () => ({ displaySurface: 'monitor' }) });
+    let stopped = false;
+    const tracks = [
+      {
+        stop: () => {
+          stopped = true;
+        },
+      },
+    ];
+    const main: PluginChannel = {
+      async call<T>(method: string, ...args: unknown[]) {
+        requests.push(method);
+        if (method === 'prepareSharePicker') {
+          assert.deepEqual(args.slice(1), ['call', 120, 330, true]);
+          return (mode !== 'portal') as T;
+        }
+        if (method === 'finishSharePicker') {
+          assert.equal(args[1], mode !== 'cancel');
+          return (mode === 'cancel' ? 'cancelled' : { source: 'window' }) as T;
+        }
+        return undefined as T;
+      },
+      on: () => assert.fail(),
+    };
+    Object.defineProperty(navigator, 'platform', {
+      configurable: true,
+      value: mode === 'window' ? 'Win32' : 'Linux x86_64',
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        async getDisplayMedia(options: DisplayMediaStreamOptions) {
+          requests.push('picker');
+          assert.equal(options.audio, false);
+          if (mode === 'cancel') throw Error('dismissed');
+          return { getVideoTracks: () => [video], getAudioTracks: () => tracks, removeTrack: () => tracks.pop() };
+        },
+      },
+    });
+    t.after(() => {
+      Reflect.deleteProperty(navigator, 'platform');
+      Reflect.deleteProperty(navigator, 'mediaDevices');
+    });
+    const controller = new AbortController();
+    const notices: string[] = [];
+    const pick = shareDisplay(
+      limits,
+      controller.signal,
+      main,
+      true,
+      (msg) => notices.push(msg),
+      (kind) => assert.equal(kind, mode === 'window' ? 'window' : 'screen'),
+      undefined,
+      { frame: 'call', x: 120, y: 330 },
+    );
+    if (mode === 'cancel') await assert.rejects(pick, ShareCancelled);
+    else {
+      assert.equal((await pick).getAudioTracks().length, 0);
+      assert.equal(stopped, true);
+      assert.match(notices[0], /video only/);
+      video.dispatchEvent(new Event('ended'));
+    }
+    controller.abort();
+    assert.deepEqual(
+      requests,
+      mode === 'portal'
+        ? ['prepareSharePicker', 'picker']
+        : ['prepareSharePicker', 'picker', 'finishSharePicker', 'stopWindowsAudio'],
+    );
+  });
+}

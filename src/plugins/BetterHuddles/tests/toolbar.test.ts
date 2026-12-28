@@ -46,10 +46,12 @@ it('bounds card pins, ignores duplicates and unknowns and allows an empty card',
 
 it('overflows the last pins before wrapping More and Leave', () => {
   const pins = visibleButtons({});
-  assert.deepEqual(fitToolbar(pins, 502, false), pins);
-  assert.deepEqual(fitToolbar(pins, 448, false), pins.slice(0, 5));
-  assert.deepEqual(fitToolbar(pins, 336, true), pins);
-  assert.deepEqual(fitToolbar(buttonKeys, 336, true), pins);
-  assert.deepEqual(fitToolbar(pins, 240, true), pins.slice(0, 3));
+  assert.deepEqual(fitToolbar(pins, 532, false), pins);
+  assert.deepEqual(fitToolbar(pins, 531, false), pins.slice(0, 5));
+  assert.deepEqual(fitToolbar(pins, 478, false), pins.slice(0, 5));
+  assert.deepEqual(fitToolbar(pins, 358, true), pins);
+  assert.deepEqual(fitToolbar(pins, 357, true), pins.slice(0, 5));
+  assert.deepEqual(fitToolbar(buttonKeys, 358, true), pins);
+  assert.deepEqual(fitToolbar(pins, 250, true), pins.slice(0, 3));
   assert.deepEqual(fitToolbar(buttonKeys, Infinity, false), buttonKeys);
 });

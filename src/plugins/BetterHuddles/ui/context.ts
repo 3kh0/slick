@@ -23,6 +23,7 @@ export type SettingsPage =
   | 'General'
   | 'Audio'
   | 'Video'
+  | 'Screen sharing'
   | 'Layout'
   | 'Toolbar'
   | 'Captions'
@@ -44,6 +45,8 @@ export interface HuddleUiServices {
   setSlackPref: (pref: string, value: boolean) => Promise<void>;
   openSettings: (section?: SettingsPage) => void;
   desktop: boolean;
+  useShareAudio: () => boolean;
+  toggleScreenShare: () => Promise<void>;
   effectDrafts: Map<string, { name: string; source: string }>;
   useInlineLayout: () => InlineLayout;
   document: Document;

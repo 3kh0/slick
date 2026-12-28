@@ -177,10 +177,19 @@ export async function packageDesktop({
       toolsets: platform === 'linux' ? { appimage: '1.0.3' } : undefined,
 
       directories: { app: DIST_DESKTOP, output: OUTPUT, buildResources: ASSETS },
-      files: ['**/*', '!HuddleCapture.node', '!slick.js', '!monaco{,/**}', '!hot{,/**}', '!node_modules{,/**}'],
+      files: [
+        '**/*',
+        '!HuddleCapture.node',
+        '!HuddleAudio.exe',
+        '!slick.js',
+        '!monaco{,/**}',
+        '!hot{,/**}',
+        '!node_modules{,/**}',
+      ],
       asar: true,
 
       extraResources: [
+        ...(platform === 'win32' ? [{ from: path.join(DIST_DESKTOP, 'HuddleAudio.exe'), to: 'HuddleAudio.exe' }] : []),
         ...(platform === 'darwin'
           ? [{ from: path.join(DIST_DESKTOP, 'HuddleCapture.node'), to: 'HuddleCapture.node' }]
           : []),

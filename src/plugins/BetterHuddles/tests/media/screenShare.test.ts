@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import ReceiveVideoInputTask from 'amazon-chime-sdk-js/build/task/ReceiveVideoInputTask.js';
 import { cjsDefault } from '../../media/cjsDefault.ts';
-import { captureScreen, screenShare } from '../../media/screenShare.ts';
+import { captureScreen, screenShare, shareConstraints } from '../../media/screenShare.ts';
 
 function source() {
   const calls: MediaTrackConstraints[] = [];
@@ -21,6 +21,41 @@ function source() {
 }
 
 const limits = { videoWidth: 1920, videoHeight: 1080, videoFrameRate: 30 };
+it('caps sharing at both the preferred quality and the meeting limits', () => {
+  const high = { videoWidth: 3840, videoHeight: 2160, videoFrameRate: 60 };
+  assert.deepEqual(shareConstraints(high), { width: { max: 3840 }, height: { max: 2160 }, frameRate: { max: 30 } });
+  assert.deepEqual(shareConstraints(high, { shareResolution: '1080', shareFrameRate: '30' }), {
+    width: { max: 1920 },
+    height: { max: 1080 },
+    frameRate: { max: 30 },
+  });
+  assert.deepEqual(
+    shareConstraints(
+      { videoWidth: 960, videoHeight: 540, videoFrameRate: 10 },
+      { shareResolution: '720', shareFrameRate: '15' },
+    ),
+    { width: { max: 960 }, height: { max: 540 }, frameRate: { max: 10 } },
+  );
+});
+it('preserves the selected frame rate and resolution when Chime publishes again', async (t) => {
+  const { stream, calls } = source();
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getDisplayMedia: async (options: DisplayMediaStreamOptions) => {
+        assert.deepEqual(options.video, { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 15 } });
+        return stream;
+      },
+    },
+  });
+  t.after(() => {
+    Reflect.deleteProperty(navigator, 'mediaDevices');
+  });
+  const selected = await captureScreen(limits, false, false, { shareResolution: '720', shareFrameRate: '15' });
+  await publish(selected);
+  await publish(selected);
+  assert.deepEqual(calls, []);
+});
 async function publish(stream: MediaStream) {
   const task = new (cjsDefault(ReceiveVideoInputTask))({
     logger: { info() {} },
@@ -44,7 +79,7 @@ it('sets limits in the first picker and prevents Chime restarting a macOS picker
     value: {
       getDisplayMedia: async (options: DisplayMediaStreamOptions) => {
         picks++;
-        assert.deepEqual(options.video, { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } });
+        assert.deepEqual(options.video, { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 30 } });
         return stream;
       },
     },

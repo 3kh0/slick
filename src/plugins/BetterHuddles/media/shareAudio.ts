@@ -1,5 +1,5 @@
 import type { PluginChannel } from '../../../app/bridge.ts';
-import { captureScreen, type Limits } from './screenShare.ts';
+import { captureScreen, type Limits, type ShareQuality } from './screenShare.ts';
 
 type Generator = MediaStreamTrack & { writable: WritableStream<AudioData> };
 
@@ -37,11 +37,18 @@ function nativeAudio(
       .catch(() => {})
       .finally(() => frame.close());
   });
+  const offEnd = main.on('shareAudioEnded:' + key, () => {
+    if (signal.aborted) return;
+    track.stop();
+    track.dispatchEvent(new Event('ended'));
+    notify('Screen audio stopped. Video sharing is still on.');
+  });
   signal.addEventListener(
     'abort',
     () => {
       clearTimeout(waiting);
       off();
+      offEnd();
       track.stop();
       void writer.close().catch(() => {});
     },
@@ -49,6 +56,8 @@ function nativeAudio(
   );
   return track;
 }
+
+export class ShareCancelled extends Error {}
 
 export type ShareSource = 'window' | 'screen';
 export type Capture = (limits: Limits, signal: AbortSignal) => Promise<MediaStream>;
@@ -60,14 +69,30 @@ export async function shareDisplay(
   audio: boolean,
   notify: (message: string) => void,
   source: (kind: ShareSource) => void,
+  quality?: ShareQuality,
+  anchor?: { frame: string; x: number; y: number },
 ) {
   const macPicker = !!main && navigator.platform.startsWith('Mac');
   const key = crypto.randomUUID();
   const watching = macPicker && (await main.call<boolean>('watchShare', key).catch(() => false));
+  const custom =
+    main &&
+    !macPicker &&
+    (await main.call<boolean>('prepareSharePicker', key, anchor?.frame ?? '', anchor?.x, anchor?.y, audio));
+  let finished = false;
+  const finish = (success = false) => {
+    if (!custom || finished) return;
+    finished = true;
+    return main
+      .call<{ source: ShareSource; sampleRate?: number } | 'cancelled' | undefined>('finishSharePicker', key, success)
+      .catch(() => undefined);
+  };
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
+    void finish();
+    if (custom) void main.call('stopWindowsAudio', key).catch(() => {});
     if (watching) void main.call('stopShare', key).catch(() => {});
   };
   if (signal.aborted) {
@@ -75,20 +100,35 @@ export async function shareDisplay(
     throw new DOMException('Cancelled', 'AbortError');
   }
   signal.addEventListener('abort', release, { once: true });
-  const stream = await captureScreen(limits, audio && !macPicker, macPicker);
+  let stream: MediaStream;
+  try {
+    stream = await captureScreen(limits, audio && !main, macPicker, quality);
+  } catch (error) {
+    if ((await finish()) === 'cancelled') throw new ShareCancelled();
+    throw error;
+  }
+  const selection = await finish(true);
   const video = stream.getVideoTracks()[0];
   if (!video || signal.aborted) {
     stream.getTracks().forEach((t) => t.stop());
     throw new DOMException('Cancelled', 'AbortError');
   }
   video.addEventListener('ended', release, { once: true, signal });
-  source(video.getSettings().displaySurface === 'monitor' ? 'screen' : 'window');
-  if (!audio || macPicker)
+  source(
+    selection && selection !== 'cancelled'
+      ? selection.source
+      : video.getSettings().displaySurface === 'monitor'
+        ? 'screen'
+        : 'window',
+  );
+  if (!audio || main)
     for (const track of stream.getAudioTracks()) {
       stream.removeTrack(track);
       track.stop();
     }
   try {
+    if (custom && selection && selection !== 'cancelled' && selection.sampleRate)
+      stream.addTrack(nativeAudio(main, key, selection.sampleRate, signal, notify));
     if (watching) {
       const result = await main.call<{ sampleRate?: number; source: ShareSource } | undefined>(
         'selectedShare',

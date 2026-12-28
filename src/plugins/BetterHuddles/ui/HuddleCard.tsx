@@ -15,7 +15,14 @@ import {
   talkingTitle,
 } from './callText.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
-import { MoreMenu, useControlSpecs, type ControlError, type ControlSpec, type Tone } from './Controls.tsx';
+import {
+  MoreMenu,
+  ShareAudioBadge,
+  useControlSpecs,
+  type ControlError,
+  type ControlSpec,
+  type Tone,
+} from './Controls.tsx';
 import { ElapsedTime } from './ElapsedTime.tsx';
 import type { CallDialogs } from './dialogs.ts';
 import { cardFace, miniView } from './featured.ts';
@@ -232,7 +239,16 @@ const TONE_CLASS: Record<Tone, string> = {
   danger: ' sbh-card-action--danger',
 };
 
-function CardButton({ label, icon, onClick, popoverTarget, pressed, tone = 'default', disabled }: ControlSpec) {
+function CardButton({
+  sharingAudio,
+  label,
+  icon,
+  onClick,
+  popoverTarget,
+  pressed,
+  tone = 'default',
+  disabled,
+}: ControlSpec) {
   return (
     <button
       type="button"
@@ -245,6 +261,7 @@ function CardButton({ label, icon, onClick, popoverTarget, pressed, tone = 'defa
       onClick={popoverTarget ? undefined : onClick}
     >
       <Icon name={icon} size={18} />
+      {sharingAudio && <ShareAudioBadge />}
     </button>
   );
 }

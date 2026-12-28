@@ -11,7 +11,7 @@ import { useCallState, useHuddleUi, usePreferences, type SidebarPage } from './c
 import type { CallDialogs } from './dialogs.ts';
 import { Dropdown } from './Dropdown.tsx';
 import { Icon, type IconName } from './icons.tsx';
-import { Menu, MenuItem, usePopover } from './Menu.tsx';
+import { Menu, MenuItem, MenuSeparator, usePopover } from './Menu.tsx';
 import { useThreadUnread } from './ThreadPane.tsx';
 import {
   backgroundBlocker,
@@ -26,6 +26,7 @@ export type Tone = 'default' | 'active' | 'off' | 'danger';
 export type ControlError = (prefix: string, error: unknown) => void;
 
 interface ControlButtonProps {
+  sharingAudio?: boolean;
   label: string;
   icon: IconName;
   onClick: () => void;
@@ -37,6 +38,14 @@ interface ControlButtonProps {
   badge?: number | boolean;
   /** `count` is a neutral tally (people here) rather than something new to look at. */
   badgeKind?: 'alert' | 'count';
+}
+
+export function ShareAudioBadge() {
+  return (
+    <span className="sbh-share-badge" aria-hidden="true">
+      <Icon name="volume" size={14} />
+    </span>
+  );
 }
 
 function Badge({ value, kind }: { value: number | boolean; kind: 'alert' | 'count' }) {
@@ -57,13 +66,14 @@ export function ControlButton({
   pressed,
   tone = 'default',
   disabled = false,
+  sharingAudio,
   badge = false,
   badgeKind = 'alert',
 }: ControlButtonProps) {
   return (
     <button
       type="button"
-      className={`sbh-control sbh-control--${tone}`}
+      className={`sbh-control sbh-control--${tone}${sharingAudio !== undefined ? ' sbh-share-control' : ''}`}
       onClick={popoverTarget ? undefined : onClick}
       popoverTarget={popoverTarget}
       disabled={disabled}
@@ -72,6 +82,7 @@ export function ControlButton({
       {...useControlTip(label)}
     >
       <Icon name={icon} size={20} />
+      {sharingAudio && <ShareAudioBadge />}
       <Badge value={badge} kind={badgeKind} />
     </button>
   );
@@ -79,6 +90,7 @@ export function ControlButton({
 
 /** Everything a toolbar button needs, so it can render as a button or as a More options item. */
 export interface ControlSpec {
+  sharingAudio?: boolean;
   label: string;
   icon: IconName;
   onClick: () => void;
@@ -94,6 +106,9 @@ export function useControlSpecs(
 ): Record<ToolbarButton, ControlSpec> {
   const { call } = useHuddleUi();
   const state = useCallState();
+  const { useShareAudio, toggleScreenShare } = useHuddleUi();
+  const audio = useShareAudio();
+  const sharingAudio = state.screenSharing && audio;
   const connected = state.status === 'connected';
   const inRoom = connected && !!state.roomId;
   const run = (prefix: string, control: () => Promise<void> | void) => () => {
@@ -126,12 +141,17 @@ export function useControlSpecs(
       onClick: run("Couldn't change the camera", call.toggleCamera),
     },
     pinShare: {
-      label: state.screenSharing ? 'Stop sharing your screen' : 'Share your screen',
+      sharingAudio,
+      label: sharingAudio
+        ? 'Stop sharing your screen and audio'
+        : state.screenSharing
+          ? 'Stop sharing your screen'
+          : 'Share your screen',
       icon: state.screenSharing ? 'screen-share-off' : 'screen-share',
       pressed: state.screenSharing,
       tone: state.screenSharing ? 'active' : 'default',
       disabled: !connected || state.audioOnly,
-      onClick: run("Couldn't change screen sharing", call.toggleScreenShare),
+      onClick: run("Couldn't change screen sharing", toggleScreenShare),
     },
     pinCaptions: {
       label: state.captionsOn ? 'Turn off captions' : 'Turn on captions',
@@ -572,6 +592,41 @@ function CameraControl({
   );
 }
 
+function ShareMenu({ close, dialogs }: { close: () => void; dialogs: CallDialogs }) {
+  const { desktop, useSettings, setSetting } = useHuddleUi();
+  const { shareAudio } = useSettings();
+  const linux = desktop && navigator.platform.startsWith('Linux');
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        className="sbh-menu-item sbh-menu-switch"
+        tabIndex={-1}
+        disabled={linux}
+        title={linux ? 'Screen audio is unavailable on Linux' : undefined}
+        aria-checked={!linux && shareAudio}
+        onClick={() => void setSetting('shareAudio', !shareAudio)}
+      >
+        <span className="sbh-menu-icon">
+          <Icon name="volume" size={16} />
+        </span>
+        <span className="sbh-menu-label">Include audio</span>
+        <span className="sbh-switch" aria-hidden="true" />
+      </button>
+      <MenuSeparator />
+      <MenuItem
+        icon="settings"
+        label="Screen sharing settings"
+        onSelect={() => {
+          close();
+          dialogs.settings('Screen sharing');
+        }}
+      />
+    </>
+  );
+}
+
 function LeaveButton() {
   const { call } = useHuddleUi();
   return <ControlButton label="Leave huddle" icon="phone-off" tone="danger" onClick={() => void call.leave()} />;
@@ -592,7 +647,9 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
   const sharing = useCallState().screenSharing;
   const drawing = React.useSyncExternalStore(call.annotations.pen.subscribe, call.annotations.pen.get);
   const overlay = React.useSyncExternalStore(call.annotations.overlay.subscribe, call.annotations.overlay.get);
-  const devices: ToolbarButton[] = ['pinMic', 'pinCamera'];
+  const devices: ToolbarButton[] = ['pinMic', 'pinCamera', 'pinShare'];
+  const deviceLabel = (key: ToolbarButton) =>
+    key === 'pinMic' ? 'Audio options' : key === 'pinCamera' ? 'Video options' : 'Screen sharing options';
   const options = card ? [...devices, ...keys.filter((key) => !devices.includes(key))] : keys;
 
   const { open, setOpen, ref } = usePopover();
@@ -622,7 +679,7 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
       {open && (
         <Menu
           key={picker ?? 'more'}
-          label={picker === 'pinMic' ? 'Audio options' : picker ? 'Video options' : 'More options'}
+          label={picker ? deviceLabel(picker) : 'More options'}
           onClose={picker ? () => setPicker(null) : close}
           align={card ? 'end' : 'center'}
           className={picker ? 'sbh-menu--audio sbh-menu--camera' : ''}
@@ -630,7 +687,9 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
           {picker ? (
             <>
               <MenuItem label="More options" icon="back" onSelect={() => setPicker(null)} />
-              {picker === 'pinMic' ? (
+              {picker === 'pinShare' ? (
+                <ShareMenu close={close} dialogs={dialogs} />
+              ) : picker === 'pinMic' ? (
                 <AudioMenu {...{ close, dialogs, onControlError }} />
               ) : (
                 <CameraMenu {...{ close, dialogs, onControlError }} />
@@ -661,13 +720,13 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
               )}
               {options.map((key) => {
                 const spec = specs[key];
-                const label = key === 'pinMic' ? 'Audio options' : 'Video options';
+                const label = deviceLabel(key);
                 if (!keys.includes(key))
                   return (
                     <MenuItem
                       key={key}
                       label={label}
-                      icon={key === 'pinMic' ? 'volume' : 'video'}
+                      icon={key === 'pinMic' ? 'volume' : key === 'pinShare' ? 'screen-share' : 'video'}
                       onSelect={() => setPicker(key)}
                     />
                   );
@@ -738,6 +797,18 @@ export function Controls({
       return <MicControl key={key} spec={specs[key]} onControlError={onControlError} dialogs={dialogs} />;
     if (key === 'pinCamera')
       return <CameraControl key={key} spec={specs[key]} onControlError={onControlError} dialogs={dialogs} />;
+    if (key === 'pinShare')
+      return (
+        <SplitControl
+          key={key}
+          menuLabel="Screen sharing options"
+          tone={specs.pinShare.tone ?? 'default'}
+          menuClassName="sbh-menu--share"
+          menu={(close) => <ShareMenu close={close} dialogs={dialogs} />}
+        >
+          <ControlButton {...specs.pinShare} />
+        </SplitControl>
+      );
     return <ControlButton key={key} {...specs[key]} />;
   };
 

@@ -124,7 +124,7 @@ function installFrameWatcher() {
   app.on('web-contents-created', (_event, contents) => watch(contents));
 }
 
-let displayMediaHandler: ((request: any) => any) | null = null;
+let displayMediaHandler: Parameters<MainCtx['media']['onDisplayMediaRequest']>[0] | null = null;
 
 type RequestHandler = (details: Electron.OnBeforeRequestListenerDetails) => Electron.CallbackResponse | void;
 const requestHandlers = new Set<{ patterns: string[]; handler: RequestHandler }>();
@@ -279,16 +279,19 @@ function createCtx(plugin: SlickMainPlugin, entry: () => Registered): MainCtx {
       onDisplayMediaRequest(handler) {
         need('media');
         displayMediaHandler = handler;
-        session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+        session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+          let streams: Electron.Streams | null = null;
           try {
-            callback(displayMediaHandler?.(request));
+            streams = await handler(request);
           } catch (error) {
             console.error(`[slick] ${id} display media handler threw:`, error);
-            callback({});
           }
+          callback(displayMediaHandler === handler ? streams : null);
         });
         return () => {
+          if (displayMediaHandler !== handler) return;
           displayMediaHandler = null;
+          session.defaultSession.setDisplayMediaRequestHandler(null);
         };
       },
     },

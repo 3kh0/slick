@@ -1,5 +1,6 @@
 // Stages the runnable Electron app into dist/desktop/ (also packaging's input).
 
+import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build, type Metafile } from 'esbuild';
@@ -66,6 +67,26 @@ export async function stageApp({ debug = false, hot = false } = {}): Promise<Met
 export async function buildDesktop({ debug = false, hot = false } = {}) {
   await mkdir(DIST_DESKTOP, { recursive: true });
   buildHuddleCapture();
+  if (process.platform === 'win32') {
+    const compiler = path.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'Microsoft.NET',
+      'Framework64',
+      'v4.0.30319',
+      'csc.exe',
+    );
+    execFileSync(
+      compiler,
+      [
+        '/nologo',
+        '/optimize+',
+        '/target:exe',
+        '/out:' + path.join(DIST_DESKTOP, 'HuddleAudio.exe'),
+        path.join(ROOT, 'packaging/windows/HuddleAudio.cs'),
+      ],
+      { stdio: 'inherit' },
+    );
+  }
   await rm(HOT_DIR, { recursive: true, force: true });
   await rm(path.join(DIST_DESKTOP, 'chunks'), { recursive: true, force: true });
   const [app, early] = await Promise.all([stageApp({ debug, hot }), buildDesktopEarly({ debug, hot })]);

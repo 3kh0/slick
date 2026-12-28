@@ -810,6 +810,13 @@ export const CALL_WINDOW_CSS = `
 .sbh-control--danger, .sbh-control--danger:hover:not(:disabled) { width: 64px; border-radius: 22px; background: var(--sbh-danger); color: #ffffff; }
 .sbh-control--active:hover:not(:disabled), .sbh-control--off:hover:not(:disabled), .sbh-control--danger:hover:not(:disabled) { filter: brightness(1.12); }
 .sbh-split { position: relative; display: inline-flex; align-items: center; border-radius: 22px; background: var(--sbh-control-bg); }
+.sbh-split--active:has(.sbh-share-control) { background: #165b47; color: white; }
+.sbh-share-control.sbh-control--active, .sbh-share-control.sbh-control--active:hover:not(:disabled) { background:#218960; color:white; }
+.sbh-share-badge { position:absolute; right:-3px; bottom:-2px; display:grid; place-items:center; width:20px;height:20px;
+  background:#ccffeb; color:#08573e; border-radius:50%; box-shadow:0 0 0 2px var(--sbh-stage-bg); pointer-events:none; }
+.sbh-share-badge svg {stroke-width:2.4}
+.sbh-card-action .sbh-share-badge, .sbh-footer[data-small] .sbh-share-badge {width:16px;height:16px;right:-2px;bottom:-1px;}
+.sbh-card-action .sbh-share-badge svg, .sbh-footer[data-small] .sbh-share-badge svg {width:12px;height:12px}
 .sbh-split--off { background: color-mix(in srgb, var(--sbh-danger) 16%, var(--sbh-stage-bg)); }
 .sbh-split-toggle {
   display: grid;
@@ -884,6 +891,10 @@ export const CALL_WINDOW_CSS = `
 .sbh-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbh-menu-heading { padding: 8px 10px 4px 34px; font-size: 12px; font-weight: 700; opacity: 0.65; }
 .sbh-menu-separator { height: 1px; margin: 6px 4px; background: var(--sbh-panel-border); }
+.sbh-menu--share {width:248px}
+.sbh-menu--share .sbh-menu-item {min-height:38px}
+.sbh-menu--share .sbh-menu-switch {padding-left:6px}
+.sbh-menu-switch .sbh-menu-label {flex:1}
 .sbh-menu--audio { width: 290px; padding: 8px; }
 .sbh-menu-section { display: flex; flex-direction: column; }
 .sbh-menu-section + .sbh-menu-section { margin-top: 10px; }
@@ -1447,6 +1458,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-card-text strong { font-size: 15px; font-weight: 900; }
 .sbh-card-text span { font-size: 13px; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .sbh-card-action {
+  position:relative;
   display: grid;
   flex: none;
   place-items: center;

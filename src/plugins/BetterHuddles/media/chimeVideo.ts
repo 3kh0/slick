@@ -14,6 +14,7 @@ import {
   type TargetDisplaySizeLevel,
 } from './videoQuality.ts';
 import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
+import { ShareCancelled } from './shareAudio.ts';
 import { captureScreen, screenShare } from './screenShare.ts';
 import { startVideoPipeline, type VideoPipeline } from './shaderVideo.ts';
 import { samePlan, type VideoPlan } from './videoEffects.ts';
@@ -259,6 +260,7 @@ export function createChimeVideoControls(
     try {
       await share.set(enabled);
     } catch (error) {
+      if (error instanceof ShareCancelled) throw error;
       throw mediaDeviceError('screen', error);
     }
   }

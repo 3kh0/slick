@@ -55,7 +55,7 @@ export function fitToolbar(pins: ToolbarButton[], width: number, small: boolean)
   let used = leave;
   for (let i = 0; i < pins.length; i++) {
     const key = pins[i];
-    used += gap + button + (key === 'pinMic' || key === 'pinCamera' ? split : 0);
+    used += gap + button + (key === 'pinMic' || key === 'pinCamera' || key === 'pinShare' ? split : 0);
     const more = i + 1 === buttonKeys.length ? 0 : gap + button;
     if (used + more > width) return pins.slice(0, i);
   }
@@ -128,6 +128,27 @@ export const settings = {
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
   shareAudio: pin('Include audio when sharing my screen'),
+  shareResolution: {
+    type: 'select',
+    hidden: true,
+    label: 'Resolution',
+    default: 'auto',
+    options: [
+      { value: 'auto', label: 'Auto' },
+      { value: '720', label: '720p' },
+      { value: '1080', label: '1080p' },
+    ],
+  },
+  shareFrameRate: {
+    type: 'select',
+    hidden: true,
+    label: 'Frame rate',
+    default: '30',
+    options: [
+      { value: '15', label: '15 fps' },
+      { value: '30', label: '30 fps' },
+    ],
+  },
   showSharePen: pin('Show the pen in picture in picture', true),
   allowDrawing: pin('Allow drawing on my shared screen'),
   autoGain: pin('Automatic gain control', true),

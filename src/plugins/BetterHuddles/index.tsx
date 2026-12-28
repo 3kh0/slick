@@ -1,7 +1,7 @@
 import { SlickPlugin } from '$slick';
 import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
 import { isHuddleEndModal } from './huddleRestart.ts';
-import { shareDisplay, type ShareSource } from './media/shareAudio.ts';
+import { ShareCancelled, shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
@@ -171,6 +171,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   };
 
   private call: HuddleCall | null = null;
+  private readonly sharingAudio = createValueStore(false);
+  private shareAudioTrack?: MediaStreamTrack;
+  private shareAnchor?: { frame: string; x: number; y: number };
+  private syncShareAudio() {
+    const track = this.shareAudioTrack;
+    if (track) track.enabled = this.config.shareAudio;
+    this.sharingAudio.set(!!track && track.enabled && track.readyState === 'live');
+  }
   private shareSource: ShareSource = 'window';
   private presentation: ReturnType<typeof createCallPresentation> | null = null;
   private unsubscribeCall: (() => void) | null = null;
@@ -352,8 +360,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = createHuddleCall({
       teams,
       createMedia: createMediaSession,
-      capture: (limits, signal) =>
-        shareDisplay(
+      capture: async (limits, signal) => {
+        const stream = await shareDisplay(
           limits,
           signal,
           this.api.loader === 'electron' ? this.api.main : undefined,
@@ -362,7 +370,23 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           (kind) => {
             this.shareSource = kind;
           },
-        ),
+          this.config,
+          this.shareAnchor,
+        );
+        const track = stream.getAudioTracks()[0];
+        if (track && !signal.aborted) {
+          this.shareAudioTrack = track;
+          this.syncShareAudio();
+          const clear = () => {
+            if (this.shareAudioTrack !== track) return;
+            this.shareAudioTrack = undefined;
+            this.syncShareAudio();
+          };
+          track.addEventListener('ended', clear, { once: true, signal });
+          signal.addEventListener('abort', clear, { once: true });
+        }
+        return stream;
+      },
       autoRejoin: () => this.config.autoRejoin,
       onMeetingEnded: () => this.showMeetingEnded(),
       preferences: loadPreferences(localStorage),
@@ -569,6 +593,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     };
   }
   onSettingsChange(changed: string[]) {
+    if (changed.includes('shareAudio')) {
+      this.syncShareAudio();
+      if (this.config.shareAudio && this.call?.state.get().screenSharing && !this.sharingAudio.get())
+        this.notify('Restart sharing and choose a source with audio to include sound.');
+    }
     if (changed.includes('muteShortcut') || changed.includes('globalMute')) {
       this.call?.releaseMuteKey('cancel');
       this.shortcutConflict.set(false);
@@ -1324,6 +1353,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       useSlackPref: (key) => this.api.redux.useReduxState((state) => state.userPrefs?.[key] === true) ?? false,
       setSlackPref: async (pref, value) => {
         await this.api.redux.dispatchThunk('setUserPrefByApi', { pref, value });
+      },
+      useShareAudio: () => React.useSyncExternalStore(this.sharingAudio.subscribe, this.sharingAudio.get),
+      toggleScreenShare: async () => {
+        const rect = doc.activeElement?.getBoundingClientRect();
+        const view = doc.defaultView;
+        this.shareAnchor = view && rect ? { frame: view.name, x: rect.left + rect.width / 2, y: rect.top } : undefined;
+        try {
+          await call.toggleScreenShare();
+        } catch (error) {
+          if (!(error instanceof ShareCancelled)) throw error;
+        }
       },
       openSettings: (page) => this.openSettings(page, surface === 'pip' ? document : doc),
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),

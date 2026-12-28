@@ -180,14 +180,6 @@ function General({ report }: { report: (message: string, error: unknown) => void
         hint="In Card and Video, hover or tab to swap details for controls. Bar always shows both."
       />
       {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
-      <h3>Screen sharing</h3>
-      <Switch
-        option="allowDrawing"
-        hint="Let huddle participants draw on your share. You can change this from More during a share."
-      />
-      {desktop && navigator.platform.startsWith('Mac') && (
-        <Switch option="showSharePen" hint="Show the pen beside the floating controls when drawing is allowed." />
-      )}
       <h3>When you join</h3>
       <Toggle
         label="Mute your microphone"
@@ -245,7 +237,7 @@ function Shortcuts() {
 function Audio({ report }: { report: (message: string, error: unknown) => void }) {
   const { call } = useHuddleUi();
   const state = useCallState();
-  const { useSlackPref, setSlackPref, desktop } = useHuddleUi();
+  const { useSlackPref, setSlackPref } = useHuddleUi();
   const silence = useSlackPref('mute_huddle_sounds');
   const pops = useSlackPref('huddles_reactions_play_sound');
   const save = (key: string, value: boolean) =>
@@ -288,15 +280,6 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
       <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
-      <h3>Screen sharing</h3>
-      <Switch
-        option="shareAudio"
-        hint={
-          desktop && navigator.platform.startsWith('Mac')
-            ? 'On macOS 15.2 or later, a window shares audio from its entire app. A full screen shares other apps’ audio and excludes the huddle. Applies to your next share.'
-            : 'Request audio from the selected app or tab when supported. Applies to your next share.'
-        }
-      />
       <h3>Participant controls</h3>
       <Switch option="allowMute" hint="Only you can turn your microphone back on." />
       <Switch option="showMuter" hint="Include their name in the mute notification." />
@@ -317,6 +300,57 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
     </>
   );
 }
+function ScreenSharing() {
+  const { desktop, useSettings, setSetting } = useHuddleUi();
+  const cfg = useSettings();
+  const linux = desktop && navigator.platform.startsWith('Linux');
+  const hint = !desktop
+    ? 'Audio depends on the source and browser. Choose audio in the browser picker too.'
+    : navigator.platform.startsWith('Mac')
+      ? 'On macOS 15.2 or later, a window shares its app’s audio. A full screen shares other apps’ audio and excludes this huddle.'
+      : linux
+        ? 'Screen audio is unavailable on Linux.'
+        : 'On Windows 11, share sound from the selected app or other apps on your screen. Slick audio is excluded.';
+  return (
+    <>
+      <h3>Audio</h3>
+      {linux ? (
+        <span className="sbh-hint">{hint}</span>
+      ) : (
+        <Switch option="shareAudio" label="Include audio" hint={hint} />
+      )}
+      <h3>Video quality</h3>
+      {(['shareResolution', 'shareFrameRate'] as const).map((key) => (
+        <label key={key} className="sbh-settings-field">
+          <span>{settings[key].label}</span>
+          <select
+            className="sbh-select"
+            value={cfg[key]}
+            onChange={(e) => void setSetting(key, e.currentTarget.value as HuddleSettings[typeof key])}
+          >
+            {settings[key].options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <span className="sbh-hint">
+        These limits apply to your next share. Actual quality depends on the huddle and your connection.
+      </span>
+      <h3>Drawing</h3>
+      <Switch
+        option="allowDrawing"
+        hint="Let huddle participants draw on your share. You can change this from More during a share."
+      />
+      {desktop && navigator.platform.startsWith('Mac') && (
+        <Switch option="showSharePen" hint="Show the pen beside the floating controls when drawing is allowed." />
+      )}
+    </>
+  );
+}
+
 function Diagnostics() {
   const { call } = useHuddleUi();
   const state = useCallState();
@@ -367,6 +401,7 @@ const sections: Partial<Record<SettingsPage, IconName>> = {
   General: 'settings',
   Audio: 'mic',
   Video: 'video',
+  'Screen sharing': 'screen-share',
   Layout: 'grid-3x3',
   Toolbar: 'ellipsis',
   Captions: 'captions',
@@ -420,6 +455,7 @@ export function HuddleSettingsPanel({
             {error && <span role="alert">{error}</span>}
             {page === 'General' && <General report={report} />}
             {page === 'Audio' && <Audio report={report} />}
+            {page === 'Screen sharing' && <ScreenSharing />}
             {page === 'Video' && (
               <>
                 <CameraMenu

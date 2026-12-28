@@ -85,7 +85,11 @@ export interface MainCtx {
 
   /** requires `media` */
   media: {
-    onDisplayMediaRequest(handler: (request: any) => any): () => void;
+    onDisplayMediaRequest(
+      handler: (
+        request: Electron.DisplayMediaRequestHandlerHandlerRequest,
+      ) => Electron.Streams | null | Promise<Electron.Streams | null>,
+    ): () => void;
   };
 
   /** requires `switches`; valid only during `boot` */
