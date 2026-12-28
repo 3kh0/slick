@@ -30,10 +30,11 @@ const QUICK_DELETE_CSS =
   'button[data-qa="slick_shift_delete"], button[data-qa="slick_shift_delete"] svg, button[data-qa="slick_shift_delete"] path { color: var(--dt_color-content-imp) !important; } ' +
   'button[data-qa="slick_shift_delete"] path { fill: var(--dt_color-content-imp) !important; }';
 const SETTINGS_CSS = `
-  .slick-sd-key-editor { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
-  .slick-sd-key-title { font-weight: 700; font-size: 14px; color: inherit; }
-  .slick-sd-key-hint { margin: 0; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; }
-  .slick-sd-key-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .slick-sd-key-editor { display: flex; align-items: center; gap: 16px; padding: 14px 16px; }
+  .slick-sd-key-text { flex: 1 1 auto; min-width: 0; }
+  .slick-sd-key-title { font-weight: 700; line-height: 22px; }
+  .slick-sd-key-hint { margin: 0; color: var(--dt_color-content-sec, #9a9a9a); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+  .slick-sd-key-row { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; flex-wrap: wrap; }
   .slick-sd-key-button, .slick-sd-key-reset { height: 34px; padding: 0 12px; border-radius: 7px;
     border: 1px solid var(--dt_color-otl-ter, #fff2); background: none; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
   .slick-sd-key-button { display: inline-flex; align-items: center; justify-content: center; min-width: 96px; }
@@ -74,10 +75,15 @@ function KeyEditor({
   };
 
   return (
-    <div className="slick-sd-key-editor">
-      <div className="slick-sd-key-title">{meta.settings.key.label}</div>
-      <p className="slick-sd-key-hint">{meta.settings.key.description}</p>
-      <div className="slick-sd-key-row">
+    <div className="slick-settings__field slick-sd-key-editor">
+      <div className="slick-settings__field-text slick-sd-key-text">
+        <div className="slick-settings__field-label slick-sd-key-title">{meta.settings.key.label}</div>
+        <div className="slick-settings__field-description slick-sd-key-hint">{meta.settings.key.description}</div>
+        {recording && (
+          <div className="slick-settings__field-description slick-sd-key-hint">Press any key. Escape cancels.</div>
+        )}
+      </div>
+      <div className="slick-settings__field-control slick-sd-key-row">
         <button
           ref={ref}
           type="button"
@@ -115,7 +121,6 @@ function KeyEditor({
           Reset to Shift
         </button>
       </div>
-      {recording && <p className="slick-sd-key-hint">Press any key. Escape cancels.</p>}
     </div>
   );
 }
