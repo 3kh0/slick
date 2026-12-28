@@ -1,57 +1,53 @@
 import { SlickPlugin } from '$slick';
+import type { MessageMenuContext, ToolbarAction, ToolbarProps as SlackToolbarProps } from '../../app/api/menu.tsx';
+import {
+  type ActionDescriptor,
+  isDeleteAction,
+  isModifierHeld,
+  isOwnMessage,
+  type ModifierEvent,
+  type Rollup,
+  resolveModifier,
+  rollupTimestamps,
+} from './helpers.ts';
 import * as meta from './meta.ts';
 
-type ActionDescriptor = { id?: string; 'data-qa'?: string };
-type Rollup = Record<string, { timestamps?: unknown } | undefined>;
-type MenuEvent = { shiftKey?: boolean };
 type MenuContext = { channelId?: string; ts?: string; rollup?: Rollup };
-type SelectAction = (event: MenuEvent, action: ActionDescriptor, ...rest: MenuContext[]) => unknown;
+type SelectAction = (event: ModifierEvent | undefined, action: ActionDescriptor, ...rest: MenuContext[]) => unknown;
 type MenuProps = MenuContext & {
   onSelectAction?: SelectAction;
   onTriggerClose?: (event?: unknown) => void;
 };
+type DeleteTarget = { channelId: string; ts: string; rollup?: Rollup };
 
-const DELETE_MESSAGE = 'delete_message';
-
-function isDeleteAction(action: ActionDescriptor | undefined): boolean {
-  return action?.id === DELETE_MESSAGE || action?.['data-qa'] === DELETE_MESSAGE;
-}
-
-function rollupTimestamps(rollup: Rollup | undefined): string[] {
-  if (!rollup || typeof rollup !== 'object') return [];
-  return Object.values(rollup)
-    .flatMap((entry) => (Array.isArray(entry?.timestamps) ? entry.timestamps : []))
-    .filter((timestamp): timestamp is string => typeof timestamp === 'string' && timestamp.length > 0)
-    .toSorted();
-}
+const QUICK_DELETE_ACTION = 'slick_shift_delete';
 
 export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['redux'] as const;
+  static readonly requiredAPIs = ['members', 'menu', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
+  static readonly liveSettings = ['key'] as const;
+
+  private readonly held = new this.api.Store(false);
 
   start() {
+    this.watchDocument(document);
+    this.api.onDocument((doc) => this.watchDocument(doc));
+    this.api.menu.addToolbarActions((context) => this.toolbarActions(context));
     this.api.patchComponent<MenuProps>('MAMenu', (Original) => (props) => {
       const onSelectAction: SelectAction = (event, action, ...rest) => {
         const context = rest[0] ?? {};
-        if (event?.shiftKey && isDeleteAction(action)) {
+        if (isModifierHeld(event, resolveModifier(this.config.key)) && isDeleteAction(action)) {
           const channelId = context.channelId ?? props.channelId;
           const ts = context.ts ?? props.ts;
           if (channelId && ts) {
-            // Returning true skips Slack's dialog; this payload matches what its Delete button sends.
-            void this.api.redux
-              .dispatchThunk('animateAndDeleteMessageApi', {
-                channelId,
-                ts,
-                deleteThread: false,
-                rollupTimestamps: rollupTimestamps(context.rollup ?? props.rollup),
-              })
-              .catch((error) => this.log('shift delete failed', error));
+            this.deleteMessage({ channelId, ts, rollup: context.rollup ?? props.rollup });
             props.onTriggerClose?.(event);
+            // Returning true makes MAMenu skip its own delete-confirmation handler.
             return true;
           }
         }
@@ -59,5 +55,67 @@ export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
       };
       return <Original {...props} onSelectAction={onSelectAction} />;
     });
+    this.api.patchComponent<SlackToolbarProps>(
+      {
+        displayName: 'MessageActions',
+        filter: (type: any) => typeof type?.prototype?.renderMessageActions === 'function',
+      },
+      (Original) => (props) => {
+        this.held.use();
+        return <Original {...props} />;
+      },
+    );
+  }
+
+  onSettingsChange(): void {
+    if (this.held.get()) this.held.set(false);
+  }
+
+  private toolbarActions({ channelId, ts }: MessageMenuContext): ToolbarAction[] {
+    if (!this.held.get() || !channelId || !ts) return [];
+    if (!isOwnMessage(this.messageAt(channelId, ts), this.api.members.getCurrentMemberId())) return [];
+    return [
+      {
+        id: QUICK_DELETE_ACTION,
+        name: 'Delete message',
+        icon: 'trash',
+        onSelect: () => this.deleteMessage({ channelId, ts }),
+      },
+    ];
+  }
+
+  private messageAt(channelId: string, ts: string): unknown {
+    return this.api.redux.getStore()?.getState()?.messages?.[channelId]?.[ts];
+  }
+
+  private deleteMessage({ channelId, ts, rollup }: DeleteTarget): void {
+    // Payload matches what Slack's confirmation dialog sends for Delete.
+    void this.api.redux
+      .dispatchThunk('animateAndDeleteMessageApi', {
+        channelId,
+        ts,
+        deleteThread: false,
+        rollupTimestamps: rollupTimestamps(rollup),
+      })
+      .catch((error) => this.log('could not delete message', error));
+  }
+
+  private watchDocument(doc: Document): void {
+    const win = doc.defaultView;
+    if (!win) return;
+    const sync = (event: KeyboardEvent | PointerEvent) => {
+      const next = isModifierHeld(event, resolveModifier(this.config.key));
+      if (next !== this.held.get()) this.held.set(next);
+    };
+    const release = () => {
+      if (this.held.get()) this.held.set(false);
+    };
+    const signal = this.api.signal;
+    win.addEventListener('keydown', sync, { capture: true, signal });
+    win.addEventListener('keyup', sync, { capture: true, signal });
+    win.addEventListener('pointermove', sync, { capture: true, passive: true, signal });
+    win.addEventListener('pointerdown', sync, { capture: true, passive: true, signal });
+    win.addEventListener('blur', release, { signal });
+    doc.addEventListener('visibilitychange', () => doc.hidden && release(), { signal });
   }
 }
