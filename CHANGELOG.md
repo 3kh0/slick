@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- RichBlocks suggestions now look like Slack's own menus, and the close-block row is no longer unnamed.
+
 ## Build 182
 
 ### New
