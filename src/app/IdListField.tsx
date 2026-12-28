@@ -1,4 +1,4 @@
-import { parseIds, senderOf, senderResults, SLACK_ID, takeIds, type Sender } from './idList.ts';
+import { parseIds, senderOf, senderOptions, SLACK_ID, takeIds, type Sender } from './idList.ts';
 import { membersReady, type MembersAPI } from './slack/members.ts';
 import { dispatchThunk, getRawState } from './slack/redux.ts';
 
@@ -192,10 +192,7 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
     setBelow(rect.top < 330 && window.innerHeight - rect.bottom > rect.top);
   }, [open]);
 
-  const options: Sender[] =
-    SLACK_ID.test(search) && !ids.includes(search)
-      ? [{ id: search, name: search, detail: 'Add this ID' }]
-      : senderResults(found?.results, ids);
+  const options = senderOptions(search, found, ids);
   const current = Math.min(active, options.length - 1);
 
   React.useEffect(() => {
@@ -227,9 +224,8 @@ export function IdListField({ id, value, save }: { id: string; value: string; sa
       event.stopPropagation();
       setOpen(false);
     } else if (event.key === 'Enter' || (event.key === 'Tab' && search)) {
-      const upToDate = options[0]?.id === search || found?.query === search;
-      if (event.key === 'Enter' || (upToDate && options[current])) event.preventDefault();
-      if (upToDate && options[current]) choose(options[current]);
+      if (event.key === 'Enter' || options[current]) event.preventDefault();
+      if (options[current]) choose(options[current]);
     }
   };
 

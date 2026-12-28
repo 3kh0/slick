@@ -18,6 +18,7 @@ import {
   type Edit,
   type EditView,
 } from './retention.ts';
+import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
 import { blocksText, hasEvasionPadding, messageText } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
@@ -139,7 +140,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private seenRow = false;
   private images: ImageArchive | null = null;
   private readonly expanded = new Set<string>();
-  private ignoredSenders = new Set<string>();
+  private readonly ignoredSenders = new IgnoredSenders((id) => this.api.members.getMember(id));
 
   private readonly EditContext = React.createContext<{
     id: string;
@@ -158,7 +159,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     // while Slack is booting, and the listeners below must not wait on it.
     void this.restore().catch((error) => console.error('[slick] MessageLogger could not restore its log:', error));
 
-    this.resolveIgnored();
+    this.ignoredSenders.set(this.senderIds(this.config.ignoreEditsFrom));
     this.api.rtm.on('message', (event) => {
       if (event.hidden || isDeleteEvent(event) || isChangeEvent(event)) return;
       this.remember(event);
@@ -192,7 +193,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange() {
-    this.resolveIgnored();
+    this.ignoredSenders.set(this.senderIds(this.config.ignoreEditsFrom));
     this.api.setStyle(this.css(), 'deleted');
     // Apply lowered retention now, not at the next delete.
     if (this.cap()) this.flush();
@@ -289,8 +290,12 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   private record(event: RtmEvent) {
-    if (isDeleteEvent(event)) this.recordDelete(event);
-    else if (isChangeEvent(event)) this.recordEdit(event);
+    const result = isDeleteEvent(event)
+      ? this.recordDelete(event)
+      : isChangeEvent(event)
+        ? this.recordEdit(event)
+        : undefined;
+    void result?.catch((error) => this.log('could not record message', error));
   }
 
   private captureImages(key: string, message: SlackMessage) {
@@ -361,26 +366,6 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     );
   }
 
-  private skipIgnored(...messages: (SlackMessage | undefined)[]): boolean {
-    const ignored = this.ignoredSenders;
-    if (!ignored.size) return false;
-    return messages.some((msg) => this.senderIdsIn(msg).some((id) => ignored.has(id)));
-  }
-
-  /** Bot messages sent under a custom name carry the app's ID but not its user ID. */
-  private resolveIgnored() {
-    const ignored = this.senderIds(this.config.ignoreEditsFrom);
-    this.ignoredSenders = ignored;
-    for (const id of [...ignored].filter((sender) => /^[UW][A-Z0-9]+$/.test(sender)))
-      void this.api.members
-        .getMember(id)
-        .then((member) => {
-          for (const botId of [member?.profile?.api_app_id, member?.profile?.bot_id])
-            if (typeof botId === 'string' && botId) ignored.add(botId);
-        })
-        .catch(() => {});
-  }
-
   private senderIds(value: string | undefined): Set<string> {
     return new Set(
       (value ?? '')
@@ -408,7 +393,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     return !messages.some((msg) => this.senderIdsIn(msg).some((id) => allowed.has(id)));
   }
 
-  private recordDelete(event: RtmEvent) {
+  private async recordDelete(event: RtmEvent) {
     const previous = this.previousOf(event);
     const next = event.message as SlackMessage | undefined;
     const channel = channelOf(event, next ?? previous);
@@ -418,7 +403,10 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     const user = userOf(original ?? previous, event);
     if (this.skipAnchor(original ?? previous)) return;
     if (this.skipSelf(user)) return;
-    if (this.skipIgnored(original, previous, event as SlackMessage)) return;
+    const ignored = this.ignoredSenders.matches(
+      [original, previous, next, event as SlackMessage].flatMap((msg) => this.senderIdsIn(msg)),
+    );
+    if (ignored && ((await ignored) || !this.api.isActive())) return;
 
     const key = this.key(channel, ts);
     const existing = this.entries.get(key);
@@ -453,11 +441,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.api.redux.refresh();
   }
 
-  private recordEdit(event: RtmEvent) {
-    if (isDeleteEvent(event)) {
-      this.recordDelete(event);
-      return;
-    }
+  private async recordEdit(event: RtmEvent) {
     const previous = this.previousOf(event);
     const next = event.message as SlackMessage | undefined;
     const channel = channelOf(event, next ?? previous);
@@ -474,8 +458,11 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         ts,
       });
     if (this.skipSelf(user)) return;
-    if (this.skipIgnored(next, original, event as SlackMessage)) return;
     if (this.skipBotEdit(next, original, previous)) return;
+    const ignored = this.ignoredSenders.matches(
+      [next, original, previous, event as SlackMessage].flatMap((msg) => this.senderIdsIn(msg)),
+    );
+    if (ignored && ((await ignored) || !this.api.isActive())) return;
     const oldText = messageText(original);
     const newText = messageText(next);
     const existing = this.entries.get(this.key(channel, ts));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseIds, senderOf, senderResults, takeIds } from './idList.ts';
+import { parseIds, senderOf, senderOptions, senderResults, takeIds } from './idList.ts';
 
 const member = (id: string, extra: object = {}) => ({
   type: 'member',
@@ -44,4 +44,16 @@ test('senderResults keeps people and bots, without duplicates, chosen or deactiv
     ['U0000001', 'U0000002'],
   );
   assert.deepEqual(senderResults(undefined, []), []);
+});
+
+test('senderOptions hides stale rows while the next search is pending', () => {
+  const found = { query: 'alice', results: [member('U0000001')] };
+  assert.equal(senderOptions('alice', found, []).length, 1);
+  assert.deepEqual(senderOptions('bob', found, []), []);
+  assert.deepEqual(senderOptions('', found, []), []);
+  assert.deepEqual(
+    senderOptions('A0000002', found, []).map((s) => s.id),
+    ['A0000002'],
+  );
+  assert.deepEqual(senderOptions('A0000002', found, ['A0000002']), []);
 });

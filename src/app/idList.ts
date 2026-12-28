@@ -47,3 +47,12 @@ export function senderResults(results: unknown, chosen: string[]): Sender[] {
   }
   return [...senders.values()];
 }
+
+export function senderOptions(
+  search: string,
+  found: { query: string; results: unknown } | null,
+  ids: string[],
+): Sender[] {
+  if (SLACK_ID.test(search)) return ids.includes(search) ? [] : [{ id: search, name: search, detail: 'Add this ID' }];
+  return found?.query === search ? senderResults(found.results, ids) : [];
+}
