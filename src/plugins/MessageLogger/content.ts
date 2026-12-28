@@ -19,6 +19,8 @@ function blockText(value: unknown): string | undefined {
       return typeof node.channel_id === 'string' ? `<#${node.channel_id}>` : '';
     case 'emoji':
       return typeof node.name === 'string' ? `:${node.name}:` : '';
+    case 'color':
+      return typeof node.value === 'string' ? node.value : '';
     case 'broadcast':
       return typeof node.range === 'string' ? `<!${node.range}>` : '';
     case 'usergroup':
