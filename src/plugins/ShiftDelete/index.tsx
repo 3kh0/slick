@@ -21,6 +21,9 @@ type MenuProps = MenuContext & {
 type DeleteTarget = { channelId: string; ts: string; rollup?: Rollup };
 
 const QUICK_DELETE_ACTION = 'slick_shift_delete';
+const QUICK_DELETE_CSS =
+  'button[data-qa="slick_shift_delete"], button[data-qa="slick_shift_delete"] svg, button[data-qa="slick_shift_delete"] path { color: var(--dt_color-content-imp) !important; } ' +
+  'button[data-qa="slick_shift_delete"] path { fill: var(--dt_color-content-imp) !important; }';
 
 export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['members', 'menu', 'redux'] as const;
@@ -37,6 +40,7 @@ export default class ShiftDelete extends SlickPlugin<typeof meta.settings> {
   start() {
     this.watchDocument(document);
     this.api.onDocument((doc) => this.watchDocument(doc));
+    this.api.setStyle(QUICK_DELETE_CSS, 'danger-color');
     this.api.menu.addToolbarActions((context) => this.toolbarActions(context));
     this.api.patchComponent<MenuProps>('MAMenu', (Original) => (props) => {
       const onSelectAction: SelectAction = (event, action, ...rest) => {

@@ -57,6 +57,7 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
   const calls: unknown[][] = [];
   const closed: unknown[] = [];
   const logs: unknown[][] = [];
+  const styles: { css: string; key?: string }[] = [];
   const providers: ((context: any) => any[])[] = [];
   const patches = new Map<string, (original: unknown) => (props: any) => any>();
   const win = eventTarget();
@@ -98,6 +99,9 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
     signal: new AbortController().signal,
     onDocument() {
       return () => {};
+    },
+    setStyle(css: string, key?: string) {
+      styles.push({ css, key });
     },
     patchComponent(name: string | { displayName?: string }, replace: (original: unknown) => (props: any) => any) {
       patches.set(typeof name === 'string' ? name : (name.displayName ?? ''), replace);
@@ -151,6 +155,7 @@ function fixture(t: { after(fn: () => void): void }, options: FixtureOptions = {
     calls,
     closed,
     logs,
+    styles,
     patches,
     window: win,
     provider,
@@ -177,6 +182,15 @@ test('declares metadata and delegates a normal Delete click', (t) => {
   assert.deepEqual(f.calls, [[event, action, context]]);
   assert.deepEqual(f.dispatched, []);
   assert.deepEqual(f.closed, []);
+});
+
+test('styles the quick delete button in Slack’s destructive color', (t) => {
+  const f = fixture(t);
+  const style = f.styles.find((entry) => entry.css.includes('[data-qa="slick_shift_delete"]'));
+  assert.ok(style);
+  assert.match(style.css, /var\(--dt_color-content-imp\)/);
+  assert.match(style.css, /button\[data-qa="slick_shift_delete"\] path/);
+  assert.match(style.css, /fill:\s*var\(--dt_color-content-imp\)/);
 });
 
 test('Shift + Delete deletes through Slack’s thunk and closes the menu', (t) => {
