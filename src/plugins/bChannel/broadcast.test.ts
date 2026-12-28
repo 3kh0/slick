@@ -146,3 +146,21 @@ test('deltaCandidateKinds: formatting a mention as a code block suppresses the b
     assert.equal(deltaCandidateKinds({ ops: [mention, { insert: '\n', attributes: { 'code-block': true } }] }).size, 0);
   }
 });
+
+test('notification text keeps hex color codes', () => {
+  const blocks = [
+    {
+      type: 'rich_text',
+      elements: [
+        {
+          type: 'rich_text_section',
+          elements: [
+            { type: 'text', text: 'new color is ' },
+            { type: 'color', value: '#EC3750' },
+          ],
+        },
+      ],
+    },
+  ];
+  assert.equal(notificationTextFromBlocks(blocks, ''), 'new color is #EC3750');
+});

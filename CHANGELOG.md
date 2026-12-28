@@ -15,6 +15,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
+- MessageLogger keeps hex color codes, and logs edits that only change one.
+- bChannel no longer drops hex color codes from notification text.
 - CustomAppIcon now changes the icon of a pinned Slick on the Windows taskbar, once you sign in to Windows again or restart Explorer.
 
 ## Build 181
