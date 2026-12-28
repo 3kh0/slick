@@ -58,6 +58,18 @@ test('discoverButtons records name and icon in Slack order and skips actions wit
   assert.equal(discoverButtons(config, actions), config);
 });
 
+test('a plugin button first seen on a thread reply still lands after Reply in thread', () => {
+  const reply = [actions[0], { id: 'slick_quote_message', name: 'Quote message', icon: 'quote' }, actions[2]];
+  assert.deepEqual(ids(discoverButtons(seeded(), reply)), [
+    QUICK_REACTIONS,
+    'add_reaction',
+    'comment',
+    'slick_quote_message',
+    'share_message',
+    MORE_ACTIONS,
+  ]);
+});
+
 test('discoverButtons places a new action after its known neighbour', () => {
   const thread = [actions[0], { id: 'jump', name: 'Open in channel', icon: icon('arrow-right') }, actions[2]];
   assert.deepEqual(ids(discoverButtons(seeded(), thread)), [

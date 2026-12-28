@@ -98,6 +98,9 @@ export function discoverButtons(config: ToolbarConfig, actions: Action[] | undef
     buttons ??= [...config.buttons];
     const name = typeof action.name === 'string' ? action.name.replace(/…$/, '') : id.replaceAll('_', ' ');
     const icon = iconName(action.icon);
+    // Thread replies have no Reply in thread, so a plugin button found there mustn't jump ahead of it.
+    if (id.startsWith('slick_') && list[anchor + 1]?.id === 'comment' && !actions!.some((a) => a.id === 'comment'))
+      anchor++;
     buttons.splice(++anchor, 0, { id, mode: 'hold', name, ...(icon ? { icon } : {}) });
   }
   return buttons ? { buttons } : config;

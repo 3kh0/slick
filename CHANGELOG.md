@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
 - BetterHuddles lets you move or hide the participant strip, resize or overlay captions, and double-click shared screens for full screen.
 - BetterHuddles previews camera-off grouping in Layout settings and fades overflowing captions inside a steady panel.
 - BetterHuddles lets you resize the participant strip beside a shared screen or pinned person.
@@ -51,6 +52,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
 - BetterHuddles keeps picture in picture the same size when you reopen it on Linux.
 - BetterHuddles centers incomplete rows of profile photos and groups invitees with people whose cameras are off.
 - BetterHuddles lets you leave or stop sharing from picture in picture without bringing Slack forward.

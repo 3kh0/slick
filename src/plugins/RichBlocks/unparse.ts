@@ -51,6 +51,8 @@ function unparseSectionParts(mdp: Parser, elements: SlackBlock[]): Op[] {
         return mention(el.style, `BK${el.range}`, el.range);
       case 'emoji':
         return [{ insert: `:${el.name}:`, attributes: el.style }];
+      case 'color':
+        return [{ insert: el.value, attributes: el.style }];
 
       default:
         return [];
