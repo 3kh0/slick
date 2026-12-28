@@ -165,16 +165,16 @@ Read values from `this.config`. The schema builds the settings UI and normalizes
 
 Supported types, defined in [`shared/settings.ts`](../shared/settings.ts):
 
-| Type       | Value / extra fields                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| `boolean`  | Boolean `default`.                                                                                                |
-| `number`   | Numeric `default`, optional `min` / `max`.                                                                        |
-| `text`     | String `default`, optional `maxLength`. `pick: 'senders'` edits a comma-separated ID list with a search box.      |
-| `color`    | Hex color string `default`.                                                                                       |
-| `select`   | String `default`, `options: [{ value, label }]`.                                                                  |
-| `file`     | String `default`, optional `accept` extension list.                                                               |
-| `names`    | Map of Slack user IDs to names. See [Nicknames](Nicknames/meta.ts).                                               |
-| `schedule` | Rules with `days`, `start`, `end`, and `status`, plus `statuses` choices. See [OfficeHours](OfficeHours/meta.ts). |
+| Type       | Value / extra fields                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `boolean`  | Boolean `default`.                                                                                                           |
+| `number`   | Numeric `default`, optional `min` / `max`.                                                                                   |
+| `text`     | String `default`, optional `maxLength`. `pick: 'senders'` or `'channels'` edits a comma-separated ID list with a search box. |
+| `color`    | Hex color string `default`.                                                                                                  |
+| `select`   | String `default`, `options: [{ value, label }]`.                                                                             |
+| `file`     | String `default`, optional `accept` extension list.                                                                          |
+| `names`    | Map of Slack user IDs to names. See [Nicknames](Nicknames/meta.ts).                                                          |
+| `schedule` | Rules with `days`, `start`, `end`, and `status`, plus `statuses` choices. See [OfficeHours](OfficeHours/meta.ts).            |
 
 All settings have a `label` and can have a `description`. Set `hidden: true` to leave one out of the generated rows when your own [panel](#custom-plugin-settings-and-message-actions) edits it. Set `when: { setting: 'other', is: true }` to show a row only while another setting has that value; declare it right after the setting it depends on. To save a value from your own UI, use `await this.api.settings.set('selectionColor', '#00aa88')`. Mutating `this.config` directly doesn't persist anything.
 

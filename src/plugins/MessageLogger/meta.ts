@@ -69,6 +69,13 @@ export const settings = {
     default: '',
     pick: 'senders',
   },
+  ignoreChannels: {
+    type: 'text',
+    label: 'Ignore channels',
+    description: 'Skip edits and deletes in these channels. Also takes comma-separated channel IDs (e.g. C0266FRGV)',
+    default: '',
+    pick: 'channels',
+  },
   allowBotEditsFrom: {
     type: 'text',
     label: 'Show bot edits from',

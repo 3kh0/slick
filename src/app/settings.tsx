@@ -1782,7 +1782,7 @@ function SettingControl({
     case 'number':
       return <NumberControl id={id} setting={setting} value={value} save={save} />;
     case 'text':
-      if (setting.pick) return <IdListField id={id} value={String(value)} save={save} />;
+      if (setting.pick) return <IdListField id={id} kind={setting.pick} value={String(value)} save={save} />;
       return (
         <input
           id={id}

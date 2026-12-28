@@ -46,8 +46,8 @@ export type Setting = {
       maxLength?: number;
       /** For `file`: the extensions the picker offers, as an input accept list. */
       accept?: string;
-      /** For `text`: search Slack for people and apps to add. The value stays a comma-separated ID list. */
-      pick?: 'senders';
+      /** For `text`: search Slack for people and apps, or channels, to add. The value stays a comma-separated ID list. */
+      pick?: 'senders' | 'channels';
       restartRequired?: boolean;
     }
   | {
