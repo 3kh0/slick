@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- AdminBackend, HaikuWarning, HcaStatus and HideResolved now run only in the Hack Club workspace by default.
+
 ## Build 182
 
 ### New
