@@ -64,8 +64,17 @@ export const settings = {
   ignoreEditsFrom: {
     type: 'text',
     label: 'Ignore messages from',
-    description: 'Skip edits and deletes from these comma-separated app, user, or bot IDs (e.g. A08GT3TM7A4)',
+    description:
+      'Skip edits and deletes from these people and apps. Also takes comma-separated app, user, or bot IDs (e.g. A08GT3TM7A4)',
     default: '',
+    pick: 'senders',
+  },
+  ignoreChannels: {
+    type: 'text',
+    label: 'Ignore channels',
+    description: 'Skip edits and deletes in these channels. Also takes comma-separated channel IDs (e.g. C0266FRGV)',
+    default: '',
+    pick: 'channels',
   },
   allowBotEditsFrom: {
     type: 'text',

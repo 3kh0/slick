@@ -1,8 +1,9 @@
 import { SlickPlugin, type Delta } from '$slick';
+import { copyAsMarkdown } from './copy.ts';
 import { transformOps } from './markdown.ts';
 import * as meta from './meta.ts';
 
-const LIVE = ['bold', 'italic', 'strike', 'code', 'links'] as const;
+const LIVE = ['bold', 'italic', 'strike', 'code', 'links', 'copy'] as const;
 type DeltaConstructor = new (ops?: unknown[]) => Delta;
 
 export default class NotShitMarkdown extends SlickPlugin<typeof meta.settings> {
@@ -16,6 +17,14 @@ export default class NotShitMarkdown extends SlickPlugin<typeof meta.settings> {
   static readonly liveSettings = LIVE;
 
   start() {
+    // On window so it runs after Slack's own copy handler has filled the clipboard.
+    window.addEventListener(
+      'copy',
+      (event) => {
+        if (this.config.copy) copyAsMarkdown(event.clipboardData);
+      },
+      { signal: this.api.signal },
+    );
     this.api.onMessageSendDelta((delta) => {
       // The inline parser mangles a plain-text ``` fence into inline code, so
       // leave such messages alone (Slack's own code blocks are line formats,

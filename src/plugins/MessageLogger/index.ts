@@ -18,6 +18,7 @@ import {
   type Edit,
   type EditView,
 } from './retention.ts';
+import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
 import { blocksText, hasEvasionPadding, messageText } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
@@ -108,7 +109,7 @@ function comparableText(message: SlackMessage, other: SlackMessage): string | un
 }
 
 export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['messages', 'react', 'redux', 'rtm', 'menu'] as const;
+  static readonly requiredAPIs = ['members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -122,6 +123,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     'collapseEdits',
     'retentionDays',
     'ignoreEditsFrom',
+    'ignoreChannels',
     'allowBotEditsFrom',
   ];
 
@@ -139,6 +141,8 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private seenRow = false;
   private images: ImageArchive | null = null;
   private readonly expanded = new Set<string>();
+  private ignoredChannels = new Set<string>();
+  private readonly ignoredSenders = new IgnoredSenders((id) => this.api.members.getMember(id));
 
   private readonly EditContext = React.createContext<{
     id: string;
@@ -157,6 +161,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     // while Slack is booting, and the listeners below must not wait on it.
     void this.restore().catch((error) => console.error('[slick] MessageLogger could not restore its log:', error));
 
+    this.updateIgnored();
     this.api.rtm.on('message', (event) => {
       if (event.hidden || isDeleteEvent(event) || isChangeEvent(event)) return;
       this.remember(event);
@@ -190,6 +195,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   onSettingsChange() {
+    this.updateIgnored();
     this.api.setStyle(this.css(), 'deleted');
     // Apply lowered retention now, not at the next delete.
     if (this.cap()) this.flush();
@@ -271,7 +277,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private remember(event: RtmEvent) {
     const channel = channelOf(event, event as SlackMessage);
     const ts = tsOf(event, event as SlackMessage);
-    if (!channel || !ts) return;
+    if (!channel || !ts || this.ignoredChannels.has(channel)) return;
     if (isDeleteEvent(event) || this.entries.get(this.key(channel, ts))?.deleted) return;
     if (hasEvasionPadding(event)) this.recentEvasion.add(this.key(channel, ts));
     this.recent.delete(this.key(channel, ts));
@@ -286,8 +292,12 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   }
 
   private record(event: RtmEvent) {
-    if (isDeleteEvent(event)) this.recordDelete(event);
-    else if (isChangeEvent(event)) this.recordEdit(event);
+    const result = isDeleteEvent(event)
+      ? this.recordDelete(event)
+      : isChangeEvent(event)
+        ? this.recordEdit(event)
+        : undefined;
+    void result?.catch((error) => this.log('could not record message', error));
   }
 
   private captureImages(key: string, message: SlackMessage) {
@@ -358,13 +368,20 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     );
   }
 
-  private skipIgnored(...messages: (SlackMessage | undefined)[]): boolean {
-    const ignored = this.senderIds(this.config.ignoreEditsFrom);
-    if (!ignored.size) return false;
-    return messages.some((msg) => this.senderIdsIn(msg).some((id) => ignored.has(id)));
+  private updateIgnored() {
+    this.ignoredSenders.set(this.idSet(this.config.ignoreEditsFrom));
+    this.ignoredChannels = this.idSet(this.config.ignoreChannels);
+    if (!this.ignoredChannels.size) return;
+    for (const [key, message] of this.recent) {
+      if (message.channel && this.ignoredChannels.has(message.channel)) {
+        this.recent.delete(key);
+        this.recentEvasion.delete(key);
+      }
+    }
+    this.images?.discardRecent(this.ignoredChannels);
   }
 
-  private senderIds(value: string | undefined): Set<string> {
+  private idSet(value: string | undefined): Set<string> {
     return new Set(
       (value ?? '')
         .split(',')
@@ -387,21 +404,24 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
   private skipBotEdit(...messages: (SlackMessage | undefined)[]): boolean {
     if (!messages.some((msg) => !!(msg?.bot_id || msg?.bot_profile || msg?.app_id || msg?.display_as_bot)))
       return false;
-    const allowed = this.senderIds(this.config.allowBotEditsFrom);
+    const allowed = this.idSet(this.config.allowBotEditsFrom);
     return !messages.some((msg) => this.senderIdsIn(msg).some((id) => allowed.has(id)));
   }
 
-  private recordDelete(event: RtmEvent) {
+  private async recordDelete(event: RtmEvent) {
     const previous = this.previousOf(event);
     const next = event.message as SlackMessage | undefined;
     const channel = channelOf(event, next ?? previous);
     const ts = tsOf(event, next ?? previous);
-    if (!channel || !ts) return;
+    if (!channel || !ts || this.ignoredChannels.has(channel)) return;
     const original = this.original(event, channel, ts);
     const user = userOf(original ?? previous, event);
     if (this.skipAnchor(original ?? previous)) return;
     if (this.skipSelf(user)) return;
-    if (this.skipIgnored(original, previous, event as SlackMessage)) return;
+    const ignored = this.ignoredSenders.matches(
+      [original, previous, next, event as SlackMessage].flatMap((msg) => this.senderIdsIn(msg)),
+    );
+    if (ignored && ((await ignored) || !this.api.isActive() || this.ignoredChannels.has(channel))) return;
 
     const key = this.key(channel, ts);
     const existing = this.entries.get(key);
@@ -436,16 +456,12 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     this.api.redux.refresh();
   }
 
-  private recordEdit(event: RtmEvent) {
-    if (isDeleteEvent(event)) {
-      this.recordDelete(event);
-      return;
-    }
+  private async recordEdit(event: RtmEvent) {
     const previous = this.previousOf(event);
     const next = event.message as SlackMessage | undefined;
     const channel = channelOf(event, next ?? previous);
     const ts = tsOf(event, next ?? previous);
-    if (!channel || !ts) return;
+    if (!channel || !ts || this.ignoredChannels.has(channel)) return;
     const local = this.original(event, channel, ts);
     const user = userOf(next ?? local ?? previous, event);
     const original = this.isSelf(user) && hasContent(previous) ? previous : local;
@@ -457,8 +473,11 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         ts,
       });
     if (this.skipSelf(user)) return;
-    if (this.skipIgnored(next, original, event as SlackMessage)) return;
     if (this.skipBotEdit(next, original, previous)) return;
+    const ignored = this.ignoredSenders.matches(
+      [next, original, previous, event as SlackMessage].flatMap((msg) => this.senderIdsIn(msg)),
+    );
+    if (ignored && ((await ignored) || !this.api.isActive() || this.ignoredChannels.has(channel))) return;
     const oldText = messageText(original);
     const newText = messageText(next);
     const existing = this.entries.get(this.key(channel, ts));
@@ -731,7 +750,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     const entry = React.useMemo(() => this.entryFor(msg, props.channelId), [msg, props.channelId, version]);
     React.useEffect(() => {
       const channel = (typeof msg?.channel === 'string' && msg.channel) || props.channelId;
-      if (msg?.ts && channel && !entry?.deleted)
+      if (msg?.ts && channel && !entry?.deleted && !this.ignoredChannels.has(channel))
         this.remember({ ...(this.api.messages.getRawMessage(channel, msg.ts) ?? msg), channel, ts: msg.ts });
     }, [msg, props.channelId, entry?.deleted]);
     this.seenRow = true;

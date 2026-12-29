@@ -11,7 +11,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles on Windows lets you draw directly over a shared window or display from picture in picture.
 - BetterHuddles on Linux lets you share desktop audio or a single app and switch sources without interrupting your screen share.
 - BetterHuddles adds a screen picker on Windows and X11, isolated app audio on Windows 11 and quality settings up to 30 fps.
-- QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
 - BetterHuddles lets you move or hide the participant strip, resize or overlay captions, and double-click shared screens for full screen.
 - BetterHuddles previews camera-off grouping in Layout settings and fades overflowing captions inside a steady panel.
 - BetterHuddles lets you resize the participant strip beside a shared screen or pinned person.
@@ -55,7 +54,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
-- RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
 - BetterHuddles keeps picture in picture the same size when you reopen it on Linux.
 - BetterHuddles centers incomplete rows of profile photos and groups invitees with people whose cameras are off.
 - BetterHuddles lets you leave or stop sharing from picture in picture without bringing Slack forward.
@@ -66,6 +64,24 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps the top bar steady when you pin or unpin someone.
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
+
+## Build 182
+
+### New
+
+- NotShitMarkdown now copies messages as real Markdown.
+- SkipConfirm lets you skip selected confirmation dialogs every time or while holding a key.
+- MessageLogger can ignore edits and deletes in channels you pick.
+- MessageLogger lets you search for the people and apps to ignore instead of pasting IDs.
+- Unsubscribe adds a composer button that turns off notifications for thread replies.
+- QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.
+
+### Fixed
+
+- RichBlocks no longer deletes hex color codes like #ec3750 when sending or editing.
+- MessageLogger keeps hex color codes, and logs edits that only change one.
+- bChannel no longer drops hex color codes from notification text.
+- CustomAppIcon now changes the icon of a pinned Slick on the Windows taskbar, once you sign in to Windows again or restart Explorer.
 
 ## Build 181
 

@@ -62,11 +62,13 @@ export const PLUGINS = [
   'ShowSendingBot',
   'ShutUpSlackbot',
   'SilentTyping',
+  'SkipConfirm',
   'SlickMCP',
   'SlimMessageBox',
   'Snappy',
   'StreamerMode',
   'SwipeActions',
+  'Unsubscribe',
   'UserPronouns',
   'WhoReacted',
 ] as const;

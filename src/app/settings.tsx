@@ -2,6 +2,7 @@ import type { PluginCategory, ScheduleRule, Setting, SettingValue } from '../sha
 import { coerceSetting, PLUGIN_CATEGORIES, settingShown } from '../shared/settings.ts';
 import { fileLabel } from './api/storedFiles.ts';
 import { copyText, diagnosticsReport } from './diagnostics.ts';
+import { ID_LIST_CSS, IdListField } from './IdListField.tsx';
 import { modalReady, type ModalHandle } from './api/modal.tsx';
 import { elementsReady } from './api/elements.ts';
 import { setStyle } from './api/css.ts';
@@ -583,7 +584,7 @@ type PluginInfo = ReturnType<PluginManager['info']>[number];
 export async function addSettingsTab(manager: PluginManager, config: ConfigStore, bridge: SlickBridge) {
   await reactReady;
   elements = await elementsReady;
-  setStyle(PREFERENCES_CSS, 'core:preferences');
+  setStyle(PREFERENCES_CSS + ID_LIST_CSS, 'core:preferences');
 
   if (bridge.onOpenSettings) {
     const { openModal } = await modalReady;
@@ -1781,6 +1782,7 @@ function SettingControl({
     case 'number':
       return <NumberControl id={id} setting={setting} value={value} save={save} />;
     case 'text':
+      if (setting.pick) return <IdListField id={id} kind={setting.pick} value={String(value)} save={save} />;
       return (
         <input
           id={id}
