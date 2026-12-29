@@ -191,7 +191,7 @@ for (const mode of ['window', 'cancel', 'portal'] as const) {
         ? ['prepareSharePicker', 'picker', 'startLinuxAudio', 'stopLinuxAudio']
         : mode === 'cancel'
           ? ['prepareSharePicker', 'picker', 'finishSharePicker']
-          : ['prepareSharePicker', 'picker', 'finishSharePicker', 'stopWindowsAudio'],
+          : ['prepareSharePicker', 'picker', 'finishSharePicker', 'stopWindowsShare'],
     );
   });
 }

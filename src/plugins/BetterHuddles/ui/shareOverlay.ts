@@ -40,6 +40,8 @@ export function installShareOverlay(call: HuddleCall, main: PluginChannel, unava
     function update() {
       const active = pen.get();
       button.hidden = !active;
+      // Fully transparent pixels on Windows can pass clicks through to the shared app.
+      if (navigator.platform.startsWith('Win')) canvas.style.background = active ? 'rgba(0,0,0,0.01)' : '';
       canvas.style.pointerEvents = active ? 'auto' : 'none';
       void main
         .call<boolean>('showInk', name, active)

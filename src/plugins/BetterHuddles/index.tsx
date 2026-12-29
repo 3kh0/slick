@@ -1211,7 +1211,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     });
     this.slackUi.set(this.services(call, document, 'slack'));
     this.presentation.show('slack');
-    if (this.api.loader === 'electron' && navigator.platform.startsWith('Mac')) {
+    if (this.api.loader === 'electron' && /^(Mac|Win)/.test(navigator.platform)) {
       const stop = installShareOverlay(call, this.api.main, () =>
         this.notify('Drawing is available in the huddle view only for this share.'),
       );

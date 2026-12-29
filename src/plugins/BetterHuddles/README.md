@@ -57,7 +57,7 @@ Pick a window, an app or a display with **Share your screen**. On desktop the fl
 
 **Huddle settings → Audio → Include audio when sharing my screen** is off by default. On macOS 15.2 and later, selecting a window shares audio from its whole app, including its other windows. Sharing a full screen includes audio from other apps and excludes Slick’s audio output. macOS may ask for system audio access. If Slick can’t isolate the huddle, it shares video only. On the web, available audio sources depend on your browser. If audio is unavailable the video can still be shared.
 
-**Allow drawing on my shared screen** is off by default. Enable it in **General** or in **More** during a share. The pen appears on a shared screen in the participant strip layout or when you expand the screen. Drawings fade after a few seconds. On supported Macs, you can also use the pen in the floating controls to draw over the source itself. Choose **Done drawing** or right-click to return to the app.
+**Allow drawing on my shared screen** is off by default. Enable it in **Screen sharing** or in **More** during a share. The pen appears on a shared screen in the participant strip layout or when you expand the screen. Drawings fade after a few seconds. On Windows and supported Macs, you can also use the pen in the floating controls to draw over the source itself. On Windows, bring the shared window to the front to see its drawings. Choose **Done drawing** or right-click to return to the app.
 
 ## Audio and themes
 

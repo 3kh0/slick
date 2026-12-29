@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles on Windows lets you draw directly over a shared window or display from picture in picture.
 - BetterHuddles on Linux lets you share desktop audio or a single app and switch sources without interrupting your screen share.
 - BetterHuddles adds a screen picker on Windows and X11, isolated app audio on Windows 11 and quality settings up to 30 fps.
 - QuoteMessage adds a button to the message toolbar that quotes a message in your reply, formatting included.

@@ -98,7 +98,7 @@ export async function shareDisplay(
     released = true;
     void finish();
     if (linuxStarted) void main?.call('stopLinuxAudio', key).catch(() => {});
-    if (custom && !linux) void main.call('stopWindowsAudio', key).catch(() => {});
+    if (custom && !linux) void main.call('stopWindowsShare', key).catch(() => {});
     if (watching) void main.call('stopShare', key).catch(() => {});
   };
   if (signal.aborted) {

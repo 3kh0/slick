@@ -340,7 +340,7 @@ function ScreenSharing() {
         option="allowDrawing"
         hint="Let huddle participants draw on your share. You can change this from More during a share."
       />
-      {desktop && navigator.platform.startsWith('Mac') && (
+      {desktop && /^(Mac|Win)/.test(navigator.platform) && (
         <Switch option="showSharePen" hint="Show the pen beside the floating controls when drawing is allowed." />
       )}
     </>

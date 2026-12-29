@@ -1,4 +1,5 @@
 import { audioApps, startLinuxAudio, stopLinuxAudio } from './linuxAudio.ts';
+import { showWindowsInk, forgetWindowsShare } from './windowsInk.ts';
 import { stopWindowsAudio } from './windowsAudio.ts';
 import { preparePicker, finishPicker, stopPicker } from './sharePicker.ts';
 import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
@@ -91,6 +92,7 @@ export default {
       unsubscribe();
       stopCapture();
       stopPicker();
+      forgetWindowsShare();
       stopWindowsAudio();
       stopLinuxAudio();
       powerMonitor.off('lock-screen', lock);
@@ -156,7 +158,8 @@ export default {
     stopLinuxAudio(_ctx, [key], sender) {
       stopLinuxAudio(sender, key);
     },
-    stopWindowsAudio(_ctx, [key], sender) {
+    stopWindowsShare(_ctx, [key], sender) {
+      forgetWindowsShare(sender, key);
       stopWindowsAudio(sender, key);
     },
     showInk(ctx, [name, active], sender) {
@@ -168,6 +171,7 @@ export default {
       )
         return false;
       const window = findCallWindow(sender, name);
+      if (process.platform === 'win32' && window) return showWindowsInk(ctx, sender, window, active);
       const bounds = sharingBounds(sender);
       if (!window || !bounds) return false;
       window.setIgnoreMouseEvents(!active);

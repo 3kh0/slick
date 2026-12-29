@@ -75,17 +75,18 @@ export async function buildDesktop({ debug = false, hot = false } = {}) {
       'v4.0.30319',
       'csc.exe',
     );
-    execFileSync(
-      compiler,
-      [
-        '/nologo',
-        '/optimize+',
-        '/target:exe',
-        '/out:' + path.join(DIST_DESKTOP, 'HuddleAudio.exe'),
-        path.join(ROOT, 'packaging/windows/HuddleAudio.cs'),
-      ],
-      { stdio: 'inherit' },
-    );
+    for (const helper of ['HuddleAudio', 'HuddleInk'])
+      execFileSync(
+        compiler,
+        [
+          '/nologo',
+          '/optimize+',
+          '/target:exe',
+          '/out:' + path.join(DIST_DESKTOP, helper + '.exe'),
+          path.join(ROOT, 'packaging/windows', helper + '.cs'),
+        ],
+        { stdio: 'inherit' },
+      );
   }
   await rm(HOT_DIR, { recursive: true, force: true });
   await rm(path.join(DIST_DESKTOP, 'chunks'), { recursive: true, force: true });

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, desktopCapturer, screen } from 'electron';
 import type { MainCtx } from '../../shared/main.ts';
+import { rememberWindowsShare } from './windowsInk.ts';
 import { startWindowsAudio } from './windowsAudio.ts';
 import { pickerPage } from './sharePickerPage.ts';
 import type { ShareSource } from './media/shareAudio.ts';
@@ -109,7 +110,7 @@ type Pending = {
   key: string;
   release: () => void;
   result?: ShareSource | 'cancelled';
-  audioId?: string;
+  windows?: { id: string; displayId: string; audio: boolean };
 };
 let pending: Pending | undefined;
 
@@ -120,13 +121,16 @@ export function stopPicker() {
 }
 export async function finishPicker(ctx: MainCtx, sender: Electron.WebContents, key: unknown, success: unknown) {
   if (!pending || pending.sender !== sender || pending.key !== key) return;
-  const { result, audioId, key: requestKey } = pending;
+  const { result, windows, key: requestKey } = pending;
   stopPicker();
   if (!result || result === 'cancelled') return result;
   if (success === true) void ctx.storage.write(LAST_TAB, JSON.stringify(result)).catch(() => {});
-  const sampleRate =
-    success === true && audioId ? await startWindowsAudio(ctx, sender, requestKey, audioId) : undefined;
-  return { source: result, sampleRate };
+  if (success === true && windows) {
+    rememberWindowsShare(sender, requestKey, windows);
+    if (windows.audio)
+      return { source: result, sampleRate: await startWindowsAudio(ctx, sender, requestKey, windows.id) };
+  }
+  return { source: result };
 }
 export function preparePicker(
   ctx: MainCtx,
@@ -158,7 +162,7 @@ export function preparePicker(
       return null;
     }
     current.result = video.id.startsWith('screen:') ? 'screen' : 'window';
-    if (audio && process.platform === 'win32') current.audioId = video.id;
+    if (process.platform === 'win32') current.windows = { id: video.id, displayId: video.display_id, audio };
     return { video };
   });
   const timer = setTimeout(stopPicker, 120000);
