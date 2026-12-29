@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- OwlMode lets you reply and react anonymously in your own owl confession threads.
+
 ## Build 182
 
 ### New

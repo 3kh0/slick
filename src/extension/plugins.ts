@@ -6,6 +6,7 @@ import { PLUGINS } from '../plugins/names.generated.ts';
 export const WEB_EXCLUDED = [
   'QuietSpotify', // main.ts injects into cross-origin Spotify frames through Electron
   'SlickMCP', // Local agent connections require the desktop process.
+  'OwlMode', // Reply keys need the desktop app's encrypted storage.
 ] as const;
 
 type WebPlugin = Exclude<(typeof PLUGINS)[number], (typeof WEB_EXCLUDED)[number]>;
