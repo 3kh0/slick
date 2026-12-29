@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- CustomAppIcon now keeps your icon on macOS after you quit Slick.
+
 ## Build 182
 
 ### New
