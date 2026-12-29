@@ -5,6 +5,7 @@ export const pluginName = 'Notification Rules';
 export const description =
   'Choose which message notifications to hide, redact or silence based on who sent them, where and what they say.';
 export const category: PluginCategory = 'sounds';
+export const authors = ['Ingo Wolf', 'rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

@@ -4,6 +4,7 @@ export const id = 'CopyReacted';
 export const pluginName = 'Copy Reacted';
 export const description = 'Copy the list of people who reacted to a message';
 export const category: PluginCategory = 'messages';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

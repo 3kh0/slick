@@ -4,6 +4,7 @@ export const id = 'Snappy';
 export const pluginName = 'Snappy';
 export const description = 'Make Slack feel more responsive by disabling animations and other slow features';
 export const category: PluginCategory = 'app';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = true;
 
 export const settings = {

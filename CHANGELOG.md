@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Plugin pages now say who made each plugin, with links to their sites.
+
 ## Build 182
 
 ### New

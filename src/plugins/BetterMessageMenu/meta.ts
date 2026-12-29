@@ -3,6 +3,7 @@ import type { PluginCategory, SettingsSchema } from '../../shared/settings.ts';
 export const id = 'BetterMessageMenu';
 export const pluginName = 'Better Message Menu';
 export const description = 'excuse me laddie but i organized your menu';
+export const authors = ['izie', 'rowan'] as const;
 export const defaultEnabled = false;
 export const category: PluginCategory = 'messages';
 

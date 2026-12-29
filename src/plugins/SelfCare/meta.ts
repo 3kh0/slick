@@ -4,6 +4,7 @@ export const id = 'SelfCare';
 export const pluginName = 'Self Care';
 export const description = 'Take a break from Slack and pause notifications for a while.';
 export const category: PluginCategory = 'app';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

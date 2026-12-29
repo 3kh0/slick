@@ -4,6 +4,7 @@ export const id = 'CustomFonts';
 export const pluginName = 'Custom Fonts';
 export const description = 'Use any installed system font or upload your own font file.';
 export const category: PluginCategory = 'appearance';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

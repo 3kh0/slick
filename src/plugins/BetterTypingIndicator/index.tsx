@@ -28,6 +28,7 @@ export default class BetterTypingIndicator extends SlickPlugin<typeof meta.setti
   static readonly requiredAPIs = ['redux', 'elements'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
+  static readonly authors = meta.authors;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;

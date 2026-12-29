@@ -4,6 +4,7 @@ export const id = 'QuickJoin';
 export const pluginName = 'Quick Join';
 export const description = 'Join channels straight from a link to them, without opening each one first';
 export const category: PluginCategory = 'channels';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

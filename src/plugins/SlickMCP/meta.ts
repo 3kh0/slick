@@ -4,6 +4,7 @@ export const id = 'SlickMCP';
 export const pluginName = 'Slick MCP';
 export const description = 'Connect local AI agents to Slack with search, messaging, and desktop controls.';
 export const category: PluginCategory = 'app';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 export const settings = {
   messageAttribution: {

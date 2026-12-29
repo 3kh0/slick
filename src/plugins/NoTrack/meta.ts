@@ -7,6 +7,7 @@ export const id = 'NoTrack';
 export const pluginName = 'No Track';
 export const description = "Disable Slack's built-in tracking and telemetry";
 export const category: PluginCategory = 'privacy';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = true;
 
 export const settings = {

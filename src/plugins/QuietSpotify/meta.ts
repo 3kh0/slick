@@ -4,6 +4,7 @@ export const id = 'QuietSpotify';
 export const pluginName = 'Quiet Spotify';
 export const description = 'Customize the volume of Spotify embeds so they are not stupidly loud';
 export const category: PluginCategory = 'sounds';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

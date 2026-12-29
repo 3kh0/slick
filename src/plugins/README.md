@@ -83,11 +83,11 @@ Keep `meta.ts` free of runtime side effects. Desktop imports it separately to re
 
 The class fields in the example cover the basics. Optional fields:
 
-| Field              | What it does                                                                        |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `authors`          | Display attribution, as Slack mentions such as `'<@U0123456789>'`. Use your own ID. |
-| `liveSettings`     | Setting keys that update without restarting this plugin.                            |
-| `relaunchSettings` | Setting keys that need a full app relaunch, such as Chromium switches.              |
+| Field              | What it does                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `authors`          | Who made it, as keys from [`shared/authors.ts`](../shared/authors.ts) (shown with their link) or plain names. |
+| `liveSettings`     | Setting keys that update without restarting this plugin.                                                      |
+| `relaunchSettings` | Setting keys that need a full app relaunch, such as Chromium switches.                                        |
 
 `defaultEnabled` defaults to `false`. Leave new experiments opt-in. The full class contract lives in [`src/shared/Plugin.ts`](../shared/Plugin.ts).
 

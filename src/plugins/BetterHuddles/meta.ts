@@ -5,6 +5,7 @@ export const pluginName = 'Better Huddles';
 export const description =
   'A lighter huddle client with its own window, optional in-page controls, and a direct Chime connection';
 export const category: PluginCategory = 'sounds';
+export const authors = ['Evan Gan', 'rowan'] as const;
 export const defaultEnabled = false;
 
 export const HUDDLE_WINDOW_PREFIX = 'slick-huddle-';

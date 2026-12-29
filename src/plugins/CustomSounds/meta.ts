@@ -4,6 +4,7 @@ export const id = 'CustomSounds';
 export const pluginName = 'Custom Sounds';
 export const description = 'Override Slack notification sounds with your own audio file.';
 export const category: PluginCategory = 'sounds';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

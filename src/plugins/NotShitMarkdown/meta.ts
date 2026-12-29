@@ -4,6 +4,7 @@ export const id = 'NotShitMarkdown';
 export const pluginName = 'Not Shit Markdown';
 export const description = 'Type and copy normal Markdown instead of Slack markup';
 export const category: PluginCategory = 'composer';
+export const authors = ['rowan', 'izie'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

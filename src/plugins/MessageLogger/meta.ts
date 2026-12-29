@@ -4,6 +4,7 @@ export const id = 'MessageLogger';
 export const pluginName = 'Message Logger';
 export const description = 'Keep deleted and edited messages visible';
 export const category: PluginCategory = 'messages';
+export const authors = ['rowan', 'sahil', 'miggy', 'izie'] as const;
 export const defaultEnabled = false;
 
 export const settings = {

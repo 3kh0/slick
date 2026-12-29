@@ -1,3 +1,4 @@
+import { resolveAuthors } from '../shared/authors.ts';
 import type { PluginCategory, ScheduleRule, Setting, SettingValue } from '../shared/settings.ts';
 import { coerceSetting, PLUGIN_CATEGORIES, settingShown } from '../shared/settings.ts';
 import { fileLabel } from './api/storedFiles.ts';
@@ -1264,7 +1265,15 @@ function PluginList({
     if (active === 'off' && info.enabled) return false;
     if (active === 'user' && !info.user) return false;
     if (active === 'problems' && !failing.includes(info)) return false;
-    const haystack = [info.id, info.name, info.description, info.authors, categoryLabel(info)].join(' ').toLowerCase();
+    const haystack = [
+      info.id,
+      info.name,
+      info.description,
+      ...resolveAuthors(info.authors).map((a) => a.name),
+      categoryLabel(info),
+    ]
+      .join(' ')
+      .toLowerCase();
     return terms.every((term) => haystack.includes(term));
   });
 
@@ -1427,6 +1436,7 @@ function PluginDetail({
       : health?.severity === 'warn'
         ? ' slick-settings__notice--warn'
         : '';
+  const authors = resolveAuthors(info.authors);
   return (
     <div>
       {back}
@@ -1440,7 +1450,23 @@ function PluginDetail({
               {categoryLabel(info)}
             </span>
             {info.user && <span className="slick-settings__badge">User plugin</span>}
-            {info.authors && <span>By {info.authors}</span>}
+            {authors.length > 0 && (
+              <span>
+                By{' '}
+                {authors.map((author, i) => (
+                  <React.Fragment key={author.name}>
+                    {i > 0 && ', '}
+                    {author.url ? (
+                      <a href={author.url} target="_blank" rel="noreferrer">
+                        {author.name}
+                      </a>
+                    ) : (
+                      author.name
+                    )}
+                  </React.Fragment>
+                ))}
+              </span>
+            )}
           </div>
         </div>
         <Switch

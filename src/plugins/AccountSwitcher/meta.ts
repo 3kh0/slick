@@ -4,6 +4,7 @@ export const id = 'AccountSwitcher';
 export const pluginName = 'Account Switcher';
 export const description = 'Switch between saved accounts, or send and react as them without switching';
 export const category: PluginCategory = 'app';
+export const authors = ['rowan'] as const;
 export const defaultEnabled = false;
 
 export const settings = {
