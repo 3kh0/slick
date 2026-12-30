@@ -22,6 +22,23 @@ const FIXED: Record<string, string> = {
   "she'll": "they'll",
 };
 
+// The suffix rules in `pluralVerb` get these wrong.
+const IRREGULAR: Record<string, string> = {
+  lies: 'lie',
+  dies: 'die',
+  ties: 'tie',
+  unties: 'untie',
+  reties: 'retie',
+  aches: 'ache',
+  caches: 'cache',
+  shoes: 'shoe',
+  canoes: 'canoe',
+  tiptoes: 'tiptoe',
+  focuses: 'focus',
+  refocuses: 'refocus',
+  quizzes: 'quiz',
+};
+
 const PRONOUNS = new Set(['he', 'she', "he's", "she's", 'hes', 'shes', 'his', 'her', ...Object.keys(FIXED)]);
 
 const ADVERBS = new Set(
@@ -53,9 +70,10 @@ function matchCase(original: string, next: string): string {
 
 function pluralVerb(word: string): string | null {
   if (Object.hasOwn(AUX, word)) return AUX[word];
+  if (Object.hasOwn(IRREGULAR, word)) return IRREGULAR[word];
   if (!word.endsWith('s') || /(ss|us|is|'s)$/.test(word) || ADVERBS.has(word)) return null;
   if (/[^aeiou]ies$/.test(word)) return `${word.slice(0, -3)}y`;
-  if (/(ss|sh|ch|x|z|o)es$/.test(word)) return word.slice(0, -2);
+  if (/(ss|sh|ch|x|zz|tz|o)es$/.test(word)) return word.slice(0, -2);
   return word.slice(0, -1);
 }
 
