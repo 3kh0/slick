@@ -332,6 +332,32 @@ test('a foreign patcher that mutates exports in place is seen by the next reader
   assert.deepEqual(seen, ['replacement']);
 });
 
+test('skipped getters keep export names aligned with their values', () => {
+  const api = quietFixture();
+  const broken = () => {
+    throw new Error('not ready');
+  };
+  let seen;
+  api.patchModuleExportEntries((_: object, entries: { keys: string[]; values: unknown[] }) => {
+    seen = [[...entries.keys], [...entries.values]];
+  });
+  api.load(
+    Object.defineProperties(
+      { first: 1 },
+      {
+        early: { enumerable: true, get: broken },
+        second: { enumerable: true, value: undefined },
+        late: { enumerable: true, get: broken },
+        last: { enumerable: true, value: 3 },
+      },
+    ),
+  );
+  assert.deepEqual(seen, [
+    ['first', 'second', 'last'],
+    [1, undefined, 3],
+  ]);
+});
+
 test('throwing getters, patchers, wraps and callbacks are isolated and logged', () => {
   const api = quietFixture();
   const ran: string[] = [];

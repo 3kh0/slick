@@ -2,12 +2,10 @@
 // provides the overlay, focus trap and Escape handling.
 
 import { reactReady } from '../slack/react.tsx';
-import { getStore } from '../slack/redux.ts';
-import { waitForExport } from '../slack/webpack.ts';
+import { getStore, getThunkCreator } from '../slack/redux.ts';
 import { elementsReady } from './elements.ts';
 
 type RawModalHandle = { close: () => void; render: (props: unknown) => void };
-type OpenModalThunk = (opts: { element: React.ReactElement; name?: string }) => unknown;
 
 export type OpenModalOptions = {
   title: React.ReactNode;
@@ -91,16 +89,9 @@ export const modalReady = (async () => {
   await reactReady;
   const { ConfirmationModal } = await elementsReady;
 
-  let openModalThunk: OpenModalThunk | undefined;
-  void waitForExport<OpenModalThunk>((exp: any) => typeof exp === 'function' && exp.meta?.name === 'openModal').then(
-    (found) => {
-      openModalThunk = found;
-    },
-  );
-
   function openModal(options: OpenModalOptions): ModalHandle | null {
     const store = getStore();
-    const openModalAction = openModalThunk;
+    const openModalAction = getThunkCreator('openModal');
     if (!store || !openModalAction) {
       console.error('[slick] modal: Slack modal system unavailable');
       return null;
