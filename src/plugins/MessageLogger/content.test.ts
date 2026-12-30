@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { diffWordsWithSpace } from 'diff';
 import { clip, messageText, tokenCodec } from './content.ts';
 
 // Slack stores a typed hex code as its own `color` element
@@ -60,4 +61,33 @@ test('an empty mention label and a clipped mention leave nothing stray', () => {
   assert.equal(messageText({ text: 'see <#C0123ABCD|> now' }), 'see <#C0123ABCD> now');
   assert.equal(clip('hi <@U0123ABCD>', 12), 'hi ');
   assert.equal(clip('1 < 2 and more', 9), '1 < 2 and');
+});
+
+test('editing a mention into literal code is logged and rendered as text', () => {
+  const mention = messageText({ blocks: [{ type: 'user', user_id: 'U0123ABCD' }] });
+  const literal = messageText({ blocks: [{ type: 'text', text: '<@U0123ABCD>', style: { code: true } }] });
+  assert.notEqual(mention, literal);
+  assert.equal(literal, messageText({ text: '&lt;@U0123ABCD&gt;' }));
+  const codec = tokenCodec();
+  const before = codec.encode(mention);
+  const after = codec.encode(literal);
+  assert.notEqual(before, after);
+  assert.deepEqual(codec.decode(before), [{ token: '<@U0123ABCD>' }]);
+  assert.deepEqual(codec.decode(after), ['<@U0123ABCD>']);
+});
+
+test('private-use characters stay literal across both sides of a diff', () => {
+  const codec = tokenCodec();
+  const literal = '\ue000\uf8ff\u{f0000}';
+  const before = codec.encode(literal);
+  const after = codec.encode(':wave:' + literal);
+  assert.equal(codec.decode(before).join(''), literal);
+  const diff = diffWordsWithSpace(before, after);
+  assert.deepEqual(
+    diff.filter((part) => part.added).flatMap((part) => codec.decode(part.value)),
+    [{ token: ':wave:' }],
+  );
+  const [emoji, ...rest] = codec.decode(after);
+  assert.deepEqual(emoji, { token: ':wave:' });
+  assert.equal(rest.join(''), literal);
 });

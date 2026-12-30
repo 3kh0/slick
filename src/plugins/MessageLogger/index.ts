@@ -20,7 +20,7 @@ import {
 } from './retention.ts';
 import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
-import { blocksText, clip, hasEvasionPadding, messageText, tokenCodec } from './content.ts';
+import { blocksText, clip, hasEvasionPadding, messageText, tokenCodec, unescapeText } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
 import { withLoggedReplies } from './threads.ts';
 
@@ -954,7 +954,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     return React.createElement(
       React.Fragment,
       null,
-      this.spoken(`Before editing: ${edit.oldText || '(empty message)'} `),
+      this.spoken(`Before editing: ${unescapeText(edit.oldText) || '(empty message)'} `),
       React.createElement('span', { 'aria-hidden': true }, this.editDiff(edit)),
     );
   }

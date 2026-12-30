@@ -66,38 +66,45 @@ export function messageText(message: SlackMessage | undefined): string {
       MENTION_TARGET.test(target) ? `<${target}>` : label,
     )
     .replace(/<([^>]+)>/g, (token, target: string) => (MENTION_TARGET.test(target) ? token : target))
-    .replace(/&(amp|lt|gt);/g, (_, entity: string) => ({ amp: '&', lt: '<', gt: '>' })[entity]!)
     .trim();
+}
+
+export function unescapeText(text: string): string {
+  return text.replace(/&(amp|lt|gt);/g, (_, entity: string) => ({ amp: '&', lt: '<', gt: '>' })[entity]!);
 }
 
 // The bare forms are how older archives stored mentions.
 const TOKEN =
-  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:(?:[+-]1|[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*):(?::skin-tone-\d:)?|(?<!\d):\d+:(?!\d)/g;
+  /[\u{f0000}-\u{ffffd}]|&lt;[@#!][A-Za-z0-9^]+&gt;|&(?:amp|lt|gt);|<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:(?:[+-]1|[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*):(?::skin-tone-\d:)?|(?<!\d):\d+:(?!\d)/gu;
 
 /** Truncates without leaving half a mention behind. */
 export function clip(text: string, max: number): string {
-  return text.length > max ? text.slice(0, max).replace(/<[@#!][^<>\s]*$/, '') : text;
+  return text.length > max
+    ? text.slice(0, max).replace(/(?:<|&lt;)[@#!][^<>&\s]*(?:&g?t?)?$|&(?:a(?:mp?)?|[lg]t?)?$/, '')
+    : text;
 }
 
 /** Swaps each mention or emoji for one private-use character, so a word diff can't split it. */
 export function tokenCodec() {
-  const tokens: string[] = [];
+  const codes = new Map<string, string>();
+  const parts = new Map<string, string | { token: string }>();
   return {
     encode: (text: string) =>
       text.replace(TOKEN, (match) => {
-        const token = match.startsWith('<') || match.startsWith(':') ? match : `<${match}>`;
-        let index = tokens.indexOf(token);
-        if (index < 0) index = tokens.push(token) - 1;
-        return String.fromCharCode(0xe000 + index);
+        const literal = match.startsWith('&') || match.codePointAt(0)! >= 0xf0000;
+        const key = literal || match.startsWith('<') || match.startsWith(':') ? match : `<${match}>`;
+        const existing = codes.get(key);
+        if (existing) return existing;
+        const code = String.fromCodePoint(0xf0000 + codes.size);
+        codes.set(key, code);
+        parts.set(code, literal ? unescapeText(match) : { token: key });
+        return code;
       }),
-    decode: (text: string): (string | { token: string })[] =>
+    decode: (text: string) =>
       text
-        .split(/([\ue000-\uf8ff])/)
+        .split(/([\u{f0000}-\u{ffffd}])/u)
         .filter(Boolean)
-        .map((part) => {
-          const token = tokens[part.charCodeAt(0) - 0xe000];
-          return token ? { token } : part;
-        }),
+        .map((part) => parts.get(part) ?? part),
   };
 }
 
