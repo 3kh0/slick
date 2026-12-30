@@ -10,7 +10,7 @@ const bundle = await build({
   format: 'esm',
   jsx: 'transform',
 });
-const { default: HoverQuotes } = await import(
+const { default: SlackFixes } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0]!.text).toString('base64')}`
 );
 
@@ -25,11 +25,18 @@ test('quotes are only forced on for previews inside the message hover card', (t)
   t.after(() => ((globalThis as any).React = original));
 
   const patches = new Map<string, (component: unknown) => (props: any) => any>();
-  const plugin = new HoverQuotes();
-  Object.defineProperty(plugin, 'api', {
-    value: { patchComponent: (name: string, replacer: any) => patches.set(name, replacer) },
-  });
-  plugin.start();
+  const start = (config: Record<string, unknown>) => {
+    const plugin = new SlackFixes();
+    Object.defineProperty(plugin, 'config', { value: config });
+    Object.defineProperty(plugin, 'api', {
+      value: { patchComponent: (name: string, replacer: any) => patches.set(name, replacer) },
+    });
+    plugin.start();
+  };
+
+  start({ hoverQuotes: false });
+  assert.equal(patches.size, 0);
+  start({ hoverQuotes: true });
 
   const card = patches.get('MessageHoverCard')!('Card')({ permalink: 'p' });
   assert.equal(card.type, 'Provider');

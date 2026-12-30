@@ -3,7 +3,7 @@ import * as meta from './meta.ts';
 
 type PreviewProps = { withQuotes?: boolean };
 
-export default class HoverQuotes extends SlickPlugin<typeof meta.settings> {
+export default class SlackFixes extends SlickPlugin<typeof meta.settings> {
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -13,13 +13,17 @@ export default class HoverQuotes extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = [] as const;
 
   start() {
+    if (this.config.hoverQuotes !== false) this.fixHoverQuotes();
+  }
+
+  // Slack's hover card leaves withQuotes off, which flattens quote blocks into plain text.
+  private fixHoverQuotes() {
     const InHoverCard = React.createContext(false);
     this.api.patchComponent('MessageHoverCard', (Original) => (props) => (
       <InHoverCard.Provider value>
         <Original {...props} />
       </InHoverCard.Provider>
     ));
-    // Slack's card leaves withQuotes off, which flattens quote blocks into plain text.
     this.api.patchComponent<PreviewProps>('SimpleMessagePreview', (Original) => (props) => {
       const inHoverCard = React.useContext(InHoverCard);
       return <Original {...props} withQuotes={inHoverCard || props.withQuotes} />;
