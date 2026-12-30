@@ -104,3 +104,17 @@ test('still formats around a URL', () => {
 test('double underscores inside a word are literal', () => {
   assert.deepEqual(parse('my__init__file'), [{ insert: 'my__init__file' }]);
 });
+
+test('distinguishes surrounding parentheses from parentheses in a URL', () => {
+  for (const url of ['https://example.test/a', 'example.test/wiki/Foo_(bar)', 'https://example.test/(a**b**)/c']) {
+    assert.deepEqual(parse(`(**see ${url}**).`), [
+      { insert: '(' },
+      { insert: `see ${url}`, attributes: { bold: true } },
+      { insert: ').' },
+    ]);
+  }
+  assert.deepEqual(parse('**see https://example.test/a**—ok'), [
+    { insert: 'see https://example.test/a', attributes: { bold: true } },
+    { insert: '—ok' },
+  ]);
+});

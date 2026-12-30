@@ -36,12 +36,23 @@ function escaped(text: string, at: number): boolean {
   return slashes % 2 === 1;
 }
 
-// A trailing marker is left out so `_see https://a.test_` can still close.
-const URL = /(?:https?:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+\/)[^\s<>`|]*[^\s<>`|*_~.,;:!?'"\]]/gi;
-
 function urlMask(text: string): (at: number) => boolean {
-  const ranges = Array.from(text.matchAll(URL), (match) => [match.index, match.index + match[0].length]);
-  return (at) => ranges.some(([start, end]) => at >= start && at < end);
+  // Only try a bare domain at the start of a host, never at every suffix of a long word.
+  const start = /https?:\/\/|www\.|(?<![a-z0-9.-])[a-z0-9-]+(?:\.[a-z0-9-]+)+\//gi;
+  const mask = new Uint8Array(text.length);
+  for (let match; (match = start.exec(text));) {
+    let end = start.lastIndex;
+    let depth = 0;
+    while (end < text.length && !/[\s<>`|—–]/.test(text[end])) {
+      if (text[end] === '(') depth++;
+      if (text[end] === ')' && depth-- === 0) break;
+      end++;
+    }
+    start.lastIndex = end;
+    while (end > match.index && /[*_~.,;:!?'"\]]/.test(text[end - 1])) end--;
+    mask.fill(1, match.index, end);
+  }
+  return (at) => mask[at] === 1;
 }
 
 function closingMarker(text: string, marker: string, from: number, inUrl: (at: number) => boolean): number {
