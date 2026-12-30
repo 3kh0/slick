@@ -17,6 +17,7 @@ const APP_WIDE: Record<string, string> = {
   CustomAppIcon: 'The dock and taskbar icon belongs to the whole app.',
   CustomSounds: 'Native notification sounds apply to the whole app.',
   NoTrack: 'Network tracking protection applies to the shared Slack session.',
+  UnifiedTitleBar: 'The window frame belongs to the whole app.',
   QuietSpotify: 'Embedded audio controls apply to the whole app.',
   SelfCare: 'Self-care breaks lock Slack and silence notifications across the whole app.',
   ShutUpSlackbot: 'Native notification filtering applies to the whole app.',

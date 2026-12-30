@@ -4,8 +4,11 @@ import earlyCode from 'slick:early';
 import { applyPendingAccountSwitch, PENDING_ACCOUNT_SWITCH_KEY } from '../app/api/accounts.ts';
 import { installCookieSignInButton } from './signInButton.ts';
 import { captureSkeleton } from './skeletonCapture.ts';
+import { installTitleBar } from './unifiedTitleBar.ts';
 
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+installTitleBar(ipcRenderer, webFrame);
 
 const accountDiagnostic = (event: string) => {
   try {

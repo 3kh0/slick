@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- UnifiedTitleBar merges the title bar and menu bar into Slack’s top bar on Linux.
+
 ### Fixed
 
 - Update sizes and download rates use the next unit when rounding crosses a boundary.

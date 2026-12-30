@@ -79,6 +79,7 @@ function fixture(o: Opts = {}) {
 
   runInNewContext(preload, {
     require(id: string) {
+      if (id === './unifiedTitleBar.ts') return { installTitleBar() {} };
       if (id === 'slick:early') return { __esModule: true, default: o.earlyCode ?? '/*early*/' };
       if (id === 'electron') {
         return {
