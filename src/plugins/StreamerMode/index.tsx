@@ -31,6 +31,7 @@ export default class StreamerMode extends SlickPlugin<typeof meta.settings> {
   /** A screen share turned it on, so the share ending turns it off again. */
   private autoActivated = false;
   private originalGetDisplayMedia: MediaDevices['getDisplayMedia'] | null = null;
+  private restoreGetDisplayMedia: (() => void) | undefined;
   private revealedThread = '';
 
   start() {
@@ -46,7 +47,7 @@ export default class StreamerMode extends SlickPlugin<typeof meta.settings> {
   stop() {
     document.documentElement.classList.remove(ROOT_CLASS);
     if (this.originalGetDisplayMedia) {
-      navigator.mediaDevices.getDisplayMedia = this.originalGetDisplayMedia;
+      this.restoreGetDisplayMedia?.();
       this.originalGetDisplayMedia = null;
     }
     // Leave the main half unmuted even if the plugin stopped mid-share.
@@ -100,6 +101,12 @@ export default class StreamerMode extends SlickPlugin<typeof meta.settings> {
 
     const original = media.getDisplayMedia.bind(media);
     this.originalGetDisplayMedia = media.getDisplayMedia;
+    const inherited = !Object.hasOwn(media, 'getDisplayMedia');
+    this.restoreGetDisplayMedia = () => {
+      // assigning it back would shadow later patches of the prototype
+      if (inherited) delete (media as { getDisplayMedia?: unknown }).getDisplayMedia;
+      else media.getDisplayMedia = this.originalGetDisplayMedia!;
+    };
     const shares = new Set<MediaStream>();
 
     const ended = (stream: MediaStream) => {
