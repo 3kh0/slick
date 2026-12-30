@@ -20,7 +20,7 @@ import {
 } from './retention.ts';
 import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
-import { blocksText, hasEvasionPadding, messageText, tokenCodec } from './content.ts';
+import { blocksText, clip, hasEvasionPadding, messageText, tokenCodec } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
 import { withLoggedReplies } from './threads.ts';
 
@@ -491,7 +491,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     let edits = existing?.edits ? [...existing.edits] : [];
     const last = edits[edits.length - 1];
     if (changed && !(last && last.oldText === oldText && last.newText === newText))
-      edits.push({ oldText: oldText.slice(0, MAX_EDIT_TEXT), newText: newText.slice(0, MAX_EDIT_TEXT) });
+      edits.push({ oldText: clip(oldText, MAX_EDIT_TEXT), newText: clip(newText, MAX_EDIT_TEXT) });
     edits = condense(edits);
 
     this.setEntry(key, {

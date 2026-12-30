@@ -62,7 +62,7 @@ export function messageText(message: SlackMessage | undefined): string {
   if (!message) return '';
   const text = blocksText(message) ?? (typeof message.text === 'string' ? message.text : '');
   return text
-    .replace(/<([^>|]+)\|([^>]+)>/g, (_, target: string, label: string) =>
+    .replace(/<([^>|]+)\|([^>]*)>/g, (_, target: string, label: string) =>
       MENTION_TARGET.test(target) ? `<${target}>` : label,
     )
     .replace(/<([^>]+)>/g, (token, target: string) => (MENTION_TARGET.test(target) ? token : target))
@@ -72,7 +72,12 @@ export function messageText(message: SlackMessage | undefined): string {
 
 // The bare forms are how older archives stored mentions.
 const TOKEN =
-  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*:(?::skin-tone-\d:)?/g;
+  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:(?:[+-]1|100|1234|[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*):(?::skin-tone-\d:)?/g;
+
+/** Truncates without leaving half a mention behind. */
+export function clip(text: string, max: number): string {
+  return text.length > max ? text.slice(0, max).replace(/<[@#!][^<>\s]*$/, '') : text;
+}
 
 /** Swaps each mention or emoji for one private-use character, so a word diff can't split it. */
 export function tokenCodec() {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { messageText, tokenCodec } from './content.ts';
+import { clip, messageText, tokenCodec } from './content.ts';
 
 // Slack stores a typed hex code as its own `color` element
 const message = (value: string) => ({
@@ -46,4 +46,18 @@ test('mentions and emoji stay whole, including ones older archives stored bare',
       token,
     })),
   );
+});
+
+test('numeric emoji names are emoji but times are not', () => {
+  const codec = tokenCodec();
+  assert.deepEqual(
+    codec.decode(codec.encode(':+1: :100: at 10:30:00')).filter((part) => typeof part !== 'string'),
+    [{ token: ':+1:' }, { token: ':100:' }],
+  );
+});
+
+test('an empty mention label and a clipped mention leave nothing stray', () => {
+  assert.equal(messageText({ text: 'see <#C0123ABCD|> now' }), 'see <#C0123ABCD> now');
+  assert.equal(clip('hi <@U0123ABCD>', 12), 'hi ');
+  assert.equal(clip('1 < 2 and more', 9), '1 < 2 and');
 });
