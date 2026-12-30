@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents:
-      "export * as webpack from './src/app/slack/webpack.ts'; export * as redux from './src/app/slack/redux.ts'; export * as messages from './src/app/slack/messages.ts';",
+      "export * as blocks from './src/app/slack/blocks.ts'; export * as webpack from './src/app/slack/webpack.ts'; export * as redux from './src/app/slack/redux.ts'; export * as messages from './src/app/slack/messages.ts';",
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -54,6 +54,49 @@ function fixture() {
   context.rspackChunkGantryV2[0][1].stores(module, module.exports, () => ({}));
   return { redux, webpack, messages, context, createStore: module.exports.createStore as typeof createStore };
 }
+
+test('block conversion searches only on demand and shares pending and resolved exports', async () => {
+  const { context, createStore } = fixture();
+  const store = createStore({});
+  context.document.querySelector = () => ({
+    firstElementChild: { __reactFiber$test: { memoizedProps: { value: { store } } } },
+  });
+  const { blocksReady, fromDeltaNow } = context.Patching.blocks;
+  const queue = context.rspackChunkGantryV2;
+  function load(id: string, exports: object) {
+    queue.push([[id], { [id]: (module: any) => (module.exports = exports) }]);
+    queue.at(-1)[1][id]({}, {}, () => ({}));
+  }
+  let reads = 0;
+  load('probe', {
+    get unrelated() {
+      reads++;
+      return null;
+    },
+  });
+  reads = 0;
+  const api = await blocksReady;
+  assert.equal(reads, 0);
+  assert.throws(() => fromDeltaNow([]), /has not loaded/);
+  const pending = api.fromDelta([]);
+  assert.equal(reads, 1);
+  class Delta {
+    insert() {}
+    retain() {}
+    concat() {}
+    compose() {}
+  }
+  load('converters', {
+    Delta,
+    convertDeltaToBlocks: function convertDeltaToBlocks({ delta }: any) {
+      return { blocks: [delta] };
+    },
+  });
+  assert.ok((await pending)[0] instanceof Delta);
+  assert.equal(reads, 2);
+  assert.ok(fromDeltaNow([])[0] instanceof Delta);
+  assert.equal(reads, 2);
+});
 
 test('state patches memoize per store, invalidate all stores on refresh and never mutate raw state', () => {
   const { redux, createStore } = fixture();

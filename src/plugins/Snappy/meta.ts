@@ -10,7 +10,7 @@ export const settings = {
   optimizeStateTracking: {
     type: 'boolean',
     label: 'Faster navigation',
-    description: 'Reduce work when navigating Slack. Restart to apply, including when disabling Snappy or Slick.',
+    description: 'Load conversations earlier on desktop and reduce work when navigating Slack. Restart to apply.',
     default: true,
     restartRequired: true,
   },
