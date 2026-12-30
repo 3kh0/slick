@@ -56,14 +56,44 @@ export function blocksText(message: SlackMessage): string | undefined {
   return parts.length ? parts.join('\n') : undefined;
 }
 
+const MENTION_TARGET = /^(?:[@#]|!(?:subteam\^|here|channel|everyone))/;
+
 export function messageText(message: SlackMessage | undefined): string {
   if (!message) return '';
   const text = blocksText(message) ?? (typeof message.text === 'string' ? message.text : '');
   return text
-    .replace(/<([^>|]+)\|([^>]+)>/g, '$2')
-    .replace(/<([^>]+)>/g, '$1')
+    .replace(/<([^>|]+)\|([^>]+)>/g, (_, target: string, label: string) =>
+      MENTION_TARGET.test(target) ? `<${target}>` : label,
+    )
+    .replace(/<([^>]+)>/g, (token, target: string) => (MENTION_TARGET.test(target) ? token : target))
     .replace(/&(amp|lt|gt);/g, (_, entity: string) => ({ amp: '&', lt: '<', gt: '>' })[entity]!)
     .trim();
+}
+
+// The bare forms are how older archives stored mentions.
+const TOKEN =
+  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*:(?::skin-tone-\d:)?/g;
+
+/** Swaps each mention or emoji for one private-use character, so a word diff can't split it. */
+export function tokenCodec() {
+  const tokens: string[] = [];
+  return {
+    encode: (text: string) =>
+      text.replace(TOKEN, (match) => {
+        const token = match.startsWith('<') || match.startsWith(':') ? match : `<${match}>`;
+        let index = tokens.indexOf(token);
+        if (index < 0) index = tokens.push(token) - 1;
+        return String.fromCharCode(0xe000 + index);
+      }),
+    decode: (text: string): (string | { token: string })[] =>
+      text
+        .split(/([\ue000-\uf8ff])/)
+        .filter(Boolean)
+        .map((part) => {
+          const token = tokens[part.charCodeAt(0) - 0xe000];
+          return token ? { token } : part;
+        }),
+  };
 }
 
 export function hasEvasionPadding(message: SlackMessage | undefined): boolean {

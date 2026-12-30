@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- MessageLogger shows mentions, channel names and emoji in edit history instead of raw IDs.
 - Update sizes and download rates use the next unit when rounding crosses a boundary.
 - AdminBackend, HaikuWarning, HcaStatus and HideResolved now run only in the Hack Club workspace by default.
 - Snappy shows messages sooner when you open Slack on desktop.
