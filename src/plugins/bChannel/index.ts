@@ -536,9 +536,10 @@ export default class BChannel extends SlickPlugin<typeof meta.settings> {
   private async probeThunks() {
     await sleep(2_500);
     if (this.api.signal.aborted) return;
+    const registered = new Set(this.api.redux.thunkNames());
     const groups = { getPref: GET_PREF, setPref: SET_PREF, invite: INVITE };
     for (const [role, names] of Object.entries(groups)) {
-      const found = names.find((name) => this.api.redux.getThunkCreator(name));
+      const found = names.find((name) => registered.has(name));
       if (found) {
         this.thunkNames.set(names[0], found);
         this.log(`${role} -> ${found}`);

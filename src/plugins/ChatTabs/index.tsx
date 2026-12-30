@@ -647,12 +647,12 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
     const top = this.config.barPosition === 'top';
     React.useLayoutEffect(() => {
       const host = top ? layoutRef.current?.parentElement : layoutRef.current;
-      if (!host) return;
-      const measure = () =>
-        host.style.setProperty('--slick-chat-tabs-height', `${barNode?.getBoundingClientRect().height ?? 0}px`);
-      measure();
-      const observer = new ResizeObserver(measure);
-      if (barNode) observer.observe(barNode);
+      if (!host || !barNode) return;
+      const observer = new ResizeObserver(([entry]) => {
+        const height = entry.borderBoxSize?.[0]?.blockSize ?? barNode.getBoundingClientRect().height;
+        host.style.setProperty('--slick-chat-tabs-height', `${height}px`);
+      });
+      observer.observe(barNode, { box: 'border-box' });
       return () => {
         observer.disconnect();
         host.style.removeProperty('--slick-chat-tabs-height');

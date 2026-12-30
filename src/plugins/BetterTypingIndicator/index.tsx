@@ -1,4 +1,5 @@
 import { SlickPlugin } from '$slick';
+import { typingExports, type NameOf, type I18nClass } from '../../shared/typing.ts';
 import { fit, type Box, type Phrases } from './fit.ts';
 import * as meta from './meta.ts';
 
@@ -15,14 +16,10 @@ type TypingNamesProps = {
   severalPeopleAreTyping?: boolean;
 };
 type Member = { real_name?: string; profile?: { display_name?: string; real_name?: string } };
-type NameOf = (state: unknown, member: Member | undefined) => string;
-type I18nClass = new (namespace: string) => { t: (text: string, values?: Record<string, unknown>) => string };
 type Typer = { id: string; name: string };
 
 const AVATAR_SIZE = 16;
 const AVATAR_GAP = 4;
-
-const named = (name: string) => (exp: any) => typeof exp === 'function' && (exp.displayName || exp.name) === name;
 
 export default class BetterTypingIndicator extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['redux', 'elements'] as const;
@@ -46,9 +43,9 @@ export default class BetterTypingIndicator extends SlickPlugin<typeof meta.setti
     const showAvatars = this.config.showAvatars !== false;
     const nameFormat = this.config.names;
 
-    void this.api.waitForExport<NameOf>(named('getPrefCompliantMemberName')).then(this.nameOf.set);
-    void this.api
-      .waitForExport<I18nClass>(named('I18n'))
+    const exports = typingExports(this.api.waitForExport);
+    void exports.nameOf.then(this.nameOf.set);
+    void exports.i18n
       .then((I18n) => this.phrases.set(phrasesFrom(I18n)))
       .catch((error) => this.log('could not read Slack’s typing phrases', error));
 

@@ -5,13 +5,25 @@ export type TypingRecord = {
   memberIsSelf?: boolean | null;
 };
 
-/** The members typing in `channelId` other than you, each once. */
-export function typersIn(records: TypingRecord[], channelId: string, includeThreads: boolean): string[] {
-  const ids = new Set<string>();
-  for (const { channelId: channel, threadTs, memberId, memberIsSelf } of records) {
-    if (channel === channelId && memberId && !memberIsSelf && (includeThreads || !threadTs)) ids.add(memberId);
-  }
-  return [...ids];
+type TypingState = Readonly<Record<string, TypingRecord>>;
+
+export function createTypingSelector(includeThreads: boolean) {
+  const cache = new WeakMap<TypingState, Map<string, string[]>>();
+  return (typing: TypingState | undefined, channelId: string): readonly string[] | undefined => {
+    if (!typing) return undefined;
+    let byChannel = cache.get(typing);
+    if (!byChannel) {
+      byChannel = new Map();
+      for (const { channelId: id, threadTs, memberId, memberIsSelf } of Object.values(typing)) {
+        if (!id || !memberId || memberIsSelf || (!includeThreads && threadTs)) continue;
+        const ids = byChannel.get(id);
+        if (!ids) byChannel.set(id, [memberId]);
+        else if (!ids.includes(memberId)) ids.push(memberId);
+      }
+      cache.set(typing, byChannel);
+    }
+    return byChannel.get(channelId);
+  };
 }
 
 export type Row = { isMuted?: boolean; isSelected?: boolean; isTyping?: boolean };
