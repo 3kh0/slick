@@ -10,6 +10,16 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 - OwlMode lets you reply and react anonymously in your own owl confession threads.
 
+### Fixed
+
+- Update sizes and download rates use the next unit when rounding crosses a boundary.
+- AdminBackend, HaikuWarning, HcaStatus and HideResolved now run only in the Hack Club workspace by default.
+- Snappy shows messages sooner when you open Slack on desktop.
+- ChatTabs sizes the tab bar without interrupting the first workspace render.
+- Slick loads plugin menus, dialogs and message formatting tools on demand.
+- ChannelListTyping does less work when opening a workspace with a long sidebar.
+- bChannel does less work in the background shortly after Slack opens.
+
 ## Build 182
 
 ### New
