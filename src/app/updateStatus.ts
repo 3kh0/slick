@@ -14,7 +14,7 @@ export type UpdateStatus = {
 
 export type UpdateCheck = { state: 'unsupported' | 'error' | 'latest' | 'available'; message: string };
 
-export function megabytes(bytes: number): string {
+export function formatUpdateSize(bytes: number): string {
   if (Number.isFinite(bytes) && bytes >= 1023.5 * 1024 * 1024) {
     return `${(bytes / 1024 / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 * 1024 ? 1 : 0)} GB`;
   }
