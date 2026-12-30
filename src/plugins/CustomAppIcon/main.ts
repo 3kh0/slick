@@ -165,7 +165,7 @@ export default {
         current = image ? platformIcon(image) : defaultAppIcon();
         applyAppIcon(current);
         applyShortcutIcon(image && current);
-        applyBundleIcon(image && current);
+        applyBundleIcon(ctx.settings.keepAfterQuit ? image && current : null);
       });
     };
     refresh();

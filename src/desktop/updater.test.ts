@@ -234,7 +234,9 @@ test(
     await Promise.resolve();
     assert.equal(f.quits, 1);
     assert.equal(f.installs.length, 1);
-    assert.equal(f.installs[0][1].at(-1), '1');
+    // ['-c', script, $0, APP, STAGE, DIR, PID, relaunch, icon, ...]
+    assert.equal(f.installs[0][1][7], '1');
+    assert.equal(f.installs[0][1][8], '');
   },
 );
 
@@ -245,7 +247,8 @@ test('normal quit installs a staged update without relaunching', { skip: process
   f.events.emit('will-quit', { preventDefault() {} });
   await Promise.resolve();
   assert.equal(f.installs.length, 1);
-  assert.equal(f.installs[0][1].at(-1), '');
+  assert.equal(f.installs[0][1][7], '');
+  assert.equal(f.installs[0][1][8], '');
 });
 
 test(

@@ -9,6 +9,7 @@ import { app, BrowserWindow, dialog, shell } from 'electron';
 import { stageAppImage, swapAppImage } from './appImageUpdate.js';
 import { AttestationError, sha256File, verifyBundle } from './attestation.js';
 import { savedIconPath, SET_ICON_JXA } from './bundleIcon.ts';
+import { iconPrint, ownsBundleIcon } from './bundleIconState.ts';
 import { broadcast } from './bridge.js';
 import type { UpdateStatus } from '../app/updateStatus.ts';
 import { type ChangelogRelease, cutChangelog, parseChangelog } from '../shared/changelog.ts';
@@ -346,9 +347,12 @@ export function createUpdater({ version, build, resources }: { version: string; 
         'APP="$1"; STAGE="$2"; DIR="$3"; PID="$4"; while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done; ' +
         'rm -rf "$APP.old"; mv "$APP" "$APP.old" 2>/dev/null || true; ' +
         'if /usr/bin/ditto "$STAGE" "$APP"; then rm -rf "$APP.old"; else rm -rf "$APP"; mv "$APP.old" "$APP" 2>/dev/null || true; fi; ' +
-        '[ ! -f "$6" ] || /usr/bin/osascript -l JavaScript -e "$7" "$APP" "$6" >/dev/null 2>&1; ' +
+        'if [ -f "$6" ] && /usr/bin/osascript -l JavaScript -e "$7" "$APP" "$6" >/dev/null 2>&1; then ' +
+        'shasum -a 256 < "$APP/$(printf \'Icon\\r\')/..namedfork/rsrc" | cut -d" " -f1 > "$8"; fi; ' +
         'rm -rf "$DIR"; [ -z "$5" ] || open "$APP"';
-      const args = [appPath, stage, dir, String(process.pid), again, savedIconPath(), SET_ICON_JXA];
+      // Only carry the icon over while it is still the one Slick wrote.
+      const icon = ownsBundleIcon(appPath, settingsDir()) ? savedIconPath() : '';
+      const args = [appPath, stage, dir, String(process.pid), again, icon, SET_ICON_JXA, iconPrint(settingsDir())];
       spawn('/bin/sh', ['-c', sh, 'slick-updater', ...args], {
         detached: true,
         stdio: 'ignore',

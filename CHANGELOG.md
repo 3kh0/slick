@@ -20,7 +20,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - RichBlocks suggestions now look like Slack's own menus, and the close-block row is no longer unnamed.
 - NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
 - MessageLogger now tells screen readers which messages were deleted and what a message said before it was edited.
-- CustomAppIcon now keeps your icon on macOS after you quit Slick.
+- CustomAppIcon can keep your icon on macOS after you quit Slick, if you turn that on.
 
 ## Build 182
 

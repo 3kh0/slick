@@ -27,4 +27,11 @@ export const settings = {
       { value: 'dark', label: 'Dark' },
     ],
   },
+  keepAfterQuit: {
+    type: 'boolean',
+    label: 'Keep icon after quitting (macOS)',
+    description:
+      'Saves the icon onto Slick.app itself. This adds a file inside the signed app, so strict code signature checks fail until you turn it off.',
+    default: false,
+  },
 } as const satisfies SettingsSchema;
