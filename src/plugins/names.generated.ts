@@ -32,6 +32,7 @@ export const PLUGINS = [
   'HcaStatus',
   'HideResolved',
   'HoldForActions',
+  'HoverQuotes',
   'HuddleMuteDetector',
   'HumanCount',
   'IgnoreTime',
