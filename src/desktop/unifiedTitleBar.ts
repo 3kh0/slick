@@ -11,7 +11,8 @@ export function frameOptions(
 ): Electron.BrowserWindowConstructorOptions {
   const args = options.webPreferences?.additionalArguments ?? [];
   if (platform !== 'linux' || !args.includes('--window-type=main')) return options;
-  if (stored?.enabled === false || stored?.plugins?.UnifiedTitleBar?.enabled !== true) return options;
+  // On by default: only a saved off switch, or unreadable settings, keeps the system frame.
+  if (!stored || stored.enabled === false || stored.plugins?.UnifiedTitleBar?.enabled === false) return options;
   return {
     ...options,
     frame: false,

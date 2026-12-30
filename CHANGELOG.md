@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- UnifiedTitleBar merges the title bar and menu bar into Slack’s top bar on Linux.
+- UnifiedTitleBar merges the title bar and menu bar into Slack’s top bar, on by default on Linux.
 
 ### Fixed
 
