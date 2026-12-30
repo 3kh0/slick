@@ -9,6 +9,7 @@ const DEFAULT_WORKSPACES: Record<string, readonly string[]> = {
   HaikuWarning: [HACK_CLUB_WORKSPACE],
   HcaStatus: [HACK_CLUB_WORKSPACE],
   HideResolved: [HACK_CLUB_WORKSPACE],
+  OwlMode: [HACK_CLUB_WORKSPACE],
 };
 
 const APP_WIDE: Record<string, string> = {
