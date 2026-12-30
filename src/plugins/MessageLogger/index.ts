@@ -20,7 +20,7 @@ import {
 } from './retention.ts';
 import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
-import { blocksText, hasEvasionPadding, messageText } from './content.ts';
+import { blocksText, clip, hasEvasionPadding, messageText, tokenCodec, unescapeText } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
 import { withLoggedReplies } from './threads.ts';
 
@@ -109,7 +109,7 @@ function comparableText(message: SlackMessage, other: SlackMessage): string | un
 }
 
 export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
+  static readonly requiredAPIs = ['elements', 'members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
@@ -492,7 +492,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     let edits = existing?.edits ? [...existing.edits] : [];
     const last = edits[edits.length - 1];
     if (changed && !(last && last.oldText === oldText && last.newText === newText))
-      edits.push({ oldText: oldText.slice(0, MAX_EDIT_TEXT), newText: newText.slice(0, MAX_EDIT_TEXT) });
+      edits.push({ oldText: clip(oldText, MAX_EDIT_TEXT), newText: clip(newText, MAX_EDIT_TEXT) });
     edits = condense(edits);
 
     this.setEntry(key, {
@@ -634,6 +634,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
       ${deleted}
       .slick-ml-edited-original { display: block; padding: 4px 20px 0 0; opacity: .62; white-space: pre-wrap; word-break: break-word; }
       .slick-ml-edited-original-line { display: block; }
+      .slick-ml-edited-original .p-mrkdwn_element { display: inline; }
       .slick-ml-edited-original s { text-decoration: line-through; }
       .slick-ml-edit-removed { color: #f27b9f; background: rgba(224, 30, 90, .25); text-decoration: line-through; }
       .slick-ml-edit-added { color: #75d9a5; background: rgba(46, 160, 100, .25); }
@@ -897,7 +898,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           'span',
           { className: 'slick-ml-edited-original-line' },
           this.spoken('Before editing: '),
-          edits[0]!.oldText || '(empty message)',
+          this.editText(edits[0]!.oldText),
           React.createElement('span', { className: 'slick-ml-edited-marker' }, '(original)'),
         ),
         this.spoken('Current message: '),
@@ -934,25 +935,40 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     );
   };
 
+  private editText(text: string) {
+    const codec = tokenCodec();
+    return this.renderTokens(codec.decode(codec.encode(text || '(empty message)')));
+  }
+
+  private renderTokens(parts: ReturnType<ReturnType<typeof tokenCodec>['decode']>) {
+    const React = this.api.react;
+    const { MrkdwnElement } = this.api.elements;
+    return parts.map((part, i) =>
+      typeof part === 'string' ? part : React.createElement(MrkdwnElement, { key: i, text: part.token }),
+    );
+  }
+
   private editLine(edit: Pick<Edit, 'oldText' | 'newText'>) {
     const React = this.api.react;
     // A word diff reads as old and new run together, so speak the old text whole.
     return React.createElement(
       React.Fragment,
       null,
-      this.spoken(`Before editing: ${edit.oldText || '(empty message)'} `),
+      this.spoken(`Before editing: ${unescapeText(edit.oldText) || '(empty message)'} `),
       React.createElement('span', { 'aria-hidden': true }, this.editDiff(edit)),
     );
   }
 
   private editDiff(edit: Pick<Edit, 'oldText' | 'newText'>) {
     const React = this.api.react;
-    if (this.config.editDisplay === 'original')
-      return React.createElement('s', null, edit.oldText || '(empty message)');
+    if (this.config.editDisplay === 'original') return React.createElement('s', null, this.editText(edit.oldText));
+    const codec = tokenCodec();
+    const oldText = codec.encode(edit.oldText);
+    const newText = codec.encode(edit.newText);
     return (
-      diffWordsWithSpace(edit.oldText, edit.newText, { maxEditLength: 500 }) ?? [
-        { value: edit.oldText, removed: true },
-        { value: edit.newText, added: true },
+      diffWordsWithSpace(oldText, newText, { maxEditLength: 500 }) ?? [
+        { value: oldText, removed: true },
+        { value: newText, added: true },
       ]
     ).map((part, i) =>
       React.createElement(
@@ -961,7 +977,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           key: i,
           className: part.added ? 'slick-ml-edit-added' : part.removed ? 'slick-ml-edit-removed' : undefined,
         },
-        part.value,
+        this.renderTokens(codec.decode(part.value)),
       ),
     );
   }
