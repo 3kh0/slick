@@ -27,12 +27,15 @@ const IRREGULAR: Record<string, string> = {
   lies: 'lie',
   dies: 'die',
   ties: 'tie',
+  unties: 'untie',
+  reties: 'retie',
   aches: 'ache',
   caches: 'cache',
   shoes: 'shoe',
   canoes: 'canoe',
   tiptoes: 'tiptoe',
   focuses: 'focus',
+  refocuses: 'refocus',
   quizzes: 'quiz',
 };
 
