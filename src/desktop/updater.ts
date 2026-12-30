@@ -32,12 +32,16 @@ type Progress = {
   indeterminate?: boolean;
 };
 
-function fmtBytes(n: number): string {
+export function fmtBytes(n: number): string {
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '--';
   const units = ['B', 'KB', 'MB', 'GB'];
   let i = 0;
   let v = n;
   while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  if (i < units.length - 1 && (i === 0 ? Math.round(v) : Number(v.toFixed(1))) >= 1024) {
     v /= 1024;
     i += 1;
   }

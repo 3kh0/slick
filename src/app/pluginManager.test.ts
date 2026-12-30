@@ -47,6 +47,7 @@ const bundle = await build({
       export const moduleSources = () => {};
       export const waitForExport = () => new Promise(() => {});
       export const getStore = () => null;
+      export const getThunkCreator = () => undefined;
       export const getRawState = () => ({});
       export const getExportOrWait = () => new Promise(() => {});
       export const forEachExport = () => {};
