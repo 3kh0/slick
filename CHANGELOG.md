@@ -15,6 +15,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - Slick loads plugin menus, dialogs and message formatting tools on demand.
 - ChannelListTyping does less work when opening a workspace with a long sidebar.
 - bChannel does less work in the background shortly after Slack opens.
+- RichBlocks suggestions now look like Slack's own menus, and the close-block row is no longer unnamed.
 - NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
 
 ## Build 182

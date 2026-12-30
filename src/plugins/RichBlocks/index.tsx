@@ -323,7 +323,8 @@ export default class RichBlocks extends SlickPlugin<typeof meta.settings> {
             return (this.config.advanced || !ref.power) && isOn(state, key);
           })
           .map(([k]) => k);
-        popupSync(editor, quill, getSuggestions(quill, this.getFenceRegex(), available, this.config.advanced));
+        const suggestions = getSuggestions(quill, this.getFenceRegex(), available, this.config.advanced);
+        popupSync(editor, quill, suggestions, this.fence);
       }
     };
     const onChange = () => {
