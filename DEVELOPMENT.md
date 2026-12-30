@@ -21,6 +21,8 @@ Writing a plugin? Read the [plugin guide](src/plugins/README.md).
 
 ## Desktop
 
+Linux desktop builds need a C compiler, pkg-config and development headers for GLib and X11 (`build-essential pkg-config libglib2.0-dev libx11-dev` on Ubuntu). BetterHuddles uses the desktop’s Global Shortcuts portal on Wayland and a shortcut grab on X11.
+
 On Linux, BetterHuddles screen audio uses `pactl` with JSON output and `parec` from `pulseaudio-utils` (or `libpulse` on Arch). These work with PipeWire’s PulseAudio service or PulseAudio. Install `pw-dump` for native PipeWire apps whose playback streams omit their process ID. Video sharing works without these tools.
 
 On macOS, Windows and Linux x64, install the official Slack desktop app first. Slick runs Slack's own code inside its bundled Electron. Slack is not needed to compile Slick or run the normal unit tests.

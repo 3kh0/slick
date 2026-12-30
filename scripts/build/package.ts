@@ -182,6 +182,7 @@ export async function packageDesktop({
         '!HuddleCapture.node',
         '!HuddleAudio.exe',
         '!HuddleInk.exe',
+        '!HuddleShortcut',
         '!slick.js',
         '!monaco{,/**}',
         '!hot{,/**}',
@@ -190,6 +191,7 @@ export async function packageDesktop({
       asar: true,
 
       extraResources: [
+        ...(platform === 'linux' ? [{ from: path.join(DIST_DESKTOP, 'HuddleShortcut'), to: 'HuddleShortcut' }] : []),
         ...(platform === 'win32'
           ? ['HuddleAudio.exe', 'HuddleInk.exe'].map((to) => ({ from: path.join(DIST_DESKTOP, to), to }))
           : []),

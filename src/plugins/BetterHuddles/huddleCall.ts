@@ -669,7 +669,7 @@ export function createHuddleCall({
     const press = { started, unmuted: muted };
     mutePress = press;
     onKeyboardMute?.(!muted);
-    return (ended: number) => {
+    return (ended: number | 'cancel') => {
       if (mutePress === press) releaseMuteKey(ended);
     };
   }

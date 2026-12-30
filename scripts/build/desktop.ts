@@ -67,6 +67,20 @@ export async function stageApp({ debug = false, hot = false } = {}): Promise<Met
 export async function buildDesktop({ debug = false, hot = false } = {}) {
   await mkdir(DIST_DESKTOP, { recursive: true });
   buildHuddleCapture();
+  if (process.platform === 'linux') {
+    const flags = execFileSync('pkg-config', ['--cflags', '--libs', 'gio-unix-2.0', 'x11'], { encoding: 'utf8' });
+    execFileSync(
+      'cc',
+      [
+        '-O2',
+        path.join(ROOT, 'packaging/linux/HuddleShortcut.c'),
+        '-o',
+        path.join(DIST_DESKTOP, 'HuddleShortcut'),
+        ...flags.trim().split(/\s+/),
+      ],
+      { stdio: 'inherit' },
+    );
+  }
   if (process.platform === 'win32') {
     const compiler = path.join(
       process.env.SystemRoot || 'C:\\Windows',

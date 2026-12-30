@@ -1,3 +1,4 @@
+import { linuxShortcut } from './linuxShortcut.ts';
 import { audioApps, startLinuxAudio, stopLinuxAudio } from './linuxAudio.ts';
 import { showWindowsInk, forgetWindowsShare } from './windowsInk.ts';
 import { stopWindowsAudio } from './windowsAudio.ts';
@@ -65,7 +66,9 @@ async function saveNewFile(folder: string, name: string, text: string): Promise<
   throw new Error('Too many transcripts with that name in Downloads.');
 }
 
-let shortcut: { owner: Electron.WebContents; key: string; releaseTimer?: ReturnType<typeof setInterval> } | undefined;
+let shortcut:
+  | { owner: Electron.WebContents; key: string; stop?: () => void; releaseTimer?: ReturnType<typeof setInterval> }
+  | undefined;
 function muteKeyReader(key: string) {
   try {
     const native = loadHuddleNative();
@@ -75,10 +78,18 @@ function muteKeyReader(key: string) {
   }
 }
 
+function ownShortcut(owner: Electron.WebContents, key: string, stop?: () => void) {
+  shortcut = { owner, key, stop };
+  owner.once('destroyed', releaseShortcut);
+  owner.once('render-process-gone', releaseShortcut);
+  owner.on('did-start-navigation', onNavigate);
+}
 function releaseShortcut() {
   if (!shortcut) return;
   clearInterval(shortcut.releaseTimer);
-  globalShortcut.unregister(shortcut.key);
+  if (shortcut.stop) shortcut.stop();
+  else globalShortcut.unregister(shortcut.key);
+  shortcut.owner.off('render-process-gone', releaseShortcut);
   shortcut.owner.off('destroyed', releaseShortcut);
   shortcut.owner.off('did-start-navigation', onNavigate);
   shortcut = undefined;
@@ -226,6 +237,10 @@ export default {
       releaseShortcut();
       if (!key) return true;
       if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
+      if (process.platform === 'linux') {
+        ownShortcut(sender, key, linuxShortcut(ctx, sender, key, releaseShortcut));
+        return true;
+      }
       if (globalShortcut.isRegistered(key)) return false;
       const held = muteKeyReader(key);
       let lastTap = -Infinity;
@@ -249,9 +264,7 @@ export default {
         }, 20);
       };
       if (!globalShortcut.register(key, pressed)) return false;
-      shortcut = { owner: sender, key };
-      sender.once('destroyed', releaseShortcut);
-      sender.on('did-start-navigation', onNavigate);
+      ownShortcut(sender, key);
       return true;
     },
     /** Saves an exported transcript to your Downloads folder, next to any earlier one; resolves to its path. */

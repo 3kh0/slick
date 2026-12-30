@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles on Linux lets you hold to talk outside Slack on X11 and Wayland desktops with global shortcut support.
 - BetterHuddles on Windows lets you draw directly over a shared window or display from picture in picture.
 - BetterHuddles on Linux lets you share desktop audio or a single app and switch sources without interrupting your screen share.
 - BetterHuddles adds a screen picker on Windows and X11, isolated app audio on Windows 11 and quality settings up to 30 fps.

@@ -201,9 +201,9 @@ function General({ report }: { report: (message: string, error: unknown) => void
 }
 
 function Shortcuts() {
-  const { useSettings, setSetting, useShortcutConflict, desktop } = useHuddleUi();
+  const { useSettings, setSetting, useShortcutStatus, desktop } = useHuddleUi();
   const cfg = useSettings();
-  const conflict = useShortcutConflict();
+  const { error, label: desktopKey } = useShortcutStatus();
   return (
     <>
       <label className="sbh-settings-field">
@@ -226,11 +226,26 @@ function Shortcuts() {
           hint={
             navigator.platform.startsWith('Mac')
               ? 'Hold to talk in the background requires macOS 15.2 or later.'
-              : 'In the background, the shortcut only toggles your mic.'
+              : navigator.platform.startsWith('Linux')
+                ? 'On Wayland, your desktop may ask you to approve a shortcut when you join a huddle.'
+                : 'In the background, the shortcut only toggles your mic.'
           }
         />
       )}
-      {conflict && <p role="alert">This shortcut is unavailable outside Slack. Pick another combination.</p>}
+      {desktopKey && (
+        <p>
+          Desktop shortcut <kbd>{desktopKey}</kbd>
+        </p>
+      )}
+      {error === 'wayland' && (
+        <p role="alert">
+          Hold to talk only works while Slack is focused. Check that your desktop supports global shortcuts and allows
+          Slick to use them.
+        </p>
+      )}
+      {error === 'conflict' && (
+        <p role="alert">This shortcut is unavailable outside Slack. Pick another combination.</p>
+      )}
     </>
   );
 }

@@ -41,10 +41,11 @@ let
     '';
   };
 in
-stdenvNoCC.mkDerivation {
+pkgs.stdenv.mkDerivation {
   pname = "slick";
   inherit version src;
-  nativeBuildInputs = [ nodejs_24 makeWrapper ];
+  nativeBuildInputs = [ nodejs_24 makeWrapper pkgs.pkg-config ];
+  buildInputs = [ pkgs.glib pkgs.libx11 ];
   dontConfigure = true;
 
   SLICK_BUILD = build;

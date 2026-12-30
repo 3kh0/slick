@@ -437,11 +437,18 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         call.releaseMuteKey('cancel');
         if (this.config.autoLeave && isActiveCall(call.state.get().status)) void call.leave();
       });
+      let releaseGlobal: ReturnType<HuddleCall['pressMuteKey']>;
       this.api.main.on('muteShortcut', (event) => {
-        const { key, phase, time } = event as { key: string; phase: string; time: number };
+        const { key, phase, time, label } = event as { key: string; phase: string; time: number; label?: string };
         if (!this.shortcutKey || key !== this.shortcutKey) return;
-        if (phase === 'down' || phase === 'tap') call.pressMuteKey(time);
-        if (phase === 'up' || phase === 'tap') call.releaseMuteKey(time);
+        if (phase === 'ready') this.shortcutStatus.set({ label });
+        if (phase === 'unavailable') this.shortcutStatus.set({ error: label === 'wayland' ? 'wayland' : 'conflict' });
+        // Native and DOM timestamps use different clocks. Only pair events from the same source.
+        if (phase === 'down' || phase === 'tap') releaseGlobal = call.pressMuteKey(time);
+        if (phase === 'up' || phase === 'tap' || phase === 'cancel') {
+          releaseGlobal?.(phase === 'cancel' ? 'cancel' : time);
+          releaseGlobal = undefined;
+        }
       });
     }
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
@@ -534,27 +541,29 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private shortcutKey = '';
   private focusedWindow: Window | null = null;
-  private shortcutConflict = createValueStore(false);
+  private shortcutStatus = createValueStore<{ label?: string; error?: 'wayland' | 'conflict' }>({});
   private playMuteSound = (muted: boolean) => {
     if (muted ? this.config.muteSound : this.config.unmuteSound)
       void this.api.redux.dispatchThunk(muted ? 'playSoundOnMicMute' : 'playSoundOnMicUnmute', {}).catch(() => {});
   };
   private syncShortcut(connected: boolean) {
     if (this.api.loader !== 'electron') return;
-    if (!connected) this.shortcutConflict.set(false);
-    // Let the focused window receive real key-up events, even with the global shortcut enabled.
-    const key = connected && this.config.globalMute && !this.focusedWindow ? this.config.muteShortcut : '';
+    // Keep one portal session across focus changes so Linux doesn't prompt on every blur.
+    const register = navigator.platform.startsWith('Linux') || !this.focusedWindow;
+    const key = connected && this.config.globalMute && register ? this.config.muteShortcut : '';
     if (this.shortcutKey === key) return;
     this.shortcutKey = key;
+    if (!connected || key) this.shortcutStatus.set({});
     void this.api.main
       .call<boolean>('muteShortcut', key)
       .catch(() => false)
       .then((ok) => {
-        if (key && key === this.shortcutKey) this.shortcutConflict.set(!ok);
+        if (!ok && key && key === this.shortcutKey) this.shortcutStatus.set({ error: 'conflict' });
       });
   }
   private watchMuteKeys(target: Window) {
     const mac = navigator.platform.startsWith('Mac');
+    let releaseLocal: ReturnType<HuddleCall['pressMuteKey']>;
     const down = (event: KeyboardEvent) => {
       if (!event.shiftKey || this.call?.state.get().status !== 'connected') return;
       if (!isMuteShortcut(event, this.config.muteShortcut, mac)) return;
@@ -563,6 +572,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       if (event.repeat) return;
       if (this.focusedWindow !== target) focus();
       const release = this.call.pressMuteKey(event.timeStamp);
+      if (release) releaseLocal = release;
       // macOS can omit Space/M keyup while Command remains down.
       if (release && mac && event.metaKey && this.api.loader === 'electron') {
         void this.api.main
@@ -575,16 +585,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     };
     const up = (event: KeyboardEvent) => {
       if (this.focusedWindow === target && releasesMuteShortcut(event, this.config.muteShortcut, mac))
-        this.call?.releaseMuteKey(event.timeStamp);
+        releaseLocal?.(event.timeStamp);
     };
     const focus = () => {
-      if (this.focusedWindow !== target) this.call?.releaseMuteKey('cancel');
+      if (this.focusedWindow !== target && !navigator.platform.startsWith('Linux')) this.call?.releaseMuteKey('cancel');
       this.focusedWindow = target;
       this.syncShortcut(this.call?.state.get().status === 'connected');
     };
     const blur = () => {
+      releaseLocal?.('cancel');
+      releaseLocal = undefined;
       if (this.focusedWindow !== target) return;
-      this.call?.releaseMuteKey('cancel');
       this.focusedWindow = null;
       this.syncShortcut(this.call?.state.get().status === 'connected');
     };
@@ -609,7 +620,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     }
     if (changed.includes('muteShortcut') || changed.includes('globalMute')) {
       this.call?.releaseMuteKey('cancel');
-      this.shortcutConflict.set(false);
+      this.shortcutStatus.set({});
     }
     if (changed.includes('pipLayout') || (changed.includes('pipHoverControls') && this.config.pipLayout === 'card'))
       this.pipWindow.resetSize();
@@ -1367,7 +1378,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         }
         await this.api.settings.set(key, value);
       },
-      useShortcutConflict: () => React.useSyncExternalStore(this.shortcutConflict.subscribe, this.shortcutConflict.get),
+      useShortcutStatus: () => React.useSyncExternalStore(this.shortcutStatus.subscribe, this.shortcutStatus.get),
       useSlackPref: (key) => this.api.redux.useReduxState((state) => state.userPrefs?.[key] === true) ?? false,
       setSlackPref: async (pref, value) => {
         await this.api.redux.dispatchThunk('setUserPrefByApi', { pref, value });
