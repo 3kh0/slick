@@ -5,7 +5,7 @@ const POP = 'data-fence-popup';
 // Built from Slack's own composer autocomplete classes, so themes and highlights apply.
 // This only places it, adds an inset around rows and lines the descriptions up in a column.
 export const POPUP_CSS = `
-[${POP}].c-texty_autocomplete { position: fixed; z-index: 2147483000; width: 500px; max-width: calc(100vw - 16px);
+[${POP}].c-texty_autocomplete { position: fixed; z-index: 2147483000; width: 500px; min-width: 0; max-width: calc(100vw - 16px);
   max-height: none; font-size: 15px; }
 [${POP}] .c-texty_autocomplete__body { padding: 6px; }
 [${POP}] .c-texty_autocomplete__result,
@@ -17,7 +17,7 @@ export const POPUP_CSS = `
 [${POP}] .c-base_list_entity--highlight-dark span { color: inherit; }
 :where(.use-slack6-visual-refresh) [${POP}] .c-base_list_entity--highlight-dark span { color: var(--dt_color-content-sec); }
 [${POP}] .c-texty_autocomplete__help { display: flex; padding: 0 16px; border-top: 1px solid var(--dt_color-otl-ter);
-  border-bottom: 0; white-space: nowrap; }
+  border-bottom: 0; flex-wrap: wrap; height: auto; white-space: nowrap; }
 [${POP}-count] { margin-left: auto; }
 `;
 export const POPUP_MATCH = `[${POP}]`;
