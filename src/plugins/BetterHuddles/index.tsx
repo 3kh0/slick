@@ -562,7 +562,16 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       event.stopImmediatePropagation();
       if (event.repeat) return;
       if (this.focusedWindow !== target) focus();
-      this.call.pressMuteKey(event.timeStamp);
+      const release = this.call.pressMuteKey(event.timeStamp);
+      // macOS can omit Space/M keyup while Command remains down.
+      if (release && mac && event.metaKey && this.api.loader === 'electron') {
+        void this.api.main
+          .call<boolean>('waitForMuteKeyRelease', this.config.muteShortcut)
+          .then((released) => {
+            if (released && !target.closed) release(target.performance.now());
+          })
+          .catch(() => {});
+      }
     };
     const up = (event: KeyboardEvent) => {
       if (this.focusedWindow === target && releasesMuteShortcut(event, this.config.muteShortcut, mac))

@@ -54,6 +54,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- BetterHuddles on macOS keeps Slack in the background when you drag picture in picture and accepts the first click back in the huddle window.
+- BetterHuddles on macOS mutes you again when you release Space or M after holding to talk, even if you keep holding Command.
 - BetterHuddles keeps picture in picture the same size when you reopen it on Linux.
 - BetterHuddles centers incomplete rows of profile photos and groups invitees with people whose cameras are off.
 - BetterHuddles lets you leave or stop sharing from picture in picture without bringing Slack forward.

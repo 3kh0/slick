@@ -5,6 +5,7 @@ import { app } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 
 interface HuddleNative {
+  preventPipActivation?(handle: Buffer): void;
   muteShortcutHeld(space: boolean, option: boolean): boolean;
   watch(): void;
   source(): ['window' | 'screen', number, number, number, number] | undefined;

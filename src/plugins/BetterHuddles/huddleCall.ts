@@ -666,8 +666,12 @@ export function createHuddleCall({
     const { muted } = state.get();
     toggleMute();
     if (state.get().muted === muted) return;
-    mutePress = { started, unmuted: muted };
+    const press = { started, unmuted: muted };
+    mutePress = press;
     onKeyboardMute?.(!muted);
+    return (ended: number) => {
+      if (mutePress === press) releaseMuteKey(ended);
+    };
   }
 
   function releaseMuteKey(ended: number | 'cancel') {

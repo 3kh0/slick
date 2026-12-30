@@ -507,6 +507,23 @@ describe('keyboard mute', () => {
     assert.deepEqual(medias[0].muted, [true, false, true]);
   });
 
+  it('handles a native release when Command swallows keyup and ignores late releases', async () => {
+    const cues: boolean[] = [];
+    const { call } = setup({ onKeyboardMute: (muted) => cues.push(muted) });
+    await call.join('C1', { muted: true });
+    const first = call.pressMuteKey(100)!;
+    first(450);
+    assert.equal(call.state.get().muted, true);
+    call.releaseMuteKey(600);
+    const second = call.pressMuteKey(700)!;
+    first(800);
+    assert.equal(call.state.get().muted, false);
+    second(780);
+    call.releaseMuteKey(1300);
+    assert.equal(call.state.get().muted, false);
+    assert.deepEqual(cues, [false, true, false]);
+  });
+
   it('keeps a tap toggled and never unmutes on release when the mic started live', async () => {
     const { call } = setup();
     await call.join('C1', { muted: true });

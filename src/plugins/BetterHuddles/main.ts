@@ -5,6 +5,7 @@ import { preparePicker, finishPicker, stopPicker } from './sharePicker.ts';
 import { captureRpc, loadHuddleNative, stopCapture, sharingBounds } from './macCapture.ts';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
 import type { SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
@@ -65,6 +66,15 @@ async function saveNewFile(folder: string, name: string, text: string): Promise<
 }
 
 let shortcut: { owner: Electron.WebContents; key: string; releaseTimer?: ReturnType<typeof setInterval> } | undefined;
+function muteKeyReader(key: string) {
+  try {
+    const native = loadHuddleNative();
+    if (native?.muteShortcutHeld) return () => native.muteShortcutHeld(key.endsWith('Space'), key.startsWith('Alt'));
+  } catch {
+    // Older desktop builds only support a global toggle.
+  }
+}
+
 function releaseShortcut() {
   if (!shortcut) return;
   clearInterval(shortcut.releaseTimer);
@@ -119,6 +129,7 @@ export default {
         fullscreenable: false,
         resizable: false,
       };
+    if (mac && isPopoutFrameName(frameName)) return { acceptFirstMouse: true };
     if (!isPipFrameName(frameName)) return;
     return {
       frame: false,
@@ -201,20 +212,22 @@ export default {
       }
       return true;
     },
+    async waitForMuteKeyRelease(_ctx, [key], sender) {
+      if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
+      const held = muteKeyReader(key);
+      if (!held?.()) return false;
+      do {
+        await delay(20);
+      } while (!sender.isDestroyed() && held());
+      return true;
+    },
     muteShortcut(ctx, [key], sender) {
       if (shortcut && shortcut.owner !== sender) return false;
       releaseShortcut();
       if (!key) return true;
       if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
       if (globalShortcut.isRegistered(key)) return false;
-      let held: (() => boolean) | undefined;
-      try {
-        const native = loadHuddleNative();
-        if (native?.muteShortcutHeld)
-          held = () => native.muteShortcutHeld(key.endsWith('Space'), key.startsWith('Alt'));
-      } catch {
-        // Older desktop builds only support a global toggle.
-      }
+      const held = muteKeyReader(key);
       let lastTap = -Infinity;
       const emit = (phase: 'down' | 'up' | 'tap') =>
         ctx.emitTo(sender, 'muteShortcut', { key, phase, time: performance.now() });
@@ -293,7 +306,14 @@ export default {
         window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
         window.setFullScreenable(false);
         window.setSkipTaskbar(true);
-        if (mac) window.setHiddenInMissionControl(true);
+        if (mac) {
+          window.setHiddenInMissionControl(true);
+          try {
+            loadHuddleNative()?.preventPipActivation?.(window.getNativeWindowHandle());
+          } catch (error) {
+            console.warn('[slick] Could not prevent picture in picture from activating Slack:', error);
+          }
+        }
         if (canToggleFocus) {
           window.on('blur', () => {
             if (!window.isDestroyed()) window.setFocusable(false);

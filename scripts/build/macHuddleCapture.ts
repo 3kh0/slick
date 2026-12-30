@@ -36,6 +36,8 @@ export function buildHuddleCapture() {
       'CoreGraphics',
       '-framework',
       'Foundation',
+      '-framework',
+      'AppKit',
       path.join(ROOT, 'packaging/mac/HuddleCapture.m'),
       '-o',
       temp,

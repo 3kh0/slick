@@ -2,6 +2,7 @@
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
 #import <Carbon/Carbon.h>
+#import <AppKit/AppKit.h>
 #include <node_api.h>
 #include <unistd.h>
 
@@ -221,7 +222,29 @@ static napi_value start(napi_env env, napi_callback_info info) {
     }
     return rate;
 }
-// Electron reports a global shortcut press, but never its release.
+
+// Electron #53889: macOS 27 activates the app even for nonactivating panels.
+@interface NSWindow (HuddlePanel)
+- (void)_setPreventsActivation:(BOOL)flag;
+@end
+
+static napi_value preventPipActivation(napi_env env, napi_callback_info info) {
+    napi_value handle;
+    size_t count = 1, length;
+    void *bytes;
+    napi_get_cb_info(env, info, &count, &handle, NULL, NULL);
+    if (count != 1 || napi_get_buffer_info(env, handle, &bytes, &length) != napi_ok ||
+        length != sizeof(void *)) return NULL;
+    if (@available(macOS 27.0, *)) {
+        NSView *view = (__bridge NSView *)*(void **)bytes;
+        NSWindow *window = view.window;
+        if ((window.styleMask & NSWindowStyleMaskNonactivatingPanel) &&
+            [window respondsToSelector:@selector(_setPreventsActivation:)])
+            [window _setPreventsActivation:YES];
+    }
+    return NULL;
+}
+
 static napi_value muteShortcutHeld(napi_env env, napi_callback_info info) {
     napi_value args[2], result;
     size_t count = 2;
@@ -242,6 +265,7 @@ NAPI_MODULE_INIT() {
         {.utf8name="source", .method=source},
         {.utf8name="start", .method=start},
         {.utf8name="end", .method=end},
+        {.utf8name="preventPipActivation", .method=preventPipActivation},
         {.utf8name="muteShortcutHeld", .method=muteShortcutHeld}
     };
     napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
