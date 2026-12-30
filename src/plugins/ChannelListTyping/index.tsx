@@ -1,17 +1,15 @@
 import { SlickPlugin } from '$slick';
-import { showTypingIn, typersIn, typingSentence, type Row, type TypingRecord } from './typers.ts';
+import { typingExports, type NameOf } from '../../shared/typing.ts';
+import { createTypingSelector, showTypingIn, typingSentence, type Row } from './typers.ts';
 import * as meta from './meta.ts';
 
 type ChannelProps = Row & { id?: string };
 type SuffixProps = { channelId?: string };
-type NameOf = (state: unknown, member: unknown) => string;
-type I18nClass = new (namespace: string) => { t: (text: string, values?: Record<string, unknown>) => string };
 type Sentence = (names: string[]) => string;
 
 const AVATAR_SIZE = 16;
 const MAX_AVATARS = 3;
 
-const named = (name: string) => (exp: any) => typeof exp === 'function' && (exp.displayName || exp.name) === name;
 const isSidebarChannel = (component: unknown) =>
   typeof component === 'function' && Function.prototype.toString.call(component).includes('getSidebarChannelUiInfo');
 
@@ -35,8 +33,9 @@ export default class ChannelListTyping extends SlickPlugin<typeof meta.settings>
     const includeMuted = this.config.includeMutedChannels === true;
     const includeThreads = this.config.includeThreads === true;
 
-    void this.api.waitForExport<NameOf>(named('getPrefCompliantMemberName')).then(this.nameOf.set);
-    void this.api.waitForExport<I18nClass>(named('I18n')).then((I18n) => {
+    const exports = typingExports(this.api.waitForExport);
+    void exports.nameOf.then(this.nameOf.set);
+    void exports.i18n.then((I18n) => {
       const typing = new I18n('notification_bar');
       const today = new I18n('today');
       this.sentence.set((names) => typingSentence(names, typing.t.bind(typing), today.t.bind(today)));
@@ -98,18 +97,18 @@ export default class ChannelListTyping extends SlickPlugin<typeof meta.settings>
       },
     );
 
+    const typersIn = createTypingSelector(includeThreads);
     const Typing = ({ channelId }: { channelId: string }) => {
+      const ids = this.api.redux.useReduxState((state) => typersIn(state.typing, channelId));
+      return ids ? <Indicator typers={ids} /> : null;
+    };
+
+    const Indicator = ({ typers }: { typers: readonly string[] }) => {
       const nameOf = this.nameOf.use();
       const sentence = this.sentence.use();
-      // a string, so it's equal when nothing changed
-      const ids = this.api.redux.useReduxState((state) =>
-        typersIn(Object.values<TypingRecord>(state.typing ?? {}), channelId, includeThreads).join(),
-      );
       const names = this.api.redux.useReduxState((state) =>
-        ids && nameOf ? JSON.stringify(ids.split(',').map((id) => nameOf(state, state.members?.[id]))) : '',
+        nameOf ? JSON.stringify(typers.map((id) => nameOf(state, state.members?.[id]))) : '',
       );
-      if (!ids) return null;
-      const typers = ids.split(',');
       const tip = sentence && names ? sentence(JSON.parse(names)) : '';
       const indicator = (
         <span className="slick-channel-typing" aria-label={tip || undefined}>
