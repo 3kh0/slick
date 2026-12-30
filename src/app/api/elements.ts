@@ -259,6 +259,10 @@ export type FormTextInputProps = {
 export const elementsReady = (async () => {
   await reactReady;
 
+  let item: React.ComponentType<MenuItemProps> | undefined;
+  let header: React.ComponentType<MenuItemHeaderProps> | undefined;
+  let separator: React.ComponentType<MenuSeparatorProps> | undefined;
+
   return {
     SvgIcon: lazyComponent<SvgIconProps>('SvgIcon'),
     Avatar: lazyComponent<AvatarProps>('ConnectedBaseAvatar'),
@@ -282,10 +286,18 @@ export const elementsReady = (async () => {
     MenuFromTemplate: lazyComponent<MenuFromTemplateProps>('MenuFromTemplate'),
     Popover: lazyComponent<PopoverProps>('PopoverWithWindow'),
     Menu: lazyComponent<MenuProps>('withLogger(withWindow(Menu))'),
-    // A Menu checks its rows' markers before they render, so these resolve up front.
-    MenuItem: lazyComponent<MenuItemProps>(['wrapMenuItem(MenuItem)', 'MenuItem'], undefined, { eager: true }),
-    MenuItemHeader: lazyComponent<MenuItemHeaderProps>('MenuItemHeaderComponent', undefined, { eager: true }),
-    MenuSeparator: lazyComponent<MenuSeparatorProps>('MenuSeparatorComponent', undefined, { eager: true }),
+    // Slack checks row markers before rendering, so resolve on first access.
+    get MenuItem() {
+      return (item ??= lazyComponent<MenuItemProps>(['wrapMenuItem(MenuItem)', 'MenuItem'], undefined, {
+        eager: true,
+      }));
+    },
+    get MenuItemHeader() {
+      return (header ??= lazyComponent<MenuItemHeaderProps>('MenuItemHeaderComponent', undefined, { eager: true }));
+    },
+    get MenuSeparator() {
+      return (separator ??= lazyComponent<MenuSeparatorProps>('MenuSeparatorComponent', undefined, { eager: true }));
+    },
   };
 })();
 
