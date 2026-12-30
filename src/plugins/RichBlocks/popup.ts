@@ -2,15 +2,23 @@ import type { Quill, getSuggestions } from './parse.ts';
 import { GROUP_DESC, descriptions } from './parse.ts';
 
 const POP = 'data-fence-popup';
+// Built from Slack's own composer autocomplete classes, so themes and highlights apply.
+// This only places it, adds an inset around rows and lines the descriptions up in a column.
 export const POPUP_CSS = `
-[${POP}] { position: fixed; z-index: 2147483000; min-width: 240px; max-width: 380px; padding: 4px;
-  border-radius: 8px; border: 1px solid rgba(128,128,128,.4);
-  background: var(--dt_color-bg-primary, Canvas); color: var(--dt_color-content-hgl-1);
-  box-shadow: 0 4px 16px rgba(0,0,0,.28); font-size: 13px; line-height: 1.3; }
-[${POP}-row] { display: flex; gap: 12px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-[${POP}-row][data-active], [${POP}-row]:hover { background: var(--dt_color-theme-base-hgl-1); color: var(--dt_color-theme-content-hgl-1); }
-[${POP}-row] span { margin-left: auto; opacity: .75; text-align: right; }
-[${POP}-tip] { padding: 4px 8px; font-size: 12px; opacity: .65; }
+[${POP}].c-texty_autocomplete { position: fixed; z-index: 2147483000; width: 500px; min-width: 0; max-width: calc(100vw - 16px);
+  max-height: none; font-size: 15px; }
+[${POP}] .c-texty_autocomplete__body { padding: 6px; }
+[${POP}] .c-texty_autocomplete__result,
+[${POP}] .c-texty_autocomplete__result .c-base_list_entity { border-radius: 6px; }
+[${POP}] .c-texty_autocomplete__result .c-base_list_entity { display: grid; grid-template-columns: 88px 1fr;
+  column-gap: 12px; align-items: center; width: 100%; padding: 0 10px; }
+[${POP}] .c-base_list_entity > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[${POP}] .c-base_list_entity span { font-size: 13px; color: var(--dt_color-content-sec); }
+[${POP}] .c-base_list_entity--highlight-dark span { color: inherit; }
+:where(.use-slack6-visual-refresh) [${POP}] .c-base_list_entity--highlight-dark span { color: var(--dt_color-content-sec); }
+[${POP}] .c-texty_autocomplete__help { display: flex; padding: 0 16px; border-top: 1px solid var(--dt_color-otl-ter);
+  border-bottom: 0; flex-wrap: wrap; height: auto; white-space: nowrap; }
+[${POP}-count] { margin-left: auto; }
 `;
 export const POPUP_MATCH = `[${POP}]`;
 
@@ -20,6 +28,7 @@ let sel = 0;
 let curEditor: Element | null = null;
 let curQuill: Quill | null = null;
 let remove = 0;
+let fence = '';
 let mpl = 7; // Max Popup Lines, set in the settings
 
 export function setMpl(newmpl: number) {
@@ -34,7 +43,7 @@ export function popupHide(editor?: any) {
   sel = 0;
 }
 
-export function popupSync(editor: Element, quill: Quill, s: ReturnType<typeof getSuggestions>) {
+export function popupSync(editor: Element, quill: Quill, s: ReturnType<typeof getSuggestions>, fenceText: string) {
   if (!s || !s.items.length) {
     return popupHide();
   }
@@ -44,7 +53,7 @@ export function popupSync(editor: Element, quill: Quill, s: ReturnType<typeof ge
     popupHide();
     el = doc.createElement('div');
     el.setAttribute(POP, '');
-    el.setAttribute('role', 'listbox');
+    el.className = 'c-texty_autocomplete';
     doc.body.appendChild(el);
   }
   curEditor = editor;
@@ -52,6 +61,7 @@ export function popupSync(editor: Element, quill: Quill, s: ReturnType<typeof ge
   items = s.items;
   sel = Math.min(sel, items.length - 1);
   remove = s.remove;
+  fence = fenceText;
   render();
   place();
 }
@@ -63,31 +73,57 @@ function render() {
   const mx = items.length - mpl - 1;
   const hmpl = Math.floor(mpl / 2);
   const noti = mpl % 2 == 0 ? sel - Math.ceil(mpl / 2) : -1;
+  const make = (parent: Element, tag: string, className = '') => {
+    const node = parent.appendChild(doc.createElement(tag));
+    node.className = className;
+    return node;
+  };
+  const list = make(make(el, 'div', 'c-texty_autocomplete__body'), 'ul', 'c-texty_autocomplete__results');
+  list.setAttribute('role', 'listbox');
   items.forEach((item, i) => {
-    const row = doc.createElement('div');
-    row.setAttribute(POP + '-row', '');
+    const row = make(list, 'li', 'c-texty_autocomplete__result');
     row.setAttribute('role', 'option');
     row.style.display =
       (i < mpl && sel < mpl && sel < i) || (i > mx && sel > mx && sel > i) || (i != noti && Math.abs(i - sel) <= hmpl)
         ? ''
         : 'none';
-    if (i === sel) row.setAttribute('data-active', '');
-    const label = doc.createElement('strong');
-    label.textContent = item.includes('+') ? item.substring(item.indexOf('+')) : item;
-    const desc = doc.createElement('span');
+    const entity = make(row, 'div', 'c-base_list_entity');
+    // The empty item closes the block: what's typed is the fence itself.
+    make(entity, 'strong').textContent = item.includes('+') ? item.substring(item.indexOf('+')) : item || fence;
+    const desc = make(entity, 'span');
     desc.textContent = item.startsWith('&') ? GROUP_DESC : descriptions[item];
-    row.append(label, desc);
+    row.addEventListener('mousemove', () => {
+      if (sel === i) return;
+      sel = i;
+      highlight();
+    });
     row.addEventListener('mousedown', (e) => {
       e.preventDefault();
       accept(item);
     });
-    el!.appendChild(row);
   });
-  const tip = doc.createElement('div');
-  tip.setAttribute(POP + '-tip', '');
-  tip.textContent =
-    '↑↓ choose · Tab to insert · Esc to close' + (items.length <= mpl ? '' : ` · ${items.length} total options`);
-  el.appendChild(tip);
+  highlight();
+  const help = make(el, 'div', 'c-texty_autocomplete__help');
+  for (const [key, action] of [
+    ['↑ ↓', 'to navigate'],
+    ['tab', 'to select'],
+    ['esc', 'to dismiss'],
+  ]) {
+    const hint = make(help, 'span', 'c-texty_autocomplete__help_item');
+    make(hint, 'strong').textContent = key;
+    hint.append(` ${action}`);
+  }
+  if (items.length > mpl) make(help, 'span').setAttribute(POP + '-count', '');
+  const count = help.querySelector(`[${POP}-count]`);
+  if (count) count.textContent = `${items.length} options`;
+}
+
+function highlight() {
+  el?.querySelectorAll('.c-texty_autocomplete__result').forEach((row, i) => {
+    row.classList.toggle('c-texty_autocomplete__result--selected', i === sel);
+    row.setAttribute('aria-selected', String(i === sel));
+    row.firstElementChild!.classList.toggle('c-base_list_entity--highlight-dark', i === sel);
+  });
 }
 function place() {
   if (!el) return;
