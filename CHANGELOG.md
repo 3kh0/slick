@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- AdminBackend, HaikuWarning, HcaStatus and HideResolved now run only in the Hack Club workspace by default.
 - Snappy shows messages sooner when you open Slack on desktop.
 - ChatTabs sizes the tab bar without interrupting the first workspace render.
 - Slick loads plugin menus, dialogs and message formatting tools on demand.
