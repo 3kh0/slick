@@ -72,7 +72,7 @@ export function messageText(message: SlackMessage | undefined): string {
 
 // The bare forms are how older archives stored mentions.
 const TOKEN =
-  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:(?:[+-]1|100|1234|[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*):(?::skin-tone-\d:)?/g;
+  /<(?:[@#][A-Z0-9]+|!(?:subteam\^[A-Z0-9]+|here|channel|everyone))>|!subteam\^[A-Z0-9]+|(?<![\w.])@[UW](?=[A-Z]*\d)[A-Z0-9]{8,}|(?<!\w)#[CG](?=[A-Z]*\d)[A-Z0-9]{8,}|:(?:[+-]1|[a-z0-9_+'-]*[a-z][a-z0-9_+'-]*):(?::skin-tone-\d:)?|(?<!\d):\d+:(?!\d)/g;
 
 /** Truncates without leaving half a mention behind. */
 export function clip(text: string, max: number): string {

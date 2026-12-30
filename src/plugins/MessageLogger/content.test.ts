@@ -51,8 +51,8 @@ test('mentions and emoji stay whole, including ones older archives stored bare',
 test('numeric emoji names are emoji but times are not', () => {
   const codec = tokenCodec();
   assert.deepEqual(
-    codec.decode(codec.encode(':+1: :100: at 10:30:00')).filter((part) => typeof part !== 'string'),
-    [{ token: ':+1:' }, { token: ':100:' }],
+    codec.decode(codec.encode(':+1: :100: :333: at 10:30:00')).filter((part) => typeof part !== 'string'),
+    [{ token: ':+1:' }, { token: ':100:' }, { token: ':333:' }],
   );
 });
 
