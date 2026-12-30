@@ -155,8 +155,7 @@ export function lazyComponent<P extends {}>(
 const renderedComponents = new Map<string, ComponentType>();
 const renderedWaiters = new Map<string, Set<(component: ComponentType) => void>>();
 
-function rememberRendered(type: any) {
-  const name = getComponentName(type);
+function rememberRendered(type: any, name: string | null) {
   if (!name || renderedComponents.has(name)) return;
   renderedComponents.set(name, type);
 
@@ -334,8 +333,25 @@ function rerenderParents(stale: any[]): void {
   }
 }
 
-type ComponentMatcher = (component: ComponentType) => boolean;
-const replacements = new Map<ComponentMatcher, ComponentReplacer>();
+type ComponentMatcher = (component: ComponentType, name?: string | null) => boolean;
+type Patch = { matches: ComponentMatcher; replacer: ComponentReplacer; name?: string };
+const replacements = new Set<Patch>();
+let patchIndex: { names: Set<string>; general: Patch[] } | undefined;
+
+function candidates(name: string | null) {
+  if (!patchIndex) {
+    const names = new Set<string>();
+    const general: Patch[] = [];
+    for (const patch of replacements) {
+      if (patch.name === undefined) general.push(patch);
+      else names.add(patch.name);
+    }
+    patchIndex = { names, general };
+  }
+  // A named hit still needs all matching patches in registration order.
+  return name !== null && patchIndex.names.has(name) ? replacements : patchIndex.general;
+}
+
 // Each replacement Slick rendered, mapped back to the component it stands in for.
 const replacementSources = new WeakMap<object, ComponentType>();
 
@@ -347,6 +363,7 @@ let resolved = new WeakMap<object, ComponentType>();
 let resolvedPrimitives = new Map<string | symbol, any>();
 
 function invalidateCaches() {
+  patchIndex = undefined;
   resolved = new WeakMap<object, ComponentType>();
   resolvedPrimitives = new Map<string | symbol, any>();
 }
@@ -461,32 +478,33 @@ function resolveType(type: any, props: any): any {
     const cached = resolved.get(type);
     if (cached !== undefined) return cached;
     if (isOriginalComponentObject(type)) return type.originalComponent;
-    rememberRendered(type);
-    const result = resolveUncached(type);
+    const name = getComponentName(type);
+    rememberRendered(type, name);
+    const result = resolveUncached(type, name);
     resolved.set(type, result);
     return result;
   }
   return resolveUncached(type);
 }
 
-function resolveUncached(type: any): any {
-  const matched: [ComponentMatcher, ComponentReplacer][] = [];
-  for (const [matches, replacer] of replacements) {
+function resolveUncached(type: any, name: string | null = null): any {
+  let matched: Patch[] | undefined;
+  for (const patch of candidates(name)) {
     try {
-      if (matches(type)) matched.push([matches, replacer]);
+      if (patch.matches(type, name)) (matched ??= []).push(patch);
     } catch {}
   }
-
-  if (!matched.length) return type;
+  if (!matched) return type;
 
   // Start from the marker object so several plugins can stack on one component.
   const original = getOriginalComponentObject(type) as unknown as ComponentType;
   let replaced = original;
-  for (const [matches, replacer] of matched) {
+  for (const patch of matched) {
+    const { replacer } = patch;
     try {
       replaced = applyReplacer(replacer, replaced);
     } catch (error) {
-      replacements.delete(matches);
+      replacements.delete(patch);
       invalidateCaches();
       console.error(`[slick] component patch for "${getDisplayName(type)}" threw and was disabled:`, replacer, error);
     }
@@ -506,21 +524,23 @@ export function patchComponent<P = object>(matcher: PatchMatcher<P>, replacement
   const filter = typeof matcher === 'string' ? undefined : matcher.filter;
   const component = typeof matcher === 'string' ? undefined : matcher.component;
 
-  const matches: ComponentMatcher = (candidate: any) => {
+  const matches: ComponentMatcher = (candidate, name) => {
     if (component && candidate === component) return true;
     if (displayName === undefined && !filter) return false;
-    if (displayName !== undefined && getComponentName(candidate) !== displayName) return false;
+    if (displayName !== undefined && (name === undefined ? getComponentName(candidate) : name) !== displayName)
+      return false;
     if (filter && !filter(candidate)) return false;
     return true;
   };
 
-  replacements.set(matches, replacement as ComponentReplacer);
+  const patch = { matches, replacer: replacement as ComponentReplacer, name: component ? undefined : displayName };
+  replacements.add(patch);
   changedMatchers.add(matches);
   invalidateCaches();
   dirtyMemoizationCache();
 
   return () => {
-    replacements.delete(matches);
+    replacements.delete(patch);
     changedMatchers.add(matches);
     invalidateCaches();
     dirtyMemoizationCache();
