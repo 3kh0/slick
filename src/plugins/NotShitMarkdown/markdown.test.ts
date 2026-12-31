@@ -77,3 +77,63 @@ test('leaves code block lines alone, which Quill marks on their newline', () => 
     input[1],
   ]);
 });
+
+test('leaves markers inside URLs alone', () => {
+  for (const text of [
+    'https://github.com/pallets/flask/blob/main/src/flask/__init__.py',
+    'https://example.test/_next_/static',
+    'https://example.test/?q=*foo*&r=~~bar~~',
+    'www.example.test/__tests__/a',
+    'example.test/_drafts_/a',
+  ])
+    assert.deepEqual(parse(text), [{ insert: text }]);
+});
+
+test('still formats around a URL', () => {
+  for (const [marker, attribute] of [
+    ['**', 'bold'],
+    ['__', 'bold'],
+    ['_', 'italic'],
+    ['~~', 'strike'],
+  ])
+    assert.deepEqual(parse(`${marker}see https://example.test/a_b${marker}`), [
+      { insert: 'see https://example.test/a_b', attributes: { [attribute]: true } },
+    ]);
+});
+
+test('double underscores inside a word are literal', () => {
+  assert.deepEqual(parse('my__init__file'), [{ insert: 'my__init__file' }]);
+});
+
+test('distinguishes surrounding parentheses from parentheses in a URL', () => {
+  for (const url of ['https://example.test/a', 'example.test/wiki/Foo_(bar)', 'https://example.test/(a**b**)/c']) {
+    assert.deepEqual(parse(`(**see ${url}**).`), [
+      { insert: '(' },
+      { insert: `see ${url}`, attributes: { bold: true } },
+      { insert: ').' },
+    ]);
+  }
+  assert.deepEqual(parse('**see https://example.test/a**—ok'), [
+    { insert: 'see https://example.test/a', attributes: { bold: true } },
+    { insert: '—ok' },
+  ]);
+});
+
+test('trailing URL markers cannot open emphasis in the following prose', () => {
+  for (const marker of ['*', '**', '_', '__', '~~']) {
+    const prefix = `https://example.test/?q=${marker}, then `;
+    assert.deepEqual(parse(`${prefix}${marker}next${marker}`), [
+      { insert: prefix },
+      { insert: 'next', attributes: { [marker === '~~' ? 'strike' : marker.length === 2 ? 'bold' : 'italic']: true } },
+    ]);
+  }
+});
+
+test('protects markers after ports and dashes', () => {
+  for (const text of [
+    'example.test:8080/__init__.py',
+    'https://example.test/a—__init__.py',
+    'https://example.test/a–*b*/c',
+  ])
+    assert.deepEqual(parse(text), [{ insert: text }]);
+});
