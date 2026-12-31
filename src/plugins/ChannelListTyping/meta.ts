@@ -4,7 +4,7 @@ export const id = 'ChannelListTyping';
 export const pluginName = 'Channel List Typing';
 export const description = 'Show who’s typing next to each channel and DM in the sidebar';
 export const category: PluginCategory = 'channels';
-export const authors = '@3kh0, @jeremy46231';
+export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {

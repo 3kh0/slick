@@ -31,7 +31,6 @@ export default class QuickJoin extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['channels', 'elements', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
-  static readonly authors = meta.authors;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;

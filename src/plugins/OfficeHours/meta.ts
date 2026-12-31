@@ -4,7 +4,6 @@ export const id = 'OfficeHours';
 export const pluginName = 'Office Hours';
 export const description = 'Set schedules for out-of-office and invisible status';
 export const category: PluginCategory = 'app';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

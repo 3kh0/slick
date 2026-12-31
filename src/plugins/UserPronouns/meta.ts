@@ -4,7 +4,6 @@ export const id = 'UserPronouns';
 export const pluginName = 'User Pronouns';
 export const description = "Display users' pronouns next to their messages";
 export const category: PluginCategory = 'people';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

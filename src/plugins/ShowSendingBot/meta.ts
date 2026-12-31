@@ -4,7 +4,7 @@ export const id = 'ShowSendingBot';
 export const pluginName = 'Show Sending Bot';
 export const description = 'Show which bot or app sent a message';
 export const category: PluginCategory = 'messages';
-export const authors = '@3kh0, @jeremy46231';
+export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {

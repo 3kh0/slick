@@ -4,7 +4,7 @@ export const id = 'RestrictedChannelWarning';
 export const pluginName = 'Restricted Channel Warning';
 export const description = 'Warn admins before posting or sending a thread reply to an admins-only channel';
 export const category: PluginCategory = 'composer';
-export const authors = '@3kh0, @jeremy46231, @IzieStratt';
+export const authors = '@jeremy46231, @IzieStratt';
 export const defaultEnabled = false;
 export const settings = {
   rememberPostAnyway: {

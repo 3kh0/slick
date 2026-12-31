@@ -4,7 +4,7 @@ export const id = 'LocalTime';
 export const pluginName = 'Local Time';
 export const description =
   "Show each person's local time beside their messages and in their profile, even while they're away.";
-export const authors = '@IzieStratt, @3kh0';
+export const authors = '@IzieStratt';
 export const defaultEnabled = false;
 export const category: PluginCategory = 'people';
 

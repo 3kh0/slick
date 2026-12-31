@@ -4,7 +4,6 @@ export const id = 'CallTimer';
 export const pluginName = 'Call Timer';
 export const description = 'Show how long you’ve been in a huddle';
 export const category: PluginCategory = 'sounds';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

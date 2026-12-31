@@ -4,7 +4,6 @@ export const id = 'AdminBackend';
 export const pluginName = 'Admin Backend';
 export const description = 'Open profiles in Hack Club admin tools';
 export const category: PluginCategory = 'hackclub';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

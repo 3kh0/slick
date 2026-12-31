@@ -5,7 +5,7 @@ export const pluginName = 'Better Typing Indicator';
 export const description =
   'Show as many of the people typing as fit, with their profile pictures, and open their profiles from the indicator';
 export const category: PluginCategory = 'people';
-export const authors = '@3kh0, @jeremy46231, @CyrilSLi, @IzieStratt';
+export const authors = '@jeremy46231, @CyrilSLi, @IzieStratt';
 export const defaultEnabled = false;
 
 export const settings = {

@@ -5,7 +5,7 @@ export const pluginName = 'Chat Tabs';
 export const description =
   'Browser-like tabs for the real power users of Slack. Open channels, DMs, and threads in new tabs to keep organized.';
 export const category: PluginCategory = 'app';
-export const authors = '@3kh0, @IzieStratt, @scooterthedev';
+export const authors = '@IzieStratt, @scooterthedev';
 export const defaultEnabled = false;
 export const settings = {
   compactMode: {

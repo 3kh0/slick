@@ -4,7 +4,6 @@ export const id = 'CustomFonts';
 export const pluginName = 'Custom Fonts';
 export const description = 'Use any installed system font or upload your own font file.';
 export const category: PluginCategory = 'appearance';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

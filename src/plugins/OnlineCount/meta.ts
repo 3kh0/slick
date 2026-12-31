@@ -4,7 +4,6 @@ export const id = 'OnlineCount';
 export const pluginName = 'Online Count';
 export const description = "Show how many of a channel's members are online, next to its member count";
 export const category: PluginCategory = 'channels';
-export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

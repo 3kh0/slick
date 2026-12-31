@@ -4,7 +4,7 @@ export const id = 'HideResolved';
 export const pluginName = 'Hide Resolved Tickets';
 export const description = 'Hide resolved questions in help channels so only the open ones are left';
 export const category: PluginCategory = 'hackclub';
-export const authors = '@3kh0, @IzieStratt';
+export const authors = '@IzieStratt';
 export const defaultEnabled = false;
 
 export const settings = {

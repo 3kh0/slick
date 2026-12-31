@@ -4,7 +4,7 @@ export const id = 'SlimMessageBox';
 export const pluginName = 'Slim Message Box';
 export const description = 'ozempic for your message box!';
 export const category: PluginCategory = 'appearance';
-export const authors = '@3kh0, @jeremy46231';
+export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {

@@ -5,7 +5,7 @@ export const pluginName = 'Focus Profiles';
 export const description =
   'Switch between profiles that limit Slack to the channels and people you choose, and quiet the rest.';
 export const category: PluginCategory = 'app';
-export const authors = '@ingoau, @3kh0';
+export const authors = '@ingoau';
 export const defaultEnabled = false;
 
 export const settings = {
