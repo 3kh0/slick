@@ -1,6 +1,5 @@
 // Plugin base class. Import as `$slick` (see tsconfig paths).
 
-import type { PluginAuthors } from './authors.ts';
 import type { SlickAPI } from '../app/pluginManager.ts';
 import type { PluginCategory, PluginSettings, SettingsSchema } from './settings.ts';
 
@@ -46,8 +45,8 @@ export abstract class SlickPlugin<Schema extends SettingsSchema = SettingsSchema
   static readonly description: string;
   /** Groups the plugin in Preferences; user plugins without one are listed on their own. */
   static readonly category?: PluginCategory;
-  /** Keys from `shared/authors.ts`, or a plain string. */
-  static readonly authors: PluginAuthors = '';
+  /** Slack user IDs, `<@U…>` style. */
+  static readonly authors: string = '';
   static readonly defaultEnabled: boolean = false;
   /** Typed schema; drives Preferences and the extension options page. */
   static readonly settings: SettingsSchema = {};
@@ -92,7 +91,7 @@ export interface SlickPluginConstructor {
   readonly pluginName: string;
   readonly description: string;
   readonly category?: PluginCategory;
-  readonly authors: PluginAuthors;
+  readonly authors: string;
   readonly defaultEnabled: boolean;
   readonly settings: SettingsSchema;
   readonly liveSettings: readonly string[];

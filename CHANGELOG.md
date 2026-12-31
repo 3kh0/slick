@@ -9,7 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - QuoteMessage also has a button that adds a link to a message to your reply.
-- Plugin pages now say who made each plugin, with links to their sites.
+- SlackFixes collects fixes for small Slack bugs, starting with quotes showing as plain text in message link previews.
 
 ### Fixed
 
