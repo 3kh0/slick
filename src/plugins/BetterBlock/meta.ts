@@ -5,7 +5,6 @@ export const pluginName = 'Better Blocking';
 export const description =
   'Make people disappear locally: messages, reactions, typing, and more. Huddles are untouched.';
 export const category: PluginCategory = 'people';
-export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {

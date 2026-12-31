@@ -4,7 +4,6 @@ export const id = 'BetterGifs';
 export const pluginName = 'Better GIFs';
 export const description = 'Enhances Slack’s GIF picker with a better search experience, favorites, and more.';
 export const category: PluginCategory = 'composer';
-export const authors = '@IzieStratt';
 export const defaultEnabled = false;
 
 export const settings = {

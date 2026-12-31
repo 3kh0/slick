@@ -4,7 +4,6 @@ export const id = 'ClearURLs';
 export const pluginName = 'Clear URLs';
 export const description = 'Automatically removes tracking elements from URLs you send';
 export const category: PluginCategory = 'privacy';
-export const authors = '@jeremy46231, @IzieStratt';
 export const defaultEnabled = false;
 
 export const settings = {

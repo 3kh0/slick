@@ -4,7 +4,6 @@ export const id = 'Censorship';
 export const pluginName = 'Censorship';
 export const description = 'There is no war in Ba Sing Se.';
 export const category: PluginCategory = 'messages';
-export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {

@@ -5,7 +5,7 @@ export const id = 'CustomAppIcon';
 export const pluginName = 'Custom App Icon';
 export const description = 'Swap the Slick dock, taskbar or browser tab icon for a built-in design or your own image.';
 export const category: PluginCategory = 'appearance';
-export const authors = '@JosTheDude, @SSoggyTacoMan, @hippogriff101';
+export const authors = '@JosTheDude';
 export const defaultEnabled = false;
 
 export const settings = {
