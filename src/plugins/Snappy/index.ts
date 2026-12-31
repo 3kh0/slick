@@ -111,8 +111,9 @@ export default class Snappy extends SlickPlugin<typeof meta.settings> {
   private sampleLeftBasis() {
     const container = document.querySelector<HTMLElement>(LEFT_CONTAINER);
     const basis = Number.parseFloat(container?.style.flexBasis ?? '');
+    if (!Number.isFinite(basis)) return;
     const width = window.innerWidth;
-    if (!Number.isFinite(basis) || !width) return;
+    if (!width) return;
 
     const previous = this.samples.at(-1);
     if (previous && Math.abs(previous[0] - width) < 1) return;

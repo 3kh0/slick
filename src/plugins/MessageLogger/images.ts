@@ -237,6 +237,14 @@ export class ImageArchive {
     this.changed();
   }
 
+  discardRecent(channels: Set<string>) {
+    for (const cache of [this.pending, this.recent, this.attempted]) {
+      for (const key of cache.keys()) {
+        if (!this.retained.has(key) && channels.has(key.split(':', 1)[0])) cache.delete(key);
+      }
+    }
+  }
+
   forget(key: string) {
     this.retained.delete(key);
     this.pending.delete(key);

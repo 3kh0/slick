@@ -13,6 +13,11 @@ declare module '*.woff2' {
   export default url;
 }
 
+declare module '*.ico' {
+  const bytes: Uint8Array;
+  export default bytes;
+}
+
 declare module '*.png' {
   const url: string;
   export default url;

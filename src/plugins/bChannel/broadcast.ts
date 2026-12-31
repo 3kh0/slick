@@ -146,6 +146,7 @@ export function notificationTextFromBlocks(blocks: unknown[], fallback: string):
     if (node.type === 'user' && typeof node.user_id === 'string') return `<@${node.user_id}>`;
     if (node.type === 'channel' && typeof node.channel_id === 'string') return `<#${node.channel_id}>`;
     if (node.type === 'emoji' && typeof node.name === 'string') return `:${node.name}:`;
+    if (node.type === 'color' && typeof node.value === 'string') return node.value;
     if (node.type === 'link' && typeof node.url === 'string') {
       return typeof node.text === 'string' && node.text !== node.url ? `<${node.url}|${node.text}>` : `<${node.url}>`;
     }

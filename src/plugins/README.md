@@ -91,7 +91,7 @@ The class fields in the example cover the basics. Optional fields:
 
 `defaultEnabled` defaults to `false`. Leave new experiments opt-in. The full class contract lives in [`src/shared/Plugin.ts`](../shared/Plugin.ts).
 
-Users can restrict plugins to selected workspaces from each plugin's gear menu. The host stores these choices in `pluginWorkspaces`, separately from plugin settings, and starts/stops renderer instances as their window's workspace changes. An absent or `null` selection means all workspaces; `[]` means none. Workspace IDs come from the window's `/client/T…` or `/client/E…` route, never shared `lastActiveTeamId` storage. Settings and plugin storage remain shared across the selected workspaces.
+Users can restrict plugins to selected workspaces from each plugin's gear menu. The host stores these choices in `pluginWorkspaces`, separately from plugin settings, and starts/stops renderer instances as their window's workspace changes. An absent selection uses the plugin's default from `src/shared/pluginWorkspaces.ts` (all workspaces unless listed there); `null` means all workspaces and `[]` means none. Workspace IDs come from the window's `/client/T…` or `/client/E…` route, never shared `lastActiveTeamId` storage. Settings and plugin storage remain shared across the selected workspaces.
 
 After asynchronous work, check `api.isActive()` before opening UI or acting on a retained event. The host aborts `api.signal` and disposes registrations before awaiting `stop()`, including when a workspace restriction changes during startup. Cancel pending work and close dialogs on abort. Process/session-wide plugins are listed with explanations in `src/shared/pluginWorkspaces.ts`; add an entry there if a new plugin owns global effects that cannot be restricted safely.
 
@@ -165,16 +165,16 @@ Read values from `this.config`. The schema builds the settings UI and normalizes
 
 Supported types, defined in [`shared/settings.ts`](../shared/settings.ts):
 
-| Type       | Value / extra fields                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| `boolean`  | Boolean `default`.                                                                                                |
-| `number`   | Numeric `default`, optional `min` / `max`.                                                                        |
-| `text`     | String `default`, optional `maxLength`.                                                                           |
-| `color`    | Hex color string `default`.                                                                                       |
-| `select`   | String `default`, `options: [{ value, label }]`.                                                                  |
-| `file`     | String `default`, optional `accept` extension list.                                                               |
-| `names`    | Map of Slack user IDs to names. See [Nicknames](Nicknames/meta.ts).                                               |
-| `schedule` | Rules with `days`, `start`, `end`, and `status`, plus `statuses` choices. See [OfficeHours](OfficeHours/meta.ts). |
+| Type       | Value / extra fields                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `boolean`  | Boolean `default`.                                                                                                           |
+| `number`   | Numeric `default`, optional `min` / `max`.                                                                                   |
+| `text`     | String `default`, optional `maxLength`. `pick: 'senders'` or `'channels'` edits a comma-separated ID list with a search box. |
+| `color`    | Hex color string `default`.                                                                                                  |
+| `select`   | String `default`, `options: [{ value, label }]`.                                                                             |
+| `file`     | String `default`, optional `accept` extension list.                                                                          |
+| `names`    | Map of Slack user IDs to names. See [Nicknames](Nicknames/meta.ts).                                                          |
+| `schedule` | Rules with `days`, `start`, `end`, and `status`, plus `statuses` choices. See [OfficeHours](OfficeHours/meta.ts).            |
 
 All settings have a `label` and can have a `description`. Set `hidden: true` to leave one out of the generated rows when your own [panel](#custom-plugin-settings-and-message-actions) edits it. Set `when: { setting: 'other', is: true }` to show a row only while another setting has that value; declare it right after the setting it depends on. To save a value from your own UI, use `await this.api.settings.set('selectionColor', '#00aa88')`. Mutating `this.config` directly doesn't persist anything.
 

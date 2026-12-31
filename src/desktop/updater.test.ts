@@ -59,7 +59,7 @@ await build({
     },
   ],
 });
-const { createUpdater } = await import(bundle);
+const { createUpdater, fmtBytes } = await import(bundle);
 const { createCodePack } = await import('./codePack.ts');
 
 const OS = process.platform === 'darwin' ? 'mac' : process.platform;
@@ -144,6 +144,23 @@ function fixture(blocked = false, code?: { pack: Buffer; shell?: string }) {
 }
 
 const codeState = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, 'code', 'state.json'), 'utf8'));
+
+test('download sizes and rates carry rounded values into the next unit', () => {
+  assert.equal(fmtBytes(0), '0 B');
+  assert.equal(fmtBytes(1023.4), '1023 B');
+  assert.equal(fmtBytes(1023.5), '1.0 KB');
+  assert.equal(fmtBytes(1023.6), '1.0 KB');
+  assert.equal(fmtBytes(1048524), '1023.9 KB');
+  assert.equal(fmtBytes(1048525), '1.0 MB');
+  assert.equal(fmtBytes(1048570), '1.0 MB');
+  assert.equal(fmtBytes(1048575), '1.0 MB');
+  assert.equal(fmtBytes(1073741000), '1.0 GB');
+  assert.equal(fmtBytes(1024 ** 4), '1024.0 GB');
+  assert.equal(fmtBytes(-1), '--');
+  assert.equal(fmtBytes(Infinity), '--');
+  assert.equal(fmtBytes(NaN), '--');
+  assert.equal(fmtBytes(1536), '1.5 KB');
+});
 
 test('a matching code pack installs without touching the app and relaunches on click', async () => {
   const { f, updater } = fixture(false, { pack: pack() });

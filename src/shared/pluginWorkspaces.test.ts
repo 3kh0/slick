@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appWideReason, workspaceAllowed, workspaceFromPath, workspaceSelection } from './pluginWorkspaces.ts';
+import {
+  appWideReason,
+  defaultWorkspaces,
+  HACK_CLUB_WORKSPACE,
+  resolvedWorkspaceSelection,
+  workspaceAllowed,
+  workspaceFromPath,
+  workspaceSelection,
+} from './pluginWorkspaces.ts';
 
 test('legacy settings run everywhere; restricted settings fail closed with no workspace', () => {
   assert.equal(workspaceAllowed(undefined, null), true);
@@ -10,6 +18,23 @@ test('legacy settings run everywhere; restricted settings fail closed with no wo
   assert.equal(workspaceAllowed(['T1'], null), false);
   for (const invalid of [[], 'T1', {}, false, ['bad', 42]]) assert.equal(workspaceAllowed(invalid, 'T1'), false);
   assert.deepEqual(workspaceSelection(['T1', 'T1', 'E2', null, 'T3/other']), ['T1', 'E2']);
+});
+
+test('workspace defaults apply only when absent and can be overridden explicitly', () => {
+  for (const id of ['AdminBackend', 'HaikuWarning', 'HcaStatus', 'HideResolved']) {
+    assert.deepEqual(defaultWorkspaces(id), [HACK_CLUB_WORKSPACE]);
+    assert.deepEqual(resolvedWorkspaceSelection(id, undefined), [HACK_CLUB_WORKSPACE]);
+    assert.equal(resolvedWorkspaceSelection(id, null), null);
+    assert.deepEqual(resolvedWorkspaceSelection(id, []), []);
+    assert.deepEqual(resolvedWorkspaceSelection(id, ['T1']), ['T1']);
+    assert.deepEqual(resolvedWorkspaceSelection(id, 'T1'), []);
+  }
+  const copy = defaultWorkspaces('HcaStatus')!;
+  copy.push('T1');
+  assert.deepEqual(defaultWorkspaces('HcaStatus'), [HACK_CLUB_WORKSPACE]);
+  assert.equal(defaultWorkspaces('HumanCount'), null);
+  assert.equal(resolvedWorkspaceSelection('HumanCount', undefined), null);
+  assert.equal(defaultWorkspaces('constructor'), null);
 });
 
 test('workspace identity is exact, window-local and supports enterprise routes', () => {
