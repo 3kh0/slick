@@ -22,6 +22,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - MessageLogger now tells screen readers which messages were deleted and what a message said before it was edited.
 - NotShitMarkdown no longer breaks links that contain `_`, `*` or `~`, like a link to `__init__.py`.
 - CustomAppIcon can keep your icon on macOS after you quit Slick, if you turn that on.
+- MessageLogger no longer turns button text red in deleted messages.
 
 ## Build 182
 
