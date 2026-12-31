@@ -64,6 +64,7 @@ export const PLUGINS = [
   'ShutUpSlackbot',
   'SilentTyping',
   'SkipConfirm',
+  'SlackFixes',
   'SlickMCP',
   'SlimMessageBox',
   'Snappy',
