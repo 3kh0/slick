@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - QuoteMessage also has a button that adds a link to a message to your reply.
+- SlackFixes collects fixes for small Slack bugs, starting with quotes showing as plain text in message link previews.
 - OwlMode lets you reply and react anonymously in your own owl confession threads.
 
 ### Fixed
