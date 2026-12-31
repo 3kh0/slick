@@ -1,6 +1,15 @@
 import { type DeltaOp, type SlackMessage, SlickPlugin } from '$slick';
 import * as meta from './meta.ts';
-import { appendQuote, inThread, pickComposer, quoteOps, type Syntax, type Target, writtenQuoteOps } from './quote.ts';
+import {
+  appendLink,
+  appendQuote,
+  inThread,
+  pickComposer,
+  quoteOps,
+  type Syntax,
+  type Target,
+  writtenQuoteOps,
+} from './quote.ts';
 
 type Quill = {
   getContents(): { ops: DeltaOp[] };
@@ -12,6 +21,9 @@ type Composer = { channelId: string; threadTs?: string; quill: Quill; syntax: Sy
 type ToMrkdwnDelta = (state: unknown, text: string) => { ops: DeltaOp[] };
 const ACTION = 'slick_quote_message';
 const LABEL = 'Quote message';
+const LINK_ACTION = 'slick_link_message';
+const LINK_LABEL = 'Add message link';
+type Permalink = (state: unknown, message: { channel: string; ts: string; thread_ts?: string }) => string | undefined;
 
 export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['redux', 'menu'] as const;
@@ -41,17 +53,67 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
               onSelect: (event) =>
                 void this.quote({ channelId, ts, threadTs, container }, event.currentTarget.ownerDocument),
             },
+            {
+              id: LINK_ACTION,
+              name: LINK_LABEL,
+              icon: 'link',
+              onSelect: (event) =>
+                void this.link({ channelId, ts, threadTs, container }, event.currentTarget.ownerDocument),
+            },
           ]
         : [],
     );
     this.api.menu.addMessageActions(({ channelId, ts, threadTs, messageContainerType: container }) =>
       channelId && ts
-        ? [{ id: ACTION, name: LABEL, onSelect: () => void this.quote({ channelId, ts, threadTs, container }) }]
+        ? [
+            { id: ACTION, name: LABEL, onSelect: () => void this.quote({ channelId, ts, threadTs, container }) },
+            {
+              id: LINK_ACTION,
+              name: LINK_LABEL,
+              onSelect: () => void this.link({ channelId, ts, threadTs, container }),
+            },
+          ]
         : [],
     );
   }
 
-  async quote(target: Target, doc = [...this.popouts].find((popout) => popout.hasFocus()) ?? document) {
+  async link(target: Target, doc = this.focused()) {
+    try {
+      const state = this.api.redux.getStore()?.getState();
+      const message: SlackMessage | undefined = state?.messages?.[target.channelId]?.[target.ts];
+      const threadTs = target.threadTs ?? message?.thread_ts;
+      const url = await this.permalink(state, { channel: target.channelId, ts: target.ts, thread_ts: threadTs });
+      if (!this.api.isActive()) return;
+      const composer = pickComposer(this.composers(doc), { ...target, threadTs });
+      if (!composer) return this.notify('Open the conversation to add a link to this message.');
+      const { ops, cursor } = appendLink(composer.quill.getContents().ops, url, composer.syntax);
+      composer.quill.updateContents({ ops }, 'user');
+      composer.quill.focus();
+      composer.quill.setSelection(cursor, 0, 'user');
+    } catch (error) {
+      this.log('could not link', error);
+      this.notify('Couldn’t get a link to this message.');
+    }
+  }
+
+  private async permalink(state: unknown, message: Parameters<Permalink>[1]): Promise<string> {
+    const local = this.api.getExport<Permalink>(
+      (value) => typeof value === 'function' && value.name === 'getPermalinkForMessage',
+    )?.(state, message);
+    if (local) return local;
+    const response: { permalink?: string } | undefined = await this.api.redux.dispatchThunk('apiCall', {
+      method: 'chat.getPermalink',
+      args: { channel: message.channel, message_ts: message.ts },
+    });
+    if (!response?.permalink) throw new Error('No message link');
+    return response.permalink;
+  }
+
+  private focused() {
+    return [...this.popouts].find((popout) => popout.hasFocus()) ?? document;
+  }
+
+  async quote(target: Target, doc = this.focused()) {
     try {
       const state = this.api.redux.getStore()?.getState();
       const message: SlackMessage | undefined = state?.messages?.[target.channelId]?.[target.ts];

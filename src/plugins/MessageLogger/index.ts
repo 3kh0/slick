@@ -20,7 +20,7 @@ import {
 } from './retention.ts';
 import { IgnoredSenders } from './ignored.ts';
 import { ImageArchive, type SavedImage } from './images.ts';
-import { blocksText, hasEvasionPadding, messageText } from './content.ts';
+import { blocksText, clip, hasEvasionPadding, messageText, tokenCodec, unescapeText } from './content.ts';
 import { timelineTimestamps, type ListProps } from './timeline.ts';
 import { withLoggedReplies } from './threads.ts';
 
@@ -109,7 +109,7 @@ function comparableText(message: SlackMessage, other: SlackMessage): string | un
 }
 
 export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
-  static readonly requiredAPIs = ['members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
+  static readonly requiredAPIs = ['elements', 'members', 'messages', 'react', 'redux', 'rtm', 'menu'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly authors = meta.authors;
@@ -152,6 +152,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     originalOnly?: boolean;
     blocks: boolean;
     evaded?: boolean;
+    deleted?: boolean;
   } | null>(null);
 
   private readonly ImageContext = React.createContext<SavedImage[]>([]);
@@ -492,7 +493,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     let edits = existing?.edits ? [...existing.edits] : [];
     const last = edits[edits.length - 1];
     if (changed && !(last && last.oldText === oldText && last.newText === newText))
-      edits.push({ oldText: oldText.slice(0, MAX_EDIT_TEXT), newText: newText.slice(0, MAX_EDIT_TEXT) });
+      edits.push({ oldText: clip(oldText, MAX_EDIT_TEXT), newText: clip(newText, MAX_EDIT_TEXT) });
     edits = condense(edits);
 
     this.setEntry(key, {
@@ -629,22 +630,29 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
     const deleted =
       this.config.deletedStyle === 'opacity'
         ? `.slick-ml-deleted { opacity: 0.5 !important; }`
-        : `.slick-ml-deleted, .slick-ml-deleted * { color: #e01e5a !important; }`;
+        : `.slick-ml-deleted, .slick-ml-deleted :not(.c-button, .c-button *) { color: #e01e5a !important; }`;
     return `
       ${deleted}
       .slick-ml-edited-original { display: block; padding: 4px 20px 0 0; opacity: .62; white-space: pre-wrap; word-break: break-word; }
       .slick-ml-edited-original-line { display: block; }
+      .slick-ml-edited-original .p-mrkdwn_element { display: inline; }
       .slick-ml-edited-original s { text-decoration: line-through; }
       .slick-ml-edit-removed { color: #f27b9f; background: rgba(224, 30, 90, .25); text-decoration: line-through; }
       .slick-ml-edit-added { color: #75d9a5; background: rgba(46, 160, 100, .25); }
       .slick-ml-edited-marker { margin-left: 4px; font-size: .85em; opacity: .72; }
       button.slick-ml-edited-marker { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .85em; cursor: pointer; }
       button.slick-ml-edited-marker:hover, button.slick-ml-edited-marker:focus-visible { opacity: 1; text-decoration: underline; }
+      .slick-ml-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; user-select: none; }
       .slick-ml-images { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
       .slick-ml-image { display: block; max-width: 100%; width: fit-content; }
       .slick-ml-image img { display: block; max-width: min(360px, 100%); max-height: 300px; object-fit: contain; filter: grayscale(1); }
       .slick-ml-image:hover img, .slick-ml-image:focus img { filter: grayscale(0); }
     `;
+  }
+
+  /** Color and strikethrough say nothing to a screen reader, so say it in text. */
+  private spoken(text: string) {
+    return this.api.react.createElement('span', { className: 'slick-ml-sr' }, text);
   }
 
   private savedImage(image: SavedImage, className?: string) {
@@ -725,6 +733,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         return React.createElement(
           React.Fragment,
           null,
+          edit.deleted ? this.spoken('Deleted message: ') : null,
           edit.edits.length
             ? React.createElement(this.EditHistory, {
                 id: edit.id,
@@ -788,12 +797,19 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         : msg;
     const rowProps =
       restored !== msg ? { ...props, ...(props.msg ? { msg: restored } : { message: restored }) } : props;
+    const blocks = Array.isArray(msg?.blocks) && msg.blocks.length > 0;
     const row = React.createElement(
       this.ImageContext.Provider,
       { value: mapped },
-      React.createElement('div', { className: classes || undefined }, React.createElement(Original, rowProps)),
+      React.createElement(
+        'div',
+        { className: classes || undefined },
+        // File-only messages have no body to carry the label.
+        entry.deleted && !blocks && !msg?.text ? this.spoken('Deleted message: ') : null,
+        React.createElement(Original, rowProps),
+      ),
     );
-    if ((!edits.length && !entry.evaded) || !msg?.ts) return row;
+    if ((!edits.length && !entry.evaded && !entry.deleted) || !msg?.ts) return row;
     return React.createElement(
       this.EditContext.Provider,
       {
@@ -802,8 +818,9 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           ts: msg.ts,
           edits,
           originalOnly: entry.originalOnly,
-          blocks: Array.isArray(msg.blocks) && msg.blocks.length > 0,
+          blocks,
           evaded: entry.evaded,
+          deleted: entry.deleted,
         },
       },
       row,
@@ -881,9 +898,11 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
         React.createElement(
           'span',
           { className: 'slick-ml-edited-original-line' },
-          edits[0]!.oldText || '(empty message)',
+          this.spoken('Before editing: '),
+          this.editText(edits[0]!.oldText),
           React.createElement('span', { className: 'slick-ml-edited-marker' }, '(original)'),
         ),
+        this.spoken('Current message: '),
       );
     const toggle = (event: { stopPropagation(): void }) => {
       event.stopPropagation();
@@ -913,17 +932,44 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           collapsible && expanded && index === lines.length - 1 ? marker('(collapse)', toggle) : null,
         ),
       ),
+      this.spoken('Current message: '),
     );
   };
 
+  private editText(text: string) {
+    const codec = tokenCodec();
+    return this.renderTokens(codec.decode(codec.encode(text || '(empty message)')));
+  }
+
+  private renderTokens(parts: ReturnType<ReturnType<typeof tokenCodec>['decode']>) {
+    const React = this.api.react;
+    const { MrkdwnElement } = this.api.elements;
+    return parts.map((part, i) =>
+      typeof part === 'string' ? part : React.createElement(MrkdwnElement, { key: i, text: part.token }),
+    );
+  }
+
   private editLine(edit: Pick<Edit, 'oldText' | 'newText'>) {
     const React = this.api.react;
-    if (this.config.editDisplay === 'original')
-      return React.createElement('s', null, edit.oldText || '(empty message)');
+    // A word diff reads as old and new run together, so speak the old text whole.
+    return React.createElement(
+      React.Fragment,
+      null,
+      this.spoken(`Before editing: ${unescapeText(edit.oldText) || '(empty message)'} `),
+      React.createElement('span', { 'aria-hidden': true }, this.editDiff(edit)),
+    );
+  }
+
+  private editDiff(edit: Pick<Edit, 'oldText' | 'newText'>) {
+    const React = this.api.react;
+    if (this.config.editDisplay === 'original') return React.createElement('s', null, this.editText(edit.oldText));
+    const codec = tokenCodec();
+    const oldText = codec.encode(edit.oldText);
+    const newText = codec.encode(edit.newText);
     return (
-      diffWordsWithSpace(edit.oldText, edit.newText, { maxEditLength: 500 }) ?? [
-        { value: edit.oldText, removed: true },
-        { value: edit.newText, added: true },
+      diffWordsWithSpace(oldText, newText, { maxEditLength: 500 }) ?? [
+        { value: oldText, removed: true },
+        { value: newText, added: true },
       ]
     ).map((part, i) =>
       React.createElement(
@@ -932,7 +978,7 @@ export default class MessageLogger extends SlickPlugin<typeof meta.settings> {
           key: i,
           className: part.added ? 'slick-ml-edit-added' : part.removed ? 'slick-ml-edit-removed' : undefined,
         },
-        part.value,
+        this.renderTokens(codec.decode(part.value)),
       ),
     );
   }
