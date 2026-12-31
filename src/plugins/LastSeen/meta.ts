@@ -4,7 +4,6 @@ export const id = 'LastSeen';
 export const pluginName = 'Last Seen';
 export const description = 'Show a "last seen" time for other people, based on what your client can observe.';
 export const category: PluginCategory = 'people';
-export const authors = '@jeremy46231';
 export const defaultEnabled = false;
 
 export const settings = {
