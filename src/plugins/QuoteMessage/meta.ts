@@ -3,7 +3,7 @@ import type { PluginCategory, SettingsSchema } from '../../shared/settings.ts';
 export const id = 'QuoteMessage';
 export const pluginName = 'Quote Message';
 export const description =
-  'Adds a button to the message toolbar that quotes the message in your reply, formatting and line breaks included.';
+  'Adds buttons to the message toolbar that quote the message in your reply, formatting and line breaks included, or add a link to it.';
 export const category: PluginCategory = 'composer';
 export const defaultEnabled = false;
 

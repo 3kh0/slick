@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- QuoteMessage also has a button that adds a link to a message to your reply.
+
 ### Fixed
 
 - MessageLogger shows mentions, channel names and emoji in edit history instead of raw IDs.
