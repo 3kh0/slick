@@ -45,7 +45,7 @@ export abstract class SlickPlugin<Schema extends SettingsSchema = SettingsSchema
   static readonly description: string;
   /** Groups the plugin in Preferences; user plugins without one are listed on their own. */
   static readonly category?: PluginCategory;
-  /** Slack user IDs, `<@U…>` style. */
+  /** Plain text attribution, e.g. `@octocat, @hubot`. */
   static readonly authors: string = '';
   static readonly defaultEnabled: boolean = false;
   /** Typed schema; drives Preferences and the extension options page. */

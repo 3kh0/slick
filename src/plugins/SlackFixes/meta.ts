@@ -4,6 +4,7 @@ export const id = 'SlackFixes';
 export const pluginName = 'Slack Fixes';
 export const description = "Fixes small bugs in Slack's UI.";
 export const category: PluginCategory = 'app';
+export const authors = '@IzieStratt';
 export const defaultEnabled = false;
 
 export const settings = {
