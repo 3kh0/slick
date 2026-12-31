@@ -4,7 +4,7 @@ export const id = 'oneko';
 export const pluginName = 'oneko';
 export const description = 'cat follow mouse (real)';
 export const category: PluginCategory = 'appearance';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

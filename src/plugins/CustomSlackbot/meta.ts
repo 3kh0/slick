@@ -4,7 +4,7 @@ export const id = 'CustomSlackbot';
 export const pluginName = 'Custom Slackbot';
 export const description = 'Customize the name and avatar used for workspace custom responses';
 export const category: PluginCategory = 'messages';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

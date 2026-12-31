@@ -4,7 +4,7 @@ export const id = 'MentionProfiles';
 export const pluginName = 'Mention Profiles';
 export const description = 'Show profile pictures inside @mentions';
 export const category: PluginCategory = 'messages';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

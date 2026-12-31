@@ -4,7 +4,7 @@ export const id = 'StreamerMode';
 export const pluginName = 'Streamer Mode';
 export const description = 'Blur private information while others may be able to see your screen';
 export const category: PluginCategory = 'privacy';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

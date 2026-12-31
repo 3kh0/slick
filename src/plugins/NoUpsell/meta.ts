@@ -4,7 +4,7 @@ export const id = 'NoUpsell';
 export const pluginName = 'NoUpsell';
 export const description = 'Hide promotions, trial offers, and Slack bot AI nudges.';
 export const category: PluginCategory = 'app';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

@@ -5,7 +5,7 @@ export const pluginName = 'DeArrow';
 export const description =
   'Replace clickbait YouTube titles and thumbnails with crowdsourced ones. Sends the IDs of YouTube videos you see to DeArrow (sponsor.ajay.app).';
 export const category: PluginCategory = 'messages';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

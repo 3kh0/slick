@@ -5,7 +5,7 @@ export const pluginName = 'Australian';
 export const description =
   'Adds an Australia button to the message box that sends your messages and images upside down, with Australian versions of emoji.';
 export const category: PluginCategory = 'composer';
-export const authors = ['Ingo Wolf', 'rowan'] as const;
+export const authors = '@ingoau, @3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

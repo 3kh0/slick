@@ -4,7 +4,7 @@ export const id = 'PrivateChannelMapper';
 export const pluginName = 'Private Channel Mapper';
 export const description = 'Name the private channels you can’t see, and mention the ones you are not in';
 export const category: PluginCategory = 'channels';
-export const authors = ['rowan', 'sahil'] as const;
+export const authors = '@3kh0, @sadeshmukh';
 export const defaultEnabled = false;
 
 export const settings = {

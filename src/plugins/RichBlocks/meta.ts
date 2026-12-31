@@ -6,7 +6,7 @@ export const pluginName = 'Rich Blocks';
 export const description = 'Add rich blocks of content to your messages!';
 export const category: PluginCategory = 'composer';
 export const requiredAPIs = ['onMessageSendBlocks', 'redux'] as const;
-export const authors = ['Tsunami014', 'rowan', 'izie'] as const;
+export const authors = '@Tsunami014, @3kh0, @IzieStratt';
 export const defaultEnabled = false;
 
 // Other settings page defined in options.tsx

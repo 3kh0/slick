@@ -5,7 +5,7 @@ export const pluginName = 'Hold For Actions';
 export const description =
   'Keeps the message hover toolbar out of the way until you hold a key, with per-button control over what shows.';
 export const category: PluginCategory = 'messages';
-export const authors = ['Ingo Wolf', 'rowan'] as const;
+export const authors = '@ingoau, @3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

@@ -4,7 +4,7 @@ export const id = 'WhoReacted';
 export const pluginName = 'Who Reacted';
 export const description = 'Show the avatars of everyone who reacted next to each reaction';
 export const category: PluginCategory = 'messages';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

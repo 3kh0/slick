@@ -4,7 +4,7 @@ export const id = 'SilentTyping';
 export const pluginName = 'Silent Typing';
 export const description = 'Never show the "is typing…" indicator to anyone else';
 export const category: PluginCategory = 'privacy';
-export const authors = ['rowan'] as const;
+export const authors = '@3kh0';
 export const defaultEnabled = false;
 
 export const settings = {

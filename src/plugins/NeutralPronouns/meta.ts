@@ -4,7 +4,7 @@ export const id = 'NeutralPronouns';
 export const pluginName = 'Neutral Pronouns';
 export const description = 'Rewrites he/she pronouns in messages you send to they/them, adjusting nearby verbs.';
 export const category: PluginCategory = 'composer';
-export const authors = ['JosTheDude', 'rowan', 'izie'] as const;
+export const authors = '@JosTheDude, @3kh0, @IzieStratt';
 export const defaultEnabled = false;
 export const settings = {
   escape: {
