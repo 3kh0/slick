@@ -118,3 +118,22 @@ test('distinguishes surrounding parentheses from parentheses in a URL', () => {
     { insert: '—ok' },
   ]);
 });
+
+test('trailing URL markers cannot open emphasis in the following prose', () => {
+  for (const marker of ['*', '**', '_', '__', '~~']) {
+    const prefix = `https://example.test/?q=${marker}, then `;
+    assert.deepEqual(parse(`${prefix}${marker}next${marker}`), [
+      { insert: prefix },
+      { insert: 'next', attributes: { [marker === '~~' ? 'strike' : marker.length === 2 ? 'bold' : 'italic']: true } },
+    ]);
+  }
+});
+
+test('protects markers after ports and dashes', () => {
+  for (const text of [
+    'example.test:8080/__init__.py',
+    'https://example.test/a—__init__.py',
+    'https://example.test/a–*b*/c',
+  ])
+    assert.deepEqual(parse(text), [{ insert: text }]);
+});
