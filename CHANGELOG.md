@@ -20,6 +20,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - RichBlocks suggestions now look like Slack's own menus, and the close-block row is no longer unnamed.
 - NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
 - MessageLogger now tells screen readers which messages were deleted and what a message said before it was edited.
+- NotShitMarkdown no longer breaks links that contain `_`, `*` or `~`, like a link to `__init__.py`.
 
 ## Build 182
 
