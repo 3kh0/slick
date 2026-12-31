@@ -4,4 +4,5 @@ export const id = 'AntiZalgo';
 export const pluginName = 'AntiZalgo';
 export const description = 'Keep zalgo text in messages and profiles from covering the screen.';
 export const category: PluginCategory = 'people';
+export const authors = '@IzieStratt';
 export const defaultEnabled = false;

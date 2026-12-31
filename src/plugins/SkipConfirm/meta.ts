@@ -4,6 +4,7 @@ export const id = 'SkipConfirm';
 export const pluginName = 'Skip Confirm';
 export const description = 'Choose which Slack confirmations to skip, either every time or while holding a key.';
 export const category: PluginCategory = 'messages';
+export const authors = '@BananaJeanss';
 export const defaultEnabled = false;
 
 const mode = (label: string, initial: 'hold' | 'ask', hint?: string) => ({
