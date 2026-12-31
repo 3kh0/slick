@@ -69,6 +69,10 @@ export default class WhoReacted extends SlickPlugin<typeof meta.settings> {
         vertical-align: middle;
         pointer-events: none;
       }
+      /* Slack shrinks a pressed pill, which on a wide one moves its edges off the pointer and drops the click. */
+      .c-reaction:has(> .slick-wr):active {
+        transform: none;
+      }
       .slick-wr__av {
         display: flex;
         box-sizing: content-box;

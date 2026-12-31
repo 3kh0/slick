@@ -150,6 +150,16 @@ export function appendQuote(
   };
 }
 
+/** Adds a link at the end of a draft, spaced from what is already typed. */
+export function appendLink(draft: readonly DeltaOp[], url: string, syntax: Syntax = 'rich') {
+  const link: DeltaOp = syntax === 'rich' ? { insert: url, attributes: { link: url } } : { insert: url };
+  const end = Math.max(length(draft) - 1, 0);
+  const text = draft.map((op) => ('insert' in op && typeof op.insert === 'string' ? op.insert : ' ')).join('');
+  const space: DeltaOp[] = /\S$/.test(text.slice(0, -1)) ? [{ insert: ' ' }] : [];
+  const ops = [...(end ? [{ retain: end }] : []), ...space, link, { insert: ' ' }];
+  return { ops, cursor: end + space.length + url.length + 1 };
+}
+
 export const inThread = (container?: string) => container === 'Thread' || container === 'Threads';
 
 /** The composer replying where the message was clicked. Menus don't always say where that was. */
