@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DeltaOp } from '../../shared/delta.ts';
-import { appendQuote, pickComposer, quoteOps, writtenQuoteOps } from './quote.ts';
+import { appendLink, appendQuote, pickComposer, quoteOps, writtenQuoteOps } from './quote.ts';
 
 const newline = { insert: '\n' };
 const quote = { insert: '\n', attributes: { blockquote: true } };
@@ -173,4 +173,19 @@ test('Markdown keeps literal markup separate from formatting and code', () => {
     { insert: ' a_b', attributes: { code: true } },
   ];
   assert.equal(text(writtenQuoteOps(source, 'markdown')), '> \\*\\*literal\\*\\* \\[label\\](url) **a\\_b** `a_b`\n');
+});
+
+test('appendLink adds the link after what is typed, with one space between', () => {
+  const url = 'https://a.slack.com/archives/C1/p1';
+  const link = { insert: url, attributes: { link: url } };
+  const space = { insert: ' ' };
+  assert.deepEqual(appendLink([newline], url), { ops: [link, space], cursor: url.length + 1 });
+  assert.deepEqual(appendLink([{ insert: 'see\n' }], url), {
+    ops: [{ retain: 3 }, space, link, space],
+    cursor: url.length + 5,
+  });
+  assert.deepEqual(appendLink([{ insert: 'see \n' }], url).ops, [{ retain: 4 }, link, space]);
+  // On the empty line under a quote it needs no space.
+  assert.deepEqual(appendLink([{ insert: 'hi' }, quote, newline], url).ops, [{ retain: 3 }, link, space]);
+  assert.deepEqual(appendLink([newline], url, 'markdown').ops, [{ insert: url }, space]);
 });
