@@ -51,6 +51,7 @@ export default class LocalTime extends SlickPlugin<typeof meta.settings> {
   static readonly requiredAPIs = ['members', 'elements'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
+  static readonly authors = meta.authors;
   static readonly description = meta.description;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;

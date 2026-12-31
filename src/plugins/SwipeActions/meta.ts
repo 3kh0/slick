@@ -5,6 +5,7 @@ export const pluginName = 'Swipe Actions';
 export const description =
   'Swipe messages and Activity items sideways with two fingers on a trackpad to run a menu or hover action.';
 export const category: PluginCategory = 'messages';
+export const authors = '@ingoau';
 export const defaultEnabled = false;
 
 const action = (label: string, value: string) =>

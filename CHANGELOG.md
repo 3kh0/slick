@@ -8,6 +8,18 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### Fixed
 
+- CustomAppIcon can keep your icon on macOS after you quit Slick, if you turn that on.
+
+## Build 183
+
+### New
+
+- Plugin pages now show the authors’ GitHub usernames.
+- QuoteMessage also has a button that adds a link to a message to your reply.
+- SlackFixes collects fixes for small Slack bugs, starting with quotes showing as plain text in message link previews.
+
+### Fixed
+
 - MessageLogger shows mentions, channel names and emoji in edit history instead of raw IDs.
 - WhoReacted no longer ignores clicks near the edges of a reaction.
 - Update sizes and download rates use the next unit when rounding crosses a boundary.
@@ -21,7 +33,6 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
 - MessageLogger now tells screen readers which messages were deleted and what a message said before it was edited.
 - NotShitMarkdown no longer breaks links that contain `_`, `*` or `~`, like a link to `__init__.py`.
-- CustomAppIcon can keep your icon on macOS after you quit Slick, if you turn that on.
 - MessageLogger no longer turns button text red in deleted messages.
 
 ## Build 182
