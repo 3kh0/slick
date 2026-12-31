@@ -4,6 +4,7 @@ import {
   appendLink,
   appendQuote,
   inThread,
+  linkLabel,
   pickComposer,
   quoteOps,
   type Syntax,
@@ -86,7 +87,12 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
       if (!this.api.isActive()) return;
       const composer = pickComposer(this.composers(doc), { ...target, threadTs });
       if (!composer) return this.notify('Open the conversation to add a link to this message.');
-      const { ops, cursor } = appendLink(composer.quill.getContents().ops, url, composer.syntax);
+      const { ops, cursor } = appendLink(
+        composer.quill.getContents().ops,
+        url,
+        composer.syntax,
+        this.label(state, target.channelId, message),
+      );
       composer.quill.updateContents({ ops }, 'user');
       composer.quill.focus();
       composer.quill.setSelection(cursor, 0, 'user');
@@ -107,6 +113,14 @@ export default class QuoteMessage extends SlickPlugin<typeof meta.settings> {
     });
     if (!response?.permalink) throw new Error('No message link');
     return response.permalink;
+  }
+
+  private label(state: any, channelId: string, message?: SlackMessage) {
+    const profile = state?.members?.[String(message?.user ?? '')]?.profile;
+    const author = profile?.display_name || profile?.real_name || (message?.username as string | undefined);
+    const channel = state?.channels?.[channelId];
+    // A DM's channel name means nothing to whoever reads the link.
+    return linkLabel(author, channel?.is_im || channel?.is_mpim ? undefined : channel?.name);
   }
 
   private focused() {

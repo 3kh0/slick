@@ -147,15 +147,14 @@ export const menuReady = (async () => {
     if (!toolbar?.actions.length || props.dataQA !== 'message-actions') return <Original {...props} />;
     const buttons = toolbar.actions.map(({ id, name, icon, onSelect }): [string, React.ReactElement] => [
       id,
-      <ToolbarButton
+      // Wrapped like Slack's own buttons, so styles that lay out or collapse the toolbar catch these too.
+      <div
         key={`${id}_button`}
-        actionId={id}
-        aria-label={name}
-        label={name}
-        icon={icon}
-        data-qa={id}
-        onClick={onSelect}
-      />,
+        className="c-message_actions__overflow_item c-message_actions__overflow_item--button"
+        role="presentation"
+      >
+        <ToolbarButton actionId={id} aria-label={name} label={name} icon={icon} data-qa={id} onClick={onSelect} />
+      </div>,
     ]);
     // Slack nests its buttons in an array. Flattening it would re-key and remount every one of them.
     const children = (Array.isArray(props.children) ? [...props.children] : [props.children]) as React.ReactNode[];

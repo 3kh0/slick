@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DeltaOp } from '../../shared/delta.ts';
-import { appendLink, appendQuote, pickComposer, quoteOps, writtenQuoteOps } from './quote.ts';
+import { appendLink, appendQuote, linkLabel, pickComposer, quoteOps, writtenQuoteOps } from './quote.ts';
 
 const newline = { insert: '\n' };
 const quote = { insert: '\n', attributes: { blockquote: true } };
@@ -188,4 +188,17 @@ test('appendLink adds the link after what is typed, with one space between', () 
   // On the empty line under a quote it needs no space.
   assert.deepEqual(appendLink([{ insert: 'hi' }, quote, newline], url).ops, [{ retain: 3 }, link, space]);
   assert.deepEqual(appendLink([newline], url, 'markdown').ops, [{ insert: url }, space]);
+});
+
+test('appendLink shows who and where when it knows, and the bare link in plain-text composers', () => {
+  const url = 'https://a.slack.com/archives/C1/p1';
+  const label = linkLabel('izie', 'slick')!;
+  assert.equal(label, '@izie in #slick');
+  assert.equal(linkLabel('izie'), '@izie');
+  assert.equal(linkLabel(undefined, 'slick'), 'message in #slick');
+  assert.equal(linkLabel(), undefined);
+  const rich = appendLink([newline], url, 'rich', label);
+  assert.deepEqual(rich.ops[0], { insert: label, attributes: { link: url } });
+  assert.equal(rich.cursor, label.length + 1);
+  assert.deepEqual(appendLink([newline], url, 'mrkdwn', label).ops[0], { insert: url });
 });

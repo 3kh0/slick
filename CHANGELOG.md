@@ -6,6 +6,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- QuoteMessage’s link button writes the link as “@name in #channel” instead of the raw address.
+- QuoteMessage’s toolbar buttons sit with Slack’s own, so styles that collapse the toolbar hide them too.
+
 ## Build 183
 
 ### New
