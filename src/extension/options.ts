@@ -6,7 +6,12 @@ import { USER_PLUGINS_KEY, installedPlugins, parsePluginFile, userScripts } from
 import { importedThemes, isThemeJson, parseThemeJson, type ThemeJson } from '../shared/themes.ts';
 import { COG_PATH } from '../shared/icons.ts';
 import { coerceSetting, whenMet, type Setting, type SettingsSchema } from '../shared/settings.ts';
-import { appWideReason, workspaceSelection, WORKSPACE_ID } from '../shared/pluginWorkspaces.ts';
+import {
+  appWideReason,
+  resolvedWorkspaceSelection,
+  workspaceSelection,
+  WORKSPACE_ID,
+} from '../shared/pluginWorkspaces.ts';
 type OptionsBrowser = ExtensionBrowser & {
   tabs: { query(options: { active: true; currentWindow: true }): Promise<{ id?: number; url?: string }[]> };
   scripting: {
@@ -478,7 +483,7 @@ export function mount(api: OptionsBrowser | undefined, data: OptionsData) {
     const plugins = record(config.plugins) ? config.plugins : {};
     const restrictions = record(config.pluginWorkspaces) ? config.pluginWorkspaces : {};
     for (const [id, { mode, ids, detail }] of workspaceFields) {
-      const selected = workspaceSelection(restrictions[id]);
+      const selected = resolvedWorkspaceSelection(id, restrictions[id]);
       mode.value = selected === null ? 'all' : 'selected';
       ids.value = selected?.join(', ') ?? '';
       detail.hidden = selected === null;

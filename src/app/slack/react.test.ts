@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 const bundle = await build({
   stdin: {
     contents:
-      "export * as webpack from './src/app/slack/webpack.ts'; export * as react from './src/app/slack/react.tsx';",
+      "export { elementsReady } from './src/app/api/elements.ts'; export * as webpack from './src/app/slack/webpack.ts'; export * as react from './src/app/slack/react.tsx';",
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -60,6 +60,7 @@ function fixture(container: object | null = null) {
   context.rspackChunkGantryV2[0][1].runtime(module, module.exports, () => ({}));
   return {
     react,
+    elementsReady: context.Patching.elementsReady,
     core,
     errors,
     timers,
@@ -72,6 +73,50 @@ function fixture(container: object | null = null) {
     },
   };
 }
+
+test('name matchers share one lookup per resolution and recheck after invalidation', () => {
+  const { react, core } = fixture();
+  let reads = 0;
+  let name = 'Before';
+  function Target() {}
+  Object.defineProperty(Target, 'displayName', {
+    get() {
+      reads++;
+      return name;
+    },
+  });
+  const Replacement = () => null;
+  react.patchComponent('Other', () => Replacement);
+  react.patchComponent('After', () => Replacement);
+  const remove = react.patchComponent('Unrelated', () => Replacement);
+  const memo = { $$typeof: Symbol.for('react.memo'), type: Target };
+  assert.equal(core.jsx(memo, {}).type, memo);
+  assert.equal(reads, 1);
+  name = 'After';
+  remove();
+  assert.equal(core.jsx(memo, {}).type, Replacement);
+});
+
+test('named, filtered and exact component patches keep registration order', () => {
+  const { react, core } = fixture();
+  function Target() {}
+  function Other() {}
+  const calls: string[] = [];
+  const patch = (label: string) => () => {
+    calls.push(label);
+    return () => null;
+  };
+  react.patchComponent({ filter: (type: unknown) => type === Target }, patch('filter'));
+  const remove = react.patchComponent('Target', patch('named'));
+  react.patchComponent({ component: Target, displayName: 'Other' }, patch('exact'));
+  core.jsx(Target, {});
+  assert.deepEqual(calls.splice(0), ['filter', 'named', 'exact']);
+  remove();
+  core.jsx(Target, {});
+  assert.deepEqual(calls.splice(0), ['exact']);
+  core.jsx(Other, {});
+  assert.deepEqual(calls, ['exact']);
+});
 
 test('component identities run matchers once and remain discoverable across cache invalidation', async () => {
   const { react, core } = fixture();
@@ -313,6 +358,30 @@ test('lazy components scan missing exports once while keeping loaded components 
 
   const AlreadyLoaded = react.lazyComponent('DeferredComponent');
   assert.equal(AlreadyLoaded({ label: 'first render' }).type, DeferredComponent);
+});
+
+test('menu rows discover their markers once on access without scanning at startup', async () => {
+  const { elementsReady, load } = fixture();
+  let reads = 0;
+  load({
+    get unrelated() {
+      reads++;
+      return null;
+    },
+    MenuItem: Object.assign(function MenuItem() {}, { _isSlackMenuItem: true }),
+    MenuItemHeaderComponent: Object.assign(function MenuItemHeaderComponent() {}, { _isSlackMenuItemHeader: true }),
+    MenuSeparatorComponent: Object.assign(function MenuSeparatorComponent() {}, { _isSlackMenuSeparator: true }),
+  });
+  reads = 0;
+  const elements = await elementsReady;
+  assert.equal(reads, 0);
+  for (const name of ['MenuItem', 'MenuItemHeader', 'MenuSeparator']) {
+    reads = 0;
+    const row = elements[name];
+    assert.equal(row['_isSlack' + name], true);
+    assert.equal(elements[name], row);
+    assert.equal(reads, 1);
+  }
 });
 
 test("eager lazy components resolve before rendering and carry Slack's component tags", async () => {

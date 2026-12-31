@@ -65,18 +65,20 @@ function forgetExportEntries(): void {
 /** Own enumerable exports in Object.keys order, skipping getters that throw. */
 function exportEntries(exports: object): ExportEntries {
   if (walkedExports === exports) return walkedEntries!;
-  const keys: string[] = [];
+  const keys = Object.keys(exports);
   const values: unknown[] = [];
-  for (const key of Object.keys(exports)) {
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
     let value: unknown;
     try {
       value = (exports as any)[key];
     } catch {
       continue;
     }
-    keys.push(key);
+    if (values.length !== i) keys[values.length] = key;
     values.push(value);
   }
+  if (keys.length !== values.length) keys.length = values.length;
   walkedExports = exports;
   walkedEntries = { keys, values };
   return walkedEntries;
@@ -372,13 +374,45 @@ type PushFn = (...items: Chunk[]) => number;
 // A runtime's push forwards to the native push, so the defineProperty trap sees wrapped chunks again.
 const wrappedChunks = new WeakSet<Chunk>();
 
+type ChunkListener = (factories: ModuleFactory[]) => readonly string[];
+const chunkListeners = new Map<string, ChunkListener>();
+
+export function preloadAfterChunk(name: string, listener: ChunkListener) {
+  chunkListeners.set(name, listener);
+}
+
+function notifyChunkListeners(ids: PropertyKey[], modules: Chunk[1]) {
+  for (const id of ids) {
+    const listener = chunkListeners.get(String(id));
+    if (!listener) continue;
+    chunkListeners.delete(String(id));
+    const factories = Object.values(modules).filter((f) => typeof f === 'function');
+    // Give the runtime time to register this chunk before requesting its dependencies.
+    queueMicrotask(() => {
+      try {
+        const loader = webpackRequire;
+        if (typeof loader?.e !== 'function' || typeof loader.u !== 'function' || !loader.p) return;
+        const names = listener(factories);
+        for (const name of names) {
+          // Unknown chunks also get a filename, but without a build hash.
+          const file = loader.u(name);
+          if (typeof file !== 'string' || !file.includes(name + '.') || !/\.[a-f0-9]+(?:\.min)?\.js(?:\?|$)/.test(file))
+            return;
+        }
+        void Promise.all(names.map(async (name) => loader.e(name))).catch(() => {});
+      } catch {}
+    });
+  }
+}
+
 function wrapChunk(value: unknown): void {
   if (!Array.isArray(value) || value.length < 2) return;
   const chunk = value as Chunk;
   if (wrappedChunks.has(chunk)) return;
   wrappedChunks.add(chunk);
-  const [, modules, runtime] = chunk;
+  const [ids, modules, runtime] = chunk;
   if (modules && typeof modules === 'object') {
+    if (chunkListeners.size && Array.isArray(ids)) notifyChunkListeners(ids, modules);
     for (const moduleId of Object.keys(modules)) {
       const factory = modules[moduleId];
       if (typeof factory === 'function') modules[moduleId] = wrapModuleFactory(moduleId, factory);

@@ -171,7 +171,12 @@ test('workspace selections persist independently of plugin schemas and toggles',
   const config = new ConfigStore(bridge);
   await config.init();
   config.registerSchema('HaikuWarning', {}, false);
-  assert.equal(config.workspacesFor('HaikuWarning'), null);
+  assert.deepEqual(config.workspacesFor('HaikuWarning'), ['E09V59WQY1E']);
+  assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'E09V59WQY1E'), true);
+  assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T2'), false);
+  assert.equal(config.isAllowedInWorkspace('HaikuWarning', null), false);
+  assert.equal(await config.setPluginWorkspace('HaikuWarning', 'T1', true), true);
+  assert.deepEqual(config.workspacesFor('HaikuWarning'), ['E09V59WQY1E', 'T1']);
   assert.equal(await config.setPluginWorkspaces('HaikuWarning', ['T1']), true);
   assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T1'), true);
   assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T2'), false);
@@ -192,7 +197,15 @@ test('workspace selections persist independently of plugin schemas and toggles',
   await config.setPluginWorkspaces('HaikuWarning', []);
   assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T1'), false);
   await config.setPluginWorkspaces('HaikuWarning', null);
+  assert.equal(JSON.parse(stored).pluginWorkspaces.HaikuWarning, null);
   assert.equal(config.isAllowedInWorkspace('HaikuWarning', 'T2'), true);
+  const reloadedAll = new ConfigStore(bridge);
+  await reloadedAll.init();
+  assert.equal(reloadedAll.workspacesFor('HaikuWarning'), null);
+  assert.equal(reloadedAll.isAllowedInWorkspace('HaikuWarning', 'T2'), true);
+  await config.setPluginWorkspaces('HumanCount', ['T1']);
+  await config.setPluginWorkspaces('HumanCount', null);
+  assert.equal(Object.hasOwn(JSON.parse(stored).pluginWorkspaces, 'HumanCount'), false);
   assert.equal(await config.setPluginWorkspaces('Snappy', ['T1']), false);
 });
 

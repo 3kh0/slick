@@ -18,7 +18,7 @@ export function canOpenEmphasis(text: string, at: number, marker: string): boole
   const previous = text[at - 1] ?? '';
   const next = text[at + marker.length] ?? '';
   if (!next || /\s/.test(next)) return false;
-  if (marker[0] === '_' && marker.length === 1 && isWord(previous)) return false;
+  if (marker[0] === '_' && isWord(previous)) return false;
   return true;
 }
 
@@ -26,7 +26,7 @@ export function canCloseEmphasis(text: string, at: number, marker: string): bool
   const previous = text[at - 1] ?? '';
   const next = text[at + marker.length] ?? '';
   if (!previous || /\s/.test(previous)) return false;
-  if (marker[0] === '_' && marker.length === 1 && isWord(next)) return false;
+  if (marker[0] === '_' && isWord(next)) return false;
   return true;
 }
 
@@ -36,8 +36,30 @@ function escaped(text: string, at: number): boolean {
   return slashes % 2 === 1;
 }
 
-function closingMarker(text: string, marker: string, from: number): number {
+function urlMask(text: string): Uint8Array {
+  // Only try a bare domain at the start of a host, never at every suffix of a long word.
+  const start = /https?:\/\/|www\.|(?<![a-z0-9.-])[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?\//gi;
+  const mask = new Uint8Array(text.length);
+  for (let match; (match = start.exec(text));) {
+    let end = start.lastIndex;
+    let depth = 0;
+    while (end < text.length && !/[\s<>`|]/.test(text[end])) {
+      if (text[end] === '(') depth++;
+      if (text[end] === ')' && depth-- === 0) break;
+      end++;
+    }
+    start.lastIndex = end;
+    mask.fill(1, match.index, end);
+    // A trailing marker can close emphasis around a URL, but never open a new span.
+    while (end > match.index && /[*_~.,;:!?'"\]]/.test(text[end - 1])) end--;
+    mask.fill(2, end, start.lastIndex);
+  }
+  return mask;
+}
+
+function closingMarker(text: string, marker: string, from: number, inUrl: Uint8Array): number {
   for (let at = text.indexOf(marker, from); at !== -1; at = text.indexOf(marker, at + 1)) {
+    if (inUrl[at] === 1 && !/[—–]/.test(text[at + marker.length] ?? '')) continue;
     if (escaped(text, at) || !canCloseEmphasis(text, at, marker)) continue;
     // In a run of three stars the final two close bold, leaving the first to
     // close a nested italic span.
@@ -76,6 +98,7 @@ function push(out: DeltaOp[], insert: string, attributes: Attributes): void {
 
 export function parseMarkdown(text: string, active: Attributes, config: MarkdownConfig): DeltaOp[] {
   const out: DeltaOp[] = [];
+  const inUrl = urlMask(text);
   let plain = '';
   const flush = () => {
     push(out, plain, active);
@@ -108,10 +131,10 @@ export function parseMarkdown(text: string, active: Attributes, config: Markdown
     ];
     let formatted = false;
     for (const [marker, setting, attribute] of markers) {
-      if (!config[setting] || !text.startsWith(marker, at) || escaped(text, at)) continue;
+      if (!config[setting] || !text.startsWith(marker, at) || inUrl[at] || escaped(text, at)) continue;
       if (marker.length === 1 && (text[at - 1] === marker || text[at + 1] === marker)) continue;
       if (!canOpenEmphasis(text, at, marker)) continue;
-      const end = closingMarker(text, marker, at + marker.length);
+      const end = closingMarker(text, marker, at + marker.length, inUrl);
       if (end === -1 || !/\S/.test(text.slice(at + marker.length, end))) continue;
       flush();
       out.push(...parseMarkdown(text.slice(at + marker.length, end), { ...active, [attribute]: true }, config));

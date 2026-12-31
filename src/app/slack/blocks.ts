@@ -3,7 +3,7 @@
 
 import type { Delta } from '../../shared/delta.ts';
 import { getStore } from './redux.ts';
-import { waitForExport } from './webpack.ts';
+import { getExportOrWait } from './webpack.ts';
 
 /** One Block Kit block. Slack's composer produces `rich_text` blocks. */
 export type Block = Record<string, unknown>;
@@ -48,46 +48,56 @@ function state(): unknown {
   return store.getState();
 }
 
-let convertNow: ConvertDeltaToBlocks | undefined;
-let DeltaNow: DeltaConstructor | undefined;
+// Send checks need a synchronous hit, while async callers can wait for a later chunk.
+function lazyConverter<T>(matches: (exp: any) => boolean) {
+  let cached: T | Promise<T> | undefined;
+  return (): T | Promise<T> => {
+    if (cached) return cached;
+    const result = getExportOrWait<T>(matches);
+    cached = result.found ? result.value : result.promise.then((loaded) => (cached = loaded));
+    return cached;
+  };
+}
 
-/** `fromDelta` without waiting, for code that has to answer before Slack moves on. */
+const deltaToBlocks = lazyConverter<ConvertDeltaToBlocks>(named('convertDeltaToBlocks'));
+const deltaClass = lazyConverter<DeltaConstructor>(isDelta);
+
 export function fromDeltaNow(content: Delta | unknown[]): Block[] {
-  if (!convertNow || (Array.isArray(content) && !DeltaNow))
-    throw new Error('[slick] Block Kit: convertDeltaToBlocks has not loaded');
-  const delta = Array.isArray(content) ? new DeltaNow!(content) : content;
-  return convertNow({ delta, state: state() })?.blocks ?? [];
+  const convert = deltaToBlocks();
+  if (typeof convert !== 'function') throw new Error('[slick] Block Kit: convertDeltaToBlocks has not loaded');
+  if (Array.isArray(content)) {
+    const DeltaClass = deltaClass();
+    if (typeof DeltaClass !== 'function') throw new Error('[slick] Block Kit: Delta has not loaded');
+    content = new DeltaClass(content);
+  }
+  return convert({ delta: content, state: state() })?.blocks ?? [];
 }
 
 export const blocksReady = (async () => {
-  const deltaToBlocks = waitForExport<ConvertDeltaToBlocks>(named('convertDeltaToBlocks'));
-  const blocksToPlainText = waitForExport<ConvertBlocksToText>(named('convertBlocksToPlainText'));
-  const blocksToMarkdown = waitForExport<ConvertBlocksToText>(named('convertBlocksToMarkdown'));
-  const deltaClass = waitForExport<DeltaConstructor>(isDelta);
-  void deltaToBlocks.then((convert) => (convertNow = convert));
-  void deltaClass.then((DeltaClass) => (DeltaNow = DeltaClass));
+  const blocksToPlainText = lazyConverter<ConvertBlocksToText>(named('convertBlocksToPlainText'));
+  const blocksToMarkdown = lazyConverter<ConvertBlocksToText>(named('convertBlocksToMarkdown'));
 
   /** Build a real Delta from raw ops, e.g. the `ops` array on a stored draft. */
   async function makeDelta(ops: unknown[]): Promise<Delta> {
-    const DeltaClass = await deltaClass;
+    const DeltaClass = await deltaClass();
     return new DeltaClass(ops);
   }
 
   /** Convert composer content (a Delta or a draft's raw ops) to Block Kit. */
   async function fromDelta(content: Delta | unknown[], options?: FromDeltaOptions): Promise<Block[]> {
-    const convert = await deltaToBlocks;
+    const convert = await deltaToBlocks();
     const delta = Array.isArray(content) ? await makeDelta(content) : content;
     return convert({ delta, options, state: state() })?.blocks ?? [];
   }
 
   /** Flatten blocks to plain text, for a notification or search fallback. */
   async function toPlainText(blocks: Block[]): Promise<string> {
-    return (await blocksToPlainText)(state(), blocks);
+    return (await blocksToPlainText())(state(), blocks);
   }
 
   /** Render blocks as Markdown, with mentions and links resolved to names. */
   async function toMarkdown(blocks: Block[]): Promise<string> {
-    return (await blocksToMarkdown)(state(), blocks);
+    return (await blocksToMarkdown())(state(), blocks);
   }
 
   return { makeDelta, fromDelta, toPlainText, toMarkdown };

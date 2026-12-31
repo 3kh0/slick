@@ -67,6 +67,20 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles keeps the top bar steady when you pin or unpin someone.
 - BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
 - BetterHuddles shows a raised hand only on the device that raised it.
+- MessageLogger shows mentions, channel names and emoji in edit history instead of raw IDs.
+- WhoReacted no longer ignores clicks near the edges of a reaction.
+- Update sizes and download rates use the next unit when rounding crosses a boundary.
+- AdminBackend, HaikuWarning, HcaStatus and HideResolved now run only in the Hack Club workspace by default.
+- Snappy shows messages sooner when you open Slack on desktop.
+- ChatTabs sizes the tab bar without interrupting the first workspace render.
+- Slick loads plugin menus, dialogs and message formatting tools on demand.
+- ChannelListTyping does less work when opening a workspace with a long sidebar.
+- bChannel does less work in the background shortly after Slack opens.
+- RichBlocks suggestions now look like Slack's own menus, and the close-block row is no longer unnamed.
+- NeutralPronouns no longer sends broken verbs, like turning "he lies" into "they ly".
+- MessageLogger now tells screen readers which messages were deleted and what a message said before it was edited.
+- NotShitMarkdown no longer breaks links that contain `_`, `*` or `~`, like a link to `__init__.py`.
+- MessageLogger no longer turns button text red in deleted messages.
 
 ## Build 182
 
