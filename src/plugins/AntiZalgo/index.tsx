@@ -8,6 +8,7 @@ type LocationProps = { city?: unknown; state?: unknown; country?: unknown };
 export default class AntiZalgo extends SlickPlugin {
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
+  static readonly authors = meta.authors;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;

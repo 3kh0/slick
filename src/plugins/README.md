@@ -85,7 +85,7 @@ The class fields in the example cover the basics. Optional fields:
 
 | Field              | What it does                                                                        |
 | ------------------ | ----------------------------------------------------------------------------------- |
-| `authors`          | Display attribution, as Slack mentions such as `'<@U0123456789>'`. Use your own ID. |
+| `authors`          | Original plugin authors’ GitHub usernames as plain text, e.g. `'@octocat, @hubot'`. |
 | `liveSettings`     | Setting keys that update without restarting this plugin.                            |
 | `relaunchSettings` | Setting keys that need a full app relaunch, such as Chromium switches.              |
 
