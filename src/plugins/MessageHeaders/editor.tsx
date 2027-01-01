@@ -6,6 +6,7 @@ import {
   arrange,
   BIG,
   CUSTOM,
+  DEFAULT_LAYOUT,
   GAP,
   ICONS,
   type Item,
@@ -851,19 +852,19 @@ function AddPanel({
 }
 
 function HeaderPanel({ host, layout, facts }: { host: EditorHost; layout: Layout; facts: Facts }) {
+  const example: Facts = {
+    ...facts,
+    shownName: 'Sam',
+    fullName: 'Sam Rivera',
+    pronouns: 'they/them',
+    statusEmoji: 'palm_tree',
+    viewerZone: 'UTC',
+    zone: 'Asia/Tokyo',
+  };
   return (
     <>
-      <div className="slick-header-editor__top">
-        <div>
-          <div className="slick-header-editor__crumb">
-            <b>Whole header</b>
-          </div>
-          <p>Start from a layout, or set the sizes everything shares.</p>
-        </div>
-      </div>
       <div className="slick-header-editor__presets">
         {PRESETS.map((preset) => {
-          const why = reasons({ ...layout, items: preset.items }, facts);
           return (
             <button
               key={preset.name}
@@ -874,10 +875,10 @@ function HeaderPanel({ host, layout, facts }: { host: EditorHost; layout: Layout
               <span>{preset.name}</span>
               <span className="slick-header-editor__preset" style={{ columnGap: layout.gap }}>
                 {preset.items
-                  .filter((item) => !why.get(item.id))
+                  .filter((item) => item.type !== 'badges')
                   .map((item) => (
                     <span key={item.id} className={`slick-header-editor__item--${item.type}`}>
-                      {item.type !== 'push' && <Face host={host} item={item} layout={layout} facts={facts} />}
+                      <Face host={host} item={item} layout={layout} facts={example} />
                     </span>
                   ))}
               </span>
@@ -885,42 +886,52 @@ function HeaderPanel({ host, layout, facts }: { host: EditorHost; layout: Layout
           );
         })}
       </div>
-      <div className="slick-header-editor__columns">
-        <div>
-          <Range
-            label="Big"
-            value={layout.big}
-            {...BIG}
-            unit="px"
-            onChange={(big) => host.change({ ...layout, big })}
-          />
-          <Range
-            label="Small"
-            value={layout.small}
-            {...SMALL}
-            unit="px"
-            onChange={(small) => host.change({ ...layout, small })}
-          />
+      <details className="slick-header-editor__sizing">
+        <summary>Size and spacing</summary>
+        <div className="slick-header-editor__columns">
+          <div>
+            <Range
+              label="Big"
+              value={layout.big}
+              {...BIG}
+              unit="px"
+              onChange={(big) => host.change({ ...layout, big })}
+            />
+            <Range
+              label="Small"
+              value={layout.small}
+              {...SMALL}
+              unit="px"
+              onChange={(small) => host.change({ ...layout, small })}
+            />
+          </div>
+          <div>
+            <Range
+              label="Spacing"
+              value={layout.gap}
+              {...GAP}
+              unit="px"
+              onChange={(gap) => host.change({ ...layout, gap })}
+            />
+            <Choice
+              label="Too long"
+              value={layout.fit}
+              options={[
+                ['wrap', 'Wrap'],
+                ['cut', 'Cut off'],
+              ]}
+              onChange={(fit) => host.change({ ...layout, fit: fit as Layout['fit'] })}
+            />
+          </div>
         </div>
-        <div>
-          <Range
-            label="Spacing"
-            value={layout.gap}
-            {...GAP}
-            unit="px"
-            onChange={(gap) => host.change({ ...layout, gap })}
-          />
-          <Choice
-            label="Too long"
-            value={layout.fit}
-            options={[
-              ['wrap', 'Wrap'],
-              ['cut', 'Cut off'],
-            ]}
-            onChange={(fit) => host.change({ ...layout, fit: fit as Layout['fit'] })}
-          />
-        </div>
-      </div>
+        <button
+          type="button"
+          className="c-button-unstyled slick-header-editor__reset"
+          onClick={() => host.change({ ...DEFAULT_LAYOUT, items: layout.items })}
+        >
+          Reset size and spacing
+        </button>
+      </details>
       <p className="slick-header-editor__note">
         {layout.items.length
           ? 'While this is on, User Pronouns and Local Time don’t add anything to messages. Add Pronouns or Local time here instead.'
@@ -992,7 +1003,7 @@ export function HeaderEditor({ host }: { host: EditorHost }) {
           </div>
         </div>
       </div>
-      <div className="slick-header-editor__panel">
+      <div className={`slick-header-editor__panel slick-header-editor__panel--${shown}`}>
         <div ref={caret} className="slick-header-editor__caret" />
         {shown === 'item' && item && (
           <ItemPanel key={item.id} host={host} layout={layout} item={item} facts={facts} select={select} open={open} />
@@ -1056,6 +1067,10 @@ export const EDITOR_CSS = `
   position: relative; min-height: 340px; padding: 16px 20px 20px; border-top: 1px solid var(--line);
   background: var(--dt_color-base-sec);
 }
+.slick-header-editor__panel--header { min-height: 0; }
+.slick-header-editor__sizing summary { padding: 6px 0; font-weight: 700; cursor: pointer; }
+.slick-header-editor__reset { margin-top: 6px; color: var(--accent); }
+.slick-header-editor__reset:hover { text-decoration: underline; }
 .slick-header-editor__caret {
   position: absolute; top: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg);
   border: 1px solid var(--line); border-right: 0; border-bottom: 0; background: var(--dt_color-base-sec);

@@ -165,28 +165,29 @@ export function makeItem(id: number, type: ItemType, options: Record<string, unk
   return { id, type, options: next as Options };
 }
 
-const build = (...items: (ItemType | [ItemType, Partial<Options>])[]): Item[] =>
-  items.map((item, index) => (Array.isArray(item) ? makeItem(index + 1, ...item) : makeItem(index + 1, item)));
+function slackHeader(extra?: 'full' | 'pronouns' | 'localTime'): Item[] {
+  const items: Item[] = [];
+  const add = (type: ItemType, options?: Partial<Options>) => items.push(makeItem(items.length + 1, type, options));
+  add('display');
+  if (extra === 'full' || extra === 'pronouns') add(extra, { wrap: 'paren' });
+  add('status');
+  add('badges');
+  add('time');
+  if (extra === 'localTime') {
+    add('separator');
+    add('localTime');
+  }
+  return items;
+}
 
 export const PRESETS: readonly { name: string; items: Item[] }[] = [
-  { name: 'Slack default', items: build('display', 'status', 'badges', 'time') },
-  { name: 'Both names', items: build('display', 'full', 'status', 'badges', 'time') },
-  {
-    name: 'Full name first',
-    items: build(
-      ['full', { size: 'big', weight: '900', color: 'normal', wrap: 'none', hideSame: false }],
-      'username',
-      'badges',
-      'time',
-    ),
-  },
-  {
-    name: 'Detailed',
-    items: build('display', 'full', 'badges', 'separator', 'pronouns', 'separator', 'title', 'push', 'time'),
-  },
+  { name: 'Slack default', items: slackHeader() },
+  { name: 'Both names', items: slackHeader('full') },
+  { name: 'Pronouns', items: slackHeader('pronouns') },
+  { name: 'Local time', items: slackHeader('localTime') },
 ];
 
-export const DEFAULT_LAYOUT: Layout = { big: 15, small: 12, gap: 7, fit: 'wrap', items: PRESETS[1].items };
+export const DEFAULT_LAYOUT: Layout = { big: 15, small: 12, gap: 7, fit: 'wrap', items: PRESETS[0].items };
 
 export function parseLayout(text: unknown): Layout {
   if (typeof text !== 'string' || !text) return DEFAULT_LAYOUT;

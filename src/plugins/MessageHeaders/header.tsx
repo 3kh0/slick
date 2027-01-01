@@ -218,23 +218,21 @@ export function setupHeader(
   const useMenu = (userId: string | undefined, needed: boolean) => {
     const cached = userId && needed ? menus.get(userId) : undefined;
     const [, setLoaded] = React.useState(0);
-    const stale = !cached || Date.now() - cached.at > MENU_TTL;
-    React.useEffect(() => {
-      if (!userId || !needed || !stale) return;
-      let live = true;
+    const refresh = () => {
+      if (!userId || !needed) return;
       loadMenu(userId).then(
-        () => live && setLoaded((count) => count + 1),
+        () => api.isActive() && setLoaded((count) => count + 1),
         (error) => log(`could not read the menu for a sender: ${String(error)}`),
       );
-      return () => {
-        live = false;
-      };
+    };
+    React.useEffect(() => {
+      if (!cached || Date.now() - cached.at > MENU_TTL) refresh();
     }, [userId, needed]);
-    return cached?.items;
+    return { items: cached?.items, refresh };
   };
   const runAction = async (userId: string, action: string, event: unknown) => {
     const item = (await loadMenu(userId)).get(action);
-    if (!item || item.disabled) return;
+    if (!api.isActive() || !item || item.disabled) return;
     await item.click?.(event);
   };
 
@@ -295,11 +293,11 @@ export function setupHeader(
     size: number;
     facts: Facts;
     userId: string | undefined;
-    menu: Map<string, MenuAction> | undefined;
+    menu: ReturnType<typeof useMenu>;
   }) => {
     const { action, face, icon, label, text, url } = item.options;
-    const name = label || actionName(action, text, plugins.use());
-    const [, refreshed] = React.useState(0);
+    const actions = plugins.use();
+    const name = label || actionName(action, text, actions);
     const className = `c-button-unstyled slick-headers__button slick-headers__button--${face}`;
     const inside = (copied = false) => (
       <>
@@ -329,16 +327,20 @@ export function setupHeader(
         </Tooltip>
       );
 
-    const entry = menu?.get(action);
+    const entry = menu.items?.get(action);
     if (!entry || !userId) return null;
     const failed = (error: unknown) => log(`"${name}" failed: ${String(error)}`);
     if (entry.type === 'submenu') {
-      const refresh = () => {
-        loadMenu(userId).then(() => refreshed((count) => count + 1), failed);
-      };
       return (
         <api.menu.Menu template={(entry.template ?? []) as MenuTemplateItem[]} position="bottom">
-          <button type="button" className={className} aria-label={name} title={name} onPointerEnter={refresh}>
+          <button
+            type="button"
+            className={className}
+            aria-label={name}
+            title={name}
+            onPointerEnter={menu.refresh}
+            onFocus={menu.refresh}
+          >
             {inside()}
           </button>
         </api.menu.Menu>
@@ -457,7 +459,7 @@ export function setupHeader(
         case 'button':
           if (options.action === 'copy') return !!fillTemplate(options.text, facts);
           if (options.action === 'link') return !!fillLink(options.url, facts);
-          return !!menu?.has(options.action);
+          return !!menu.items?.has(options.action);
         case 'separator':
         case 'push':
           return true;

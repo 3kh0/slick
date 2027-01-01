@@ -25,6 +25,31 @@ const showing = (list: Item[], hidden: ItemType[] = []) => [
   ...arrange(list, (item) => !hidden.includes(item.type)).values(),
 ];
 
+test('new layouts start with Slack’s header and every preset keeps its items in order', () => {
+  const slack = ['display', 'status', 'badges', 'time'];
+  assert.deepEqual(types(parseLayout('').items), slack);
+  for (const preset of PRESETS)
+    assert.deepEqual(
+      types(preset.items).filter((type) => slack.includes(type)),
+      slack,
+    );
+  assert.deepEqual(
+    PRESETS.map((preset) => types(preset.items).filter((type) => !slack.includes(type))),
+    [[], ['full'], ['pronouns'], ['separator', 'localTime']],
+  );
+});
+
+test('saved custom layouts keep their items and sizing when the default changes', () => {
+  const layout = {
+    big: 16,
+    small: 11,
+    gap: 8,
+    fit: 'cut' as const,
+    items: items('full', 'username', 'badges', 'time'),
+  };
+  assert.deepEqual(parseLayout(serializeLayout(layout)), layout);
+});
+
 test('a layout survives being saved and read back', () => {
   for (const preset of PRESETS) {
     const layout = { ...DEFAULT_LAYOUT, big: 20, fit: 'cut' as const, items: preset.items };
