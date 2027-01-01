@@ -117,7 +117,8 @@ export const CALL_WINDOW_CSS = `
   pointer-events: none;
   background: linear-gradient(var(--sbh-fade-direction), #101218e6, #101218bb calc(100% - 76px), transparent);
 }
-.sbh-header::before { inset: 0 0 -68px; --sbh-fade-direction: to bottom; }
+/* It reaches over the content, where an inherited drag region would swallow clicks. */
+.sbh-header::before { inset: 0 0 -68px; --sbh-fade-direction: to bottom; -webkit-app-region: initial; }
 .sbh-footer::before { inset: -68px 0 0; --sbh-fade-direction: to top; }
 .sbh-backdrop-image:not([data-dark-top]) ~ .sbh-header > :is(.sbh-where, .sbh-share-switch, .sbh-header-end),
 .sbh-backdrop-image:not([data-dark-bottom]) ~ .sbh-footer .sbh-controls:not(:empty) {
@@ -215,7 +216,6 @@ export const CALL_WINDOW_CSS = `
 .sbh-window--docked { inset: auto; border-radius: var(--sbh-radius); }
 .sbh-header {
   position: relative;
-  z-index: 1;
   container-type: inline-size;
   display: grid;
   --sbh-window-inset: 0px;
@@ -231,6 +231,8 @@ export const CALL_WINDOW_CSS = `
   user-select: none;
   touch-action: none;
 }
+/* On the children, so the header's fade can sit behind the body. */
+.sbh-header > * { z-index: 1; }
 .sbh-header:has(> .sbh-share-switch) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .sbh-host[data-mac-desktop="true"] .sbh-window:not(:fullscreen, .sbh-window--docked) .sbh-header {
   --sbh-window-inset: 88px;
@@ -771,10 +773,14 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-header, .sbh-footer::before, .sbh-footer > :is(.sbh-controls, .sbh-footer-end) {
   visibility: var(--sbh-bar-visibility, visible);
+}
+.sbh-header::before, .sbh-header > *, .sbh-footer::before, .sbh-footer > :is(.sbh-controls, .sbh-footer-end) {
   opacity: var(--sbh-bar-opacity, 1);
 }
 @media (prefers-reduced-motion:no-preference) {
-  .sbh-window--auto .sbh-header, .sbh-window--auto .sbh-footer::before,
+  .sbh-window--auto .sbh-header { transition: visibility 140ms; }
+  .sbh-window--auto .sbh-header::before, .sbh-window--auto .sbh-header > * { transition: opacity 140ms ease; }
+  .sbh-window--auto .sbh-footer::before,
   .sbh-window--auto .sbh-footer > :is(.sbh-controls, .sbh-footer-end) { transition: opacity 140ms ease, visibility 140ms; }
 }
 .sbh-control {
