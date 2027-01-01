@@ -34,45 +34,48 @@ export function usePreviewStream(plan: VideoPlan | null, live: MediaStream | nul
 
   React.useEffect(() => {
     const state = pipeline.current;
-    let current = true;
+    if (!wanted) {
+      state.running?.stop();
+      state.running = null;
+      setStream(null);
+      setError(null);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    let installed = false;
     const apply = async () => {
-      if (!wanted) {
-        state.running?.stop();
-        state.running = null;
-        setStream(null);
-        return;
-      }
+      if (signal.aborted) return;
       try {
         if (state.running && (await state.running.update(wanted))) {
-          if (current) setError(null);
+          if (!signal.aborted) setError(null);
           return;
         }
-        const next = await startVideoPipeline(wanted, PREVIEW_CONSTRAINTS);
-        if (!current) return next.stop();
+        if (signal.aborted) return;
+        const next = await startVideoPipeline(wanted, PREVIEW_CONSTRAINTS, signal);
+        if (signal.aborted) return next.stop();
         state.running?.stop();
         state.running = next;
+        installed = true;
         setStream(next.stream);
         setError(null);
       } catch (problem) {
-        if (current) setError(problem as Error);
+        if (!signal.aborted) setError(problem as Error);
       }
     };
     state.busy = state.busy.then(apply);
     return () => {
-      current = false;
+      if (!installed) controller.abort();
     };
   }, [key]);
 
-  React.useEffect(
-    () => () => {
-      const state = pipeline.current;
-      state.busy = state.busy.then(() => {
-        state.running?.stop();
-        state.running = null;
-      });
-    },
-    [],
-  );
+  React.useEffect(() => {
+    const state = pipeline.current;
+    return () => {
+      state.running?.stop();
+      state.running = null;
+    };
+  }, []);
 
   return { stream: live ?? stream, error: live ? null : error };
 }

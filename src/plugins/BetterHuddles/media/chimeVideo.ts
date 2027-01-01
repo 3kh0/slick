@@ -166,6 +166,7 @@ export function createChimeVideoControls(
   const capabilities = videoCapabilities(options.credentials.attendee);
   if (!capabilities.canReceive)
     console.warn("Slack's Chime attendee can't receive video (Capabilities.Video), so others' cameras won't show.");
+  const camera = new AbortController();
   let cameraOn = false;
   let plan = options.videoPlan;
 
@@ -195,9 +196,9 @@ export function createChimeVideoControls(
   async function stopSending(): Promise<void> {
     const pipeline = sending?.pipeline;
     sending = null;
+    pipeline?.stop();
     audioVideo.stopLocalVideoTile();
     await audioVideo.stopVideoInput();
-    pipeline?.stop();
   }
 
   /** Starts, changes or stops Chime's video input to match the camera switch and plan; on failure the old input keeps going. */
@@ -205,12 +206,16 @@ export function createChimeVideoControls(
     if (stopped) return;
     if (!cameraOn) return sending ? stopSending() : undefined;
     if (sending && samePlan(sending.plan, plan)) return;
-    if (sending && (await sending.pipeline.update(plan))) {
-      sending = { ...sending, plan };
-      return;
+    if (sending) {
+      const updated = await sending.pipeline.update(plan);
+      if (stopped) return;
+      if (updated) {
+        sending.plan = plan;
+        return;
+      }
     }
     if (!capabilities.canSend) throw new Error("Slack didn't allow this huddle session to send video.");
-    const next = await startVideoPipeline(plan, cameraConstraints, logger);
+    const next = await startVideoPipeline(plan, cameraConstraints, camera.signal, logger);
     if (stopped) return next.stop();
     try {
       await audioVideo.startVideoInput(next.stream);
@@ -282,6 +287,7 @@ export function createChimeVideoControls(
     async stop() {
       if (stopped) return;
       stopped = true;
+      camera.abort();
       stopStatsLogging?.();
       share.close();
       if (sending) await stopSending();

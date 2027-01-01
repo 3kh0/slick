@@ -87,20 +87,36 @@ export function checkShaderSource(userSource: string): string[] {
 }
 
 /** The camera's constraints with a device: the chosen one, or (if it's gone) whichever the browser picks. */
-async function openCamera(constraints: MediaTrackConstraints, deviceId: string): Promise<MediaStream> {
+async function openCamera(constraints: MediaTrackConstraints, deviceId: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let stream: MediaStream;
   const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ video, audio: false });
   try {
-    if (deviceId === 'default') return await open(constraints);
-    try {
-      return await open({ ...constraints, deviceId: { exact: deviceId } });
-    } catch (error) {
-      const name = (error as DOMException)?.name;
-      if (name !== 'NotFoundError' && name !== 'OverconstrainedError') throw error;
-      return await open(constraints);
+    if (deviceId === 'default') stream = await open(constraints);
+    else {
+      try {
+        stream = await open({ ...constraints, deviceId: { exact: deviceId } });
+      } catch (error) {
+        const name = (error as DOMException)?.name;
+        if (name !== 'NotFoundError' && name !== 'OverconstrainedError') throw error;
+        signal.throwIfAborted();
+        stream = await open(constraints);
+      }
     }
   } catch (error) {
+    signal.throwIfAborted();
     throw mediaDeviceError('camera', error);
   }
+  const stop = () => {
+    signal.removeEventListener('abort', stop);
+    for (const track of stream.getTracks()) track.stop();
+  };
+  if (signal.aborted) {
+    stop();
+    signal.throwIfAborted();
+  }
+  signal.addEventListener('abort', stop, { once: true });
+  return { stream, stop };
 }
 
 interface CameraFeed {
@@ -108,14 +124,19 @@ interface CameraFeed {
   stop: () => void;
 }
 
-async function openCameraFeed(constraints: MediaTrackConstraints, deviceId: string): Promise<CameraFeed> {
-  const stream = await openCamera(constraints, deviceId);
+async function openCameraFeed(
+  constraints: MediaTrackConstraints,
+  deviceId: string,
+  signal: AbortSignal,
+): Promise<CameraFeed> {
+  const { stream, stop } = await openCamera(constraints, deviceId, signal);
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
-  const stop = () => stream.getTracks().forEach((track) => track.stop());
   try {
     await video.play();
+    signal.throwIfAborted();
   } catch (error) {
     stop();
+    signal.throwIfAborted();
     throw new Error(`Couldn't play your camera into the video effect: ${(error as Error).message}`, { cause: error });
   }
   return { video, stop };
@@ -192,16 +213,6 @@ export interface VideoPipeline {
   stop: () => void;
 }
 
-/** The plain camera: its own track, no canvas in between. */
-async function startPlainCamera(plan: VideoPlan, constraints: MediaTrackConstraints): Promise<VideoPipeline> {
-  const stream = await openCamera(constraints, plan.deviceId);
-  return {
-    stream,
-    update: async (next) => samePlan(plan, next),
-    stop: () => stream.getTracks().forEach((track) => track.stop()),
-  };
-}
-
 function outputSize(hasEffect: boolean, camera: HTMLVideoElement | null) {
   if (hasEffect || !camera?.videoWidth) return SHADER_OUTPUT_SIZE;
   const scale = Math.min(1, MAX_CAMERA_OUTPUT.width / camera.videoWidth, MAX_CAMERA_OUTPUT.height / camera.videoHeight);
@@ -216,9 +227,14 @@ function outputSize(hasEffect: boolean, camera: HTMLVideoElement | null) {
 export async function startVideoPipeline(
   plan: VideoPlan,
   cameraConstraints: MediaTrackConstraints,
+  signal: AbortSignal,
   logger?: ChimeLogger,
 ): Promise<VideoPipeline> {
-  if (isPlainCamera(plan)) return startPlainCamera(plan, cameraConstraints);
+  signal.throwIfAborted();
+  if (isPlainCamera(plan)) {
+    const camera = await openCamera(cameraConstraints, plan.deviceId, signal);
+    return { ...camera, update: async (next) => samePlan(plan, next) };
+  }
   const canvas = createCanvas(SHADER_OUTPUT_SIZE.width, SHADER_OUTPUT_SIZE.height);
   const gl = createContext(canvas);
   const input = createCanvas(1, 1);
@@ -260,9 +276,11 @@ export async function startVideoPipeline(
 
   try {
     renderer = createRenderer(gl, linkShaderProgram(gl, plan.effect?.source ?? PASSTHROUGH));
-    if (plan.camera) feed = await openCameraFeed(cameraConstraints, plan.deviceId);
     background = await startBackground(plan.background);
+    signal.throwIfAborted();
+    if (plan.camera) feed = await openCameraFeed(cameraConstraints, plan.deviceId, signal);
     await drawFrame();
+    signal.throwIfAborted();
   } catch (error) {
     feed?.stop();
     await background?.destroy();
