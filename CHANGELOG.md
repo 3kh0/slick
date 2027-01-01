@@ -8,65 +8,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- BetterHuddles on Linux lets you hold to talk outside Slack on X11 and Wayland desktops with global shortcut support.
-- BetterHuddles on Windows lets you draw directly over a shared window or display from picture in picture.
-- BetterHuddles on Linux lets you share desktop audio or a single app and switch sources without interrupting your screen share.
-- BetterHuddles adds a screen picker on Windows and X11, isolated app audio on Windows 11 and quality settings up to 30 fps.
-- BetterHuddles lets you move or hide the participant strip, resize or overlay captions, and double-click shared screens for full screen.
-- BetterHuddles previews camera-off grouping in Layout settings and fades overflowing captions inside a steady panel.
-- BetterHuddles lets you resize the participant strip beside a shared screen or pinned person.
-- BetterHuddles adds six Slack camera backgrounds and a **More backgrounds** shortcut for “I use Slick” and uploads.
+- BetterHuddles lets you preview your camera and test your audio before joining, even without a microphone.
+- BetterHuddles adds a Huddle tab, customisable call controls and three picture-in-picture layouts.
+- BetterHuddles lets you pin people beside shared screens, share app audio and draw together.
+- BetterHuddles lets you resize live captions and search or download your caption history.
 - BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
-- BetterHuddles lets you start picture in picture as a card, a bar or a video preview.
-- BetterHuddles lets you draw together on shared screens when the presenter allows it.
-- BetterHuddles can share audio from the selected app or your whole screen without replaying the huddle on macOS 15.2 and later.
-- BetterHuddles keeps the floating controls handy while you share and fits them in one row when you resize the window.
-- BetterHuddles puts your call timer and connection on the left and centers the controls for pins and shared screens.
-- BetterHuddles lets you pin people alongside shared screens and mute them from their tiles.
-- BetterHuddles can show hidden speakers together at the bottom left, even when the controls hide.
-- BetterHuddles opens Slack profiles from participant photos, names and the People list.
-- BetterHuddles lets you join without a microphone and stays muted when you plug one in.
-- BetterHuddles can show picture in picture when you switch away from a huddle on desktop.
-- BetterHuddles plays Slack’s mute and unmute sounds for keyboard shortcuts, with separate switches for each.
-- BetterHuddles shows Reactions and Raise hand on the default toolbar and moves Stickers to More.
-- BetterHuddles stacks reactions vertically and highlights yours in blue.
-- BetterHuddles can rejoin the same thread at 24 hours with your mic and camera as you left them.
-- BetterHuddles gives the effect editor its own sidebar and a shortcut back to Video settings.
-- BetterHuddles opens More below compact picture-in-picture controls and hides the duplicate sidebar card.
-- BetterHuddles adds a Stickers button and lets you Shift-click to send several reactions from the toolbar.
-- BetterHuddles shows the speaker’s camera in both mini cards and keeps their photo in view during pauses.
-- BetterHuddles starts picture in picture compact for each huddle and remembers your size until you leave.
-- BetterHuddles can hide both toolbars without moving tiles and adapts the controls to light and dark backgrounds.
-- BetterHuddles lets you use Back and Forward to return to an active huddle inside Slack.
-- BetterHuddles shows who reacted in a huddle and lets you click a reaction to send it again.
-- BetterHuddles has a separate settings dialog where you can customise the sidebar, toolbar and mini card before joining.
-- BetterHuddles now has a redesigned call window with chat, people, meeting notes, reactions and shared themes.
-- BetterHuddles adds a Huddle tab to Slack's rail (Control-H), a mini huddle card at the bottom of the sidebar, and a picture-in-picture window that floats above other apps.
-- BetterHuddles puts camera, screen sharing, More and Leave buttons on the mini huddle card, which now shows up to four people at once, cameras first.
-- BetterHuddles lets you choose Voice Focus, your browser's noise suppression or none, and you can test your microphone and speaker in huddle settings.
-- BetterHuddles starts and joins huddles from a popover under the Huddle button, with a camera preview, your microphone and speaker, and a choice of where the huddle opens.
-- BetterHuddles can blur or replace your background, and keeps your own saved video effects, all picked from the camera menu.
-- BetterHuddles has a searchable caption history in the call's sidebar that keeps everything said since you joined and can be downloaded as a text file.
-- BetterHuddles shows the huddle preview when you right-click the Huddle or Join button, even with Skip huddle preview on.
-- BetterHuddles lists people who've been invited to the huddle under People, and can show them as tiles until they join.
-- BetterHuddles keeps people's tiles between a comfortable minimum and maximum size, and scrolls big huddles behind the controls.
-- BetterHuddles shows people with their camera on before people without.
-- BetterHuddles has a setting to turn off the glow around the active speaker.
-
-### Fixed
-
-- BetterHuddles on macOS keeps Slack in the background when you drag picture in picture and accepts the first click back in the huddle window.
-- BetterHuddles on macOS mutes you again when you release Space or M after holding to talk, even if you keep holding Command.
-- BetterHuddles keeps picture in picture the same size when you reopen it on Linux.
-- BetterHuddles centers incomplete rows of profile photos and groups invitees with people whose cameras are off.
-- BetterHuddles lets you leave or stop sharing from picture in picture without bringing Slack forward.
-- BetterHuddles always returns to the full call in Slack when you click the Huddle tab.
-- BetterHuddles keeps the grid steady as captions grow and lays out audio-only calls evenly.
-- BetterHuddles lets you drag the picture-in-picture window by its details or previews without resizing it.
-- BetterHuddles no longer asks you to pick a screen twice on macOS.
-- BetterHuddles keeps the top bar steady when you pin or unpin someone.
-- BetterHuddles brings your popped-out huddle back to the front when you return from picture in picture.
-- BetterHuddles shows a raised hand only on the device that raised it.
 
 ## Build 183
 
