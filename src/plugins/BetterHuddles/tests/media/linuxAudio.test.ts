@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { mixPlayback, playbackApps } from '../../linuxAudio.ts';
+import { mixPlayback, playbackApps, playbackStreams } from '../../linuxAudio.ts';
 
 function playback(index: number, name: string, pid: number) {
   return {
@@ -84,4 +84,15 @@ it('mixes 20 ms of mono playback, clips peaks, keeps partial frames and emits si
   assert.equal(queue.get(2)?.length, 0);
   assert.deepEqual(queue.get(3), partial);
   assert.ok(mixPlayback(queue).every((byte) => byte === 0));
+});
+
+it('only mixes the desktop when explicitly selected, even if the chosen app is missing on resume', () => {
+  const music = playback(1, 'Music', 21);
+  const other = playback(2, 'Browser', 22);
+  const apps = playbackApps([music, other], new Set());
+  const [selected] = apps.keys();
+  assert.deepEqual(playbackStreams(apps, selected), [1]);
+  assert.deepEqual(playbackStreams(playbackApps([other], new Set()), selected), []);
+  assert.deepEqual(playbackStreams(playbackApps([other, music], new Set()), selected), [1]);
+  assert.deepEqual(playbackStreams(apps, ''), [1, 2]);
 });

@@ -1368,15 +1368,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       effectDrafts: this.effectDrafts,
       useSettings: () => React.useSyncExternalStore(this.huddleSettings.subscribe, this.huddleSettings.get),
       setSetting: async (key, value) => {
-        if (
-          key === 'shareAudio' &&
-          value === true &&
-          this.api.loader === 'electron' &&
-          navigator.platform.startsWith('Linux') &&
-          this.config.linuxShareApp
-        ) {
-          await this.api.settings.set('linuxShareApp', '');
-        }
         await this.api.settings.set(key, value);
       },
       useShortcutStatus: () => React.useSyncExternalStore(this.shortcutStatus.subscribe, this.shortcutStatus.get),

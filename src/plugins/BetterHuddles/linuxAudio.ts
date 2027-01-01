@@ -54,6 +54,10 @@ export function playbackApps(inputs: Playback[], slick: Set<number>, clients: Pi
   return apps;
 }
 
+export function playbackStreams(apps: ReturnType<typeof playbackApps>, source: string) {
+  return source === '' ? [...apps.values()].flatMap((app) => app.streams) : (apps.get(source)?.streams ?? []);
+}
+
 async function playback(pids: () => Set<number>) {
   const { stdout } = await run('pactl', ['--format=json', 'list', 'sink-inputs'], {
     timeout: 2500,
@@ -103,7 +107,7 @@ function listen(
   async function update() {
     const apps = await playback(pids);
     if (closed) return;
-    const selected = source ? (apps.get(source)?.streams ?? []) : [...apps.values()].flatMap((a) => a.streams);
+    const selected = playbackStreams(apps, source);
     for (const [id, child] of streams)
       if (!selected.includes(id)) {
         streams.delete(id);
