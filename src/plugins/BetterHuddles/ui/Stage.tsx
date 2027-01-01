@@ -213,7 +213,9 @@ export function Stage({
   };
   const captions = surface !== 'pip' && state.captionsOn;
 
-  const stacked = participantSide === 'bottom';
+  // Beside the stage there's no width left for the video, but a tall window has room underneath.
+  const narrow = surface !== 'pip' && stageSize.width < 460 && stageSize.height >= 320;
+  const stacked = participantSide === 'bottom' || narrow;
   const cramped =
     others.length > 0 &&
     participantSide !== 'hidden' &&
