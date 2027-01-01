@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- “Launch app on login” on Linux now starts Slick instead of Slack. If it was already on, turn it off and on once.
+
 ## Build 183
 
 ### New
