@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles lets you pin people beside shared screens, share app audio and draw together.
 - BetterHuddles lets you resize live captions and search or download your caption history.
 - BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
+- BetterHuddles gives you a Try again button when a huddle drops or fails to connect.
 - BetterHuddles simplifies settings and lets you turn on captions for new huddles from the Captions tab.
 
 ## Build 183

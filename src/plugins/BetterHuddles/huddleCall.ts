@@ -292,7 +292,7 @@ export function createHuddleCall({
   let transcriptionSync: Promise<void> = Promise.resolve();
   // Ignore late callbacks from a cancelled join or a previous room.
   let attempt = 0;
-  let connecting: AbortController | null = null;
+  let joinAbort: AbortController | null = null;
   let closed = false;
   let retryJoin: (() => Promise<void>) | null = null;
   const canRestart = restartBudget();
@@ -311,8 +311,8 @@ export function createHuddleCall({
   const displayHeights = new Map<string, number>();
 
   function nextAttempt() {
-    connecting?.abort();
-    connecting = null;
+    joinAbort?.abort();
+    joinAbort = null;
     return ++attempt;
   }
 
@@ -436,8 +436,8 @@ export function createHuddleCall({
             return;
           }
           log.add('warn', `call ended by Chime: ${reason}`);
-          const { channelId, multiDevice, muted } = state.get();
-          const resume = { muted: muted || !!mutePress?.unmuted, multiDevice, roomId };
+          const { channelId, multiDevice, muted: wasMuted } = state.get();
+          const resume = { muted: wasMuted || !!mutePress?.unmuted, multiDevice, roomId };
           mutePress = null;
           nextAttempt();
           media = null;
@@ -534,7 +534,7 @@ export function createHuddleCall({
     }
     mutePress = null;
     const thisAttempt = nextAttempt();
-    const { signal } = (connecting = new AbortController());
+    const { signal } = (joinAbort = new AbortController());
     // Each attempt gets a fresh log, so what you copy is about this call.
     if (!restart) log.clear();
     log.add(

@@ -31,9 +31,9 @@ before(async () => {
       slickSharedAlias,
       {
         name: 'fake-chime',
-        setup(build) {
-          build.onLoad({ filter: /chimeSdk\.ts$/ }, () => ({ contents: `export const { ${names} } = sdk;` }));
-          build.onLoad({ filter: /chimeVideo\.ts$/ }, () => ({
+        setup(bundle) {
+          bundle.onLoad({ filter: /chimeSdk\.ts$/ }, () => ({ contents: `export const { ${names} } = sdk;` }));
+          bundle.onLoad({ filter: /chimeVideo\.ts$/ }, () => ({
             contents: 'export const createChimeVideoControls = () => ({ stop: async () => {} });',
           }));
         },
