@@ -15,7 +15,7 @@ export const pickerPage = `<!doctype html>
   nav button {font-weight:600}
   nav [aria-pressed=true] {color:#62cef1;background:#183949}
   #close {margin-left:auto;line-height:1;font-size:19px;color:#b9bcc1}
-  main {flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;align-content:start;gap:6px;padding:8px 0}
+  main {color-scheme:dark;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;overflow:auto;align-content:start;gap:6px;padding:8px 0}
   main button {min-width:0;padding:5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
   main button[aria-pressed=true] {background:#183949;box-shadow:inset 0 0 0 2px #4ec9f1;color:#83ddff}
   .preview {display:grid;place-items:center;aspect-ratio:16/9;background:#121317;border-radius:4px;margin-bottom:5px;overflow:hidden;color:#b9bcc1}
