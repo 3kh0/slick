@@ -182,7 +182,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
       <Switch option="cameraOnJoin" />
       <CaptionsOnJoin />
       <h3>During a huddle</h3>
-      {desktop && <Switch option="autoLeave" />}
+      {desktop && /^(Mac|Win)/.test(navigator.platform) && <Switch option="autoLeave" />}
       <Switch option="autoRejoin" hint="Restores your mic and camera settings in the same thread." />
     </>
   );
