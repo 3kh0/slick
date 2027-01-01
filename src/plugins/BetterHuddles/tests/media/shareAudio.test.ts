@@ -1,7 +1,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PluginChannel } from '../../../../app/bridge.ts';
-import { ShareCancelled, shareDisplay } from '../../media/shareAudio.ts';
+import { nativeAudio, SHARE_AUDIO_LOST, ShareCancelled, shareDisplay } from '../../media/shareAudio.ts';
 import { screenShare } from '../../media/screenShare.ts';
 
 const limits = { videoWidth: 1920, videoHeight: 1080, videoFrameRate: 30 };
@@ -195,3 +195,46 @@ for (const mode of ['window', 'cancel', 'portal'] as const) {
     );
   });
 }
+
+it('silences failed native audio without ending Chime video or leaving the audio badge on', (t) => {
+  const listeners = new Map<string, (data: unknown) => void>();
+  const main: PluginChannel = {
+    call: async () => assert.fail(),
+    on: (name, handler) => {
+      listeners.set(name, handler);
+      return () => {
+        listeners.delete(name);
+      };
+    },
+  };
+  const stop = t.mock.fn();
+  class Generator extends EventTarget {
+    enabled = true;
+    writable = new WritableStream();
+    stop = stop;
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { MediaStreamTrackGenerator: Generator } });
+  const controller = new AbortController();
+  t.after(() => {
+    controller.abort();
+    Reflect.deleteProperty(globalThis, 'window');
+  });
+  const notices: string[] = [];
+  const track = nativeAudio(main, 'test', 48000, controller.signal, (message) => notices.push(message));
+  const ended = t.mock.fn();
+  const lost = t.mock.fn();
+  track.addEventListener('ended', ended);
+  track.addEventListener(SHARE_AUDIO_LOST, lost);
+  const failed = listeners.get('shareAudioEnded:test')!;
+  failed(null);
+  failed(null);
+  listeners.get('shareAudio:test')?.(new Uint8Array(4));
+  assert.equal(track.enabled, false);
+  assert.equal(lost.mock.callCount(), 1);
+  assert.equal(ended.mock.callCount(), 0);
+  assert.equal(stop.mock.callCount(), 0);
+  assert.deepEqual(notices, ['Screen audio stopped. Video sharing is still on.']);
+  controller.abort();
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(listeners.size, 0);
+});

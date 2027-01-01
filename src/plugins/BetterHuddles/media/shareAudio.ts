@@ -3,7 +3,9 @@ import { captureScreen, type Limits, type ShareQuality } from './screenShare.ts'
 
 type Generator = MediaStreamTrack & { writable: WritableStream<AudioData> };
 
-function nativeAudio(
+export const SHARE_AUDIO_LOST = 'slick-share-audio-lost';
+
+export function nativeAudio(
   main: PluginChannel,
   key: string,
   sampleRate: number,
@@ -17,12 +19,13 @@ function nativeAudio(
   const track = new MediaStreamTrackGenerator({ kind: 'audio' });
   const writer = track.writable.getWriter();
   let samples = 0;
+  let lost = false;
   const waiting = setTimeout(() => {
     if (!standby && !samples && track.enabled && !signal.aborted)
       notify('No audio received from the selected source. Video sharing is still on.');
   }, 5000);
   const off = main.on('shareAudio:' + key, (data) => {
-    if (!(data instanceof Uint8Array) || !data.length || data.length % 4 || signal.aborted) return;
+    if (lost || !(data instanceof Uint8Array) || !data.length || data.length % 4 || signal.aborted) return;
     const when = Math.round((samples * 1e6) / sampleRate);
     samples += data.length / 4;
     if (!writer.desiredSize || writer.desiredSize < 0) return;
@@ -40,10 +43,12 @@ function nativeAudio(
       .finally(() => frame.close());
   });
   const offEnd = main.on('shareAudioEnded:' + key, () => {
-    if (signal.aborted) return;
+    if (signal.aborted || lost) return;
+    lost = true;
     clearTimeout(waiting);
-    track.stop();
-    track.dispatchEvent(new Event('ended'));
+    // Chime ends the whole share when any published track ends.
+    track.enabled = false;
+    track.dispatchEvent(new Event(SHARE_AUDIO_LOST));
     notify('Screen audio stopped. Video sharing is still on.');
   });
   signal.addEventListener(

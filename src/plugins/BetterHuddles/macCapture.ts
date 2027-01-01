@@ -29,6 +29,7 @@ let request:
       picker: HuddleNative;
       timer: ReturnType<typeof setTimeout>;
       selected: boolean;
+      audioLost?: () => void;
     }
   | undefined;
 export function stopCapture() {
@@ -46,7 +47,10 @@ function isAudioService(child: { serviceName?: string; name?: string }) {
   return child.serviceName === 'audio.mojom.AudioService' || child.name === 'Audio Service';
 }
 function onProcessExit(_event: Electron.Event, details: Electron.Details) {
-  if (isAudioService(details)) stopCapture();
+  if (!isAudioService(details)) return;
+  const lost = request?.audioLost;
+  stopCapture();
+  lost?.();
 }
 function navigated(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
   if (main && !inPlace) stopCapture();
@@ -84,6 +88,10 @@ export const captureRpc: NonNullable<SlickMainPlugin['rpc']> = {
       if (request === current && ctx.settings.shareAudio === true)
         ctx.emitTo(sender, 'shareAudio:' + current.key, samples);
     }, pid);
+    if (sampleRate && kind === 'screen')
+      current.audioLost = () => {
+        if (!sender.isDestroyed()) ctx.emitTo(sender, 'shareAudioEnded:' + current.key, null);
+      };
     return { source: kind, sampleRate };
   },
   stopShare(_ctx, [key], sender) {

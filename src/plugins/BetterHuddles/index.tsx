@@ -1,7 +1,7 @@
 import { SlickPlugin } from '$slick';
 import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
 import { isHuddleEndModal } from './huddleRestart.ts';
-import { ShareCancelled, shareDisplay, type ShareSource } from './media/shareAudio.ts';
+import { SHARE_AUDIO_LOST, ShareCancelled, shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
 import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts';
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
@@ -384,6 +384,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
             this.syncShareAudio();
           };
           track.addEventListener('ended', clear, { once: true, signal });
+          track.addEventListener(SHARE_AUDIO_LOST, clear, { once: true, signal });
           signal.addEventListener('abort', clear, { once: true });
         }
         return stream;
