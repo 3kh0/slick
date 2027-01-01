@@ -80,7 +80,7 @@ export const settings = {
   animateReactions: pin('Animate reactions', true),
   showGifs: pin('Show GIFs from GIPHY', true),
   allowMute: pin('Let others mute me', true),
-  showMuter: pin('Show who muted me'),
+  showMuter: pin('Show who muted me', true),
   autoRejoin: pin('Rejoin automatically after 24 hours'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   pipLayout: {
@@ -95,7 +95,7 @@ export const settings = {
     ],
   },
   pipHoverControls: pin('Show controls on hover', true),
-  autoPip: pin('Open PiP when I switch away'),
+  autoPip: pin('Open PiP when I switch away', true),
   globalMute: pin('Use the mute shortcut outside Slack'),
   muteSound: pin('Mute', true),
   unmuteSound: pin('Unmute', true),
