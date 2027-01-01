@@ -421,8 +421,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         <span aria-hidden="true">
           <Icon name="settings" size={22} />
         </span>
-        <strong>Huddle settings have their own window</strong>
-        <p>Choose your audio and video devices, edit effects, and customise your toolbar and sidebar.</p>
+        <p>Manage devices, effects and layouts in huddle settings.</p>
         <button
           type="button"
           className="c-button c-button--primary c-button--small"

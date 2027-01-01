@@ -1617,7 +1617,6 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-customize { display:flex; align-items:center; flex-direction:column; gap:8px; text-align:center; padding:28px 20px; }
 .sbh-customize > span { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; margin-bottom:4px; background:var(--dt_color-base-sec, #8882); color:var(--dt_color-content-hgl-1,inherit); }
-.sbh-customize > strong { font-size:16px; }
 .sbh-customize > p { margin:0 0 10px; max-width:360px; color:var(--dt_color-content-sec,inherit); font-size:14px; line-height:1.45; }
 .sbh-settings-dialog{
   box-sizing:border-box; width:min(850px,calc(100vw - 24px));height:min(660px,calc(100dvh - 32px));
@@ -1655,6 +1654,9 @@ export const CALL_WINDOW_CSS = `
 .sbh-settings-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 :is(.sbh-settings-body, .sbh-theme) .sbh-settings-toggle{display:flex;align-items:center;flex-direction:row-reverse;justify-content:space-between;padding:4px 0}
 :is(.sbh-settings-body, .sbh-theme) .sbh-settings-toggle input{margin:0;appearance:none;width:34px;height:20px;border:0;border-radius:12px;background:color-mix(in srgb,currentColor 35%,transparent);cursor:pointer;flex:none;padding:0}
+.sbh-sound-options { display:flex; flex-direction:column; gap:15px; margin:0; padding:0; border:0; min-width:0; }
+.sbh-sound-options:disabled { opacity:.55; }
+.sbh-sound-options:disabled .sbh-settings-toggle, .sbh-sound-options input:disabled { cursor:default; }
 .sbh-settings-toggle input:checked{background:var(--sbh-success)}
 .sbh-settings-toggle input::after{display:block;content:'';background:white;width:16px;height:16px;margin:2px;border-radius:50%;box-shadow:0 1px 2px #0002}
 .sbh-settings-toggle input:checked::after{transform:translateX(14px)}

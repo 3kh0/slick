@@ -45,19 +45,13 @@ function Toggle({
   );
 }
 
-function noiseSuppressionHint(fallback: string, supported: boolean | undefined): string {
-  if (fallback === 'unsupported' || (!fallback && supported === false))
-    return 'Not supported on this device, using browser suppression.';
-  if (fallback === 'failed') return "Voice Focus couldn't start, using browser suppression.";
-  return "The noise suppression Slack's own huddles use.";
-}
-
 function NoiseSuppressionField() {
   const { useNoiseSuppression, setNoiseSuppression } = useHuddleUi();
   const mode = useNoiseSuppression();
   const state = useCallState();
   const fallback = state.status === 'connected' ? state.audioProcessing.fallback : '';
   const supported = React.useMemo(() => cachedVoiceFocusSupport(localStorage, navigator.userAgent), [fallback]);
+  const unavailable = mode === 'voiceFocus' && (fallback !== '' || supported === false);
   const id = React.useId();
   return (
     <label className="sbh-settings-field">
@@ -66,16 +60,16 @@ function NoiseSuppressionField() {
         className="sbh-select"
         value={mode}
         disabled={Boolean(state.micHint)}
-        aria-describedby={mode === 'voiceFocus' ? `${id}-hint` : undefined}
+        aria-describedby={unavailable ? `${id}-hint` : undefined}
         onChange={(event) => setNoiseSuppression(parseNoiseSuppression(event.currentTarget.value))}
       >
         <option value="voiceFocus">Voice Focus</option>
         <option value="browser">Browser</option>
         <option value="off">Off</option>
       </select>
-      {mode === 'voiceFocus' && (
+      {unavailable && (
         <span id={`${id}-hint`} className="sbh-hint">
-          {noiseSuppressionHint(fallback, supported)}
+          Voice Focus unavailable. Using browser noise suppression.
         </span>
       )}
     </label>
@@ -133,15 +127,13 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
-      {desktop && <Switch option="alwaysOnTop" hint="Keep popped-out huddles above other apps." />}
+      {desktop && <Switch option="alwaysOnTop" />}
       <Switch
         option="skipPreview"
         invert
         label="Show a preview before joining"
         hint={
-          cfg.skipPreview
-            ? 'Right-click the huddle button to preview. Incoming calls still show a preview.'
-            : 'Check your mic and camera first.'
+          cfg.skipPreview ? 'Right-click the huddle button to preview. Incoming calls still show a preview.' : undefined
         }
       />
       <h3>Picture in picture</h3>
@@ -175,27 +167,22 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
-      <Switch
-        option="pipHoverControls"
-        hint="In Card and Video, hover or tab to swap details for controls. Bar always shows both."
-      />
+      {cfg.pipLayout !== 'bar' && <Switch option="pipHoverControls" />}
       {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
-      <h3>When you join</h3>
+      <h3>Joining</h3>
       <Toggle
-        label="Mute your microphone"
-        hint="Uses your Slack preference."
+        label="Mute my mic"
+        hint="Also changes this setting in Slack."
         checked={mute}
         onChange={(value) =>
           void setSlackPref('huddles_mute_by_default', value).catch((err) => report('Could not update Slack', err))
         }
       />
-      {desktop && <Switch option="autoLeave" />}
-      <Switch
-        option="autoRejoin"
-        hint="Rejoin the same thread with your previous mic and camera settings. No one is invited."
-      />
       <Switch option="cameraOnJoin" />
-      <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />
+      <CaptionsOnJoin />
+      <h3>During a huddle</h3>
+      {desktop && <Switch option="autoLeave" />}
+      <Switch option="autoRejoin" hint="Restores your mic and camera settings in the same thread." />
     </>
   );
 }
@@ -203,6 +190,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
 function Shortcuts() {
   const { useSettings, setSetting, useShortcutStatus, desktop } = useHuddleUi();
   const cfg = useSettings();
+  const mac = navigator.platform.startsWith('Mac');
   const { error, label: desktopKey } = useShortcutStatus();
   return (
     <>
@@ -212,23 +200,26 @@ function Shortcuts() {
           value={cfg.muteShortcut}
           onChange={(e) => void setSetting('muteShortcut', e.target.value as HuddleSettings['muteShortcut'])}
         >
-          {settings.muteShortcut.options.map(({ value, label }) => (
+          {settings.muteShortcut.options.map(({ value }) => (
             <option key={value} value={value}>
-              {label}
+              {value
+                .replace('CommandOrControl', mac ? '⌘' : 'Ctrl')
+                .replace('Alt', mac ? 'Option' : 'Alt')
+                .replaceAll('+', ' + ')}
             </option>
           ))}
         </select>
-        <span className="sbh-hint">Tap to toggle your mic. When muted, hold to talk and release to mute again.</span>
+        <span className="sbh-hint">Tap to mute or unmute. While muted, hold to talk.</span>
       </label>
       {desktop && (
         <Switch
           option="globalMute"
           hint={
-            navigator.platform.startsWith('Mac')
+            mac
               ? 'Hold to talk in the background requires macOS 15.2 or later.'
               : navigator.platform.startsWith('Linux')
-                ? 'On Wayland, your desktop may ask you to approve a shortcut when you join a huddle.'
-                : 'In the background, the shortcut only toggles your mic.'
+                ? 'Wayland may ask you to approve this shortcut when you join.'
+                : 'Hold to talk only works when Slack is in focus.'
           }
         />
       )}
@@ -238,10 +229,7 @@ function Shortcuts() {
         </p>
       )}
       {error === 'wayland' && (
-        <p role="alert">
-          Hold to talk only works while Slack is focused. Check that your desktop supports global shortcuts and allows
-          Slick to use them.
-        </p>
+        <p role="alert">Hold to talk only works in Slack. Check your desktop’s global shortcut permissions.</p>
       )}
       {error === 'conflict' && (
         <p role="alert">This shortcut is unavailable outside Slack. Pick another combination.</p>
@@ -288,47 +276,42 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
           {state.micHint
             ? 'You can listen while your microphone is unavailable.'
             : canTest
-              ? 'Record four seconds, then hear yourself through your selected speaker. The clip stays on this device and is discarded after playback.'
-              : 'Mute yourself to test the microphone privately.'}
+              ? 'Records four seconds on this device and deletes the clip after playback.'
+              : 'Mute your mic to test it.'}
         </span>
       </div>
       {error && <span role="alert">{error}</span>}
       <NoiseSuppressionField />
-      <Switch option="autoGain" hint="Adjust microphone volume as you speak." />
+      <Switch option="autoGain" />
       <h3>Participant controls</h3>
       <Switch option="allowMute" hint="Only you can turn your microphone back on." />
-      <Switch option="showMuter" hint="Include their name in the mute notification." />
+      <Switch option="showMuter" />
       <h3>Sounds</h3>
-      <Toggle
-        label="Play Slack huddle sounds"
-        hint={silence ? 'All huddle sounds are muted, including the ones below.' : 'Includes join and leave sounds.'}
-        checked={!silence}
-        onChange={(v) => save('mute_huddle_sounds', !v)}
-      />
-      <Switch option="muteSound" />
-      <Switch option="unmuteSound" />
-      <Toggle
-        label="Play a sound for reactions"
-        checked={pops}
-        onChange={(v) => save('huddles_reactions_play_sound', v)}
-      />
+      <Toggle label="Play Slack huddle sounds" checked={!silence} onChange={(v) => save('mute_huddle_sounds', !v)} />
+      <fieldset className="sbh-sound-options" disabled={silence} aria-label="Huddle sounds">
+        <Toggle
+          label="Play a sound for reactions"
+          checked={pops}
+          onChange={(v) => save('huddles_reactions_play_sound', v)}
+        />
+        <h3>Keyboard shortcut sounds</h3>
+        <Switch option="muteSound" />
+        <Switch option="unmuteSound" />
+      </fieldset>
     </>
   );
 }
 function ScreenSharing() {
   const { desktop, useSettings, setSetting } = useHuddleUi();
   const cfg = useSettings();
-  const linux = desktop && navigator.platform.startsWith('Linux');
+  const mac = navigator.platform.startsWith('Mac');
   const hint = !desktop
-    ? 'Audio depends on the source and browser. Choose audio in the browser picker too.'
-    : navigator.platform.startsWith('Mac')
-      ? 'On macOS 15.2 or later, a window shares its app’s audio. A full screen shares other apps’ audio and excludes this huddle.'
-      : linux
-        ? 'Desktop shares all playback except Slick and Slack. Choose a single app from the screen sharing menu.'
-        : 'On Windows 11, share sound from the selected app or other apps on your screen. Slick audio is excluded.';
+    ? 'Also select audio in your browser’s share picker, if available.'
+    : navigator.platform.startsWith('Linux')
+      ? 'Desktop includes all apps except Slick and Slack, even when sharing a window. Choose a single app in the sharing menu.'
+      : `Sharing a window includes that app’s audio. Sharing a screen includes all apps except Slick. Requires ${mac ? 'macOS 15.2 or later' : 'Windows 11'}.`;
   return (
     <>
-      <h3>Audio</h3>
       <Switch option="shareAudio" label="Include audio" hint={hint} />
       <h3>Video quality</h3>
       {(['shareResolution', 'shareFrameRate'] as const).map((key) => (
@@ -347,17 +330,10 @@ function ScreenSharing() {
           </select>
         </label>
       ))}
-      <span className="sbh-hint">
-        These limits apply to your next share. Actual quality depends on the huddle and your connection.
-      </span>
+      <span className="sbh-hint">Applies to your next screen share.</span>
       <h3>Drawing</h3>
-      <Switch
-        option="allowDrawing"
-        hint="Let huddle participants draw on your share. You can change this from More during a share."
-      />
-      {desktop && /^(Mac|Win)/.test(navigator.platform) && (
-        <Switch option="showSharePen" hint="Show the pen beside the floating controls when drawing is allowed." />
-      )}
+      <Switch option="allowDrawing" />
+      {desktop && /^(Mac|Win)/.test(navigator.platform) && <Switch option="showSharePen" />}
     </>
   );
 }
@@ -382,15 +358,12 @@ function Diagnostics() {
       {state.status === 'connected' && (
         <Toggle
           label="Audio only"
-          hint="Stop your camera and screen share and pause incoming video for this huddle."
+          hint="Stops your camera and screen share and pauses incoming video."
           checked={state.audioOnly}
           onChange={() => void call.toggleAudioOnly().catch((e) => setTest((e as Error).message))}
         />
       )}
-      <Switch
-        option="videoStats"
-        hint="Print resolution, latency and packet loss every five seconds while connected."
-      />
+      <Switch option="videoStats" hint="Logs resolution, latency and packet loss every five seconds." />
       <p>{state.status === 'connected' ? state.connectionHealth + ' · ' + state.mediaRegion : 'No active huddle'}</p>
       <div className="sbh-settings-row">
         <button
@@ -483,13 +456,15 @@ export function HuddleSettingsPanel({
             )}
             {page === 'Layout' && <Layout />}
             {page === 'Toolbar' && <ToolbarSettings />}
-            {page === 'Captions' && <CaptionSettings general={() => navigate('General')} />}
+            {page === 'Captions' && <CaptionSettings />}
             {page === 'Shortcuts' && (
               <>
                 <Shortcuts />
-                <p>Show huddle · Control H</p>
-                <p>Join or leave · {navigator.platform.startsWith('Mac') ? '⌘ Shift H' : 'Ctrl Alt Shift H'}</p>
-                <p>Close sidebar · Ctrl/⌘ .</p>
+                <p>Show huddle · Ctrl + H</p>
+                <p>
+                  Join or leave · {navigator.platform.startsWith('Mac') ? '⌘ + Shift + H' : 'Ctrl + Alt + Shift + H'}
+                </p>
+                <p>Close sidebar · {navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} + .</p>
               </>
             )}
             {page === 'Diagnostics' && <Diagnostics />}
@@ -579,11 +554,10 @@ function ToolbarSettings() {
       {surface === 'Sidebar' ? (
         <>
           <h3>Sidebar shortcuts</h3>
-          <p className="sbh-hint">Choose which panels you can open from the bottom right of the huddle.</p>
           <Switch option="sidebarChat" />
           <Switch option="sidebarPeople" />
           <Switch option="sidebarCaptions" />
-          <Switch option="sidebarNotes" hint="Open the conversation’s shared canvas." />
+          <Switch option="sidebarNotes" />
         </>
       ) : (
         <>
@@ -602,11 +576,7 @@ function ToolbarSettings() {
               <Icon name="phone-off" size={17} />
             </span>
           </div>
-          <p className="sbh-hint">
-            {card
-              ? 'Choose up to three buttons. Uncheck one to make room for another.'
-              : 'Uncheck a button to move it to More.'}
-          </p>
+          {!card && <p className="sbh-hint">Uncheck a button to move it to More.</p>}
           <div className="sbh-settings-row">
             <h3>
               Visible buttons · {pins.length}
@@ -635,7 +605,7 @@ function ToolbarSettings() {
               </label>
             ))}
           </div>
-          {!card && <Switch option="autoHideControls" label="Hide the header and controls after three seconds" />}
+          {!card && <Switch option="autoHideControls" />}
         </>
       )}
     </>
@@ -652,12 +622,11 @@ function Layout() {
       <Segments current={tab} items={['People', 'Sharing', 'Appearance']} choose={setTab} />
       {tab === 'Appearance' ? (
         <>
-          <h3>Huddle themes</h3>
-          <Switch option="showThemes" hint="Show the theme everyone shares. Your camera background stays separate." />
+          <Switch option="showThemes" />
           <h3>Reactions</h3>
           <Switch option="showReactions" />
-          <Switch option="animateReactions" hint="Follows your system’s reduced motion setting." />
-          <Switch option="showGifs" hint="Available where your workspace allows GIFs." />
+          <Switch option="animateReactions" />
+          <Switch option="showGifs" />
         </>
       ) : (
         <>
@@ -714,32 +683,18 @@ function Layout() {
                 current={cfg.gridShares ? 'Equal grid' : 'Participant strip'}
                 choose={(item) => void setSetting('gridShares', item === 'Equal grid')}
               />
-              {!cfg.gridShares && (
-                <Switch option="firstShare" hint="Use the profile photos in the header to switch between screens." />
-              )}
+              {!cfg.gridShares && <Switch option="firstShare" />}
               <ParticipantSide />
               <Switch option="compactNoVideo" />
             </>
           ) : (
             <>
               <Switch option="speakingOutline" />
-              <Switch option="highlightActiveSpeaker" label="Add a glow to the most active speaker" />
-              <Switch
-                option="hideNonVideo"
-                label="Hide people with their camera off"
-                hint="Raised hands stay visible."
-              />
-              {cfg.hideNonVideo && (
-                <Switch
-                  option="showTalking"
-                  hint="Group people with cameras off while they talk. Their names fade after 1.5 seconds of silence."
-                />
-              )}
-              <Switch
-                option="groupPhotos"
-                hint="Group two to four photos beside video. Turn off for equal-height tiles."
-              />
-              <Switch option="showInvitedTiles" label="Show invited people until they join" />
+              <Switch option="highlightActiveSpeaker" />
+              <Switch option="hideNonVideo" hint="Raised hands stay visible." />
+              {cfg.hideNonVideo && <Switch option="showTalking" />}
+              <Switch option="groupPhotos" hint="Up to four people per tile." />
+              <Switch option="showInvitedTiles" />
             </>
           )}
         </>
@@ -747,7 +702,10 @@ function Layout() {
     </>
   );
 }
-function CaptionSettings({ general }: { general: () => void }) {
+function CaptionsOnJoin() {
+  return <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />;
+}
+function CaptionSettings() {
   const { useSettings, setSetting } = useHuddleUi();
   const cfg = useSettings();
   return (
@@ -758,16 +716,8 @@ function CaptionSettings({ general }: { general: () => void }) {
         current={cfg.captionSize}
         choose={(value) => void setSetting('captionSize', value as HuddleSettings['captionSize'])}
       />
-      <Switch
-        option="overlayCaptions"
-        hint="Keep tiles full size and show captions over the bottom left. Drag the right edge of the captions to resize."
-      />
-      <div className="sbh-settings-row">
-        Captions on join · {cfg.captionsOnJoin ? 'On' : 'Off'}
-        <button type="button" className="sbh-text-button" onClick={general}>
-          Change in General →
-        </button>
-      </div>
+      <Switch option="overlayCaptions" />
+      <CaptionsOnJoin />
     </>
   );
 }

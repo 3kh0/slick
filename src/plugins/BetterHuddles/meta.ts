@@ -2,8 +2,7 @@ import type { PluginCategory, SettingsSchema } from '../../shared/settings.ts';
 
 export const id = 'BetterHuddles';
 export const pluginName = 'Better Huddles';
-export const description =
-  'A lighter huddle client with its own window, optional in-page controls, and a direct Chime connection';
+export const description = 'Customise huddles with flexible layouts, camera effects and picture in picture.';
 export const category: PluginCategory = 'sounds';
 export const authors = '@evan-gan';
 export const defaultEnabled = false;
@@ -74,14 +73,14 @@ export const settings = {
   sidebarPeople: pin('People', true),
   sidebarCaptions: pin('Caption history', true),
   sidebarNotes: pin('Meeting notes'),
-  groupPhotos: pin('Group up to four camera-off participants in one tile', true),
-  showThemes: pin('Show shared huddle themes', true),
+  groupPhotos: pin('Group people with cameras off', true),
+  showThemes: pin('Show huddle themes', true),
   showReactions: pin('Show reactions', true),
   animateReactions: pin('Animate reactions', true),
   showGifs: pin('Show GIFs from GIPHY', true),
-  allowMute: pin('Allow other participants to mute me', true),
+  allowMute: pin('Let others mute me', true),
   showMuter: pin('Show who muted me'),
-  autoRejoin: pin('Automatically rejoin at the 24-hour limit'),
+  autoRejoin: pin('Rejoin automatically after 24 hours'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   pipLayout: {
     type: 'select',
@@ -95,10 +94,10 @@ export const settings = {
     ],
   },
   pipHoverControls: pin('Show controls on hover', true),
-  autoPip: pin('Show picture in picture when I switch away'),
-  globalMute: pin('Mute and unmute while Slack is in the background'),
-  muteSound: pin('Play a sound when I mute with the keyboard', true),
-  unmuteSound: pin('Play a sound when I unmute with the keyboard', true),
+  autoPip: pin('Open PiP when I switch away'),
+  globalMute: pin('Use the mute shortcut outside Slack'),
+  muteSound: pin('Mute', true),
+  unmuteSound: pin('Unmute', true),
   muteShortcut: {
     type: 'select',
     label: 'Mute or unmute',
@@ -107,11 +106,11 @@ export const settings = {
     hidden: true,
   },
   cardButtons: { type: 'text', label: 'Card buttons', default: defaultCard.join(','), hidden: true },
-  firstShare: pin('Focus one screen at a time when several people share'),
+  firstShare: pin('Show one shared screen at a time'),
   gridShares: pin('Show everyone and shared screens in an equal grid'),
-  speakingOutline: pin('Outline everyone who’s speaking', true),
-  showTalking: pin('Show hidden speakers at the bottom left'),
-  overlayCaptions: pin('Overlay captions on the huddle'),
+  speakingOutline: pin('Outline active speakers', true),
+  showTalking: pin('Show hidden participants when they speak'),
+  overlayCaptions: pin('Show captions over tiles'),
   captionWidth: { type: 'number', label: 'Caption width', hidden: true, default: 485, min: 220 },
   captionSize: {
     type: 'select',
@@ -124,8 +123,8 @@ export const settings = {
       { value: 'Large', label: 'Large' },
     ],
   },
-  cameraOnJoin: pin('Turn on your camera'),
-  captionsOnJoin: pin('Turn on captions'),
+  cameraOnJoin: pin('Turn on my camera'),
+  captionsOnJoin: pin('Turn on captions when I join'),
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
   shareAudio: pin('Include audio when sharing my screen'),
@@ -151,18 +150,17 @@ export const settings = {
       { value: '30', label: '30 fps' },
     ],
   },
-  showSharePen: pin('Show the pen in picture in picture', true),
-  allowDrawing: pin('Allow drawing on my shared screen'),
-  autoGain: pin('Automatic gain control', true),
+  showSharePen: pin('Show the pen in PiP', true),
+  allowDrawing: pin('Let others draw on my screen'),
+  autoGain: pin('Adjust mic volume automatically', true),
   layout: {
     hidden: true,
     type: 'select',
     label: 'Open huddles as',
-    description: "Where a huddle shows when you start or join it. Its header buttons move it while you're in it.",
     default: 'separate',
     options: [
       { value: 'page', label: 'In the Slack window' },
-      { value: 'minimized', label: 'Minimized in the Slack window' },
+      { value: 'minimized', label: 'Minimised in the Slack window' },
       { value: 'separate', label: 'In a new window' },
       { value: 'pip', label: 'Picture in picture', aliases: ['window'] },
     ],
@@ -171,8 +169,6 @@ export const settings = {
     hidden: true,
     type: 'select',
     label: 'Noise suppression',
-    description:
-      "Voice Focus is the noise suppression Slack's own huddles use. Where it can't run, the browser's is used instead.",
     default: 'voiceFocus',
     options: [
       { value: 'voiceFocus', label: 'Voice Focus' },
@@ -180,13 +176,11 @@ export const settings = {
       { value: 'off', label: 'Off' },
     ],
   },
-  alwaysOnTop: pin('Keep the huddle window on top'),
+  alwaysOnTop: pin('Keep the pop-out above other windows'),
   skipPreview: {
     hidden: true,
     type: 'boolean',
     label: 'Skip huddle preview',
-    description:
-      'Join a huddle as soon as you click without the preview. Right-click a Huddle or Join button to see the preview anyway. Incoming calls will still show it.',
     default: false,
   },
   participantSide: {
@@ -204,45 +198,38 @@ export const settings = {
   hideNonVideo: {
     hidden: true,
     type: 'boolean',
-    label: 'Hide non-video participants',
-    description: 'Hide participants with their cameras off, unless they raise their hand. Screen shares stay visible.',
+    label: 'Hide people with cameras off',
     default: false,
   },
   showInvitedTiles: {
     hidden: true,
     type: 'boolean',
-    label: 'Show invited people as tiles',
-    description: "People invited to the huddle who haven't joined yet appear on the stage, faded, until they join.",
+    label: 'Show invited people',
     default: true,
   },
   highlightActiveSpeaker: {
     hidden: true,
     type: 'boolean',
-    label: 'Highlight the active speaker',
-    description: "Adds a glow around whoever's been talking most. Everyone who's talking still gets a ring.",
+    label: 'Highlight the main speaker',
     default: true,
   },
   compactControls: {
     hidden: true,
     type: 'boolean',
     label: 'Compact huddle controls',
-    description: 'Group secondary controls under More options.',
     default: true,
   },
   ...toolbarButtons,
   autoHideControls: {
     hidden: true,
     type: 'boolean',
-    label: 'Auto-hide huddle controls',
-    description: 'Hide controls after three seconds of inactivity. Move the pointer or press a key to show them.',
+    label: 'Hide the header and controls after three seconds',
     default: false,
   },
   compactNoVideo: {
     hidden: true,
     type: 'boolean',
     label: 'Compact participant strip',
-    description:
-      'Use a narrower participant strip during screen sharing. Photos stay square and cameras keep their video shape.',
     default: true,
   },
 } as const satisfies SettingsSchema;
