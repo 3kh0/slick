@@ -101,6 +101,11 @@ export function createAudioDeviceControls(
       stopTracks(stream);
       throw error;
     }
+    if (isStopped()) {
+      stopTracks(stream);
+      await audioVideo.stopAudioInput();
+      return false;
+    }
     current = stream;
     if (deviceChanges)
       stream.getAudioTracks()[0]?.addEventListener(
@@ -116,7 +121,6 @@ export function createAudioDeviceControls(
         { once: true },
       );
     meter.setStream(stream);
-    if (isStopped()) await audioVideo.stopAudioInput();
     return true;
   }
 
@@ -221,6 +225,7 @@ export function createAudioDeviceControls(
       try {
         await select(id);
       } catch (error) {
+        if (isStopped()) return;
         const hint = (error as Error).message;
         log('warn', `Joining without a microphone. ${hint}`);
         unavailable(hint);

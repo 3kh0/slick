@@ -121,6 +121,8 @@ export interface MediaSessionOptions {
   callbacks: MediaCallbacks;
   /** Mute the mic before audio starts, so a muted join never sends any audio. */
   startMuted?: boolean;
+  /** Aborted when you leave before audio connects: the microphone stops and the factory rejects. */
+  signal?: AbortSignal;
   /** Receives the Chime SDK's log lines for the copyable call log. */
   log?: (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void;
 }

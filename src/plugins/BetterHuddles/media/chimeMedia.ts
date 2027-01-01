@@ -143,6 +143,8 @@ function toCodecCapability(codec: SendCodec): VideoCodecCapability {
 }
 
 export async function createChimeMediaSession(options: MediaSessionOptions): Promise<MediaSession> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   const logger = createRecordingLogger(options.log ?? (() => {}));
   const configuration = new MeetingSessionConfiguration(
     { Meeting: withoutEventIngestion(options.credentials.meeting) },
@@ -228,7 +230,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   let stopSpeakers: (() => void) | null = null;
   let stopped = false;
   let startMuted = options.startMuted;
-  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped, {
+  const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped || !!signal?.aborted, {
     autoGain: options.autoGain,
     noiseSuppression: options.noiseSuppression,
     voiceFocus: createVoiceFocus({
@@ -258,8 +260,9 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (result) options.callbacks.onTranscript(result);
   };
   const releaseContext = retainAudioContext(() => DefaultDeviceController.closeAudioContext());
-  async function stop(): Promise<void> {
-    if (stopped) return;
+  let stopping: Promise<void> | null = null;
+  const stop = () => (stopping ??= teardown());
+  async function teardown(): Promise<void> {
     stopped = true;
     try {
       hands.stop();
@@ -285,15 +288,18 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     }
   }
 
-  try {
+  async function connect() {
     const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
     const available = (kind: MediaDeviceKind, id?: string) =>
       devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
+    signal?.throwIfAborted();
     await audio.startMicrophone(available('audioinput', options.audioInputId));
+    signal?.throwIfAborted();
     await audioVideo.bindAudioElement(speakerOutput);
     await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
       logger.warn(message),
     );
+    signal?.throwIfAborted();
     stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
     audioVideo.addObserver(connectionObserver);
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
@@ -308,9 +314,18 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (startMuted) audioVideo.realtimeMuteLocalAudio();
     audioVideo.start();
     await started;
+    signal?.throwIfAborted();
     hands.start();
     if (startMuted) audioVideo.realtimeMuteLocalAudio();
     else audioVideo.realtimeUnmuteLocalAudio();
+  }
+
+  try {
+    // A microphone prompt can stay open long after you leave, so don't wait for it.
+    const left = new Promise<never>((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true }),
+    );
+    await Promise.race([connect(), left]);
   } catch (error) {
     await stop();
     throw error;

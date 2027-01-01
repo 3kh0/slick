@@ -278,6 +278,8 @@ export function createHuddleCall({
   let transcriptionSync: Promise<void> = Promise.resolve();
   // Ignore late callbacks from a cancelled join or a previous room.
   let attempt = 0;
+  let connecting: AbortController | null = null;
+  let closed = false;
   const canRestart = restartBudget();
   let pendingEnd: {
     room: JoinedRoom;
@@ -292,6 +294,12 @@ export function createHuddleCall({
   let availableTiles: VideoTile[] = [];
   let noiseSuppression: NoiseSuppression = 'voiceFocus';
   const displayHeights = new Map<string, number>();
+
+  function nextAttempt() {
+    connecting?.abort();
+    connecting = null;
+    return ++attempt;
+  }
 
   /**
    * rooms.leave with the arguments Slack's own client sends (its `leaveRoom`
@@ -330,6 +338,7 @@ export function createHuddleCall({
     thisAttempt: number,
     muted: boolean,
     roomId: string,
+    signal: AbortSignal,
   ) {
     const isCurrent = () => thisAttempt === attempt;
     const patch = (change: Partial<CallState>) => isCurrent() && state.update((current) => ({ ...current, ...change }));
@@ -344,6 +353,7 @@ export function createHuddleCall({
       roomId,
       localUserId,
       startMuted: muted,
+      signal,
       log: log.add,
       callbacks: {
         onMicUnavailable: (hint) => patch({ micHint: hint, muted: true, activeAudioInputId: undefined }),
@@ -411,7 +421,7 @@ export function createHuddleCall({
             return;
           }
           log.add('warn', `call ended by Chime: ${reason}`);
-          attempt++;
+          nextAttempt();
           media = null;
           joinedRoom = null;
           transcriptionReasons.clear();
@@ -439,7 +449,7 @@ export function createHuddleCall({
       const { muted, cameraOn, multiDevice, audioOnly } = state.get();
       const resume = { muted: muted || !!mutePress?.unmuted, cameraOn: cameraOn && !audioOnly, multiDevice };
       mutePress = null;
-      attempt++;
+      nextAttempt();
       const session = media;
       media = null;
       joinedRoom = null;
@@ -486,12 +496,20 @@ export function createHuddleCall({
     }: { muted?: boolean; cameraOn?: boolean; multiDevice?: boolean } = {},
     restart?: { room: JoinedRoom; threadTs: string; stopped: Promise<void> },
   ): Promise<void> {
+    if (closed) return;
     const current = state.get();
     const busy = !restart && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
-    if (busy) await leave();
+    if (busy) {
+      const left = leave();
+      const expected = attempt;
+      await left;
+      // Left, switched off or joined somewhere else while hanging up.
+      if (attempt !== expected) return;
+    }
     mutePress = null;
-    const thisAttempt = ++attempt;
+    const thisAttempt = nextAttempt();
+    const { signal } = (connecting = new AbortController());
     // Each attempt gets a fresh log, so what you copy is about this call.
     if (!restart) log.clear();
     log.add(
@@ -556,7 +574,7 @@ export function createHuddleCall({
         return;
       }
       const startedWith = noiseSuppression;
-      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, roomId);
+      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, roomId, signal);
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
         await session.stop();
@@ -592,7 +610,8 @@ export function createHuddleCall({
         }
       }
     } catch (error) {
-      log.add('error', `join failed: ${describeError(error)}`);
+      if (thisAttempt === attempt) log.add('error', `join failed: ${describeError(error)}`);
+      else log.add('info', 'left while audio was connecting; hanging up');
       // Slack already counts us in after a successful rooms.join; don't leave a ghost participant.
       if (room) await tellSlackWeLeft(room, 'user_initiated');
       if (thisAttempt === attempt) {
@@ -622,7 +641,7 @@ export function createHuddleCall({
     const room = joinedRoom;
     mutePress = null;
     clearPendingEnd();
-    attempt++;
+    nextAttempt();
     const session = media;
     media = null;
     joinedRoom = null;
@@ -639,6 +658,12 @@ export function createHuddleCall({
       releaseTranscription(keepalive),
       room && tellSlackWeLeft(room, keepalive ? 'unload' : 'user_initiated', keepalive),
     ]);
+  }
+
+  /** Leaves for good: nothing can join after the plugin is turned off. */
+  function close(): Promise<void> {
+    closed = true;
+    return leave();
   }
 
   /** Closes the "couldn't join" / "huddle ended" notice. */
@@ -842,6 +867,7 @@ export function createHuddleCall({
     join,
     roomEnded,
     leave,
+    close,
     dismiss,
     joinedTeam: () => joinedRoom?.team ?? null,
     toggleMute,

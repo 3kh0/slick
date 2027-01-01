@@ -493,6 +493,47 @@ describe('huddleCall join', () => {
     assert.equal(harness.call.state.get().status, 'idle');
     assert.equal(harness.posts.at(-1)?.method, 'rooms.leave');
   });
+
+  it('cancels a connection in progress on leave, and only then', async () => {
+    const harness = setup();
+    harness.holdMedia.enabled = true;
+    const joining = harness.call.join('C1');
+    await new Promise((resolve) => setImmediate(resolve));
+    const { signal } = harness.mediaOptions();
+    assert.equal(signal?.aborted, false);
+    await harness.call.leave();
+    assert.equal(signal?.aborted, true);
+    harness.release();
+    await joining;
+  });
+
+  it('does not join the second huddle when you leave while switching', async () => {
+    const harness = setup();
+    await harness.call.join('C1');
+    harness.holdPost.method = 'rooms.leave';
+    const switching = harness.call.join('C2');
+    await new Promise((resolve) => setImmediate(resolve));
+    await harness.call.leave();
+    harness.holdPost.release!();
+    await switching;
+    assert.equal(harness.call.state.get().status, 'idle');
+    assert.equal(harness.medias.length, 1);
+    assert.equal(harness.posts.filter(({ method }) => method === 'rooms.join').length, 1);
+  });
+
+  it('never joins once closed, even midway through switching', async () => {
+    const harness = setup();
+    await harness.call.join('C1');
+    harness.holdPost.method = 'rooms.leave';
+    const switching = harness.call.join('C2');
+    await new Promise((resolve) => setImmediate(resolve));
+    await harness.call.close();
+    harness.holdPost.release!();
+    await switching;
+    await harness.call.join('C3');
+    assert.equal(harness.call.state.get().status, 'idle');
+    assert.equal(harness.posts.filter(({ method }) => method === 'rooms.join').length, 1);
+  });
 });
 
 describe('keyboard mute', () => {

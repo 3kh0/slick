@@ -671,7 +671,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = this.call;
     this.call = null;
     try {
-      await call?.leave();
+      await call?.close();
     } catch (error) {
       console.warn('[slick] [Better Huddles] leaving the huddle on stop failed:', error);
     }
