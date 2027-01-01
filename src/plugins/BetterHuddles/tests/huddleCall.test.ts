@@ -455,7 +455,8 @@ describe('huddleCall join', () => {
   it('explains a missing free_willy blob (no attendee was handed out, so there is nothing to rooms.leave)', async () => {
     const { call, posts } = setup({ joinResult: { call: { call_id: 'R9' } } });
     await call.join('C1');
-    assert.match(call.state.get().message, /free_willy/);
+    assert.match(call.state.get().message, /audio credentials/);
+    assert.doesNotMatch(call.state.get().message, /free_willy/);
     assert.deepEqual(
       posts.map((sent) => sent.method),
       ['rooms.join'],

@@ -316,7 +316,7 @@ export function ThemeDialog({ handle }: { handle: React.Ref<DialogHandle> }) {
       setOpen(true);
       dialog.current?.setAttribute('closedby', 'any');
       dialog.current?.showModal();
-      void loadThemes(roomId).catch(() => setError('Slack couldn’t load themes.'));
+      void loadThemes(roomId).catch(() => setError('Couldn’t load themes.'));
     },
   }));
   React.useEffect(() => {
@@ -328,7 +328,7 @@ export function ThemeDialog({ handle }: { handle: React.Ref<DialogHandle> }) {
       await chooseTheme(roomId, id);
       close();
     } catch {
-      setError('Slack couldn’t change this theme.');
+      setError('Couldn’t change the theme.');
     } finally {
       setBusy(false);
     }
@@ -358,7 +358,7 @@ export function ThemeDialog({ handle }: { handle: React.Ref<DialogHandle> }) {
             />
             Show themes for me
           </label>
-          {showThemes && <p>Choosing a theme changes it for everyone in the huddle.</p>}
+          {showThemes && <p>Themes apply to everyone.</p>}
           {showThemes && (
             <div className="sbh-themes">
               {themes?.map((t) => (

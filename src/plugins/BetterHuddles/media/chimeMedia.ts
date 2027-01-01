@@ -51,7 +51,7 @@ function describeStatus(status: MeetingSessionStatus): string {
     return 'The huddle ended.';
   if (code === MeetingSessionStatusCode.AudioAttendeeRemoved) return 'You were removed from the huddle.';
   if (code === MeetingSessionStatusCode.AudioAuthenticationRejected)
-    return "The huddle's audio server rejected Slack's credentials. Try joining again.";
+    return 'Couldn’t connect to audio. Try joining again.';
   if (code === MeetingSessionStatusCode.AudioJoinedFromAnotherDevice)
     return 'You joined this huddle from another device.';
   if (code === MeetingSessionStatusCode.Left) return 'You left the huddle.';
@@ -117,9 +117,7 @@ function waitForStart(
     const timer = setTimeout(
       () =>
         reject(
-          new Error(
-            `Couldn't reach the huddle's audio server within ${CONNECT_TIMEOUT_MS / 1000}s. Check your network or firewall.`,
-          ),
+          new Error(`Audio connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s. Check your network or firewall.`),
         ),
       CONNECT_TIMEOUT_MS,
     );

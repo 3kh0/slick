@@ -73,11 +73,9 @@ export function SignalIndicator() {
             Last ping: <strong>{last === null ? '—' : `${last} ms`}</strong>
           </div>
         </div>
-        <p className="sbh-signal-note">
-          {signal === 'reconnecting'
-            ? 'Your connection dropped. Trying to reconnect…'
-            : `You may notice delayed audio at ${POOR_PING_MS} ms or higher.`}
-        </p>
+        {signal !== 'reconnecting' && last !== null && last >= POOR_PING_MS && (
+          <p className="sbh-signal-note">High ping may delay audio.</p>
+        )}
       </div>
     </span>
   );

@@ -191,9 +191,7 @@ export function credentialsFrom(response: RoomsJoinResponse): ChimeCredentials {
   const meeting = response.call?.free_willy?.meeting;
   const attendee = response.call?.free_willy?.attendee;
   if (!meeting || !attendee) {
-    throw new Error(
-      "Slack didn't return audio credentials for this huddle (no call.free_willy). This workspace may use a huddle backend Better Huddles doesn't support.",
-    );
+    throw new Error('Slack didn’t send the audio credentials for this huddle.');
   }
   return { meeting, attendee };
 }

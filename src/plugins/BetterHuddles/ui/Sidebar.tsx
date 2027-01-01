@@ -94,7 +94,7 @@ function MeetingNotes() {
     if (!pending || id) return;
     const timeout = setTimeout(() => {
       setPending(false);
-      setError('Slack hasn’t returned a canvas yet. Try again.');
+      setError('Couldn’t load meeting notes. Try again.');
     }, 12000);
     return () => clearTimeout(timeout);
   }, [pending, id]);
@@ -111,9 +111,7 @@ function MeetingNotes() {
       setError((err as Error).message);
     }
   };
-  const fallback = (
-    <p className="sbh-notes-info">The editor couldn’t load here. Open the canvas in Slack to take notes.</p>
-  );
+  const fallback = <p className="sbh-notes-info">Couldn’t load the editor. Open the notes in Slack.</p>;
   return (
     <div className="sbh-people" aria-label="Meeting notes" role="region">
       <header className="sbh-sidebar-header">
@@ -145,7 +143,7 @@ function MeetingNotes() {
       )}
       {!id ? (
         <div className="sbh-notes-info">
-          <p>This conversation has no meeting notes yet. Create a shared canvas for people in the conversation.</p>
+          <p>Everyone in this conversation can see the notes.</p>
           <button type="button" className="sbh-text-button" disabled={pending} onClick={() => void open()}>
             {pending ? 'Creating…' : 'Create meeting notes'}
           </button>

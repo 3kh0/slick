@@ -232,11 +232,11 @@ export function CaptionsPage() {
   const hasSpeech = !!entries?.some((entry) => entry.kind === 'speech');
 
   let notice = '';
-  if (requestError) notice = `Slack wouldn’t caption this huddle: ${requestError}`;
+  if (requestError) notice = `Couldn’t start captions: ${requestError}`;
   else if (state.transcriptionFailure) notice = `Captions stopped: ${state.transcriptionFailure}`;
   else if (!searching && !hasSpeech && !live.length)
     notice = state.transcribing
-      ? 'Captions are on. What people say shows up here.'
+      ? 'Waiting for someone to speak…'
       : state.transcriptionRequested
         ? 'Starting captions…'
         : 'Captions are off.';

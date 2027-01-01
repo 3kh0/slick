@@ -306,16 +306,16 @@ export type MediaDevice = 'microphone' | 'camera' | 'screen';
 
 const DEVICE_HINTS: Record<MediaDevice, { blocked: string; missing: string }> = {
   microphone: {
-    blocked: 'Microphone access was blocked. Allow microphone access to talk.',
+    blocked: 'Microphone access was blocked. Check your permissions.',
     missing: 'No microphone was found. Plug one in to talk.',
   },
   camera: {
-    blocked: 'Camera access was blocked. Allow the camera for this site in your browser, then try again.',
-    missing: 'No camera was found.',
+    blocked: 'Camera access was blocked. Check your permissions.',
+    missing: 'No camera found.',
   },
   screen: {
-    blocked: 'Screen sharing was cancelled or blocked by the browser.',
-    missing: 'There was nothing to share.',
+    blocked: 'Screen sharing was cancelled or blocked.',
+    missing: 'No windows or screens available.',
   },
 };
 

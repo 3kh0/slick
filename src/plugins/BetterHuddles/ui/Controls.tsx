@@ -1,7 +1,7 @@
 import { useControlTip } from './useControlTip.ts';
 // The call controls under the stage and the sidebar tabs beside them.
 
-import { buttonKeys, fitToolbar, visibleButtons, type ToolbarButton } from '../meta.ts';
+import { buttonKeys, fitToolbar, settings, visibleButtons, type ToolbarButton } from '../meta.ts';
 import { playTestTone } from '../media/audioDevices.ts';
 import { effectChoices, findEffect, selectedVideoInput, videoInputChoices } from '../media/videoEffects.ts';
 import { toggledNoiseSuppression } from '../media/voiceFocus.ts';
@@ -138,7 +138,7 @@ export function useControlSpecs(
       pressed: state.cameraOn,
       tone: state.cameraOn ? 'active' : 'default',
       disabled: !connected || state.audioOnly,
-      onClick: run("Couldn't change the camera", call.toggleCamera),
+      onClick: run(state.cameraOn ? "Couldn't turn off the camera" : "Couldn't turn on the camera", call.toggleCamera),
     },
     pinShare: {
       sharingAudio,
@@ -151,7 +151,7 @@ export function useControlSpecs(
       pressed: state.screenSharing,
       tone: state.screenSharing ? 'active' : 'default',
       disabled: !connected || state.audioOnly,
-      onClick: run("Couldn't change screen sharing", toggleScreenShare),
+      onClick: run(state.screenSharing ? "Couldn't stop sharing" : "Couldn't share your screen", toggleScreenShare),
     },
     pinCaptions: {
       label: state.captionsOn ? 'Turn off captions' : 'Turn on captions',
@@ -159,7 +159,7 @@ export function useControlSpecs(
       pressed: state.captionsOn,
       tone: state.captionsOn ? 'active' : 'default',
       disabled: !connected,
-      onClick: run("Couldn't turn on captions", call.toggleCaptions),
+      onClick: run(state.captionsOn ? "Couldn't turn off captions" : "Couldn't turn on captions", call.toggleCaptions),
     },
     pinHand: {
       label: raised ? 'Lower hand' : 'Raise hand',
@@ -167,15 +167,18 @@ export function useControlSpecs(
       pressed: raised,
       tone: raised ? 'active' : 'default',
       disabled: !connected,
-      onClick: run("Couldn't change your raised hand", call.toggleHand),
+      onClick: run(raised ? "Couldn't lower your hand" : "Couldn't raise your hand", call.toggleHand),
     },
     pinAudioOnly: {
-      label: state.audioOnly ? 'Turn off audio only' : 'Turn on audio only',
+      label: state.audioOnly ? 'Leave audio-only mode' : 'Switch to audio only',
       icon: 'headphones',
       pressed: state.audioOnly,
       tone: state.audioOnly ? 'active' : 'default',
       disabled: !connected,
-      onClick: run("Couldn't switch audio only", call.toggleAudioOnly),
+      onClick: run(
+        state.audioOnly ? "Couldn't leave audio-only mode" : "Couldn't switch to audio-only mode",
+        call.toggleAudioOnly,
+      ),
     },
     pinStickers: {
       label: 'Stickers',
@@ -743,7 +746,7 @@ export function MoreMenu({ specs, keys, card = false, dialogs, onControlError, o
                 <MenuItem
                   role="menuitemcheckbox"
                   checked={allowDrawing}
-                  label="Allow drawing on my screen"
+                  label={settings.allowDrawing.label}
                   onSelect={() => {
                     close();
                     void setSetting('allowDrawing', !allowDrawing);

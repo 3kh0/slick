@@ -349,7 +349,7 @@ export function PrejoinPopover({
           <span className="sbh-prejoin-arrow" style={{ left: position.arrowLeft }} aria-hidden="true" />
         )}
         {!joining && largeChannel && (
-          <div className="sbh-hint">Everyone in this large channel can see and join your huddle.</div>
+          <div className="sbh-hint">Everyone in this channel can see and join the huddle.</div>
         )}
         {centered && <div className="sbh-prejoin-title">Huddle in {conversation}</div>}
         <div className="sbh-prejoin-preview">

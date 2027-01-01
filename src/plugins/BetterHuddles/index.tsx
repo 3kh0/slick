@@ -617,7 +617,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (changed.includes('shareAudio')) {
       this.syncShareAudio();
       if (this.config.shareAudio && this.call?.state.get().screenSharing && !this.sharingAudio.get())
-        this.notify('Restart sharing and choose a source with audio to include sound.');
+        this.notify('Restart sharing and choose a source with audio.');
     }
     if (changed.includes('muteShortcut') || changed.includes('globalMute')) {
       this.call?.releaseMuteKey('cancel');
@@ -1234,7 +1234,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.presentation.show('slack');
     if (this.api.loader === 'electron' && /^(Mac|Win)/.test(navigator.platform)) {
       const stop = installShareOverlay(call, this.api.main, () =>
-        this.notify('Drawing is available in the huddle view only for this share.'),
+        this.notify('Drawing is only available in the huddle window.'),
       );
       this.api.signal.addEventListener('abort', stop, { once: true });
     }
@@ -1452,8 +1452,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       inviteDescription: (channelId) => {
         const channel = channels.getCachedChannel(channelId);
         return channel?.is_private || channel?.is_group || channel?.is_im || channel?.is_mpim
-          ? 'People outside this private conversation can join the huddle, but may have restricted access to messages.'
-          : 'Invite anyone to this huddle. They’ll receive a notification to join.';
+          ? 'People outside this conversation can join, but may not see its messages.'
+          : 'Slack will notify the people you invite.';
       },
       copyHuddleLink: async (roomId) => {
         const current = call.state.get();
@@ -1465,7 +1465,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         if (call.state.get().roomId !== roomId || call.state.get().status !== 'connected')
           throw new Error('This huddle has ended.');
         if (typeof result?.link !== 'string' || !result.link.startsWith('https://'))
-          throw new Error('The huddle link is not available.');
+          throw new Error('Huddle link unavailable.');
         await doc.defaultView!.navigator.clipboard.writeText(result.link);
         this.notify('Huddle link copied');
       },

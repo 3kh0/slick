@@ -200,7 +200,7 @@ export function ThreadChat() {
         key={`${thread.channelId}-${thread.threadTs}`}
         fallback={
           <div className="sbh-thread-failed" role="alert">
-            <p>Slack’s thread view couldn’t load here.</p>
+            <p>Couldn’t load the thread.</p>
             <button type="button" className="sbh-text-button" onClick={() => void showThreadInSlack(thread)}>
               Open in Slack
             </button>

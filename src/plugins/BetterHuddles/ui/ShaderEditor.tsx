@@ -130,7 +130,7 @@ export function ShaderEditor({
         if (saved) setName(saved.name);
       }
       effectDrafts.delete(editing.id);
-      setStatus(call.state.get().cameraOn ? 'Saved. Your video uses it now.' : 'Saved, and picked for your video.');
+      setStatus(call.state.get().cameraOn ? 'Saved and applied' : 'Saved and selected');
     } catch (error) {
       if (error instanceof ShaderCompileError) setErrors(error.lines);
       else onControlError("Couldn't save the effect", error);

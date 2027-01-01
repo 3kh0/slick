@@ -181,7 +181,7 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
           }}
         >
           <header className="sbh-invite-heading">
-            <h2 id={`${id}-title`}>Invite people to your huddle</h2>
+            <h2 id={`${id}-title`}>Invite people</h2>
             <button type="button" className="sbh-invite-close" aria-label="Close invite picker" onClick={close}>
               <Icon name="x" />
             </button>
@@ -195,11 +195,7 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
                 <CurrentParticipant key={userId} userId={userId} />
               ))}
             </span>
-            <span>
-              {state.participants.length === 1
-                ? 'You’re in this huddle'
-                : `${state.participants.length} people in this huddle`}
-            </span>
+            <span>{state.participants.length === 1 ? 'Just you' : `${state.participants.length} people here`}</span>
           </div>
           <div className="sbh-invite-search" onClick={() => search.current?.focus()}>
             {selected.map((member) => (
@@ -285,7 +281,7 @@ export function InvitePeople({ handle }: { handle: React.Ref<DialogHandle> }) {
                 );
               })
             ) : (
-              <p>No people found. Try a different name.</p>
+              <p>{query ? 'No matches' : 'No suggestions'}</p>
             )}
           </div>
           <div className="sbh-invite-feedback" aria-live="polite">
