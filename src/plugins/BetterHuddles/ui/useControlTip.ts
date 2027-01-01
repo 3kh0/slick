@@ -1,3 +1,5 @@
+const TIP_ROOM = 40;
+
 export function useControlTip(label: string) {
   const cancel = React.useRef<() => void>(() => {});
   const hide = () => cancel.current();
@@ -8,6 +10,13 @@ export function useControlTip(label: string) {
     const doc = button.ownerDocument;
     const view = doc.defaultView;
     if (!view) return;
+    const box = button.getBoundingClientRect();
+    // No room inside picture in picture's small window, so let the system draw it.
+    if (box.top < TIP_ROOM && view.innerHeight - box.bottom < TIP_ROOM) {
+      button.title = label;
+      return;
+    }
+    button.removeAttribute('title');
     const tip = doc.createElement('div');
     const timer = view.setTimeout(() => {
       if (!button.isConnected || button.ariaExpanded === 'true') return;
@@ -31,7 +40,10 @@ export function useControlTip(label: string) {
   return {
     onPointerEnter: show,
     onPointerLeave: hide,
-    onFocus: show,
+    // Closing a menu hands focus back to its button; only keyboard users need the tip then.
+    onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (event.currentTarget.matches(':focus-visible')) show(event);
+    },
     onBlur: hide,
     onPointerDown: hide,
     onKeyDown: hide,
