@@ -10,6 +10,7 @@ import { isSlackClient, safeMode } from './bridge.js';
 import * as secretStore from './secretStore.js';
 import { createAccountNavigation } from './accountNavigation.ts';
 import { compileRequestPatterns } from './requestPatterns.ts';
+import { takeDisplayMedia } from './displayMedia.ts';
 import { pluginPopupOptions } from './popupOptions.ts';
 import { isAccountDiagnosticDetails, logAccountEvent } from './accountDiagnostics.ts';
 
@@ -123,8 +124,6 @@ function installFrameWatcher() {
   for (const contents of webContents.getAllWebContents()) watch(contents);
   app.on('web-contents-created', (_event, contents) => watch(contents));
 }
-
-let displayMediaHandler: Parameters<MainCtx['media']['onDisplayMediaRequest']>[0] | null = null;
 
 type RequestHandler = (details: Electron.OnBeforeRequestListenerDetails) => Electron.CallbackResponse | void;
 const requestHandlers = new Set<{ patterns: string[]; handler: RequestHandler }>();
@@ -278,20 +277,19 @@ function createCtx(plugin: SlickMainPlugin, entry: () => Registered): MainCtx {
     media: {
       onDisplayMediaRequest(handler) {
         need('media');
-        displayMediaHandler = handler;
-        session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+        let active = true;
+        const release = takeDisplayMedia(async (request, callback) => {
           let streams: Electron.Streams | null = null;
           try {
             streams = await handler(request);
           } catch (error) {
             console.error(`[slick] ${id} display media handler threw:`, error);
           }
-          callback(displayMediaHandler === handler ? streams : null);
+          callback(active ? streams : null);
         });
         return () => {
-          if (displayMediaHandler !== handler) return;
-          displayMediaHandler = null;
-          session.defaultSession.setDisplayMediaRequestHandler(null);
+          active = false;
+          release();
         };
       },
     },
