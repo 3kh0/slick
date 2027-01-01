@@ -33,7 +33,7 @@ export interface PingSample {
 
 export interface MediaCallbacks {
   onMicUnavailable: (hint: string) => void;
-  onMicRecovered: () => void;
+  onMicSelected: (deviceId: string) => void;
   onPeerEvent?: (event: PeerEvent) => void;
   /** Attendee ids currently talking (including yours). */
   onSpeaking: (attendeeIds: Set<string>) => void;

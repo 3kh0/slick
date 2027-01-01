@@ -106,7 +106,7 @@ describe('listen-only huddles', () => {
           return { getAudioTracks: () => [track] } as unknown as MediaStream;
         },
         onMicUnavailable: (hint) => events.push(hint),
-        onMicRecovered: () => events.push('recovered'),
+        onMicSelected: (id) => events.push('selected ' + id),
       },
     );
     const change = () => changes.dispatchEvent(new Event('devicechange'));
@@ -133,8 +133,24 @@ describe('listen-only huddles', () => {
     await new Promise(setImmediate);
     change();
     await new Promise(setImmediate);
-    assert.deepEqual(events.slice(3), ['capture', 'capture', 'started', 'recovered']);
+    assert.deepEqual(events.slice(3), ['capture', 'capture', 'started', 'selected default']);
     assert.equal(tracks[0].enabled, true);
+  });
+
+  it('reports the default mic after unplugging USB and keeps it selected when USB returns', async () => {
+    const { controls, events, tracks, change, setFailure } = devices();
+    setFailure('');
+    await controls.startMicrophone('usb');
+    tracks[0].dispatchEvent(new Event('ended'));
+    await new Promise(setImmediate);
+    change();
+    await new Promise(setImmediate);
+    assert.deepEqual(
+      events.filter((e) => e.startsWith('selected')),
+      ['selected usb', 'selected default'],
+    );
+    assert.equal(tracks.length, 2);
+    await controls.stop();
   });
 
   it('stops retrying when a blocked mic is selected manually or the call ends', async () => {
@@ -147,7 +163,7 @@ describe('listen-only huddles', () => {
     change();
     await new Promise(setImmediate);
     assert.equal(tracks.length, 1);
-    assert.equal(events.at(-1), 'recovered');
+    assert.equal(events.at(-1), 'selected usb');
     setFailure('NotFoundError');
     tracks[0].dispatchEvent(new Event('ended'));
     await new Promise(setImmediate);

@@ -60,6 +60,7 @@ export interface CallState {
   roomId: string;
   muted: boolean;
   micHint: string;
+  activeAudioInputId?: string;
   /** Slack user ids currently talking, on any of their devices. */
   speaking: Set<string>;
   lastSpeaker: string | null;
@@ -347,8 +348,8 @@ export function createHuddleCall({
       startMuted: muted,
       log: log.add,
       callbacks: {
-        onMicUnavailable: (hint) => patch({ micHint: hint, muted: true }),
-        onMicRecovered: () => patch({ micHint: '' }),
+        onMicUnavailable: (hint) => patch({ micHint: hint, muted: true, activeAudioInputId: undefined }),
+        onMicSelected: (activeAudioInputId) => patch({ micHint: '', activeAudioInputId }),
         onPeerEvent: ({ attendeeId, userId, message }) => {
           const current = state.get();
           if (
@@ -775,7 +776,6 @@ export function createHuddleCall({
     await (kind === 'input' ? session.setAudioInput(deviceId) : session.setAudioOutput(deviceId));
     if (thisAttempt !== attempt) return;
     updatePreferences(kind === 'input' ? { audioInputId: deviceId } : { audioOutputId: deviceId });
-    if (kind === 'input' && state.get().micHint) state.update((latest) => ({ ...latest, micHint: '' }));
   }
 
   /** Applies the noise suppression setting, live if you're in a call. */

@@ -244,7 +244,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       startMuted = true;
       options.callbacks.onMicUnavailable(hint);
     },
-    onMicRecovered: options.callbacks.onMicRecovered,
+    onMicSelected: options.callbacks.onMicSelected,
     log: options.log,
   });
   const onTranscriptEvent = (event: unknown) => {

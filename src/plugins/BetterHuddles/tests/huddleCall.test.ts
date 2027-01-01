@@ -117,7 +117,10 @@ function setup({
         stopped: 0,
         setSticker: (value) => options.callbacks.onStickersChanged(new Map(value ? [['a1', value]] : [])),
         setMuted: (muted) => void media.muted.push(muted),
-        setAudioInput: async (id) => void media.inputs.push(id),
+        setAudioInput: async (id) => {
+          media.inputs.push(id);
+          options.callbacks.onMicSelected(id);
+        },
         setAudioOutput: async (id) => void media.outputs.push(id),
         setNoiseSuppression: async (mode) => void media.modes.push(mode),
         watchInputLevel: () => () => {},
@@ -603,12 +606,28 @@ describe('huddleCall without a microphone', () => {
     call.toggleMute();
     assert.deepEqual(medias[0].muted, []);
     assert.equal(call.state.get().muted, true);
-    callbacks().onMicRecovered();
+    callbacks().onMicSelected('default');
     assert.equal(call.state.get().micHint, '');
     assert.equal(call.state.get().muted, true);
     call.toggleMute();
     assert.deepEqual(medias[0].muted, [false]);
     assert.equal(call.state.get().muted, false);
+  });
+
+  it('keeps the live fallback separate from the next call’s preferred microphone', async () => {
+    const { call, callbacks, mediaOptions } = setup();
+    await call.join('C1');
+    await call.selectAudioInput('usb');
+    assert.equal(call.state.get().activeAudioInputId, 'usb');
+    callbacks().onMicUnavailable('Unplugged');
+    callbacks().onMicSelected('default');
+    assert.equal(call.state.get().activeAudioInputId, 'default');
+    assert.equal(call.state.get().muted, true);
+    assert.equal(call.preferences.get().audioInputId, 'usb');
+    await call.leave();
+    assert.equal(call.state.get().activeAudioInputId, undefined);
+    await call.join('C2');
+    assert.equal(mediaOptions().audioInputId, 'usb');
   });
 
   it('picking a microphone in the settings clears the missing-mic state', async () => {

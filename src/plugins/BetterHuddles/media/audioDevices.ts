@@ -30,7 +30,7 @@ export interface AudioDeviceOptions {
   onProcessing?: (processing: AudioProcessing) => void;
   deviceChanges?: EventTarget;
   onMicUnavailable?: (hint: string) => void;
-  onMicRecovered?: () => void;
+  onMicSelected?: (deviceId: string) => void;
   log?: (level: 'info' | 'warn', message: string) => void;
   capture?: Capture;
 }
@@ -56,7 +56,7 @@ export function createAudioDeviceControls(
     onProcessing = () => {},
     deviceChanges,
     onMicUnavailable,
-    onMicRecovered,
+    onMicSelected,
     log = () => {},
     capture = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
   }: AudioDeviceOptions = {},
@@ -208,11 +208,12 @@ export function createAudioDeviceControls(
       deviceId = previous;
       throw mediaDeviceError('microphone', error);
     }
-    if (missing && !isStopped()) {
+    if (isStopped()) return;
+    if (missing) {
       missing = false;
       deviceChanges?.removeEventListener('devicechange', retry);
-      onMicRecovered?.();
     }
+    onMicSelected?.(deviceId);
   }
 
   return {

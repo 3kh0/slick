@@ -260,7 +260,7 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
   const prefs = usePreferences();
   const [error, setError] = React.useState('');
   const preview = React.useRef<MediaStream | null>(null);
-  const input = prefs.audioInputId || 'default';
+  const input = state.activeAudioInputId || prefs.audioInputId || 'default';
   const output = prefs.audioOutputId || 'default';
   const watch = useMicLevel(state.status === 'idle', input, setError, preview);
   const canTest = state.status === 'idle' || (state.status === 'connected' && state.muted && !state.micHint);
