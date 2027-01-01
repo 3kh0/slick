@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { settings } from '../../meta.ts';
 import { HUDDLE_TAB_ID, isRailTabs, withHuddleTab, type RailTab } from '../../ui/railTabs.ts';
 
 const slackTabs = (): RailTab[] => [
@@ -18,6 +19,32 @@ describe('isRailTabs', () => {
 });
 
 describe('withHuddleTab', () => {
+  it('shows the Huddle tab by default', () => {
+    assert.equal(settings.showHuddleTab.default, true);
+  });
+
+  it('leaves Slack tabs untouched when disabled with the call in the background', () => {
+    const tabs = slackTabs();
+    assert.equal(
+      withHuddleTab(tabs, null, 'shown', () => {}),
+      tabs,
+    );
+  });
+
+  it('keeps the Slack selection and minimises the inline call when the tab is disabled', () => {
+    const calls: string[] = [];
+    const tabs = slackTabs();
+    tabs[0].onClick = (id) => calls.push(id);
+    const result = withHuddleTab(tabs, null, 'selected', () => calls.push('leave'));
+    assert.deepEqual(
+      result.map((tab) => tab.id),
+      ['home', 'dms'],
+    );
+    assert.equal(result[0].className, tabs[0].className);
+    result[0].onClick?.('home', {} as React.UIEvent);
+    assert.deepEqual(calls, ['leave', 'home']);
+  });
+
   it('leaves the rail alone outside a huddle', () => {
     const tabs = slackTabs();
     assert.equal(

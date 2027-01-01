@@ -69,6 +69,7 @@ export const muteKeys = [
 ] as const;
 
 export const settings = {
+  showHuddleTab: pin('Show Huddle tab in Slack', true),
   sidebarChat: pin('Chat', true),
   sidebarPeople: pin('People', true),
   sidebarCaptions: pin('Caption history', true),

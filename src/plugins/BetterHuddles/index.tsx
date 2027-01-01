@@ -942,9 +942,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   /** The Huddle rail tab, the sidebar card, and Control-H. */
   private patchSlackChrome() {
-    const { openCall, leaveCall, railTab } = this;
+    const { openCall, leaveCall, railTab, huddleSettings } = this;
+    const showHuddleTab = () => huddleSettings.get().showHuddleTab;
     this.api.patchComponent<{ tabs: RailTab[]; currentTabId?: string }>('Tabs', (Original) => (props) => {
       const state = React.useSyncExternalStore(railTab.subscribe, railTab.get);
+      const visible = React.useSyncExternalStore(huddleSettings.subscribe, showHuddleTab);
       const rail = isRailTabs(props.tabs);
       const slackTab = props.currentTabId;
       const previous = React.useRef(slackTab);
@@ -965,8 +967,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       return (
         <Original
           {...props}
-          tabs={withHuddleTab(props.tabs, huddleTab, state, leaveCall)}
-          currentTabId={state === 'selected' ? HUDDLE_TAB_ID : props.currentTabId}
+          tabs={withHuddleTab(props.tabs, visible ? huddleTab : null, state, leaveCall)}
+          currentTabId={visible && state === 'selected' ? HUDDLE_TAB_ID : props.currentTabId}
         />
       );
     });

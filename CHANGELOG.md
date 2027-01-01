@@ -9,7 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - BetterHuddles lets you preview your camera and test your audio before joining, even without a microphone.
-- BetterHuddles adds a Huddle tab, customisable call controls and three picture-in-picture layouts.
+- BetterHuddles adds an optional Huddle tab, customisable call controls and three picture-in-picture layouts.
 - BetterHuddles lets you pin people beside shared screens, share app audio and draw together.
 - BetterHuddles lets you resize live captions and search or download your caption history.
 - BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.

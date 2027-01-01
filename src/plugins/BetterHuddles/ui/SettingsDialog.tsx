@@ -127,6 +127,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
+      <Switch option="showHuddleTab" />
       {desktop && <Switch option="alwaysOnTop" />}
       <Switch
         option="skipPreview"

@@ -35,23 +35,29 @@ function deactivateTitle(title: React.ReactNode): React.ReactNode {
  */
 export function withHuddleTab<T extends RailTab>(
   tabs: T[],
-  huddleTab: T,
+  huddleTab: T | null,
   state: RailTabState,
   onLeave: () => void,
 ): T[] {
   if (state === 'hidden') return tabs;
-  if (state === 'shown') return [huddleTab, ...tabs];
-  const slackTabs = tabs.map((tab) => ({
-    ...tab,
-    className: tab.className
-      ?.split(' ')
-      .filter((name) => name !== ACTIVE_CLASS)
-      .join(' '),
-    ...(tab.title === undefined ? {} : { title: deactivateTitle(tab.title) }),
-    onClick: (id: string, event: React.UIEvent): void => {
+  if (state === 'shown') return huddleTab ? [huddleTab, ...tabs] : tabs;
+  // Clicking the current Slack tab must still minimise the inline call.
+  const slackTabs = tabs.map((tab) => {
+    const onClick = (id: string, event: React.UIEvent) => {
       onLeave();
       tab.onClick?.(id, event);
-    },
-  }));
+    };
+    if (!huddleTab) return { ...tab, onClick };
+    return {
+      ...tab,
+      onClick,
+      className: tab.className
+        ?.split(' ')
+        .filter((name) => name !== ACTIVE_CLASS)
+        .join(' '),
+      ...(tab.title === undefined ? {} : { title: deactivateTitle(tab.title) }),
+    };
+  });
+  if (!huddleTab) return slackTabs;
   return [{ ...huddleTab, className: `${huddleTab.className ?? ''} ${ACTIVE_CLASS}`.trim() }, ...slackTabs];
 }
