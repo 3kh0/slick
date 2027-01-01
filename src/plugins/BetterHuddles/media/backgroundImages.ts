@@ -111,5 +111,3 @@ export function createBackgroundLibrary(storage: ImageStorage, now: () => number
     },
   };
 }
-
-export type BackgroundLibrary = ReturnType<typeof createBackgroundLibrary>;

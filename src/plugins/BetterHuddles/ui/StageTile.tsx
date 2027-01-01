@@ -17,12 +17,11 @@ import { Icon } from './icons.tsx';
 interface VideoTileProps {
   tileId: number;
   mirrored: boolean;
-  fit: 'cover' | 'contain';
   onRatio: (aspectRatio: number) => void;
 }
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
-function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
+function VideoTile({ tileId, mirrored, onRatio }: VideoTileProps) {
   const videoRef = useTileVideo(tileId);
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
@@ -41,7 +40,6 @@ function VideoTile({ tileId, mirrored, fit, onRatio }: VideoTileProps) {
     <video
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
-      style={{ objectFit: fit }}
       autoPlay
       playsInline
       muted
@@ -218,9 +216,7 @@ export function StageTile({
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
-    media = (
-      <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} fit="contain" onRatio={onRatio} />
-    );
+    media = <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} onRatio={onRatio} />;
   } else if (photoUrl && failedPhoto !== photoUrl) {
     media = (
       <img

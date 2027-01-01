@@ -263,14 +263,10 @@ export function sharingView(
   return first && shares.length > 1 ? 'tile-' + shares[0].tileId : 'shares';
 }
 
-export function stageSections(entries: StageEntry[], expandedKey: string | null, compactKeys: readonly string[] = []) {
+export function stageSections(entries: StageEntry[], expandedKey: string | null) {
   const featured = entries.filter(isFeatured);
   const expanded = entries.find((entry) => (entry.kind === 'video' || entry.pinned) && entry.key === expandedKey);
-  const focus = expanded
-    ? [expanded]
-    : expandedKey === 'grid'
-      ? []
-      : featured.filter((entry) => !compactKeys.includes(entry.key));
+  const focus = expanded ? [expanded] : expandedKey === 'grid' ? [] : featured;
   return {
     expanded,
     featured,

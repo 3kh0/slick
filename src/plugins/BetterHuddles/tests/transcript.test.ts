@@ -18,7 +18,6 @@ const speech = (id: string, userId: string, text: string, at: number): SpeechEnt
   userId,
   text,
   at,
-  endAt: at + 500,
 });
 const event = (id: string, type: EventEntry['type'], at: number, userId = '', detail = ''): EventEntry => ({
   kind: 'event',
@@ -42,8 +41,8 @@ describe('speechEntries', () => {
       ],
     });
     assert.deepEqual(entries, [
-      { kind: 'speech', id: 'r1:0', userId: 'U1', text: 'Hi there.', at: 100, endAt: 400 },
-      { kind: 'speech', id: 'r1:1', userId: 'U2', text: 'Hey!', at: 500, endAt: 700 },
+      { kind: 'speech', id: 'r1:0', userId: 'U1', text: 'Hi there.', at: 100 },
+      { kind: 'speech', id: 'r1:1', userId: 'U2', text: 'Hey!', at: 500 },
     ]);
   });
 });
@@ -114,10 +113,6 @@ describe('transcriptView', () => {
     const row = rows[0];
     assert.equal(row.kind, 'speaker');
     if (row.kind !== 'speaker') return;
-    assert.deepEqual(
-      row.lines.map((line) => line.partial),
-      [false, true],
-    );
     assert.deepEqual(row.lines[1].words[1], { text: 'then', partial: true });
   });
 

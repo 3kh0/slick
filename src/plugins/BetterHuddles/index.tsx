@@ -8,7 +8,7 @@ import { createBackgroundLibrary } from './media/backgroundImages.ts';
 import { BACKGROUND_PRESETS } from './media/backgroundPresets.ts';
 import { videoPlan } from './media/videoEffects.ts';
 import { createMediaSession } from './media/mediaSession.ts';
-import { parseNoiseSuppression, type NoiseSuppression } from './media/voiceFocus.ts';
+import { type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences, takeOldNoiseSuppressionOff } from './preferences.ts';
 import { huddleParticipantKey, pickAnchor, routeChannelId } from './prejoin.ts';
@@ -457,16 +457,12 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       });
     }
     this.unsubscribers.push(this.backgrounds.images.subscribe(() => call.backgroundImagesChanged()));
-    void this.forgetSavedTranscripts();
     this.backgrounds
       .load()
       .catch((error) => console.warn('[slick] [Better Huddles] your background images could not be read:', error));
-    if (
-      takeOldNoiseSuppressionOff(localStorage) &&
-      parseNoiseSuppression(this.config.noiseSuppression) === 'voiceFocus'
-    )
+    if (takeOldNoiseSuppressionOff(localStorage) && this.config.noiseSuppression === 'voiceFocus')
       void this.api.settings.set('noiseSuppression', 'off');
-    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    this.noiseSuppression.set(this.config.noiseSuppression);
     void call.setNoiseSuppression(this.noiseSuppression.get());
     this.watchPlacement(call);
     this.watchHistory();
@@ -645,7 +641,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (changed.includes('videoStats')) this.call?.setVideoStats(this.config.videoStats);
     if (changed.includes('autoGain'))
       this.call?.setAutoGain(this.config.autoGain)?.catch((error) => this.call?.log.add('warn', String(error)));
-    this.noiseSuppression.set(parseNoiseSuppression(this.config.noiseSuppression));
+    this.noiseSuppression.set(this.config.noiseSuppression);
     if (changed.includes('noiseSuppression'))
       this.call
         ?.setNoiseSuppression(this.noiseSuppression.get())
@@ -679,12 +675,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     } catch (error) {
       console.warn('[slick] [Better Huddles] leaving the huddle on stop failed:', error);
     }
-  }
-
-  /** Transcripts used to be saved per huddle; they're only kept for the session now. */
-  private async forgetSavedTranscripts() {
-    const keys = await this.api.storage.keys().catch(() => [] as string[]);
-    await Promise.all(keys.filter((key) => key.startsWith('transcript:')).map((key) => this.api.storage.delete(key)));
   }
 
   /** Writes what happens in each huddle into its transcript, and keeps it transcribed while the Captions page is open. */

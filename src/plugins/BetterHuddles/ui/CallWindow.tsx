@@ -234,7 +234,7 @@ function PipWindow() {
 
   return (
     <section
-      className={`sbh-window sbh-window--filled sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
+      className={`sbh-window sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
       style={compactHeight ? ({ '--sbh-card-height': compactHeight + 'px' } as React.CSSProperties) : undefined}
       data-menu-below={compactHeight ? '' : undefined}
       data-single-row={bar || undefined}
@@ -304,7 +304,7 @@ function FullWindow() {
   const narrow = width < 640;
   const small = narrow && (width < 420 || (bounds?.height ?? viewHeight) < 560);
   const showSidebarPane = !!sidebarPage && state.status === 'connected';
-  const classes = ['sbh-window', 'sbh-window--filled'];
+  const classes = ['sbh-window'];
   if (bounds) classes.push('sbh-window--docked');
   if (overlayControls) classes.push('sbh-window--auto');
   if (showSidebarPane && !sidebarLayout.overlay) classes.push('sbh-window--sidebar');

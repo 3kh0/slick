@@ -35,7 +35,7 @@ export function decodePeerMessage(bytes: Uint8Array, sender: string): PeerMessag
     const entries = outer.filter((f) => [1, 2, 5, 10, 15].includes(f.number));
     if (entries.length !== 1 || !entries[0].bytes) return;
     const nested = fields(entries[0].bytes);
-    if (entries[0].number !== 1 && entries[0].number !== 10) return decodeDrawing(entries[0].number, nested, sender);
+    if (entries[0].number !== 1 && entries[0].number !== 10) return decodeDrawing(entries[0].number, nested);
     const value = stringField(nested, 1);
     if (!value) return;
     if (entries[0].number === 10) return { kind: 'mute', target: value };

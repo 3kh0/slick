@@ -8,20 +8,17 @@ import {
   pinnedButtons,
   type ToolbarButton,
 } from '../meta.ts';
-import { cachedVoiceFocusSupport, parseNoiseSuppression } from '../media/voiceFocus.ts';
+import { cachedVoiceFocusSupport, type NoiseSuppression } from '../media/voiceFocus.ts';
 import { AudioSettings } from './AudioSettings.tsx';
 import type { LayoutSetting } from './callNavigation.ts';
-import { useCallState, useHuddleUi } from './context.ts';
-import { Icon } from './icons.tsx';
+import { type SettingsPage, useCallState, useHuddleUi, usePreferences } from './context.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { ShaderEditor } from './ShaderEditor.tsx';
 
 import { CameraMenu, LevelBars, SpeakerTest } from './Controls.tsx';
 import { MicrophoneTest } from './MicrophoneTest.tsx';
 import { useMicLevel } from './PrejoinPopover.tsx';
 import { CallLogPanel } from './CallLogPanel.tsx';
-import type { SettingsPage } from './context.ts';
-import { usePreferences } from './context.ts';
-import type { IconName } from './icons.tsx';
 import type { HuddleSettings } from '../meta.ts';
 function Toggle({
   label,
@@ -61,7 +58,7 @@ function NoiseSuppressionField() {
         value={mode}
         disabled={Boolean(state.micHint)}
         aria-describedby={unavailable ? `${id}-hint` : undefined}
-        onChange={(event) => setNoiseSuppression(parseNoiseSuppression(event.currentTarget.value))}
+        onChange={(event) => setNoiseSuppression(event.currentTarget.value as NoiseSuppression)}
       >
         <option value="voiceFocus">Voice Focus</option>
         <option value="browser">Browser</option>
@@ -545,13 +542,7 @@ function ToolbarSettings() {
   };
   return (
     <>
-      <Segments
-        items={['Full huddle', 'Minimised card', 'Sidebar']}
-        current={surface}
-        choose={(value) => {
-          setSurface(value);
-        }}
-      />
+      <Segments items={['Full huddle', 'Minimised card', 'Sidebar']} current={surface} choose={setSurface} />
       {surface === 'Sidebar' ? (
         <>
           <h3>Sidebar shortcuts</h3>

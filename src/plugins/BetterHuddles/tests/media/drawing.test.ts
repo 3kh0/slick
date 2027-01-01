@@ -29,7 +29,6 @@ it('uses Slack peer fields for capability, source and normalized Bézier segment
     { type: 'end' },
   ];
   const messages: DrawingMessage[] = [
-    { kind: 'source', source: 'desktop:window' },
     { kind: 'capability', enabled: false },
     ...strokes.map((stroke) => ({ kind: 'drawing' as const, target: 'B', stroke })),
   ];

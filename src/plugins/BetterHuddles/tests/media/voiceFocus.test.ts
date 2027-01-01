@@ -8,7 +8,6 @@ import {
   createVoiceFocus,
   freshConfig,
   micConstraints,
-  parseNoiseSuppression,
   parseVoiceFocusCache,
   toggledNoiseSuppression,
   VoiceFocusUnavailable,
@@ -45,12 +44,6 @@ function fakeTransformer({ supported = true, variant = 'c50', simd = true } = {}
 }
 
 describe('noise suppression setting', () => {
-  it('defaults unknown values to Voice Focus', () => {
-    assert.equal(parseNoiseSuppression('browser'), 'browser');
-    assert.equal(parseNoiseSuppression('loud'), 'voiceFocus');
-    assert.equal(parseNoiseSuppression(undefined), 'voiceFocus');
-  });
-
   it('switches off, and back on to the last mode that was on', () => {
     assert.equal(toggledNoiseSuppression('voiceFocus'), 'off');
     assert.equal(toggledNoiseSuppression('browser', 'voiceFocus'), 'off');

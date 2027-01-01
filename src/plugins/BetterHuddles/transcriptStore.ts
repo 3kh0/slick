@@ -17,7 +17,6 @@ export interface Transcript {
 export function createTranscriptStore({ now = Date.now }: { now?: () => number } = {}) {
   const current = createValueStore<Transcript | null>(null);
   const ids = new Set<string>();
-  let session = '';
   let eventCount = 0;
 
   function add(roomId: string, entries: TranscriptEntry[]): void {
@@ -32,9 +31,7 @@ export function createTranscriptStore({ now = Date.now }: { now?: () => number }
     /** A new session in a huddle: starts an empty transcript. */
     start(roomId: string, channelId: string): void {
       ids.clear();
-      const startedAt = now();
-      session = startedAt.toString(36);
-      current.set(roomId ? { roomId, channelId, startedAt, entries: [] } : null);
+      current.set(roomId ? { roomId, channelId, startedAt: now(), entries: [] } : null);
     },
     /** Keeps a caption result once Chime has finished it. */
     addResult(roomId: string, result: TranscriptResult): void {
@@ -45,7 +42,7 @@ export function createTranscriptStore({ now = Date.now }: { now?: () => number }
         roomId,
         events.map((event) => ({
           kind: 'event',
-          id: `e${at.toString(36)}-${(eventCount++).toString(36)}-${session}`,
+          id: `e${eventCount++}`,
           at,
           ...event,
         })),
@@ -53,5 +50,3 @@ export function createTranscriptStore({ now = Date.now }: { now?: () => number }
     },
   };
 }
-
-export type TranscriptStore = ReturnType<typeof createTranscriptStore>;

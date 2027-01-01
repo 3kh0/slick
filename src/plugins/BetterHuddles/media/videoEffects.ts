@@ -13,7 +13,6 @@ export interface SavedEffect {
 
 /** An effect you can pick: a built-in (`builtin:<template id>`) or one of yours. */
 export interface EffectChoice extends SavedEffect {
-  builtIn: boolean;
   /** Reads the camera, so the background applies to it. */
   camera: boolean;
 }
@@ -38,7 +37,6 @@ export const BUILT_IN_EFFECTS: readonly EffectChoice[] = SHADER_TEMPLATES.filter
   id: `${BUILT_IN_PREFIX}${template.id}`,
   name: template.name,
   source: template.source,
-  builtIn: true,
   camera: template.camera,
 }));
 
@@ -46,10 +44,7 @@ export const isBuiltInEffect = (id: string) => id.startsWith(BUILT_IN_PREFIX);
 
 /** The effect menu: built-ins, then yours. */
 export function effectChoices(saved: readonly SavedEffect[]): EffectChoice[] {
-  return [
-    ...BUILT_IN_EFFECTS,
-    ...saved.map((effect) => ({ ...effect, builtIn: false, camera: usesCamera(effect.source) })),
-  ];
+  return [...BUILT_IN_EFFECTS, ...saved.map((effect) => ({ ...effect, camera: usesCamera(effect.source) }))];
 }
 
 export function findEffect(saved: readonly SavedEffect[], id: string | null): EffectChoice | null {
@@ -73,8 +68,8 @@ export function uniqueEffectName(name: string, saved: readonly SavedEffect[], ex
   }
 }
 
-export function newEffectId(random: () => number = Math.random): string {
-  return `fx-${Date.now().toString(36)}-${Math.floor(random() * 36 ** 6).toString(36)}`;
+export function newEffectId(): string {
+  return `fx-${Date.now().toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`;
 }
 
 /** Saves an effect under a new id, its name made unique; throws when you already have the most allowed. */

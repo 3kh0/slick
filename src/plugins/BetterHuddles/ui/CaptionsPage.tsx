@@ -64,14 +64,12 @@ function lineClass(line: { match: boolean | null }, base: string) {
   return base;
 }
 
-function Line({ line, query, first }: { line: TranscriptLine; query: string; first: boolean }) {
+function Line({ line, query }: { line: TranscriptLine; query: string }) {
   return (
     <div className={lineClass(line, 'sbh-tx-line')}>
-      {!first && (
-        <span className="sbh-tx-gutter">
-          <Time at={line.at} className="sbh-tx-gutter-time" />
-        </span>
-      )}
+      <span className="sbh-tx-gutter">
+        <Time at={line.at} className="sbh-tx-gutter-time" />
+      </span>
       <p className="sbh-tx-text">
         <CaptionText words={line.words} query={query} />
       </p>
@@ -107,7 +105,7 @@ function SpeakerGroupView({ row, query }: GroupProps) {
         </div>
       </div>
       {rest.map((line) => (
-        <Line key={line.key} line={line} query={query} first={false} />
+        <Line key={line.key} line={line} query={query} />
       ))}
     </div>
   );

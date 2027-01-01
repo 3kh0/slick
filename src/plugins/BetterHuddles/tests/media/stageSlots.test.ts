@@ -67,17 +67,6 @@ describe('stage tiling', () => {
     assert.equal(after.sidebar.length, 5);
   });
 
-  it('moves shares individually to the strip and returns to a shared grid when all are compact', () => {
-    const entries = [video(1, 'A', true), video(2, 'B', true), photo('A'), photo('B')];
-    const one = stageSections(entries, null, ['tile-1']);
-    assert.deepEqual(one.main, [entries[1]]);
-    assert.deepEqual(one.sidebar, [entries[0], ...entries.slice(2)]);
-    const both = ['tile-1', 'tile-2'];
-    assert.deepEqual(stageSections(entries, null, both).main, entries);
-    assert.deepEqual(stageSections(entries, null, both).sidebar, []);
-    assert.deepEqual(stageSections(entries, 'tile-1', both).main, [entries[0]]);
-  });
-
   it('shows all shares in the main area until one is expanded', () => {
     const entries = [video(1, 'A', true), video(2, 'B', true), photo('A'), photo('B')];
     assert.deepEqual(stageSections(entries, null).main, entries.slice(0, 2));
@@ -188,8 +177,6 @@ describe('tileTextScale', () => {
 });
 it('keeps both shares and all people in the grid and allows focusing a camera', () => {
   const entries = [video(1, 'A', true), video(2, 'B', true), video(3, 'A'), photo('B')];
-  const group = stageSections(entries, null, ['tile-1', 'tile-2']);
-  assert.deepEqual(group.main, entries);
   assert.deepEqual(stageSections(entries, 'tile-3').main, [entries[2]]);
   assert.deepEqual(stageSections(entries, 'tile-77').main, entries.slice(0, 2));
 });

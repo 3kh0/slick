@@ -31,10 +31,10 @@ describe('effect list', () => {
     const choices = effectChoices(MINE);
     assert.ok(!choices.some((choice) => choice.id === 'builtin:blank'));
     assert.deepEqual(
-      choices.slice(BUILT_IN_EFFECTS.length).map((choice) => [choice.id, choice.camera, choice.builtIn]),
+      choices.slice(BUILT_IN_EFFECTS.length).map((choice) => [choice.id, choice.camera]),
       [
-        ['fx-cam', true, false],
-        ['fx-drawn', false, false],
+        ['fx-cam', true],
+        ['fx-drawn', false],
       ],
     );
     assert.equal(findEffect(MINE, 'builtin:thermal-camera')?.camera, true);

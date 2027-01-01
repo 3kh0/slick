@@ -26,7 +26,6 @@ export interface SpeechEntry {
   text: string;
   /** When the first word was said (Chime's clock, epoch ms). */
   at: number;
-  endAt: number;
 }
 
 export interface EventEntry {
@@ -49,7 +48,6 @@ export function speechEntries(result: TranscriptResult): SpeechEntry[] {
     const last = entries.at(-1);
     if (last && last.userId === word.userId) {
       last.text += ` ${word.text}`;
-      last.endAt = Math.max(last.endAt, word.endMs);
       continue;
     }
     entries.push({
@@ -58,7 +56,6 @@ export function speechEntries(result: TranscriptResult): SpeechEntry[] {
       userId: word.userId,
       text: word.text,
       at: word.startMs,
-      endAt: word.endMs,
     });
   }
   return entries;
@@ -135,8 +132,6 @@ export interface TranscriptLine {
   key: string;
   at: number;
   words: CaptionLineWord[];
-  /** Still being said (Chime may change it). */
-  partial: boolean;
   /** While searching: shown because it matches (true) or as context around a match (false). */
   match: boolean | null;
 }
@@ -151,7 +146,7 @@ export type TranscriptRow =
 export const GROUP_GAP_MS = 5 * 60_000;
 
 type Item =
-  | { kind: 'speech'; key: string; userId: string; at: number; words: CaptionLineWord[]; partial: boolean }
+  | { kind: 'speech'; key: string; userId: string; at: number; words: CaptionLineWord[] }
   | { kind: 'event'; key: string; at: number; entry: EventEntry };
 
 const itemText = (item: Item) =>
@@ -184,7 +179,6 @@ export function transcriptView(
             userId: entry.userId,
             at: entry.at,
             words: [{ text: entry.text, partial: false }],
-            partial: false,
           }
         : { kind: 'event', key: entry.id, at: entry.at, entry },
     ),
@@ -194,7 +188,6 @@ export function transcriptView(
       userId: line.userId,
       at: line.startMs,
       words: line.words,
-      partial: line.words.some((word) => word.partial),
     })),
   ].toSorted((first, second) => first.at - second.at);
 
@@ -229,7 +222,7 @@ export function transcriptView(
     const contiguous = !!previous && !skipped;
     if (item.kind === 'event') rows.push({ kind: 'event', key: item.key, entry: item.entry, match });
     else {
-      const line: TranscriptLine = { key: item.key, at: item.at, words: item.words, partial: item.partial, match };
+      const line: TranscriptLine = { key: item.key, at: item.at, words: item.words, match };
       const lastAt = row?.kind === 'speaker' ? row.lines.at(-1)!.at : 0;
       if (row?.kind === 'speaker' && contiguous && row.userId === item.userId && item.at - lastAt < GROUP_GAP_MS)
         row.lines.push(line);

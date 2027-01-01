@@ -11,7 +11,6 @@ import type { VoiceFocusDeviceTransformer } from './chimeSdk.ts';
 
 /** The setting: which noise suppression to use. */
 export type NoiseSuppression = 'voiceFocus' | 'browser' | 'off';
-export const NOISE_SUPPRESSION: readonly NoiseSuppression[] = ['voiceFocus', 'browser', 'off'];
 
 /** What the microphone is actually running through right now. */
 export interface AudioProcessing {
@@ -21,10 +20,6 @@ export interface AudioProcessing {
 }
 
 export const NO_AUDIO_PROCESSING: AudioProcessing = { active: 'off', fallback: '' };
-
-export function parseNoiseSuppression(value: unknown): NoiseSuppression {
-  return NOISE_SUPPRESSION.includes(value as NoiseSuppression) ? (value as NoiseSuppression) : 'voiceFocus';
-}
 
 /** The menu's on/off switch: off, or back to the last mode that wasn't off. */
 export function toggledNoiseSuppression(current: NoiseSuppression, lastOn?: NoiseSuppression): NoiseSuppression {

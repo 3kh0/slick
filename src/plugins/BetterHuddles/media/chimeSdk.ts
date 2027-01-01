@@ -35,7 +35,6 @@ export type AudioProfile = AudioProfileModule;
 export const BackgroundBlurVideoFrameProcessor = cjsDefault(BackgroundBlurVideoFrameProcessorModule);
 export const BackgroundReplacementVideoFrameProcessor = cjsDefault(BackgroundReplacementVideoFrameProcessorModule);
 export const CanvasVideoFrameBuffer = cjsDefault(CanvasVideoFrameBufferModule);
-export type CanvasVideoFrameBuffer = CanvasVideoFrameBufferModule;
 export const DefaultActiveSpeakerPolicy = cjsDefault(DefaultActiveSpeakerPolicyModule);
 export type DefaultActiveSpeakerPolicy = DefaultActiveSpeakerPolicyModule;
 export const DefaultBrowserBehavior = cjsDefault(DefaultBrowserBehaviorModule);

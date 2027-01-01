@@ -84,14 +84,10 @@ function decodeStroke(items: Fields): Stroke | undefined {
       return { type: 'position', point: point(items, 5) };
   }
 }
-export function decodeDrawing(field: number, items: Fields, sender: string): DrawingMessage | undefined {
+export function decodeDrawing(field: number, items: Fields): DrawingMessage | undefined {
   if (field === 5) {
     const enabled = items.find((f) => f.number === 1)?.value;
     if (enabled === 0n || enabled === 1n) return { kind: 'capability', enabled: enabled === 1n };
-  }
-  if (field === 15 && stringField(items, 2) === sender) {
-    const source = stringField(items, 1);
-    if (source === 'desktop:screen' || source === 'desktop:window') return { kind: 'source', source };
   }
   if (field === 2) {
     const target = stringField(items, 4);
