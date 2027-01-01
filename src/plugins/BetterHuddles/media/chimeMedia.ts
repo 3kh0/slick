@@ -21,7 +21,7 @@ import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { peerChannel } from './peer.ts';
 import { createHandRaiseControls } from './handRaise.ts';
-import { createAudioDeviceControls, restoreAudioOutput } from './audioDevices.ts';
+import { createAudioDeviceControls, restoreAudioOutput, retainAudioContext } from './audioDevices.ts';
 import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
@@ -259,28 +259,32 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     );
     if (result) options.callbacks.onTranscript(result);
   };
+  const releaseContext = retainAudioContext(() => DefaultDeviceController.closeAudioContext());
   async function stop(): Promise<void> {
     if (stopped) return;
     stopped = true;
-    hands.stop();
     try {
-      peers.stop();
-    } catch {
-      logger.warn('Peer channel already closed');
+      hands.stop();
+      try {
+        peers.stop();
+      } catch {
+        logger.warn('Peer channel already closed');
+      }
+      stopSpeakers?.();
+      stopSpeakers = null;
+      audioVideo.removeObserver(connectionObserver);
+      audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
+      audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
+      audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
+      // Video teardown failing (e.g. a camera that already vanished) mustn't leave the call's audio running.
+      await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
+      audioVideo.stop();
+      await audioVideo.stopAudioInput();
+      await audio.stop();
+    } finally {
+      releaseContext();
+      audioVideo.unbindAudioElement();
     }
-    stopSpeakers?.();
-    stopSpeakers = null;
-    audioVideo.removeObserver(connectionObserver);
-    audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
-    audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
-    audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
-    // Video teardown failing (e.g. a camera that already vanished) mustn't leave the call's audio running.
-    await video.stop().catch((error: Error) => console.warn(`Stopping huddle video failed: ${error.message}`));
-    audioVideo.stop();
-    await audioVideo.stopAudioInput();
-    await audio.stop();
-    DefaultDeviceController.closeAudioContext();
-    audioVideo.unbindAudioElement();
   }
 
   try {

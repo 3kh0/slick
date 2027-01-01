@@ -8,6 +8,18 @@ import {
   type VoiceFocus,
 } from './voiceFocus.ts';
 
+// Chime shares one Web Audio context across connecting and connected meetings.
+let contextUsers = 0;
+export function retainAudioContext(close: () => void) {
+  contextUsers++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--contextUsers === 0) close();
+  };
+}
+
 type Capture = (constraints: MediaStreamConstraints) => Promise<MediaStream>;
 
 export interface AudioDeviceOptions {

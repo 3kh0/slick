@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createAudioDeviceControls, levelFromSamples, restoreAudioOutput } from '../../media/audioDevices.ts';
+import {
+  createAudioDeviceControls,
+  levelFromSamples,
+  restoreAudioOutput,
+  retainAudioContext,
+} from '../../media/audioDevices.ts';
 import type { AudioVideoFacade } from '../../media/chimeSdk.ts';
 import { VoiceFocusUnavailable, type AudioProcessing, type VoiceFocus } from '../../media/voiceFocus.ts';
 
@@ -292,4 +297,19 @@ describe('speaker the browser lists but refuses', () => {
   it('still reports the error when picked during a call', async () => {
     await assert.rejects(rejectingSpeaker().controls.setAudioOutput('speakers'), { name: 'NotFoundError' });
   });
+});
+
+it('keeps the shared microphone graph alive when a cancelled join finishes after its replacement', () => {
+  let closed = 0;
+  const close = () => closed++;
+  const cancelled = retainAudioContext(close);
+  const replacement = retainAudioContext(close);
+  cancelled();
+  cancelled();
+  assert.equal(closed, 0);
+  replacement();
+  assert.equal(closed, 1);
+  const next = retainAudioContext(close);
+  next();
+  assert.equal(closed, 2);
 });
