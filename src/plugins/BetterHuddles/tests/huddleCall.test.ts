@@ -41,8 +41,12 @@ function setup({
   allowMute,
   onMutedBy,
   onKeyboardMute,
+  onCameraFailed,
+  roomInfo = () => ({ id: 'R123' }),
   images = [],
 }: {
+  onCameraFailed?: (error: unknown) => void;
+  roomInfo?: () => unknown;
   allowMute?: (id: string) => boolean;
   onMutedBy?: (id: string) => void;
   onKeyboardMute?: (muted: boolean) => void;
@@ -75,6 +79,7 @@ function setup({
     allowMute,
     onMutedBy,
     onKeyboardMute,
+    onCameraFailed,
     preferences: {
       ...DEFAULT_PREFERENCES,
       effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
@@ -86,6 +91,7 @@ function setup({
     timeZone: () => 'Europe/London',
     join: (async (_teams: TeamCredential[], method: string, params: Record<string, unknown>) => {
       posts.push({ team: TEAM.id, method, params });
+      if (method === 'screenhero.rooms.info') return { result: { room: roomInfo() }, team: TEAM };
       if (joinError) throw joinError;
       return { result: params.thread_ts && restarts ? restarts.shift() : joinResult, team: TEAM };
     }) as never,
@@ -534,6 +540,80 @@ describe('huddleCall join', () => {
     assert.equal(harness.call.state.get().status, 'idle');
     assert.equal(harness.posts.filter(({ method }) => method === 'rooms.join').length, 1);
   });
+});
+
+describe('trying again', () => {
+  const joins = (posts: { method: string }[]) => posts.filter(({ method }) => method === 'rooms.join').length;
+
+  it('rejoins a dropped call in the same huddle, muted as it was, with the camera off', async () => {
+    const { call, callbacks, posts, mediaOptions } = setup();
+    await call.join('C1', { muted: true, cameraOn: true, multiDevice: true });
+    callbacks().onEnded('The connection dropped.', false);
+    const { status, channelId, message, canRetry } = call.state.get();
+    assert.deepEqual([status, channelId, message, canRetry], ['failed', 'C1', 'The connection dropped.', true]);
+    await call.retry();
+    assert.equal(call.state.get().status, 'connected');
+    assert.equal(call.state.get().cameraOn, false);
+    assert.equal(mediaOptions().startMuted, true);
+    assert.deepEqual(posts.at(-2), { team: 'T1', method: 'screenhero.rooms.info', params: { room: 'R123' } });
+    assert.equal(posts.at(-1)?.params.multidevice, true);
+  });
+
+  it('comes back muted when the call dropped while holding to talk', async () => {
+    const { call, callbacks, mediaOptions } = setup();
+    await call.join('C1', { muted: true });
+    call.pressMuteKey(0);
+    callbacks().onEnded('The connection dropped.', false);
+    await call.retry();
+    assert.equal(mediaOptions().startMuted, true);
+  });
+
+  it('does not start a new huddle when the old one is over', async () => {
+    const { call, callbacks, posts } = setup({ roomInfo: () => ({ id: 'R123', has_ended: true }) });
+    await call.join('C1');
+    callbacks().onEnded('The connection dropped.', false);
+    await call.retry();
+    assert.equal(call.state.get().message, 'This huddle has ended.');
+    assert.equal(call.state.get().canRetry, false);
+    await call.retry();
+    assert.equal(joins(posts), 1);
+  });
+
+  it('checks the huddle again after a retry that could not reach Slack', async () => {
+    let offline = true;
+    const { call, callbacks, posts } = setup({
+      roomInfo: () => {
+        if (offline) throw new Error('Failed to fetch');
+        return { id: 'R123', has_ended: true };
+      },
+    });
+    await call.join('C1');
+    callbacks().onEnded('The connection dropped.', false);
+    await call.retry();
+    assert.match(call.state.get().message, /Failed to fetch/);
+    assert.equal(call.state.get().canRetry, true);
+    offline = false;
+    await call.retry();
+    assert.equal(call.state.get().message, 'This huddle has ended.');
+    assert.equal(joins(posts), 1);
+  });
+
+  it('keeps every choice you made when joining itself failed', async () => {
+    const { call, posts } = setup({ joinError: new Error('nope') });
+    await call.join('C1', { muted: true, cameraOn: true, multiDevice: true });
+    await call.retry();
+    assert.equal(joins(posts), 2);
+    assert.deepEqual(posts[1], posts[0]);
+  });
+});
+
+it('reports a camera that could not start on join and stays in the call', async () => {
+  const errors: unknown[] = [];
+  const cameraError = new Error('Camera access was blocked.');
+  const { call } = setup({ cameraError, onCameraFailed: (error) => errors.push(error) });
+  await call.join('C1', { cameraOn: true });
+  assert.deepEqual(errors, [cameraError]);
+  assert.equal(call.state.get().status, 'connected');
 });
 
 describe('keyboard mute', () => {

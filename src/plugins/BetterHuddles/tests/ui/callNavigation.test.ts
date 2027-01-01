@@ -96,6 +96,12 @@ describe('showsSidebarCard', () => {
     assert.equal(showsSidebarCard(inSlack('minimized', 'idle')), false);
     assert.equal(showsSidebarCard({ ...pip, status: 'failed' }), false);
   });
+
+  it('keeps an error in the card only when the call was there', () => {
+    assert.equal(showsSidebarCard(inSlack('minimized', 'failed')), true);
+    assert.equal(showsSidebarCard(inSlack('page', 'failed')), false);
+    assert.equal(showsSidebarCard({ ...popped, status: 'failed' }), false);
+  });
 });
 
 describe('layoutAfterLeaving', () => {

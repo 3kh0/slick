@@ -44,6 +44,7 @@ export function railTabState({ status, surface, inlineLayout }: CallPlacement): 
 }
 
 export function showsSidebarCard(placement: CallPlacement): boolean {
+  if (placement.status === 'failed') return placement.surface === 'slack' && placement.inlineLayout === 'minimized';
   return placement.surface !== 'pip' && isActiveCall(placement.status) && railTabState(placement) !== 'selected';
 }
 

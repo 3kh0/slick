@@ -1,5 +1,4 @@
-import type { CallLog } from '../callLog.ts';
-import { CallLogPanel } from './CallLogPanel.tsx';
+import { CallFailure } from './CallFailure.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
@@ -116,22 +115,6 @@ function useWorkspaceBounds(view: Window & typeof globalThis, active: boolean): 
   return bounds;
 }
 
-function CallFailure({ message, log, onClose }: { message: string; log: CallLog; onClose: () => void }) {
-  const [logs, setLogs] = React.useState(false);
-  return (
-    <div className="sbh-failure" role="alert">
-      <p>{message}</p>
-      <button type="button" className="sbh-text-button" onClick={onClose}>
-        Close
-      </button>
-      <button type="button" className="sbh-text-button" aria-expanded={logs} onClick={() => setLogs(!logs)}>
-        {logs ? 'Hide logs' : 'Show logs'}
-      </button>
-      {logs && <CallLogPanel log={log} />}
-    </div>
-  );
-}
-
 function useIdleControls(ref: React.RefObject<HTMLElement | null>, enabled: boolean) {
   React.useEffect(() => {
     const element = ref.current;
@@ -219,7 +202,7 @@ function PipWindow() {
     if (!temporary.current) rememberPip(view);
   }, [view, rememberPip]);
   const onPointerDown = useWindowDrag(view, remember);
-  const { report, notice } = useNotice(call.log);
+  const { report, notice, dismiss } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
@@ -271,6 +254,7 @@ function PipWindow() {
         dialogs={dialogs}
         onControlError={report}
         errorNotice={notice}
+        onDismissError={dismiss}
         onMenuChange={onMenuChange}
       />
       {markup}
@@ -307,7 +291,7 @@ function FullWindow() {
   useIdleControls(windowRef, overlayControls);
   const { notice: errorNotice, report } = useNotice(call.log);
   const peerNotice = useHuddleUi().useCallNotice();
-  const notice = errorNotice || peerNotice;
+  const notice = errorNotice || peerNotice || (state.reconnecting && 'Reconnecting…');
   const { dialogs, markup } = useCallDialogsMarkup();
   useSidebarShortcut(view, state.status === 'connected', report);
   useLeaveShortcut(view);
@@ -355,11 +339,7 @@ function FullWindow() {
       />
       <div className="sbh-body">
         <CallReactions />
-        {state.status === 'failed' ? (
-          <CallFailure message={state.message} log={call.log} onClose={call.dismiss} />
-        ) : (
-          <Stage view={stage} onToggleFullscreen={toggleFullscreen} />
-        )}
+        {state.status === 'failed' ? <CallFailure /> : <Stage view={stage} onToggleFullscreen={toggleFullscreen} />}
       </div>
       {state.status !== 'failed' && (
         <footer
@@ -393,9 +373,8 @@ function FullWindow() {
 export function CallWindow() {
   const { surface, useInlineLayout } = useHuddleUi();
   const inlineLayout = useInlineLayout();
-  const state = useCallState();
   if (surface === 'pip') return <PipWindow />;
-  if (state.status !== 'failed' && surface === 'slack' && inlineLayout === 'minimized') return null;
+  if (surface === 'slack' && inlineLayout === 'minimized') return null;
   return <FullWindow />;
 }
 

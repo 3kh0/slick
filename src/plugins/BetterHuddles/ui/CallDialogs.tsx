@@ -25,7 +25,8 @@ export function useNotice(log: CallLog) {
     },
     [log],
   );
-  return { notice, report };
+  const dismiss = React.useCallback(() => setNotice(''), []);
+  return { notice, report, dismiss };
 }
 
 /** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */

@@ -218,6 +218,7 @@ interface HuddleCardProps {
   dialogs: CallDialogs;
   onControlError: ControlError;
   errorNotice?: string;
+  onDismissError?: () => void;
   onMenuChange?: (open: boolean) => void;
 }
 
@@ -266,7 +267,11 @@ function CardButton({
   );
 }
 
-function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCardProps, 'expanded' | 'onToggle'>) {
+function CardControls({
+  dialogs,
+  onControlError,
+  onMenuChange,
+}: Pick<HuddleCardProps, 'dialogs' | 'onControlError' | 'onMenuChange'>) {
   const { call, surface, useSettings } = useHuddleUi();
   const specs = useControlSpecs(onControlError, dialogs);
   const { cardButtons: saved, showSharePen, allowDrawing } = useSettings();
@@ -302,19 +307,21 @@ function CardControls({ dialogs, onControlError, onMenuChange }: Omit<HuddleCard
   );
 }
 
-export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps) {
-  const { conversationLabel, openThreadInSlack, surface, useTopic } = useHuddleUi();
+export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ...controls }: HuddleCardProps) {
+  const { conversationLabel, dismissCallNotice, openThreadInSlack, surface, useTopic } = useHuddleUi();
   const topic = useTopic();
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
   const where = conversationLabel(state.channelId);
   const callNotice = useHuddleUi().useCallNotice();
-  const notice = controls.errorNotice || callNotice;
+  const notice = errorNotice || callNotice;
   const title = notice ? (
     <strong role="status" title={notice}>
       {notice}
     </strong>
+  ) : state.reconnecting ? (
+    <strong role="status">Reconnecting…</strong>
   ) : connected && surface === 'pip' && topic && !state.speaking.size ? (
     <strong title={topic}>{topic}</strong>
   ) : connected ? (
@@ -322,11 +329,19 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
   ) : (
     <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
   );
+  const dismissNotice = () => {
+    onDismissError?.();
+    dismissCallNotice();
+  };
+  const action = notice
+    ? { label: 'Dismiss message', title: 'Dismiss message', icon: 'x' as const, onClick: dismissNotice }
+    : { ...open, icon: 'maximize-2' as const };
   const face = <CardFace link={!onToggle} />;
   return (
     <>
       <div
         className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
+        data-notice={notice ? '' : undefined}
         onClick={
           onToggle
             ? (event) => {
@@ -370,20 +385,29 @@ export function HuddleCard({ expanded, onToggle, ...controls }: HuddleCardProps)
               )}
             </button>
           </span>
-          {surface === 'pip' && connected && state.muted && (
-            <span className="sbh-pip-muted" role="img" aria-label="Your microphone is muted">
-              <Icon name="mic-off" size={16} />
+          {surface === 'pip' && connected && (state.screenSharing || state.muted) && (
+            <span className="sbh-pip-status">
+              {state.screenSharing && (
+                <span role="img" aria-label="You are sharing your screen">
+                  <Icon name="monitor-up" size={16} />
+                </span>
+              )}
+              {state.muted && (
+                <span className="sbh-pip-muted" role="img" aria-label="Your microphone is muted">
+                  <Icon name="mic-off" size={16} />
+                </span>
+              )}
             </span>
           )}
         </div>
         <button
           type="button"
           className="sbh-card-action"
-          aria-label={open.label}
-          {...useControlTip(open.title)}
-          onClick={open.onClick}
+          aria-label={action.label}
+          {...useControlTip(action.title)}
+          onClick={action.onClick}
         >
-          <Icon name="maximize-2" size={18} />
+          <Icon name={action.icon} size={18} />
         </button>
       </div>
       <CardControls {...controls} />

@@ -395,6 +395,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       backgroundImages: this.backgroundImages,
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
       allowMute: (userId) => this.config.allowMute && this.canMute(userId),
+      onCameraFailed: (error) => {
+        const camera = `Couldn't turn on the camera: ${(error as Error).message}`;
+        this.notify([call.state.get().micHint, camera].filter(Boolean).join(' '));
+      },
       onKeyboardMute: this.playMuteSound,
       onReaction: this.react,
       onMutedBy: (userId) => {
@@ -1249,6 +1253,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       if (next.status !== before.status || next.screenSharing !== before.screenSharing) this.syncAutoPip();
       if (next.screenSharing && !before.screenSharing && this.config.allowDrawing)
         call.annotations.host(true, this.shareSource === 'screen' ? 'desktop:screen' : 'desktop:window');
+      const micHint = next.status === 'connected' ? next.micHint : '';
+      if (micHint && (before.status !== 'connected' || micHint !== before.micHint)) this.notify(micHint);
       if (next.rejoining) return;
       const { status, roomId } = next;
       const thread = this.thread.get();
@@ -1552,6 +1558,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         await this.api.redux.dispatchThunk('sendBackground', { huddleId: roomId, backgroundId });
       },
       canMute: this.canMute,
+      dismissCallNotice: () => this.notify(''),
       useCallNotice: () => React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get),
       useInviteDeclines: (room) => {
         const statuses = this.api.redux.useReduxState(

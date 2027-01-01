@@ -5,6 +5,7 @@
 // screen share are opt-in toggles.
 
 import { createAnnotations } from './annotations.ts';
+import { roomHasEnded } from './huddleResume.ts';
 import { endedRoom, restartBudget } from './huddleRestart.ts';
 import type { Sticker } from './media/stickers.ts';
 import type { Reaction } from './media/peer.ts';
@@ -111,6 +112,8 @@ export interface CallState {
   mediaRegion: string;
   /** Why joining failed, or why the call ended on its own; shown in the call window. */
   message: string;
+  /** The failed call can be joined again: false once its huddle is over. */
+  canRetry: boolean;
   /** The noise suppression your microphone is running through. */
   audioProcessing: AudioProcessing;
   /** Joined alongside your other devices instead of moving the huddle off them. */
@@ -157,6 +160,7 @@ export const IDLE_CALL: CallState = {
   connectionHealth: 'good',
   mediaRegion: '',
   message: '',
+  canRetry: false,
   audioProcessing: NO_AUDIO_PROCESSING,
   multiDevice: false,
 };
@@ -216,6 +220,7 @@ export interface HuddleCallDeps {
   capture?: import('./media/shareAudio.ts').Capture;
   allowMute?: (userId: string) => boolean;
   onMutedBy?: (userId: string) => void;
+  onCameraFailed?: (error: unknown) => void;
   onKeyboardMute?: (muted: boolean) => void;
   onReaction?: (userId: string, reaction: Reaction) => void;
   onTranscript?: (roomId: string, result: TranscriptResult) => void;
@@ -230,6 +235,14 @@ interface JoinedRoom {
   callId: string;
   /** Your Chime attendee id from rooms.join's credentials. */
   attendeeId: string;
+}
+
+interface JoinOptions {
+  muted?: boolean;
+  cameraOn?: boolean;
+  multiDevice?: boolean;
+  /** Only join if this huddle is still going, rather than starting a new one. */
+  roomId?: string;
 }
 
 /** Why you're asking Slack to transcribe: the captions over the call, or the Captions page. */
@@ -259,6 +272,7 @@ export function createHuddleCall({
   capture,
   allowMute = () => false,
   onMutedBy,
+  onCameraFailed,
   onKeyboardMute,
   onReaction,
   onTranscript = () => {},
@@ -280,6 +294,7 @@ export function createHuddleCall({
   let attempt = 0;
   let connecting: AbortController | null = null;
   let closed = false;
+  let retryJoin: (() => Promise<void>) | null = null;
   const canRestart = restartBudget();
   let pendingEnd: {
     room: JoinedRoom;
@@ -421,12 +436,15 @@ export function createHuddleCall({
             return;
           }
           log.add('warn', `call ended by Chime: ${reason}`);
+          const { channelId, multiDevice, muted } = state.get();
+          const resume = { muted: muted || !!mutePress?.unmuted, multiDevice, roomId };
+          mutePress = null;
           nextAttempt();
           media = null;
           joinedRoom = null;
           transcriptionReasons.clear();
           void releaseTranscription();
-          state.set({ ...IDLE_CALL, status: 'failed', message: reason });
+          fail(channelId, resume, reason);
         },
       },
     });
@@ -486,17 +504,24 @@ export function createHuddleCall({
     if (end) return handleEnd(room, end);
   }
 
+  function fail(channelId: string, options: JoinOptions, message: string) {
+    retryJoin = () => join(channelId, options);
+    state.set({ ...IDLE_CALL, status: 'failed', channelId, message, canRetry: true });
+  }
+
+  async function retry(): Promise<void> {
+    const { status, canRetry } = state.get();
+    if (status === 'failed' && canRetry) await retryJoin?.();
+  }
+
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
   async function join(
     channelId: string,
-    {
-      muted = false,
-      cameraOn = false,
-      multiDevice = false,
-    }: { muted?: boolean; cameraOn?: boolean; multiDevice?: boolean } = {},
+    options: JoinOptions = {},
     restart?: { room: JoinedRoom; threadTs: string; stopped: Promise<void> },
   ): Promise<void> {
     if (closed) return;
+    const { muted = false, cameraOn = false, multiDevice = false } = options;
     const current = state.get();
     const busy = !restart && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
@@ -537,6 +562,17 @@ export function createHuddleCall({
         'info',
         `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`,
       );
+      if (options.roomId) {
+        const info = await joinWithFallback<{ room?: unknown }>(candidates, 'screenhero.rooms.info', {
+          room: options.roomId,
+        });
+        if (thisAttempt !== attempt) return;
+        if (roomHasEnded(info.result.room)) {
+          log.add('info', `room ${options.roomId} has ended`);
+          state.set({ ...IDLE_CALL, status: 'failed', channelId, message: 'This huddle has ended.' });
+          return;
+        }
+      }
       const request = () =>
         joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
           channel_id: channelId,
@@ -607,6 +643,7 @@ export function createHuddleCall({
           await toggleVideoSource('cameraOn');
         } catch (error) {
           log.add('warn', `starting the camera failed: ${describeError(error)}`);
+          if (thisAttempt === attempt) onCameraFailed?.(error);
         }
       }
     } catch (error) {
@@ -615,12 +652,7 @@ export function createHuddleCall({
       // Slack already counts us in after a successful rooms.join; don't leave a ghost participant.
       if (room) await tellSlackWeLeft(room, 'user_initiated');
       if (thisAttempt === attempt) {
-        state.set({
-          ...IDLE_CALL,
-          status: 'failed',
-          channelId,
-          message: `Couldn't join the huddle: ${(error as Error).message}`,
-        });
+        fail(channelId, options, `Couldn't join the huddle: ${(error as Error).message}`);
       }
     }
   }
@@ -865,6 +897,7 @@ export function createHuddleCall({
     /** This attempt's log, for the call window's "Copy logs". */
     log,
     join,
+    retry,
     roomEnded,
     leave,
     close,

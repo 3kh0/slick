@@ -93,6 +93,7 @@ export interface HuddleUiServices {
   chooseTheme: (roomId: string, id: string) => Promise<void>;
   useInviteDeclines: (room: string) => void;
   useCallNotice: () => string;
+  dismissCallNotice: () => void;
   canMute: (id: string) => boolean;
   useNotesId: (channelId: string) => string | undefined;
   createNotes: () => Promise<void>;
