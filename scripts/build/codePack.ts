@@ -19,6 +19,7 @@ const SHELL_SOURCES = [
   'assets',
   'packaging/mac',
   'packaging/linux',
+  'packaging/windows',
   'scripts/icon',
   'scripts/build/package.ts',
   'scripts/build/codePack.ts',

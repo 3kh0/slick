@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
-import { watchShortcut } from '../linuxShortcut.ts';
+import { watchShortcut } from '../nativeShortcut.ts';
 
 function fixture() {
   const input = new PassThrough();
@@ -14,7 +14,7 @@ function fixture() {
   return { input, events, reader };
 }
 
-describe('Linux huddle shortcuts', () => {
+describe('native huddle shortcuts', () => {
   it('keeps native timing when a whole hold arrives together and ignores key repeats', () => {
     const { input, events, reader } = fixture();
     input.write('down 0\nready\ndown 120\ndown 480\nup 9');

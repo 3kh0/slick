@@ -89,7 +89,7 @@ export async function buildDesktop({ debug = false, hot = false } = {}) {
       'v4.0.30319',
       'csc.exe',
     );
-    for (const helper of ['HuddleAudio', 'HuddleInk'])
+    for (const helper of ['HuddleAudio', 'HuddleInk', 'HuddleShortcut'])
       execFileSync(
         compiler,
         [

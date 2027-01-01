@@ -1,4 +1,4 @@
-import { linuxShortcut } from './linuxShortcut.ts';
+import { nativeShortcut } from './nativeShortcut.ts';
 import { audioApps, startLinuxAudio, stopLinuxAudio } from './linuxAudio.ts';
 import { showWindowsInk, forgetWindowsShare } from './windowsInk.ts';
 import { stopWindowsAudio } from './windowsAudio.ts';
@@ -237,8 +237,8 @@ export default {
       releaseShortcut();
       if (!key) return true;
       if (typeof key !== 'string' || !muteKeys.some((option) => option.value === key)) return false;
-      if (process.platform === 'linux') {
-        ownShortcut(sender, key, linuxShortcut(ctx, sender, key, releaseShortcut));
+      if (!mac) {
+        ownShortcut(sender, key, nativeShortcut(ctx, sender, key, releaseShortcut));
         return true;
       }
       if (globalShortcut.isRegistered(key)) return false;

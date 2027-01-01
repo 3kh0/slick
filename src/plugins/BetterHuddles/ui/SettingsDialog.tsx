@@ -220,7 +220,7 @@ function Shortcuts() {
               ? 'Hold to talk in the background requires macOS 15.2 or later.'
               : navigator.platform.startsWith('Linux')
                 ? 'Wayland may ask you to approve this shortcut when you join.'
-                : 'Hold to talk only works when Slack is in focus.'
+                : undefined
           }
         />
       )}

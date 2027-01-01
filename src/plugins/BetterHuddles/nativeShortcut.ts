@@ -54,19 +54,24 @@ export function watchShortcut(
   return { stop, lost };
 }
 
-export function linuxShortcut(ctx: MainCtx, owner: Electron.WebContents, key: string, failed: () => void) {
+const windows = process.platform === 'win32';
+
+/** A helper process that reports when the shortcut goes down and up, which Electron's globalShortcut can't. */
+export function nativeShortcut(ctx: MainCtx, owner: Electron.WebContents, key: string, failed: () => void) {
   const id = shortcuts.get(key);
   if (!id) throw new Error('Invalid shortcut');
+  const name = windows ? 'HuddleShortcut.exe' : 'HuddleShortcut';
+  const bundled = path.join(path.dirname(process.execPath), 'resources', name);
+  const helper = existsSync(bundled) ? bundled : path.resolve(import.meta.dirname, '..', name);
   // An XWayland grab would only work while another X11 client has focus.
-  const wayland = process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY;
-  const bundled = path.join(path.dirname(process.execPath), 'resources', 'HuddleShortcut');
-  const helper = existsSync(bundled) ? bundled : path.resolve(import.meta.dirname, '..', 'HuddleShortcut');
-  const child = spawn(helper, [wayland ? 'wayland' : 'x11', id], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const wayland = !windows && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY);
+  const args = windows ? [id] : [wayland ? 'wayland' : 'x11', id];
+  const child = spawn(helper, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
   function send(phase: string, time?: number, label?: string) {
     if (!owner.isDestroyed()) ctx.emitTo(owner, 'muteShortcut', { key, phase, label, time });
   }
   const reader = watchShortcut(child.stdout, send, () => {
-    send('unavailable', undefined, wayland ? 'wayland' : 'x11');
+    send('unavailable', undefined, wayland ? 'wayland' : undefined);
     failed();
   });
   child.once('error', reader.lost);
