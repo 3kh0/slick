@@ -10,6 +10,7 @@ export default class RestrictedChannelWarning extends SlickPlugin<typeof meta.se
   static readonly requiredAPIs = ['elements', 'modal', 'redux'] as const;
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
+  static readonly authors = meta.authors;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;

@@ -4,6 +4,7 @@ export const id = 'CharacterCounter';
 export const pluginName = 'Character Counter';
 export const description = 'Show how many characters your message has next to the send button';
 export const category: PluginCategory = 'composer';
+export const authors = '@Vendicated';
 export const defaultEnabled = false;
 
 export const settings = {
