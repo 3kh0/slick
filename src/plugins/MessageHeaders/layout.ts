@@ -242,8 +242,7 @@ export function moveItem(items: Item[], id: number, to: number): Item[] {
 
 export type Showing = 'hidden' | 'hover' | 'shown';
 
-function separatorsBetween(items: Item[], counts: (item: Item) => boolean): Set<number> {
-  const shown = new Set<number>();
+function showSeparators(items: Item[], result: Map<number, Showing>, state: 'shown' | 'hover') {
   let seen = false;
   let pending: number | undefined;
   for (const item of items) {
@@ -252,25 +251,29 @@ function separatorsBetween(items: Item[], counts: (item: Item) => boolean): Set<
       pending = undefined;
     } else if (item.type === 'separator') {
       if (seen) pending ??= item.id;
-    } else if (counts(item)) {
-      if (pending !== undefined) shown.add(pending);
+    } else if (result.get(item.id) === 'shown' || (state === 'hover' && result.get(item.id) === 'hover')) {
+      if (pending !== undefined) result.set(pending, state);
       pending = undefined;
       seen = true;
     }
   }
-  return shown;
 }
 
 /** A separator needs something on both sides, and one beside a hover-only item waits for the hover too. */
 export function arrange(items: Item[], visible: (item: Item) => boolean): Map<number, Showing> {
-  const always = separatorsBetween(items, (item) => visible(item) && !item.options.onHover);
-  const hovered = separatorsBetween(items, visible);
   const result = new Map<number, Showing>();
+  let separators = false;
   for (const item of items) {
     const { id, type, options } = item;
     if (type === 'push') result.set(id, 'shown');
-    else if (type === 'separator') result.set(id, always.has(id) ? 'shown' : hovered.has(id) ? 'hover' : 'hidden');
-    else result.set(id, !visible(item) ? 'hidden' : options.onHover ? 'hover' : 'shown');
+    else if (type === 'separator') {
+      result.set(id, 'hidden');
+      separators = true;
+    } else result.set(id, !visible(item) ? 'hidden' : options.onHover ? 'hover' : 'shown');
+  }
+  if (separators) {
+    showSeparators(items, result, 'hover');
+    showSeparators(items, result, 'shown');
   }
   return result;
 }

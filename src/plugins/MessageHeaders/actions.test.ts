@@ -66,6 +66,13 @@ test('buttons are named after what they do', () => {
   assert.equal(actionName('menu:gone', '', []), 'Run');
 });
 
+test('saved buttons use the current menu even before the editor discovers plugins', () => {
+  const actions = menuActions(menu({ key: 'nickname', label: 'Set nickname…' }));
+  assert.equal(actionName('menu:nickname', '', actions.get('menu:nickname')), 'Set nickname');
+  assert.equal(actionName('menu:profile', '', actions.get('menu:profile')), 'Profil anzeigen');
+  assert.equal(actionName('menu:message', '', { label: {} }), 'Message them');
+});
+
 test('plugin actions are looked up on a real person who is not you', () => {
   const members = [
     undefined,

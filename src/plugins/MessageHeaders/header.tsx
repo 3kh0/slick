@@ -165,6 +165,7 @@ const minute = () => Math.floor(Date.now() / 60_000);
 const zero = () => 0;
 
 const MENU_TTL = 60_000;
+const MAX_MENUS = 128;
 
 export function setupHeader(
   api: API,
@@ -208,27 +209,41 @@ export function setupHeader(
 
   // ---- right-click menu actions ------------------------------------------
 
-  const menus = new Map<string, { at: number; items: Map<string, MenuAction> }>();
-  const loadMenu = async (userId: string): Promise<Map<string, MenuAction>> => {
-    const template = await api.redux.dispatchThunk('getMemberContextMenuTemplate', { id: userId });
-    const items = menuActions(template);
-    menus.set(userId, { at: Date.now(), items });
-    return items;
+  type MenuItems = Map<string, MenuAction>;
+  const menus = new Map<string, { at: number; items: MenuItems }>();
+  const pending = new Map<string, Promise<MenuItems>>();
+  const loadMenu = (userId: string): Promise<MenuItems> => {
+    const loading = pending.get(userId);
+    if (loading) return loading;
+    const request = api.redux
+      .dispatchThunk('getMemberContextMenuTemplate', { id: userId })
+      .then((template) => {
+        const items = menuActions(template);
+        menus.delete(userId);
+        if (menus.size >= MAX_MENUS) menus.delete(menus.keys().next().value!);
+        menus.set(userId, { at: Date.now(), items });
+        return items;
+      })
+      .finally(() => pending.delete(userId));
+    pending.set(userId, request);
+    return request;
   };
   const useMenu = (userId: string | undefined, needed: boolean) => {
     const cached = userId && needed ? menus.get(userId) : undefined;
-    const [, setLoaded] = React.useState(0);
+    const [items, setItems] = React.useState(cached?.items);
     const refresh = () => {
       if (!userId || !needed) return;
       loadMenu(userId).then(
-        () => api.isActive() && setLoaded((count) => count + 1),
+        (next) => api.isActive() && setItems(next),
         (error) => log(`could not read the menu for a sender: ${String(error)}`),
       );
     };
     React.useEffect(() => {
+      if (!userId || !needed) return;
       if (!cached || Date.now() - cached.at > MENU_TTL) refresh();
+      else setItems(cached.items);
     }, [userId, needed]);
-    return { items: cached?.items, refresh };
+    return { items, refresh };
   };
   const runAction = async (userId: string, action: string, event: unknown) => {
     const item = (await loadMenu(userId)).get(action);
@@ -296,8 +311,8 @@ export function setupHeader(
     menu: ReturnType<typeof useMenu>;
   }) => {
     const { action, face, icon, label, text, url } = item.options;
-    const actions = plugins.use();
-    const name = label || actionName(action, text, actions);
+    const entry = menu.items?.get(action);
+    const name = label || actionName(action, text, entry);
     const className = `c-button-unstyled slick-headers__button slick-headers__button--${face}`;
     const inside = (copied = false) => (
       <>
@@ -327,7 +342,6 @@ export function setupHeader(
         </Tooltip>
       );
 
-    const entry = menu.items?.get(action);
     if (!entry || !userId) return null;
     const failed = (error: unknown) => log(`"${name}" failed: ${String(error)}`);
     if (entry.type === 'submenu') {
@@ -614,7 +628,7 @@ export function setupHeader(
             {row.rest}
           </span>
         ) : (
-          <Items Sender={Original as Component} sender={props} row={row} />
+          <Items key={props.userId} Sender={Original as Component} sender={props} row={row} />
         )}
       </RowContext.Provider>
     );

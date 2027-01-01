@@ -85,10 +85,12 @@ export function mergeActions(before: ActionEntry[], found: ActionEntry[]): Actio
   return added.length ? [...before, ...added] : before;
 }
 
-export function actionName(action: string, text: string, plugins: ActionEntry[]): string {
+export function actionName(action: string, text: string, source?: ActionEntry[] | MenuAction): string {
   if (action === 'copy') return text.trim() === '{id}' ? 'Copy ID' : 'Copy';
   if (action === 'link') return 'Open link';
-  return [...SLACK_ACTIONS, ...plugins].find((entry) => entry.id === action)?.name.replace(/…$/, '') ?? 'Run';
+  const label = Array.isArray(source) ? source.find((entry) => entry.id === action)?.name : source?.label;
+  if (typeof label === 'string' && label) return label.replace(/…$/, '');
+  return SLACK_ACTIONS.find((entry) => entry.id === action)?.name ?? 'Run';
 }
 
 /** Someone else whose menu shows what plugins add for other people. */

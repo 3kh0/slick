@@ -116,6 +116,17 @@ test('a separator beside a hover-only item waits for the hover', () => {
   assert.deepEqual(showing(list.slice(0, 3)), ['shown', 'hover', 'hover']);
 });
 
+test('checking separators never evaluates a header item twice', () => {
+  const list = items('display', 'separator', ['button', { onHover: true }], 'separator', 'localTime');
+  const checked: ItemType[] = [];
+  const states = arrange(list, (item) => {
+    checked.push(item.type);
+    return true;
+  });
+  assert.deepEqual(checked, ['display', 'button', 'localTime']);
+  assert.deepEqual([...states.values()], ['shown', 'shown', 'hover', 'hover', 'shown']);
+});
+
 test('separators do not reach across a push', () => {
   assert.deepEqual(showing(items('display', 'separator', 'push', 'separator', 'time')), [
     'shown',
