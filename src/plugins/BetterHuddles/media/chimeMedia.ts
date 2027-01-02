@@ -60,7 +60,7 @@ function describeStatus(status: MeetingSessionStatus): string {
   if (code === MeetingSessionStatusCode.AudioAuthenticationRejected)
     return 'Couldn’t connect to audio. Try joining again.';
   if (code === MeetingSessionStatusCode.AudioJoinedFromAnotherDevice)
-    return 'You joined this huddle from another device.';
+    return 'You joined this huddle on another device.';
   if (code === MeetingSessionStatusCode.Left) return 'You left the huddle.';
   return `The huddle connection dropped (Chime status ${MeetingSessionStatusCode[code] ?? code}).`;
 }
@@ -120,7 +120,7 @@ function watchSpeakers(
 /** Resolves when Chime reports audio started; rejects if it stops first or takes too long. */
 function waitForStart(
   audioVideo: AudioVideoFacade,
-  onEndedAfterStart: (reason: string, meetingEnded: boolean) => void,
+  onEndedAfterStart: (status: MeetingSessionStatus) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let started = false;
@@ -139,8 +139,7 @@ function waitForStart(
       },
       audioVideoDidStop: (status) => {
         clearTimeout(timer);
-        if (started)
-          onEndedAfterStart(describeStatus(status), status.statusCode() === MeetingSessionStatusCode.MeetingEnded);
+        if (started) onEndedAfterStart(status);
         else reject(new Error(describeStatus(status)));
       },
     };
@@ -353,9 +352,15 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
-    const connected = waitForStart(audioVideo, (reason, meetingEnded) => {
+    const connected = waitForStart(audioVideo, (status) => {
       if (stopped) return;
-      options.callbacks.onEnded(reason, meetingEnded);
+      const code = status.statusCode();
+      options.callbacks.onEnded(
+        describeStatus(status),
+        code === MeetingSessionStatusCode.MeetingEnded,
+        code === MeetingSessionStatusCode.AudioAttendeeRemoved ||
+          code === MeetingSessionStatusCode.AudioJoinedFromAnotherDevice,
+      );
       void stop();
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.

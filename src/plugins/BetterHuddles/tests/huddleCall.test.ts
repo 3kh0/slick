@@ -562,6 +562,16 @@ describe('trying again', () => {
     assert.equal(posts.at(-1)?.params.multidevice, true);
   });
 
+  it('can join again after being removed or joining on another device', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    callbacks().onEnded('You joined this huddle on another device.', false, true);
+    const { status, canRetry, removed } = call.state.get();
+    assert.deepEqual([status, canRetry, removed], ['failed', true, true]);
+    await call.retry();
+    assert.deepEqual([call.state.get().status, call.state.get().removed], ['connected', false]);
+  });
+
   it('comes back muted when the call dropped while holding to talk', async () => {
     const { call, callbacks, mediaOptions } = setup();
     await call.join('C1', { muted: true });

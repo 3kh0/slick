@@ -48,8 +48,11 @@ export interface MediaCallbacks {
   /** Attendee ids whose microphone is muted (as Chime reports it). */
   onMutedChanged: (attendeeIds: Set<string>) => void;
   onStickersChanged: (stickers: Map<string, Sticker>) => void;
-  /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
-  onEnded: (reason: string, meetingEnded?: boolean) => void;
+  /**
+   * The connection dropped or Chime ended the meeting; `reason` is for the user.
+   * `removed`: nothing broke, you joined on another device or someone took you out.
+   */
+  onEnded: (reason: string, meetingEnded?: boolean, removed?: boolean) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
   onTilesChanged: (tiles: VideoTile[]) => void;
   /** Your screen share stopped on its own (e.g. the browser's "Stop sharing" button). */

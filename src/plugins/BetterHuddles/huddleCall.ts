@@ -118,6 +118,8 @@ export interface CallState {
   message: string;
   /** The failed call can be joined again: false once its huddle is over. */
   canRetry: boolean;
+  /** Nothing broke: you joined on another device or were removed. */
+  removed: boolean;
   /** The noise suppression your microphone is running through. */
   audioProcessing: AudioProcessing;
   /** Joined alongside your other devices instead of moving the huddle off them. */
@@ -166,6 +168,7 @@ export const IDLE_CALL: CallState = {
   mediaRegion: '',
   message: '',
   canRetry: false,
+  removed: false,
   audioProcessing: NO_AUDIO_PROCESSING,
   multiDevice: false,
 };
@@ -457,7 +460,7 @@ export function createHuddleCall({
         onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
         onPing: (ms) =>
           isCurrent() && pings.update((samples) => [...samples.slice(1 - MAX_PING_SAMPLES), { at: Date.now(), ms }]),
-        onEnded: (reason, meetingEnded) => {
+        onEnded: (reason, meetingEnded, removed) => {
           if (!isCurrent()) return;
           if (meetingEnded && joinedRoom) {
             handleEnd(joinedRoom);
@@ -472,7 +475,7 @@ export function createHuddleCall({
           joinedRoom = null;
           transcriptionReasons.clear();
           void releaseTranscription();
-          fail(channelId, resume, reason);
+          fail(channelId, resume, reason, removed);
         },
       },
     });
@@ -532,9 +535,9 @@ export function createHuddleCall({
     if (end) return handleEnd(room, end);
   }
 
-  function fail(channelId: string, options: JoinOptions, message: string) {
+  function fail(channelId: string, options: JoinOptions, message: string, removed = false) {
     retryJoin = () => join(channelId, options);
-    state.set({ ...IDLE_CALL, status: 'failed', channelId, message, canRetry: true });
+    state.set({ ...IDLE_CALL, status: 'failed', channelId, message, canRetry: true, removed });
   }
 
   async function retry(): Promise<void> {
