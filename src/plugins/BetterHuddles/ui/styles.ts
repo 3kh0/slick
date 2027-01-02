@@ -511,7 +511,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-share-expand span { z-index: 3; }
 .sbh-share-expand { position: absolute; inset: 0; border: 0; padding: 0; background: transparent; color: white; cursor: zoom-in; }
 .sbh-share-expand[aria-pressed="true"] { cursor: zoom-out; }
-.sbh-share-expand span { position: absolute; top: var(--sbh-action-top); right: 8px; display: grid; place-items: center; width: var(--sbh-action-size); height: var(--sbh-action-size); border-radius: 8px; background: #0009; }
+.sbh-share-expand span { position: absolute; top: var(--sbh-action-top); right: 8px; display: grid; place-items: center; width: var(--sbh-action-size); height: var(--sbh-action-size); border-radius: 8px; background: #0009; transform-origin: calc(100% + 8px) var(--sbh-action-origin); }
 .sbh-share-expand:focus-visible { outline: 2px solid white; outline-offset: -3px; }
 .sbh-still-connecting { position: absolute; top: 12px; left: 0; right: 0; z-index: 4; margin: 0; text-align: center; pointer-events: none; }
 .sbh-still-connecting span {
@@ -536,6 +536,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-tile {
   --sbh-action-size: max(22px, calc(30px * var(--sbh-scale, 1)));
   --sbh-action-top: clamp(calc(8px * var(--sbh-scale, 1)), var(--sbh-clearance, 0px), calc(100% - var(--sbh-action-size) - 3px));
+  /* How far above the buttons the tile's top edge is, so they can scale from its corners. */
+  --sbh-action-origin: calc(-1 * max(8px * var(--sbh-scale, 1), var(--sbh-clearance, 0px)));
   position: relative;
   flex: none;
   margin: 0;
@@ -687,11 +689,12 @@ export const CALL_WINDOW_CSS = `
   position: absolute;
   top: var(--sbh-action-top);
   right: calc(8px * var(--sbh-scale, 1));
+  transform-origin: calc(100% + 8px * var(--sbh-scale, 1)) var(--sbh-action-origin);
   display: flex;
   gap: 4px;
   z-index: 1;
 }
-.sbh-camera-expand span { right: auto; left: calc(8px * var(--sbh-scale, 1)); }
+.sbh-camera-expand span { right: auto; left: calc(8px * var(--sbh-scale, 1)); transform-origin: calc(-8px * var(--sbh-scale, 1)) var(--sbh-action-origin); }
 .sbh-corner-button, .sbh-camera-expand span {
   width: var(--sbh-action-size);
   height: var(--sbh-action-size);

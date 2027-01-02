@@ -2,6 +2,13 @@ import { poseBetween, samePose, shrunk, tileFrame, tileFrames, type Pose } from 
 
 const MOVE: KeyframeAnimationOptions = { id: 'sbh-move', duration: 300, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
 const LEAVE: KeyframeAnimationOptions = { id: 'sbh-leave', duration: 200, easing: 'ease-out', fill: 'forwards' };
+/** What keeps its size in a corner while the tile under it scales. */
+const CORNERS = [
+  ['.sbh-caption', 'caption'],
+  ['.sbh-corner', 'topRight'],
+  ['.sbh-share-expand:not(.sbh-camera-expand) > span', 'topRight'],
+  ['.sbh-camera-expand > span', 'topLeft'],
+] as const;
 
 interface Placed {
   tile: HTMLElement;
@@ -39,11 +46,13 @@ function startMove(tile: HTMLElement, pose: Pose, from: Pose): Animation[] {
         MOVE,
       ),
     );
-  const caption = tile.querySelector('.sbh-caption')?.animate(
-    frames.map((frame) => ({ transform: frame.caption })),
-    MOVE,
-  );
-  if (caption) move.push(caption);
+  for (const [selector, corner] of CORNERS) {
+    const held = tile.querySelector(selector)?.animate(
+      frames.map((frame) => ({ transform: frame[corner] })),
+      MOVE,
+    );
+    if (held) move.push(held);
+  }
   // The speaking outline scales with the tile; by this much it looks wrong, so it waits.
   if (Math.abs(Math.log2(frames[0].scale)) > 0.5)
     move.push(tile.animate({ opacity: [0, 0, 1] }, { ...MOVE, pseudoElement: '::after' }));

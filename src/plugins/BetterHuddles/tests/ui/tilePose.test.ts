@@ -40,6 +40,15 @@ it('keeps names and corners at the size they look', () => {
   assert.equal(frame.borderRadius, '24px');
 });
 
+it('holds buttons in the visible corners at their own size', () => {
+  const wide = tileFrame(pose(0, 0, 1600, 900), pose(0, 0, 450, 450));
+  assert.equal(wide.topRight, 'translate(-350px, 0px) scale(2)');
+  assert.equal(wide.topLeft, 'translate(350px, 0px) scale(2)');
+  // Buttons stop shrinking at 22px, before the text does.
+  const small = tileFrame(pose(0, 0, 800, 800), pose(0, 0, 200, 200, 0.5));
+  assert.equal(small.topRight, `translate(0px, 0px) scale(${22 / 30 / 0.25})`);
+});
+
 it('blends poses, and shrinks around the middle', () => {
   assert.deepEqual(poseBetween(pose(0, 0, 100, 100), pose(100, 40, 300, 200, 0.5), 0.5), pose(50, 20, 200, 150, 0.75));
   assert.deepEqual(shrunk(pose(0, 0, 100, 200)), pose(5, 10, 90, 180, 0.9));
