@@ -323,7 +323,7 @@ export function Stage({
     leavingRef,
     view.media.frames,
     JSON.stringify([orderedKeys(main), orderedKeys(sidebar), side, rects, stripSize, sidebar.map(ratioOf)]),
-    [stageSize.width, stageSize.height].join('/'),
+    stageSize.width && stageSize.height ? `${stageSize.width}/${stageSize.height}` : '',
     manualSize,
   );
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));

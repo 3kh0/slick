@@ -80,7 +80,8 @@ function fadeAway(layer: HTMLElement, { tile, pose }: Placed, shown: Pose, frame
 }
 
 /**
- * Animates tiles between layouts. `bounds` is the stage's own size; while you drag
+ * Animates tiles between layouts. `bounds` is the stage's own size, empty until it's
+ * measured; while you drag
  * something to resize (the window, the sidebar or the strip, `manualSize`), tiles follow at once.
  */
 export function useTileMotion(
@@ -95,7 +96,7 @@ export function useTileMotion(
   React.useLayoutEffect(() => {
     const root = ref.current;
     const view = root?.ownerDocument.defaultView;
-    if (!root || !view) return;
+    if (!root || !view || !bounds) return;
     const previous = last.current;
     const frame = root.closest<HTMLElement>('.sbh-window');
     const dragged = [
