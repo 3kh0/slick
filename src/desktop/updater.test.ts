@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -246,6 +247,41 @@ test('normal quit installs a staged update without relaunching', { skip: process
   await Promise.resolve();
   assert.equal(f.installs.length, 1);
   assert.equal(f.installs[0][1].at(-1), '');
+});
+
+test('a macOS update keeps the same Slick.app folder', { skip: process.platform !== 'darwin' }, async () => {
+  const { f, updater } = fixture();
+  await updater.manualCheckForUpdates();
+  await updater.activate();
+  f.events.emit('will-quit', { preventDefault() {} });
+  await Promise.resolve();
+  const script = f.installs[0][1][1];
+  const exited = spawnSync('/usr/bin/true').pid;
+  const app = path.join(f.dir, 'Applications', 'Slick.app');
+  const stage = path.join(f.dir, 'stage', 'Slick.app');
+  const file = (root: string) => path.join(root, 'Contents', 'version');
+  const run = () =>
+    spawnSync('/bin/sh', ['-c', script, 'slick-updater', app, stage, path.dirname(stage), String(exited), '']);
+  for (const [root, text] of [
+    [app, 'old'],
+    [stage, 'new'],
+  ]) {
+    fs.mkdirSync(path.join(root, 'Contents'), { recursive: true });
+    fs.writeFileSync(file(root), text);
+  }
+  const { ino } = fs.statSync(app);
+
+  run();
+  assert.equal(fs.readFileSync(file(app), 'utf8'), 'new');
+  assert.equal(fs.statSync(app).ino, ino);
+  assert.deepEqual(fs.readdirSync(app), ['Contents']);
+  assert.equal(fs.existsSync(path.dirname(stage)), false);
+
+  // The stage is gone now, so this copy fails and the installed app must survive.
+  run();
+  assert.equal(fs.readFileSync(file(app), 'utf8'), 'new');
+  assert.equal(fs.statSync(app).ino, ino);
+  assert.deepEqual(fs.readdirSync(app), ['Contents']);
 });
 
 test(
