@@ -467,6 +467,7 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-stage--stacked { flex-direction: column; }
 .sbh-stage--left { flex-direction: row-reverse; }
+.sbh-leaving { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .sbh-stage-main { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .sbh-main-grid { position: absolute; inset: 0; }
 .sbh-grid-cell { position: absolute; top: var(--sbh-row-top); }
@@ -488,6 +489,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-stage--stacked .sbh-strip-resize::after { inset: 4px 0; }
 .sbh-strip-resize:is(:hover, :active, :focus-visible)::after { opacity: 1; }
 .sbh-participant-strip { height: 100%; overflow: hidden auto; scrollbar-width: thin; }
+/* Lets a tile slide in from the stage, where there's nothing to scroll. */
+.sbh-participant-strip[data-arriving]:not([data-before], [data-after]) { overflow: visible; }
 .sbh-strip-tiles { display: flex; flex-direction: column; gap: 12px; }
 .sbh-stage--stacked .sbh-participant-strip { overflow: auto hidden; --sbh-strip-direction: to right; }
 .sbh-stage--stacked .sbh-strip-tiles { flex-direction: row; width: max-content; }
@@ -704,6 +707,7 @@ export const CALL_WINDOW_CSS = `
   left: var(--sbh-inset);
   right: var(--sbh-inset);
   bottom: var(--sbh-inset);
+  transform-origin: calc(-1 * var(--sbh-inset)) calc(100% + var(--sbh-inset));
   display: flex;
   gap: calc(8px * var(--sbh-scale, 1));
 }

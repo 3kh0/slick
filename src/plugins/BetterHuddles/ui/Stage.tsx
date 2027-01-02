@@ -198,6 +198,7 @@ export function Stage({
   const showingLoneShare = !!loneShare && chosen === 'shares';
   const mirrorOwn = useMirrorOwnVideo();
   const stageRef = React.useRef<HTMLDivElement>(null);
+  const leavingRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
   const [videoRatios, setVideoRatios] = React.useState<Record<number, number>>({});
   const before = React.useRef('');
@@ -266,8 +267,10 @@ export function Stage({
   );
   useTileMotion(
     stageRef,
-    JSON.stringify([orderedKeys(main), orderedKeys(sidebar), side, rects]),
-    [stageSize.width, stageSize.height, manualSize].join('/'),
+    leavingRef,
+    JSON.stringify([orderedKeys(main), orderedKeys(sidebar), side, rects, stripSize, sidebar.map(ratioOf)]),
+    [stageSize.width, stageSize.height].join('/'),
+    manualSize,
   );
   const gridHeight = Math.max(0, ...rects.map((rect) => rect.y + rect.height));
   const reserved = slot && !overlayCaptions ? slot.height + TILE_GAP : 0;
@@ -374,6 +377,7 @@ export function Stage({
         }
       }}
     >
+      <div className="sbh-leaving" ref={leavingRef} aria-hidden="true" />
       {state.status === 'joining' && <Connecting />}
       {(main.length > 0 || captions) && (
         <div className="sbh-stage-main">
