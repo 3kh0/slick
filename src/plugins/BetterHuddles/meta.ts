@@ -75,6 +75,7 @@ export const settings = {
   sidebarCaptions: pin('Caption history', true),
   sidebarNotes: pin('Meeting notes'),
   groupPhotos: pin('Group people with cameras off', true),
+  squareTiles: pin('Square tiles'),
   showThemes: pin('Show huddle themes', true),
   showReactions: pin('Show reactions', true),
   animateReactions: pin('Animate reactions', true),

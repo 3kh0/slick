@@ -9,15 +9,14 @@ import {
   waitingEntry,
   keepTileSlots,
   hiddenAttendees,
-  DEFAULT_VIDEO_ASPECT_RATIO,
   captionGrid,
   MAX_PARTICIPANT_TILE_HEIGHT,
   MIN_PARTICIPANT_TILE_HEIGHT,
-  PARTICIPANT_ASPECT_RATIO,
   stageCells,
   stageSections,
   sharingView,
   stripTileSize,
+  tileRatio,
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
@@ -244,6 +243,7 @@ export function Stage({
     overlayCaptions,
     compactNoVideo: compact,
     groupPhotos,
+    squareTiles,
     highlightActiveSpeaker: highlightActive,
     speakingOutline,
   } = useSettings();
@@ -281,8 +281,7 @@ export function Stage({
   }, [cramped, view.stripRevealed]);
   const collapsed = cramped && !view.stripRevealed;
   const sidebar = participantSide === 'hidden' || collapsed ? [] : others;
-  const ratioOf = (entry: StageEntry) =>
-    entry.kind === 'video' ? (view.ratios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
+  const ratioOf = (entry: StageEntry) => tileRatio(entry, view.ratios, squareTiles);
   const side = stacked && sidebar.length ? 'stacked' : participantSide === 'left' ? 'left' : 'right';
   const automatic = stripTileSize(
     sidebar.map((entry) => (stacked ? ratioOf(entry) : 1 / ratioOf(entry))),
@@ -383,6 +382,7 @@ export function Stage({
       canMute={isLocal(entry) ? !state.micHint : canMuteOthers}
       mirrorOwn={mirrorOwn}
       outline={speakingOutline}
+      square={squareTiles}
       expanded={entry.key === expanded?.key || (showingLoneShare && entry === loneShare)}
       canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
       canZoom={canZoom(entry)}

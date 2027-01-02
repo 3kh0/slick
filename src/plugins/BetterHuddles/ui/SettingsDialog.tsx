@@ -686,6 +686,7 @@ function Layout() {
               <Switch option="hideNonVideo" hint="Raised hands stay visible." />
               {cfg.hideNonVideo && <Switch option="showTalking" />}
               <Switch option="groupPhotos" hint="Up to four people per tile." />
+              <Switch option="squareTiles" hint="Crops cameras to fit. Shared screens keep their shape." />
               <Switch option="showInvitedTiles" />
             </>
           )}

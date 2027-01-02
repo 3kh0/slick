@@ -141,6 +141,12 @@ export function hiddenAttendees(entries: StageEntry[], attendees: CallAttendee[]
 
 export const PARTICIPANT_ASPECT_RATIO = 1;
 
+/** Width over height: a video's own shape, unless people's cameras are cropped square. */
+export function tileRatio(entry: StageEntry, ratios: Readonly<Record<number, number>>, square: boolean) {
+  if (entry.kind !== 'video' || (square && !entry.tile.isContent)) return PARTICIPANT_ASPECT_RATIO;
+  return ratios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO;
+}
+
 export interface TileRect {
   x: number;
   y: number;

@@ -195,6 +195,8 @@ export interface StageTileProps {
   canMute: boolean;
   onTogglePin: (attendeeId: string) => void;
   outline: boolean;
+  /** People's cameras are cropped to a square. */
+  square: boolean;
   canDraw: boolean;
   canZoom: boolean;
   videoRatio: number;
@@ -218,6 +220,7 @@ export function StageTile({
   canMute,
   onTogglePin,
   outline,
+  square,
   canDraw,
   canZoom,
   videoRatio,
@@ -295,6 +298,7 @@ export function StageTile({
       ref={tileRef}
       data-zoomed={zoomed || undefined}
       data-stage-key={identity}
+      data-square={(square && !isScreenShare) || undefined}
       className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}${waiting ? ' sbh-tile--waiting' : ''}`}
       style={
         {

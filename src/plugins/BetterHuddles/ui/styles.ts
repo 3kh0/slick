@@ -657,6 +657,7 @@ export const CALL_WINDOW_CSS = `
   background: var(--sbh-tile-bg);
   object-fit: contain;
 }
+.sbh-tile[data-square] .sbh-video { object-fit: cover; }
 /* The photo waits under the camera, and its last frame lies on top, so neither leaves a black gap. */
 .sbh-tile > :is(.sbh-video, .sbh-photo-layer, .sbh-frozen) { position: absolute; inset: 0; }
 .sbh-video[data-pending] { opacity: 0; }

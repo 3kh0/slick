@@ -14,6 +14,7 @@ import {
   stageCells,
   stageSections,
   stripTileSize,
+  tileRatio,
   tileTextScale,
   PARTICIPANT_ASPECT_RATIO,
   type StageEntry,
@@ -35,6 +36,17 @@ const video = (tileId: number, userId: string, isContent = false): StageEntry =>
   tile: { tileId, userId, isLocal: false, isContent },
   userId,
   attendeeId: userId,
+});
+
+it('makes cameras square only when asked, and never shared screens', () => {
+  const ratios = { 1: 9 / 16, 2: 2 };
+  const camera = video(1, 'A');
+  const share = video(2, 'A', true);
+  assert.equal(tileRatio(camera, ratios, false), 9 / 16);
+  assert.equal(tileRatio(camera, ratios, true), 1);
+  assert.equal(tileRatio(share, ratios, true), 2);
+  assert.equal(tileRatio(video(3, 'B', true), ratios, true), 16 / 9);
+  assert.equal(tileRatio(photo('A'), ratios, false), 1);
 });
 
 function assertPacked(rects: TileRect[], width: number, height: number) {
