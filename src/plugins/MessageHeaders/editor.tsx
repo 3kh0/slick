@@ -1,7 +1,7 @@
 import type { SlickAPI } from '$slick';
 import { type ActionEntry, actionName, iconFor, OWN_ACTIONS, SLACK_ACTIONS } from './actions.ts';
 import { describe, type EditorContext, type Field, GALLERY_HINTS, GROUPS, previewOf, SPECS } from './catalog.ts';
-import { aroundOf, celebrationsOn, colorOf, sizeOf, type Store } from './header.tsx';
+import { aroundOf, celebrationsOn, colorOf, sizeOf, type Store, useStatusContext } from './header.tsx';
 import {
   arrange,
   BIG,
@@ -47,6 +47,7 @@ function useFacts(api: SlickAPI): Facts {
   const member = api.members.useMember(id);
   const raw = api.redux.useReduxState((): typeof member => api.redux.getRawState()?.members?.[id]);
   const time24 = !!api.redux.useReduxState((state) => state.userPrefs?.time24);
+  const statusContext = useStatusContext(api, id);
   const now = Date.now();
   const name = member?.profile?.display_name || member?.profile?.real_name || member?.real_name || 'You';
   return factsOf(
@@ -56,6 +57,7 @@ function useFacts(api: SlickAPI): Facts {
     { id, zone: member?.tz, time24 },
     true,
     now,
+    statusContext,
   );
 }
 
@@ -89,7 +91,7 @@ function Face({ host, item, layout, facts }: { host: EditorHost; item: Item; lay
       <>
         {emoji && <Emoji element={{ type: 'emoji', name: emoji }} emojiSize="small" isEmojiTooltipHidden />}
         {emoji && text && ' '}
-        {text}
+        {text && <Slack part="BaseCustomStatusText" memberId={facts.id} text={text} emojiSize="small" />}
       </>
     );
   if (type === 'button')
@@ -224,9 +226,14 @@ function ExampleHeader({
     const index = items.indexOf(item);
     const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
     if (step) {
-      if (event.shiftKey) host.change({ ...layout, items: moveItem(items, item.id, index + step) });
-      else if (items[index + step]) select(items[index + step].id);
-      refocus.current = true;
+      const next = items[index + step];
+      if (next && event.shiftKey) {
+        host.change({ ...layout, items: moveItem(items, item.id, index + step) });
+        refocus.current = true;
+      } else if (next) {
+        select(next.id);
+        nodeOf(next.id)?.focus({ preventScroll: true });
+      }
     } else if (event.key === 'Backspace' || event.key === 'Delete') {
       host.change({ ...layout, items: items.filter((other) => other !== item) });
       select((items[index + 1] ?? items[index - 1])?.id, true);

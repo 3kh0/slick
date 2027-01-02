@@ -32,6 +32,24 @@ test('Slack’s menu items are found in any language', () => {
   );
 });
 
+test('copy name and link are found for deactivated members, who have no display name item', () => {
+  const found = menuActions([
+    { label: 'Profil anzeigen' },
+    { type: 'separator' },
+    { key: 'message', label: 'Nachricht' },
+    { type: 'separator' },
+    { label: 'Namen kopieren' },
+    { label: 'Link kopieren' },
+    { type: 'separator', key: 'plugin-separator' },
+    { key: 'nickname', label: 'Set nickname…' },
+  ]);
+  assert.deepEqual(
+    [...found.keys()],
+    ['menu:profile', 'menu:message', 'menu:copy_name', 'menu:copy_link', 'menu:nickname'],
+  );
+  assert.equal(found.get('menu:copy_link')?.label, 'Link kopieren');
+});
+
 test('what plugins add is listed apart from Slack’s own', () => {
   const extra: MenuAction[] = [
     { type: 'divider' },

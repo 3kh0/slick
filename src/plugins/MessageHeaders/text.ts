@@ -27,7 +27,10 @@ export type Facts = {
   viewerZone: string;
   role: string;
   statusEmoji: string;
+  /** As Slack stores it, with HTML escapes and emoji codes. */
   statusText: string;
+  /** In a huddle that Slack draws with an icon of its own, beside the status. */
+  huddle: boolean;
   active: boolean;
   sentAt: number | undefined;
   /** The viewer's own clock preference. */
@@ -43,6 +46,12 @@ export function cut(text: string, max: number): string {
   return letters.length > max ? `${letters.slice(0, max).join('').trimEnd()}…` : text;
 }
 
+/** Cuts a status by what it draws, so an escape or an emoji code counts once and stays whole. */
+export function cutStatus(text: string, max: number): string {
+  const letters = text.match(/&(?:amp|lt|gt);|:[^\s:&]+:(?::skin-tone-\d:)?|./gsu) ?? [];
+  return letters.length > max ? `${letters.slice(0, max).join('').trimEnd()}…` : text;
+}
+
 const systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function roleOf(member: SlackMember | undefined): string {
@@ -51,17 +60,41 @@ export function roleOf(member: SlackMember | undefined): string {
   return member?.is_admin ? 'Admin' : '';
 }
 
-/** The status Slack would draw, including its own "In a huddle" one. */
-export function statusOf(member: SlackMember | undefined, now: number): { emoji: string; text: string } {
+export type StatusContext = {
+  /** What Slack shows by itself while someone is off work or focusing. */
+  automatic?: { type?: string; emoji?: string; text?: string };
+  /** Slack draws huddles apart from the status. */
+  separateHuddles?: boolean;
+};
+type Status = { emoji: string; text: string; huddle: boolean };
+
+/** The status Slack would draw, including the ones it sets itself. */
+export function statusOf(
+  member: SlackMember | undefined,
+  now: number,
+  { automatic, separateHuddles = false }: StatusContext = {},
+): Status {
   const profile = member?.profile;
   const emoji = clean(profile?.status_emoji).replace(/^:|:$/g, '');
   const text = clean(profile?.status_text);
   const expires = Number(profile?.status_expiration) || 0;
-  if ((emoji || text) && (!expires || expires * 1000 > now)) return { emoji, text };
   const huddleEnds = Number(profile?.huddle_state_expiration_ts) || 0;
-  if (!emoji && profile?.huddle_state === 'in_a_huddle' && huddleEnds * 1000 > now)
-    return { emoji: 'headphones', text: 'In a huddle' };
-  return { emoji: '', text: '' };
+  const inHuddle = profile?.huddle_state === 'in_a_huddle' && huddleEnds * 1000 > now;
+  const huddle = separateHuddles && inHuddle && !!profile?.huddle_state_channel_id;
+
+  if ((emoji || text) && expires && expires * 1000 <= now) return { emoji: '', text: '', huddle };
+  if (!emoji && !profile?.status_text_canonical) {
+    if (inHuddle && !separateHuddles) return { emoji: 'headphones', text: 'In a huddle', huddle };
+    if (automatic?.type) {
+      const offWork = automatic.type === 'scheduled_dnd';
+      return {
+        emoji: automatic.emoji || (offWork ? 'mantelpiece_clock' : 'telescope'),
+        text: automatic.text || (offWork ? 'Outside work hours' : 'In focus mode'),
+        huddle,
+      };
+    }
+  }
+  return { emoji, text, huddle };
 }
 
 export type Sender = { id: string; person: boolean; name: string; ts?: unknown };
@@ -75,13 +108,14 @@ export function factsOf(
   viewer: Viewer,
   active: boolean,
   now: number,
+  statusContext?: StatusContext,
 ): Facts {
   const own = raw ?? member;
   const profile = own?.profile;
   const details = member?.profile;
   const fullName = clean(profile?.real_name) || clean(own?.real_name);
   const words = fullName.split(' ');
-  const status = sender.person ? statusOf(member, now) : { emoji: '', text: '' };
+  const status = sender.person ? statusOf(member, now, statusContext) : { emoji: '', text: '', huddle: false };
   return {
     id: sender.id,
     person: sender.person,
@@ -99,6 +133,7 @@ export function factsOf(
     role: sender.person ? roleOf(member) : '',
     statusEmoji: status.emoji,
     statusText: status.text,
+    huddle: status.huddle,
     active,
     sentAt: messageTime(sender.ts),
     time24: viewer.time24,
@@ -169,10 +204,10 @@ export function fillLink(template: string, facts: Facts): string | undefined {
 
 function fullNameText(options: Options, facts: Facts): string {
   const { fullName, firstName, lastName } = facts;
-  if (options.hideSame && same(fullName, options.nickname ? facts.shownName : facts.ownName)) return '';
-  if (options.part === 'first') return firstName;
-  if (options.part === 'short') return lastName ? `${firstName} ${[...lastName][0]}.` : firstName;
-  return fullName;
+  const short = options.part === 'short' && lastName ? `${firstName} ${[...lastName][0]}.` : firstName;
+  const text = options.part === 'full' ? fullName : short;
+  const display = options.nickname ? facts.shownName : facts.ownName;
+  return options.hideSame && (same(fullName, display) || same(text, display)) ? '' : text;
 }
 
 function localTimeText(options: Options, facts: Facts, now: number): string {

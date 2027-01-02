@@ -42,7 +42,8 @@ export const iconFor = (action: string): string => DEFAULT_ICONS[action] ?? 'bol
 
 /**
  * Names each item of the menu Slack opens when you right-click a person. Four of Slack's own have
- * only a translated label, so those are known by where they sit around "Copy display name".
+ * only a translated label, so those are known by where they sit around "Copy display name", or by
+ * being the first two in a row when it's missing, as it is for deactivated members.
  */
 export function menuActions(template: unknown): Map<string, MenuAction> {
   const found = new Map<string, MenuAction>();
@@ -51,6 +52,9 @@ export function menuActions(template: unknown): Map<string, MenuAction> {
   const unnamed = (item: MenuAction | undefined): boolean =>
     !!item && !item.type && !item.key && !item.autoClogProps?.label;
   const pivot = items.findIndex((item) => item.key === 'copy_display_name');
+  const copyName =
+    pivot === -1 ? items.findIndex((item, index) => unnamed(item) && unnamed(items[index + 1])) : pivot - 1;
+  const copyLink = pivot === -1 ? copyName + 1 : pivot + 1;
 
   items.forEach((item, index) => {
     if (item.type && item.type !== 'submenu') return;
@@ -60,9 +64,9 @@ export function menuActions(template: unknown): Map<string, MenuAction> {
     else if (item.key) id = item.key;
     else if (typeof logged === 'string') id = logged;
     else if (index === 0) id = 'profile';
-    else if (pivot !== -1 && unnamed(item) && index === pivot - 1) id = 'copy_name';
-    else if (pivot !== -1 && index === pivot + 1) id = 'copy_link';
-    else if (pivot !== -1 && index < pivot) id = 'share';
+    else if (copyName > 0 && index === copyName) id = 'copy_name';
+    else if (copyName > 0 && index === copyLink) id = 'copy_link';
+    else if (index < copyName) id = 'share';
     else if (typeof item.label === 'string') id = `label:${item.label}`;
     if (id && item.show !== false && !found.has(`menu:${id}`)) found.set(`menu:${id}`, item);
   });

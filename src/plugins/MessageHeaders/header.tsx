@@ -13,11 +13,12 @@ import {
   type Celebration,
   celebrationOf,
   celebrationText,
-  cut,
+  cutStatus,
   type Facts,
   factsOf,
   fillLink,
   fillTemplate,
+  type StatusContext,
   textOf,
 } from './text.ts';
 
@@ -26,6 +27,7 @@ type Component = React.ComponentType<any>;
 
 /** What Slack hands the component that draws a sender's name. */
 type SenderProps = {
+  className?: string;
   name?: string;
   overrideNameText?: string;
   userId?: string;
@@ -97,13 +99,28 @@ export const celebrationsOn = (state: any): boolean =>
     state?.enterprisePrefs?.locked_prefs?.[CELEBRATIONS] ?? state?.teamPrefs?.[state.bootData?.team_id]?.[CELEBRATIONS]
   );
 
-export const TIME_PROPS: Record<string, object> = {
+const experimentOn = (state: any, name: string): boolean => state?.experiments?.[name]?.group === 'on';
+export function useStatusContext(api: API, userId: string | undefined): StatusContext {
+  const separateHuddles = !!api.redux.useReduxState((state) => experimentOn(state, 'huddles_status_ultra'));
+  const automatic = api.redux.useReduxState((state): StatusContext['automatic'] =>
+    userId && experimentOn(state, 'availability_prefs_section') ? state.dndV2?.profileStatuses?.[userId] : undefined,
+  );
+  return { automatic, separateHuddles };
+}
+
+const TIME_PROPS: Record<string, object> = {
   slack: {},
   plain: { meridiem: false },
   relative: { relative: true, customTimestampFormat: undefined },
   dated: { relative: false, customTimestampFormat: 'DATE_UNLESS_TODAY' },
   full: { full: true },
 };
+
+/** The format threads use always has AM or PM in it. */
+const timeProps = (format: string, { customTimestampFormat }: Record<string, unknown>): object =>
+  format === 'plain' && customTimestampFormat
+    ? { meridiem: false, customTimestampFormat: 'DATE_UNLESS_TODAY' }
+    : TIME_PROPS[format];
 
 const propsOf = (child: React.ReactNode): Record<string, unknown> =>
   React.isValidElement<Record<string, unknown>>(child) ? child.props : {};
@@ -210,9 +227,10 @@ export function setupHeader(
   // ---- right-click menu actions ------------------------------------------
 
   type MenuItems = Map<string, MenuAction>;
-  const menus = new Map<string, { at: number; items: MenuItems }>();
+  const menus = new Map<string, { at: number; stamp: string; items: MenuItems }>();
+  const watchers = new Map<string, Set<(items: MenuItems) => void>>();
   const pending = new Map<string, Promise<MenuItems>>();
-  const loadMenu = (userId: string): Promise<MenuItems> => {
+  const loadMenu = (userId: string, stamp = menus.get(userId)?.stamp ?? ''): Promise<MenuItems> => {
     const loading = pending.get(userId);
     if (loading) return loading;
     const request = api.redux
@@ -221,34 +239,44 @@ export function setupHeader(
         const items = menuActions(template);
         menus.delete(userId);
         if (menus.size >= MAX_MENUS) menus.delete(menus.keys().next().value!);
-        menus.set(userId, { at: Date.now(), items });
+        menus.set(userId, { at: Date.now(), stamp, items });
+        if (api.isActive()) watchers.get(userId)?.forEach((show) => show(items));
         return items;
       })
       .finally(() => pending.delete(userId));
     pending.set(userId, request);
     return request;
   };
-  const useMenu = (userId: string | undefined, needed: boolean) => {
+  /** Plugins bump the patch version when a nickname or a block changes, and `vip` follows Slack's own list. */
+  const useMenu = (userId: string | undefined, needed: boolean, vip: boolean) => {
+    const stamp = `${api.redux.usePatchVersion()}:${vip}`;
     const cached = userId && needed ? menus.get(userId) : undefined;
     const [items, setItems] = React.useState(cached?.items);
     const refresh = () => {
       if (!userId || !needed) return;
-      loadMenu(userId).then(
-        (next) => api.isActive() && setItems(next),
-        (error) => log(`could not read the menu for a sender: ${String(error)}`),
-      );
+      loadMenu(userId, stamp).catch((error) => log(`could not read the menu for a sender: ${String(error)}`));
     };
     React.useEffect(() => {
       if (!userId || !needed) return;
-      if (!cached || Date.now() - cached.at > MENU_TTL) refresh();
-      else setItems(cached.items);
+      const watching = watchers.get(userId) ?? new Set();
+      watchers.set(userId, watching.add(setItems));
+      return () => {
+        watching.delete(setItems);
+        if (!watching.size && watchers.get(userId) === watching) watchers.delete(userId);
+      };
     }, [userId, needed]);
+    React.useEffect(() => {
+      if (!userId || !needed) return;
+      if (!cached || cached.stamp !== stamp || Date.now() - cached.at > MENU_TTL) refresh();
+      else setItems(cached.items);
+    }, [userId, needed, stamp]);
     return { items, refresh };
   };
   const runAction = async (userId: string, action: string, event: unknown) => {
     const item = (await loadMenu(userId)).get(action);
     if (!api.isActive() || !item || item.disabled) return;
     await item.click?.(event);
+    if (api.isActive()) await loadMenu(userId);
   };
 
   /** Finds what plugins add to the menu, so the editor can offer it. */
@@ -380,15 +408,23 @@ export function setupHeader(
     const tip = (
       <span className="slick-headers__status-tip">
         <Slack part="BaseCustomStatus" memberId={userId} tooltip={false} />
-        <Slack part="BaseCustomStatusExpiration" memberId={userId} className="c-custom_status__expiration" />
+        <Slack part="Connect(BaseCustomStatusExpiration)" memberId={userId} className="c-custom_status__expiration" />
       </span>
     );
     return (
       <>
         {status !== 'text' && facts.statusEmoji && <Slack part="BaseCustomStatus" memberId={userId} />}
+        {status !== 'text' && facts.huddle && <Slack part="BaseHuddleStatus" memberId={userId} isInteractive />}
         {status !== 'emoji' && facts.statusText && (
           <Tooltip tip={tip}>
-            <span className="slick-headers__status-text">{cut(facts.statusText, max)}</span>
+            <span className="slick-headers__status-text">
+              <Slack
+                part="BaseCustomStatusText"
+                memberId={userId}
+                text={cutStatus(facts.statusText, max)}
+                emojiSize="small"
+              />
+            </span>
           </Tooltip>
         )}
       </>
@@ -432,7 +468,9 @@ export function setupHeader(
     const menu = useMenu(
       userId,
       has('button', (options) => options.action !== 'copy' && options.action !== 'link'),
+      !!sender.isPriority,
     );
+    const statusContext = useStatusContext(api, userId);
 
     const now = Date.now();
     const facts = factsOf(
@@ -442,6 +480,7 @@ export function setupHeader(
       { id: viewerId, zone: viewerZone, time24 },
       active,
       now,
+      statusContext,
     );
 
     const vip = !!sender.isPriority && !sender.hidePriorityBadge;
@@ -462,7 +501,8 @@ export function setupHeader(
       switch (type) {
         case 'status':
           return (
-            !!(options.status !== 'text' && facts.statusEmoji) || !!(options.status !== 'emoji' && facts.statusText)
+            !!(options.status !== 'text' && (facts.statusEmoji || facts.huddle)) ||
+            !!(options.status !== 'emoji' && facts.statusText)
           );
         case 'presence':
           return person && (!options.active || active);
@@ -536,7 +576,7 @@ export function setupHeader(
           );
         }
         case 'time':
-          return row.time && React.cloneElement(row.time, TIME_PROPS[options.format]);
+          return row.time && React.cloneElement(row.time, timeProps(options.format, propsOf(row.time)));
         case 'separator':
           return options.char;
         case 'id':
@@ -571,7 +611,13 @@ export function setupHeader(
             const state = showing.get(item.id);
             const { type, options } = item;
             if (state === 'hidden') {
-              // Slack only reports someone's presence while this is mounted.
+              // Slack only loads someone's presence and automatic status while these are mounted.
+              if (type === 'status' && person && !(options.notMine && facts.self))
+                return (
+                  <span key={item.id} hidden>
+                    <Slack part="BaseCustomStatus" memberId={userId} />
+                  </span>
+                );
               if (type !== 'presence' || !watchesPresence) return null;
               return (
                 <span key={item.id} hidden>
@@ -651,7 +697,7 @@ export function setupHeader(
     const extras = rest.filter((child) => child !== time && !isSpacing(child));
     return (
       <Original {...props}>
-        <Header row={{ time, rest, extras }} inline={!time}>
+        <Header row={{ time, rest, extras }} inline={/--compact\b/.test(String(propsOf(sender).className))}>
           {sender}
         </Header>
       </Original>
@@ -721,6 +767,8 @@ export const HEADER_CSS = `
   display: flex; flex: 1 1 auto; flex-wrap: inherit; align-items: baseline; gap: inherit; min-width: 0;
 }
 .slick-headers__stock { flex: 1 1 auto; min-width: 0; }
+/* Slack's own compact header already has these margins. */
+.slick-headers--inline .slick-headers__stock { margin: 0 -8px 0 8px; }
 .slick-headers__hidden { position: absolute; }
 .slick-headers__item {
   flex: 0 6 auto; min-width: 0; line-height: 1.46668; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -743,7 +791,7 @@ export const HEADER_CSS = `
 .slick-headers__item .p-member_profile_hover_card { display: inline; }
 .slick-headers__item .c-message__sender_button { display: inline; }
 .slick-headers__item .c-custom_status { margin: 0; vertical-align: baseline; }
-.slick-headers__item .c-custom_status :is(.c-emoji, img) { width: 1.2em; height: 1.2em; }
+.slick-headers__item :is(.c-custom_status, .slick-headers__status-text) :is(.c-emoji, img) { width: 1.2em; height: 1.2em; }
 .slick-headers__item--badges { display: inline-flex; align-items: center; align-self: center; gap: 4px; }
 .slick-headers__item--badges > * { margin: 0; }
 .slick-headers__item--badges .c-app_badge {

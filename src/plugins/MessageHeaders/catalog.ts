@@ -1,5 +1,5 @@
 import { CUT, type Item, type ItemType, type Options, SEPARATORS } from './layout.ts';
-import { cut, type Facts, textOf, type Token, tokenValue } from './text.ts';
+import { cutStatus, type Facts, textOf, type Token, tokenValue } from './text.ts';
 
 type Key = keyof Options;
 export type Field =
@@ -255,7 +255,7 @@ export function previewOf(item: Item, facts: Facts, now: number): Preview {
       const status = mine ? { emoji: facts.statusEmoji, text: facts.statusText } : SAMPLE_STATUS;
       return {
         emoji: options.status === 'text' ? undefined : status.emoji,
-        text: options.status === 'emoji' ? '' : cut(status.text, options.max),
+        text: options.status === 'emoji' ? '' : cutStatus(status.text, options.max),
         why: mine ? hidden : 'You don’t have a status set. Showing a sample.',
       };
     }

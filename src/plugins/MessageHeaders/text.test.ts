@@ -6,11 +6,13 @@ import {
   celebrationOf,
   celebrationText,
   cut,
+  cutStatus,
   type Facts,
   factsOf,
   fillLink,
   fillTemplate,
   roleOf,
+  type StatusContext,
   statusOf,
   textOf,
 } from './text.ts';
@@ -53,6 +55,11 @@ test('names can be shortened, and hidden when they repeat', () => {
   const same = facts({ ...person, profile: { ...person.profile, display_name: '' } }, 'SAM VAN DYK');
   assert.equal(text('full', {}, same), '');
   assert.equal(text('full', { hideSame: false }, same), 'Sam van Dyk');
+
+  const first = facts(person, 'sam');
+  assert.equal(text('full', { part: 'first' }, first), '');
+  assert.equal(text('full', { part: 'short' }, first), 'Sam v.');
+  assert.equal(text('full', { part: 'first', hideSame: false }, first), 'Sam');
 });
 
 test('a nickname changes the display name and nothing else', () => {
@@ -81,6 +88,13 @@ test('long text is cut by letters, not by code units', () => {
   assert.equal(text('title', { max: 8 }), 'Designer…');
   assert.equal(cut('👩‍💻', 24), '👩‍💻');
   assert.equal(cut('😀😀😀', 2), '😀😀…');
+});
+
+test('a status is cut by what it draws, never inside an escape or emoji code', () => {
+  assert.equal(cutStatus('Q&amp;A :rocket: soon', 7), 'Q&amp;A :rocket: s…');
+  assert.equal(cutStatus('Q&amp;A :rocket:', 5), 'Q&amp;A :rocket:');
+  assert.equal(cutStatus('hi :wave::skin-tone-3: you', 4), 'hi :wave::skin-tone-3:…');
+  assert.equal(cutStatus('👋 away', 1), '👋…');
 });
 
 test('local time follows when the message was sent, or now', () => {
@@ -113,13 +127,29 @@ test('links are escaped, complete and on the web', () => {
 });
 
 test('statuses expire, and huddles stand in for an empty one', () => {
-  const status = (profile: object) => statusOf({ id: 'U1', profile } as SlackMember, now);
-  assert.deepEqual(status({ status_emoji: ':tada:', status_text: 'Out' }), { emoji: 'tada', text: 'Out' });
-  assert.deepEqual(status({ status_emoji: ':tada:', status_expiration: now / 1000 - 1 }), { emoji: '', text: '' });
+  const status = (profile: object, context?: StatusContext) =>
+    statusOf({ id: 'U1', profile } as SlackMember, now, context);
+  const none = { emoji: '', text: '', huddle: false };
+  assert.deepEqual(status({ status_emoji: ':tada:', status_text: 'Out' }), { ...none, emoji: 'tada', text: 'Out' });
+  assert.deepEqual(status({ status_emoji: ':tada:', status_expiration: now / 1000 - 1 }), none);
   const huddle = { huddle_state: 'in_a_huddle', huddle_state_expiration_ts: now / 1000 + 60 };
   assert.equal(status(huddle).emoji, 'headphones');
   assert.equal(status({ ...huddle, status_emoji: ':tada:' }).emoji, 'tada');
   assert.equal(status({ ...huddle, huddle_state_expiration_ts: 1 }).emoji, '');
+
+  const apart = { separateHuddles: true };
+  assert.deepEqual(status({ ...huddle, huddle_state_channel_id: 'C1' }, apart), { ...none, huddle: true });
+  assert.deepEqual(status(huddle, apart), none);
+});
+
+test('the statuses Slack sets itself show when there is no other', () => {
+  const status = (type: string, profile: object = {}) =>
+    statusOf({ id: 'U1', profile } as SlackMember, now, { automatic: { type } });
+  assert.deepEqual(status('scheduled_dnd'), { emoji: 'mantelpiece_clock', text: 'Outside work hours', huddle: false });
+  assert.deepEqual(status('focus_mode'), { emoji: 'telescope', text: 'In focus mode', huddle: false });
+  assert.equal(status('focus_mode', { status_emoji: ':tada:' }).emoji, 'tada');
+  const automatic = { type: 'focus_mode', emoji: 'books', text: 'Studying' };
+  assert.equal(statusOf({ id: 'U1', profile: {} } as SlackMember, now, { automatic }).text, 'Studying');
 });
 
 test('roles name the highest one', () => {
