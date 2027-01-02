@@ -28,6 +28,11 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles slides the sidebar in and out.
 - BetterHuddles can show everyone as square tiles, like Slack does.
 - BetterHuddles simplifies settings and remembers whether you had captions on.
+- MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
+
+### Fixed
+
+- Menus opened from Slick buttons now have a solid background so messages stay out of the way.
 
 ## Build 183
 
