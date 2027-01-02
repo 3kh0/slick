@@ -134,3 +134,25 @@ export function cardToast(
   const loud = mine.filter((toast) => !toast.quiet).toSorted((a, b) => RANK[b.kind] - RANK[a.kind]);
   return { toast: loud[0] ?? mine.at(-1), waiting: loud.slice(1) };
 }
+
+const PRESENCE = {
+  joined: { one: 'joined', many: 'joined', undoes: 'left' },
+  left: { one: 'left', many: 'left', undoes: 'joined' },
+  'hand-raised': { one: 'raised their hand', many: 'raised their hands', undoes: '' },
+} as const;
+
+export type Presence = keyof typeof PRESENCE;
+
+/** Someone joined, left or raised a hand: for cards, where you can't see everyone. */
+export function addPresence(toasts: Toasts, type: Presence, userId: string, nameOf: (userId: string) => string) {
+  const find = (key: string) => toasts.get().find((toast) => toast.key === key)?.userIds ?? [];
+  const { one, many, undoes } = PRESENCE[type];
+  if (undoes && find(undoes).every((id) => id === userId)) toasts.remove(undoes);
+  const userIds = [...find(type).filter((id) => id !== userId), userId];
+  const first = nameOf(userIds[0]);
+  const text =
+    userIds.length === 1
+      ? `${first} ${one}`
+      : `${first} and ${userIds.length === 2 ? nameOf(userIds[1]) : `${userIds.length - 1} others`} ${many}`;
+  toasts.add({ key: type, kind: 'info', text, userIds, where: 'cards', quiet: true });
+}

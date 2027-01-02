@@ -1,5 +1,5 @@
 import { SlickPlugin } from '$slick';
-import { callEvents, CAPTIONS_SETTLE_MS, captionsChange, headcount } from './callEvents.ts';
+import { callEvents, CAPTIONS_SETTLE_MS, captionsChange, headcount, type CallEvent } from './callEvents.ts';
 import { isHuddleEndModal } from './huddleRestart.ts';
 import { SHARE_AUDIO_LOST, ShareCancelled, shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
@@ -73,7 +73,7 @@ import { installShareOverlay } from './ui/shareOverlay.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX, pipLayoutAt, pipStartSize } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
-import { createToasts } from './toasts.ts';
+import { addPresence, createToasts } from './toasts.ts';
 import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
 
@@ -85,6 +85,8 @@ const SKIP_PREVIEW_MS = 60_000;
 const JOIN_BUTTONS =
   '[data-qa="huddle_channel_header_button__start_button"], [data-qa="huddle_msg_join_button"], .p-huddles_active_tile__button';
 const FIBER_HOPS = 30;
+// Joins and leaves in a bigger huddle aren't worth a message each.
+const QUIET_ABOVE = 15;
 
 type PrejoinSession = { channelId: string; otherDevice: boolean; close: () => void };
 type ReactRoot = { render: (node: React.ReactNode) => void; unmount: () => void };
@@ -776,6 +778,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       }
       const events = callEvents(previous, next, Date.now());
       if (events.length) this.transcripts.addEvents(next.roomId || previous.roomId, events);
+      if (next.status === 'connected' && !joined) this.announcePeople(events, previous, next);
       if (next.status === 'connected' && next.transcribing !== previous.transcribing && !captionsTimer) {
         captionsChangedAt = Date.now();
         captionsTimer = setTimeout(announceCaptions, CAPTIONS_SETTLE_MS);
@@ -787,6 +790,22 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage), () =>
       clearTimeout(captionsTimer),
     );
+  }
+
+  private announcePeople(events: CallEvent[], previous: CallState, next: CallState) {
+    // Coming back from a lost connection repeats who's here.
+    if (next.reconnecting || previous.reconnecting) return;
+    for (const { type, userId } of events) {
+      if (type !== 'hand-raised' && type !== 'joined' && type !== 'left') continue;
+      if (userId === next.localUserId || (type !== 'hand-raised' && headcount(next) > QUIET_ABOVE)) continue;
+      const add = () => {
+        const now = this.call?.state.get();
+        if (now?.status === 'connected' && now.roomId === next.roomId)
+          addPresence(this.toasts, type, userId, this.someone);
+      };
+      // Someone new to you needs their name fetched first.
+      this.api.members.getMember(userId).then(add, add);
+    }
   }
 
   private updateToasts(previous: CallState, next: CallState) {

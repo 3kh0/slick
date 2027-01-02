@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { cardToast, createToasts, stackedToasts } from '../toasts.ts';
+import { addPresence, cardToast, createToasts, stackedToasts } from '../toasts.ts';
 
 const texts = (toasts: readonly { text: string }[]) => toasts.map(({ text }) => text);
 const inSlack = { surface: 'slack', callSurface: 'slack' } as const;
@@ -82,7 +82,7 @@ describe('choosing what to show', () => {
   it('stacks the newest three and leaves messages meant for cards out', () => {
     const toasts = createToasts();
     for (const text of ['1', '2', '3', '4']) toasts.add({ kind: 'info', text });
-    toasts.add({ kind: 'info', text: 'Avery joined', where: 'cards', quiet: true });
+    addPresence(toasts, 'joined', 'U1', () => 'Avery');
     const { shown, waiting } = stackedToasts(toasts.get(), inSlack);
     assert.deepEqual(texts(shown), ['4', '3', '2']);
     assert.deepEqual(texts(waiting), ['1']);
@@ -91,7 +91,7 @@ describe('choosing what to show', () => {
 
   it('shows a card the most serious message, then the oldest, and quiet ones only when nothing else is up', () => {
     const toasts = createToasts();
-    toasts.add({ kind: 'info', text: 'Avery joined', where: 'cards', quiet: true });
+    addPresence(toasts, 'joined', 'U1', () => 'Avery');
     assert.equal(cardToast(toasts.get(), onCard).toast?.text, 'Avery joined');
     assert.equal(cardToast(toasts.get(), { ...onCard, seesEveryone: true }).toast, undefined);
     toasts.add({ kind: 'info', text: 'muted' });
@@ -111,6 +111,32 @@ describe('choosing what to show', () => {
     assert.equal(shows('pip', 'pip'), 'failed');
     assert.equal(shows('slack', 'pip'), undefined);
     assert.equal(shows('slack', 'slack'), 'failed');
+    toasts.clear();
+  });
+});
+
+describe('addPresence', () => {
+  const nameOf = (id: string) => ({ U1: 'Avery', U2: 'Sam' })[id] ?? id;
+
+  it('groups people while the message is up', () => {
+    const toasts = createToasts();
+    const latest = () => toasts.get().at(-1)?.text;
+    addPresence(toasts, 'joined', 'U1', nameOf);
+    addPresence(toasts, 'joined', 'U2', nameOf);
+    assert.equal(latest(), 'Avery and Sam joined');
+    addPresence(toasts, 'joined', 'U3', nameOf);
+    addPresence(toasts, 'joined', 'U3', nameOf);
+    assert.equal(latest(), 'Avery and 2 others joined');
+    addPresence(toasts, 'hand-raised', 'U1', nameOf);
+    assert.equal(latest(), 'Avery raised their hand');
+    toasts.clear();
+  });
+
+  it('drops "joined" when that person leaves again straight away', () => {
+    const toasts = createToasts();
+    addPresence(toasts, 'joined', 'U1', nameOf);
+    addPresence(toasts, 'left', 'U1', nameOf);
+    assert.deepEqual(texts(toasts.get()), ['Avery left']);
     toasts.clear();
   });
 });
