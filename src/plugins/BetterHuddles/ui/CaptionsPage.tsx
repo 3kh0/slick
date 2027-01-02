@@ -20,6 +20,8 @@ const STICK_PX = 48;
 const EVENT_ICONS: Record<CallEventType, IconName> = {
   joined: 'log-in',
   left: 'log-out',
+  'connection-lost': 'wifi-off',
+  'connection-restored': 'wifi-off',
   'screen-share-started': 'screen-share',
   'screen-share-stopped': 'screen-share-off',
   'hand-raised': 'hand',

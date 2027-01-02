@@ -22,6 +22,7 @@ type EventState = Pick<
   | 'participants'
   | 'tiles'
   | 'attendees'
+  | 'dropped'
   | 'localAttendeeId'
   | 'raisedHands'
   | 'transcribing'
@@ -32,6 +33,14 @@ type EventState = Pick<
 
 const sharers = (state: EventState) =>
   new Set(state.tiles.filter((tile) => tile.isContent && tile.userId).map((tile) => tile.userId!));
+
+/** People with no connection left, who may still come back. */
+const droppedUsers = ({ dropped, participants }: Pick<EventState, 'dropped' | 'participants'>) =>
+  new Set(dropped.map(({ userId }) => userId).filter((userId) => !participants.includes(userId)));
+
+/** How many people are in the huddle, counting anyone who may still come back. */
+export const headcount = (state: Pick<EventState, 'dropped' | 'participants'>) =>
+  state.participants.length + droppedUsers(state).size;
 
 function changes<T>(before: Iterable<T>, after: Iterable<T>): { added: T[]; removed: T[] } {
   const was = new Set(before);
@@ -51,6 +60,7 @@ export function callEvents(previous: EventState, next: EventState, now: number):
   // Speaking and mute changes arrive many times a second and are never events.
   if (
     previous.participants === next.participants &&
+    previous.dropped === next.dropped &&
     previous.tiles === next.tiles &&
     previous.raisedHands === next.raisedHands &&
     previous.transcribing === next.transcribing &&
@@ -61,9 +71,18 @@ export function callEvents(previous: EventState, next: EventState, now: number):
 
   const settled = now - next.connectedAt >= SETTLE_MS;
   const events: CallEvent[] = [];
-  const people = changes(previous.participants, next.participants);
+  const wasDropped = droppedUsers(previous);
+  const isDropped = droppedUsers(next);
+  const people = changes(
+    new Set([...previous.participants, ...wasDropped]),
+    new Set([...next.participants, ...isDropped]),
+  );
   if (settled) for (const userId of people.added) if (userId !== next.localUserId) events.push(event('joined', userId));
   for (const userId of people.removed) if (userId !== next.localUserId) events.push(event('left', userId));
+  const connections = changes(wasDropped, isDropped);
+  for (const userId of connections.added) events.push(event('connection-lost', userId));
+  for (const userId of connections.removed)
+    if (next.participants.includes(userId)) events.push(event('connection-restored', userId));
 
   const sharing = changes(sharers(previous), sharers(next));
   if (settled) for (const userId of sharing.added) events.push(event('screen-share-started', userId));

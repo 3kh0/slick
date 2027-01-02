@@ -5,6 +5,7 @@
 import { useHeld } from './useHeld.ts';
 import { SharePen } from './SharePen.tsx';
 import { useTileVideo } from './useTileVideo.ts';
+import { useTileZoom } from './useTileZoom.ts';
 import { tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useHuddleUi } from './context.ts';
@@ -66,15 +67,16 @@ interface NamePillProps {
   speaking: boolean;
   muted: boolean;
   screenShare: boolean;
-  /** "Invited" or "Joining soon" for someone who hasn't joined yet. */
-  invite: string;
+  /** "Invited", "Joining soon" or "Reconnecting…" for someone who isn't connected. */
+  away: string;
+  dropped: boolean;
 }
 
 /** "▮▮▮ Sofia Egan (they/them)"; bars animate while they talk. */
-function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite }: NamePillProps) {
+function NamePill({ userId, name, pronouns, speaking, muted, screenShare, away, dropped }: NamePillProps) {
   const title = screenShare ? `${name}'s screen` : name;
   let indicator: React.ReactNode = null;
-  if (invite) indicator = <Icon name="user-plus" size={14} />;
+  if (away) indicator = <Icon name={dropped ? 'wifi-off' : 'user-plus'} size={14} />;
   else if (screenShare) indicator = <Icon name="monitor-up" size={14} />;
   else if (muted)
     indicator = (
@@ -98,7 +100,7 @@ function NamePill({ userId, name, pronouns, speaking, muted, screenShare, invite
         </strong>
         {pronouns && !screenShare && <span className="sbh-pill-pronouns">{pronouns}</span>}
       </span>
-      {invite && <span className="sbh-pill-invite">{invite}</span>}
+      {away && <span className="sbh-pill-away">{away}</span>}
     </span>
   );
 }
@@ -168,6 +170,7 @@ export interface StageTileProps {
   onTogglePin: (attendeeId: string) => void;
   outline: boolean;
   canDraw: boolean;
+  canZoom: boolean;
   videoRatio: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
@@ -189,6 +192,7 @@ export function StageTile({
   onTogglePin,
   outline,
   canDraw,
+  canZoom,
   videoRatio,
   expanded = false,
   onToggleExpanded,
@@ -200,6 +204,9 @@ export function StageTile({
   const photoUrl = memberPhotoUrl(member);
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
+  const tileRef = React.useRef<HTMLElement>(null);
+  const { zoom, zoomed, reset, onPointerDown, dragged } = useTileZoom(tileRef, canZoom, height);
+  const zoomTip = useControlTip('Reset zoom');
   const timer = React.useRef<number>(undefined);
   const view = uiDocument.defaultView!;
   React.useEffect(() => () => view.clearTimeout(timer.current), [view, entry.key, expanded]);
@@ -212,7 +219,14 @@ export function StageTile({
 
   const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
   const hasFloor = activeSpeaker && talking;
-  const invite = entry.kind !== 'invited' ? '' : entry.status === 'joining-soon' ? 'Joining soon' : 'Invited';
+  const dropped = entry.kind === 'photo' && !!entry.dropped;
+  const away = dropped
+    ? 'Reconnecting…'
+    : entry.kind !== 'invited'
+      ? ''
+      : entry.status === 'joining-soon'
+        ? 'Joining soon'
+        : 'Invited';
 
   let media: React.ReactNode;
   if (entry.kind === 'video') {
@@ -246,9 +260,20 @@ export function StageTile({
 
   return (
     <figure
+      ref={tileRef}
+      data-zoomed={zoomed || undefined}
       data-stage-key={tileIdentity(entry)}
-      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${invite ? ' sbh-tile--invited' : ''}`}
-      style={{ width, height, '--sbh-scale': tileTextScale(width, height) } as React.CSSProperties}
+      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}`}
+      style={
+        {
+          width,
+          height,
+          '--sbh-scale': tileTextScale(width, height),
+          '--sbh-zoom': zoomed
+            ? `translate(${zoom.x * width}px, ${zoom.y * height}px) scale(${zoom.scale})`
+            : undefined,
+        } as React.CSSProperties
+      }
     >
       {entry.kind === 'video' ? (
         media
@@ -268,8 +293,10 @@ export function StageTile({
             expanded ? 'Return to previous view' : `Expand ${label.name}'s ${isScreenShare ? 'screen' : 'camera'}`
           }
           aria-pressed={expanded}
+          onPointerDown={onPointerDown}
           onClick={(event) => {
             view.clearTimeout(timer.current);
+            if (event.detail && dragged.current) return;
             if (!isScreenShare || !onShareFullscreen || !event.detail) return onToggleExpanded();
             if (event.detail === 1) timer.current = view.setTimeout(onToggleExpanded, 280);
           }}
@@ -290,7 +317,7 @@ export function StageTile({
           </span>
         </button>
       )}
-      {entry.attendeeId && !isScreenShare && (
+      {entry.attendeeId && !isScreenShare && !dropped && (
         <TileActions
           attendeeId={entry.attendeeId}
           name={label.name}
@@ -300,6 +327,11 @@ export function StageTile({
           pinned={!!entry.pinned}
           onTogglePin={onTogglePin}
         />
+      )}
+      {zoomed && (
+        <button type="button" className="sbh-zoom-level" aria-label="Reset zoom" {...zoomTip} onClick={reset}>
+          {Math.round(zoom.scale * 100)}%
+        </button>
       )}
       <figcaption className="sbh-caption">
         {sticker && !isScreenShare && (
@@ -319,7 +351,8 @@ export function StageTile({
           speaking={talking}
           muted={muted && !isScreenShare}
           screenShare={isScreenShare}
-          invite={invite}
+          away={away}
+          dropped={dropped}
         />
       </figcaption>
     </figure>

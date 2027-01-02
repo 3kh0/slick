@@ -4,7 +4,7 @@ export const id = 'BetterHuddles';
 export const pluginName = 'Better Huddles';
 export const description = 'Customise huddles with flexible layouts, camera effects and picture in picture.';
 export const category: PluginCategory = 'sounds';
-export const authors = '@evan-gan';
+export const authors = '@evan-gan, @ingoau';
 export const defaultEnabled = false;
 
 const pin = (label: string, visible = false) => ({
@@ -95,7 +95,7 @@ export const settings = {
     ],
   },
   pipHoverControls: pin('Show controls on hover', true),
-  autoPip: pin('Open PiP when I switch away', true),
+  autoPip: pin('Open PiP when I switch to another app', true),
   globalMute: pin('Use the mute shortcut outside Slack'),
   muteSound: pin('Mute', true),
   unmuteSound: pin('Unmute', true),

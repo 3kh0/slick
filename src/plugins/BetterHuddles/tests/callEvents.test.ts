@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { callEvents, captionsChange, SETTLE_MS } from '../callEvents.ts';
+import { callEvents, captionsChange, headcount, SETTLE_MS } from '../callEvents.ts';
 import { IDLE_CALL, type CallState } from '../huddleCall.ts';
 import type { VideoTile } from '../media/mediaSession.ts';
 
@@ -45,6 +45,19 @@ describe('callEvents', () => {
     assert.deepEqual(step({ raisedHands: new Set(['a1']) }), ['hand-raised U_ADA']);
     assert.deepEqual(step({ participants: ['U_ME', 'U_BOB'], raisedHands: new Set() }), ['left U_ADA']);
     assert.deepEqual(step({ tiles: [] }), ['screen-share-stopped U_BOB']);
+  });
+
+  it('tells a dropped connection from leaving', () => {
+    const ada = { attendeeId: 'a1', userId: 'U_ADA', index: 1 };
+    const gone = { ...CONNECTED, attendees: [], participants: ['U_ME'] };
+    const dropped = { ...gone, dropped: [ada] };
+    const events = (from: CallState, to: CallState) => summary(callEvents(from, to, LATER));
+    assert.deepEqual(events(CONNECTED, dropped), ['connection-lost U_ADA']);
+    assert.deepEqual(events(dropped, CONNECTED), ['connection-restored U_ADA']);
+    assert.deepEqual(events(dropped, gone), ['left U_ADA']);
+    assert.deepEqual([headcount(CONNECTED), headcount(dropped), headcount(gone)], [2, 2, 1]);
+    // Still here on another device.
+    assert.deepEqual(events(CONNECTED, { ...CONNECTED, dropped: [ada] }), []);
   });
 
   it('reports a caption language change, but leaves captions starting and stopping to captionsChange', () => {

@@ -21,7 +21,7 @@ Slick uses Slack’s huddle rooms and connects to Chime for media. Slack still h
 | Report global shortcut conflicts                      | Check        | Check            | Yes       | Portal        | No           |
 | Background hold to talk                               | 15.2+        | Yes              | Yes       | Portal        | No           |
 | Cancel a hold or leave on screen lock                 | Check        | Check            | No        | No            | No           |
-| Auto PiP on blur or while presenting                  | Yes          | Check            | Check     | Varies        | No           |
+| Auto PiP on switching apps or while presenting        | Yes          | Check            | Check     | Varies        | No           |
 | Keep PiP or pop-out on top                            | Yes          | Check            | Varies    | Varies        | No           |
 | Drag PiP and remember position                        | Yes          | Check            | Check     | Varies        | Varies       |
 | Non-activating PiP with focusable menus               | Yes          | Check            | No        | No            | No           |

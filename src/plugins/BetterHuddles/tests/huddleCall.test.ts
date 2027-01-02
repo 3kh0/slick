@@ -966,6 +966,19 @@ describe('huddleCall in a call', () => {
     assert.deepEqual(pins(), []);
   });
 
+  it('keeps a pin through a dropped connection, even under a new attendee id', async () => {
+    const { call, callbacks } = setup();
+    await call.join('C1');
+    const pins = () => [...call.state.get().pinnedAttendees];
+    const { onParticipantsChanged } = callbacks();
+    onParticipantsChanged([{ attendeeId: 'old', userId: 'U2' }]);
+    call.togglePin('old');
+    onParticipantsChanged([], [{ attendeeId: 'old', userId: 'U2', index: 0 }]);
+    assert.deepEqual([pins(), call.state.get().participants], [['old'], []]);
+    onParticipantsChanged([{ attendeeId: 'new', userId: 'U2' }]);
+    assert.deepEqual(pins(), ['new']);
+  });
+
   it('records speakers, muted people, participants and tiles from the media session', async () => {
     const harness = setup();
     await harness.call.join('C1');

@@ -9,6 +9,7 @@ import {
   isLeaveShortcut,
   isSidebarShortcut,
   layoutAfterLeaving,
+  nextSection,
   layoutForPlacement,
   placementForLayout,
   PLACEMENT_AFTER_CLOSE,
@@ -217,5 +218,16 @@ describe('isLeaveShortcut', () => {
     assert.equal(isLeaveShortcut(key({ ctrlKey: true, altKey: true }), false), true);
     assert.equal(isLeaveShortcut(key({ ctrlKey: true }), false), false);
     assert.equal(isLeaveShortcut(key({ metaKey: true }), false), false);
+  });
+});
+
+describe('nextSection', () => {
+  it('wraps both ways and skips sections with nothing to focus', () => {
+    const sections = [true, false, true, true];
+    const walk = (from: number, backwards = false) => nextSection(sections, from, backwards);
+    assert.deepEqual([walk(-1), walk(0), walk(2), walk(3)], [0, 2, 3, 0]);
+    assert.deepEqual([walk(-1, true), walk(0, true), walk(2, true)], [3, 3, 0]);
+    assert.equal(nextSection([false, false], 0, false), -1);
+    assert.equal(nextSection([], -1, false), -1);
   });
 });

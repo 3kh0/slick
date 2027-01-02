@@ -1,7 +1,7 @@
 import { stickers } from '../media/stickers.ts';
 import type { PendingInvitee } from '../huddleInvite.ts';
 import type { CallAttendee } from '../media/mediaSession.ts';
-import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
+import { callAttendees, memberDisplayName, memberPhotoUrl, memberPronouns, withDropped } from './callText.ts';
 import { CaptionsPage } from './CaptionsPage.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs } from './dialogs.ts';
@@ -19,10 +19,11 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
   const pronouns = memberPronouns(member);
   const sticker = state.stickers.get(attendeeId);
   const you = attendeeId === state.localAttendeeId;
+  const dropped = state.dropped.some((person) => person.attendeeId === attendeeId);
   const muted = you ? state.muted : state.mutedAttendees.has(attendeeId);
   const speaking = state.speakingAttendees.has(attendeeId) && !muted;
   return (
-    <li className={`sbh-person${speaking ? ' sbh-person--speaking' : ''}`}>
+    <li className={`sbh-person${dropped ? ' sbh-person--away' : speaking ? ' sbh-person--speaking' : ''}`}>
       <ProfileLink userId={userId} className="sbh-person-profile" label={`${name}’s profile`}>
         <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
         <span className="sbh-person-name">
@@ -44,7 +45,9 @@ function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }
             {stickers[sticker].emoji}
           </span>
         )}
-        {!you && !muted && canMute(state.localUserId) ? (
+        {dropped ? (
+          <span className="sbh-person-away">Reconnecting…</span>
+        ) : !you && !muted && canMute(state.localUserId) ? (
           <PeerMuteButton attendeeId={attendeeId} name={name} className="sbh-icon-button" />
         ) : muted ? (
           <span className="sbh-person-muted" aria-label="Muted" title="Muted">
@@ -67,7 +70,7 @@ function Invitee({ invitee: { userId, status } }: { invitee: PendingInvitee }) {
   const name = memberDisplayName(member);
   const pronouns = memberPronouns(member);
   return (
-    <li className="sbh-person sbh-person--invited">
+    <li className="sbh-person sbh-person--away">
       <ProfileLink userId={userId} className="sbh-person-profile" label={`${name}’s profile`}>
         <PersonAvatar userId={userId} name={name} photo={memberPhotoUrl(member)} />
         <span className="sbh-person-name">
@@ -75,7 +78,7 @@ function Invitee({ invitee: { userId, status } }: { invitee: PendingInvitee }) {
           {pronouns && <span className="sbh-person-pronouns">{pronouns}</span>}
         </span>
       </ProfileLink>
-      <span className="sbh-person-status sbh-person-invite">
+      <span className="sbh-person-status sbh-person-away">
         {status === 'joining-soon' ? 'Joining soon' : 'Invited'}
       </span>
     </li>
@@ -162,7 +165,8 @@ function MeetingNotes() {
 function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
   const { showSidebar, useInvitees } = useHuddleUi();
   const state = useCallState();
-  const people = callAttendees(state).toSorted(
+  const count = callAttendees(state).length;
+  const people = withDropped(callAttendees(state), state.dropped).toSorted(
     (a, b) => Number(state.raisedHands.has(b.attendeeId)) - Number(state.raisedHands.has(a.attendeeId)),
   );
   const invitees = useInvitees();
@@ -170,7 +174,7 @@ function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
     <div className="sbh-people" role="region" aria-label="People">
       <header className="sbh-sidebar-header">
         <h2>
-          People <span className="sbh-sidebar-count">{people.length}</span>
+          People <span className="sbh-sidebar-count">{count}</span>
         </h2>
         <button
           type="button"

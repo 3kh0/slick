@@ -62,7 +62,7 @@ function describeStatus(status: MeetingSessionStatus): string {
  * Maps Chime attendees to Slack users as they come and go, feeding their
  * volume into the speaking tracker. Our own attendee id is known up front, so
  * your indicator works even if Slack's ExternalUserId format can't be parsed.
- * Returns a function that stops the active-speaker detection.
+ * Returns a function that stops watching.
  */
 function watchSpeakers(
   audioVideo: AudioVideoFacade,
@@ -86,10 +86,10 @@ function watchSpeakers(
         null,
     );
   audioVideo.subscribeToActiveSpeakerDetector(new DefaultActiveSpeakerPolicy(), onActiveSpeakers);
-  audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present, externalUserId) => {
+  audioVideo.realtimeSubscribeToAttendeeIdPresence((attendeeId, present, externalUserId, dropped) => {
     const userId = attendeeId === localAttendeeId ? options.localUserId : slackUserIdFromExternalId(externalUserId);
     if (!userId) return;
-    participants.update(attendeeId, userId, present);
+    participants.update(attendeeId, userId, present, dropped && attendeeId !== localAttendeeId);
     if (!present) {
       removeAttendee(attendeeId);
       audioVideo.realtimeUnsubscribeFromVolumeIndicator(attendeeId);
@@ -104,7 +104,10 @@ function watchSpeakers(
       tracker.update(attendeeId, volume, muted),
     );
   });
-  return () => audioVideo.unsubscribeFromActiveSpeakerDetector(onActiveSpeakers);
+  return () => {
+    participants.stop();
+    audioVideo.unsubscribeFromActiveSpeakerDetector(onActiveSpeakers);
+  };
 }
 
 /** Resolves when Chime reports audio started; rejects if it stops first or takes too long. */

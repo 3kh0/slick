@@ -189,6 +189,10 @@ const ICONS = {
     ['path', { d: 'M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4' }],
     ['rect', { width: '10', height: '7', x: '12', y: '13', rx: '2' }],
   ],
+  'app-window': [
+    ['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }],
+    ['path', { d: 'M10 4v4M2 8h20M6 4v4' }],
+  ],
   'square-arrow-out-up-right': [
     ['path', { d: 'M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6' }],
     ['path', { d: 'm21 3-9 9' }],

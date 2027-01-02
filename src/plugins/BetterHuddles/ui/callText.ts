@@ -1,6 +1,6 @@
 import type { SlackChannel, SlackMember } from '$slick';
 import type { CallState } from '../huddleCall.ts';
-import type { CallAttendee } from '../media/mediaSession.ts';
+import type { CallAttendee, DroppedAttendee } from '../media/mediaSession.ts';
 
 /** Everyone connected, each device separately, with you included even before Chime lists you. */
 export function callAttendees({
@@ -10,6 +10,13 @@ export function callAttendees({
 }: Pick<CallState, 'attendees' | 'localAttendeeId' | 'localUserId'>): CallAttendee[] {
   if (!localUserId || attendees.some((attendee) => attendee.attendeeId === localAttendeeId)) return attendees;
   return [...attendees, { attendeeId: localAttendeeId, userId: localUserId }];
+}
+
+/** Everyone in `attendees`, with people whose connection dropped back in their places. */
+export function withDropped(attendees: CallAttendee[], dropped: DroppedAttendee[]): CallAttendee[] {
+  const everyone = [...attendees];
+  for (const { index, ...person } of dropped) everyone.splice(index, 0, person);
+  return everyone;
 }
 
 export function memberDisplayName(member: SlackMember | undefined, fallback = 'Someone'): string {

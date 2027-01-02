@@ -5,9 +5,10 @@ import { createCallPresentation, type WindowSurface } from '../../ui/presentatio
 
 function fakeWindow(name: string) {
   const events = new EventTarget();
-  return {
+  const window = {
     name,
-    document: { name, hasFocus: () => false } as unknown as Document,
+    active: false,
+    document: { name, hasFocus: () => window.active } as unknown as Document,
     closed: false,
     focused: 0,
     close() {
@@ -23,6 +24,7 @@ function fakeWindow(name: string) {
     /** The user closes the window. */
     hide: () => events.dispatchEvent(new Event('pagehide')),
   };
+  return window;
 }
 
 function setup({ blocked = false, focusPip }: { blocked?: boolean; focusPip?: (name: string) => void } = {}) {
@@ -80,6 +82,25 @@ describe('createCallPresentation', () => {
       assert.equal(owner.closed, false);
       presentation.dispose();
     }
+  });
+
+  it('waits for another app, not a switch between the huddle window and Slack', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { presentation, opened, slack } = setup();
+    presentation.show('popout');
+    presentation.setAutoPip(true);
+    const popout = opened.popout[0];
+    slack.active = true;
+    popout.blur();
+    slack.refocus();
+    t.mock.timers.tick(500);
+    assert.equal(opened.pip.length, 0);
+    slack.active = false;
+    slack.blur();
+    t.mock.timers.tick(500);
+    assert.equal(opened.pip.length, 1);
+    slack.refocus();
+    assert.equal(opened.pip[0].closed, true);
   });
 
   it('cancels pending previews on focus, disable, moving to manual PiP and teardown', (t) => {

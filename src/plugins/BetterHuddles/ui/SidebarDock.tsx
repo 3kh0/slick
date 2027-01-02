@@ -6,9 +6,10 @@ import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
 import { showsSidebarCard } from './callNavigation.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+import { useAppFocus } from './useAppFocus.ts';
 
 export function SidebarDock() {
-  const { call, useInlineLayout, useCallSurface } = useHuddleUi();
+  const { call, document: uiDocument, useInlineLayout, useCallSurface } = useHuddleUi();
   const state = useCallState();
   const inlineLayout = useInlineLayout();
   const surface = useCallSurface();
@@ -17,6 +18,9 @@ export function SidebarDock() {
   const ref = React.useRef<HTMLDivElement>(null);
   const { report, notice, dismiss } = useNotice(call.log);
   const { dialogs, markup } = useCallDialogsMarkup();
+  const focused = useAppFocus(uiDocument.defaultView!);
+  // Beside the huddle's own window, the card is only a reminder until you come back to Slack.
+  const compact = surface === 'popout' && !focused;
   const visible = showsSidebarCard({ status: state.status, surface, inlineLayout });
   if ((!visible || state.status === 'failed') && expanded) setExpanded(false);
 
@@ -31,14 +35,14 @@ export function SidebarDock() {
 
   if (!visible) return null;
   return (
-    <div className="sbh-dock" ref={ref} role="region" aria-label="Huddle">
+    <div className="sbh-dock" data-compact={compact || undefined} ref={ref} role="region" aria-label="Huddle">
       {state.status === 'failed' ? (
         <CallFailure />
       ) : (
         <>
-          {expanded && <MiniStage source="sidebar" />}
+          {expanded && !compact && <MiniStage source="sidebar" />}
           <HuddleCard
-            expanded={expanded}
+            expanded={expanded && !compact}
             onToggle={() => setExpanded(!expanded)}
             dialogs={dialogs}
             errorNotice={notice}

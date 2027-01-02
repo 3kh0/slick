@@ -11,6 +11,7 @@ import type { Sticker } from './media/stickers.ts';
 import type { Reaction } from './media/peer.ts';
 import type {
   CallAttendee,
+  DroppedAttendee,
   ChimeCredentials,
   ConnectionHealth,
   MediaSession,
@@ -78,6 +79,8 @@ export interface CallState {
   participants: string[];
   /** Each connection to the call (someone on two devices is two), in join order. */
   attendees: CallAttendee[];
+  /** People whose connection dropped, who may still come back. */
+  dropped: DroppedAttendee[];
   /** Your Slack user id in the team the call was joined with. */
   localUserId: string;
   /** This device's attendee id, once rooms.join hands one out. */
@@ -142,6 +145,7 @@ export const IDLE_CALL: CallState = {
   pinnedAttendees: new Set(),
   participants: [],
   attendees: [],
+  dropped: [],
   localAttendeeId: '',
   localUserId: '',
   connectedAt: 0,
@@ -403,14 +407,27 @@ export function createHuddleCall({
           availableTiles = tiles;
           if (!state.get().audioOnly) patch({ tiles });
         },
-        onParticipantsChanged: (attendees) =>
+        onParticipantsChanged: (attendees, dropped = []) =>
           isCurrent() &&
           state.update((current) => {
             const participants = [...new Set(attendees.map((attendee) => attendee.userId))];
-            const present = new Set(attendees.map(({ attendeeId }) => attendeeId));
+            const present = new Set([...attendees, ...dropped].map(({ attendeeId }) => attendeeId));
             present.add(current.localAttendeeId);
-            const pinnedAttendees = new Set([...current.pinnedAttendees].filter((id) => present.has(id)));
-            return withSpeakers({ ...current, attendees, participants, pinnedAttendees }, current.speakingAttendees);
+            const known = new Set(current.attendees.map(({ attendeeId }) => attendeeId));
+            const pinnedAttendees = new Set<string>();
+            for (const id of current.pinnedAttendees) {
+              if (present.has(id)) pinnedAttendees.add(id);
+              else {
+                // Back from a dropped connection under a new id.
+                const person = current.dropped.find(({ attendeeId }) => attendeeId === id);
+                const back = attendees.find((a) => a.userId === person?.userId && !known.has(a.attendeeId));
+                if (back) pinnedAttendees.add(back.attendeeId);
+              }
+            }
+            return withSpeakers(
+              { ...current, attendees, dropped, participants, pinnedAttendees },
+              current.speakingAttendees,
+            );
           }),
         onScreenShareEnded: () => patch({ screenSharing: false }),
         onAudioProcessing: (audioProcessing) => patch({ audioProcessing }),

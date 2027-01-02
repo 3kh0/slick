@@ -7,6 +7,8 @@ import type { CaptionLine, CaptionLineWord, TranscriptResult } from './captions.
 export type CallEventType =
   | 'joined'
   | 'left'
+  | 'connection-lost'
+  | 'connection-restored'
   | 'screen-share-started'
   | 'screen-share-stopped'
   | 'hand-raised'
@@ -93,6 +95,10 @@ export function eventParts(entry: EventEntry): { actor: string | null; text: str
       return { actor, text: 'joined the huddle' };
     case 'left':
       return { actor, text: 'left the huddle' };
+    case 'connection-lost':
+      return { actor, text: 'lost connection' };
+    case 'connection-restored':
+      return { actor, text: 'reconnected' };
     case 'screen-share-started':
       return { actor, text: 'started sharing their screen' };
     case 'screen-share-stopped':

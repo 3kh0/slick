@@ -37,6 +37,8 @@ export function createCallPresentation({
   let preview: { window: Surface; unmount: () => void } | null = null;
   let pending: ReturnType<typeof setTimeout> | undefined;
 
+  const appFocused = () => document.hasFocus() || !!popup?.document.hasFocus();
+
   function onFocus() {
     if (!presenting) dismissPreview();
   }
@@ -57,7 +59,7 @@ export function createCallPresentation({
     if ((!autoPip && !presenting) || preview || surface === 'pip') return;
     clearTimeout(pending);
     pending = setTimeout(() => {
-      if (!presenting && (popup?.document ?? document).hasFocus()) return;
+      if (!presenting && appFocused()) return;
       const window = open('pip', true);
       if (!window) return;
       preview = { window, unmount: mount(window.document, 'pip', true) };
@@ -71,13 +73,14 @@ export function createCallPresentation({
     const wasPresenting = presenting;
     presenting = sharing;
     if (presenting) onBlur();
-    else if (!enabled || (wasPresenting && (popup?.document ?? document).hasFocus())) dismissPreview();
+    else if (!enabled || (wasPresenting && appFocused())) dismissPreview();
   }
 
   function release() {
-    const owner = popup ?? document.defaultView;
-    owner?.removeEventListener('blur', onBlur);
-    owner?.removeEventListener('focus', onFocus);
+    for (const owner of [popup, document.defaultView]) {
+      owner?.removeEventListener('blur', onBlur);
+      owner?.removeEventListener('focus', onFocus);
+    }
     dismissPreview();
     unmount?.();
     unmount = null;
@@ -91,9 +94,10 @@ export function createCallPresentation({
     popup = window;
     surface = window ? next : 'slack';
     popup?.addEventListener('pagehide', closed);
-    const owner = popup ?? document.defaultView;
-    owner?.addEventListener('blur', onBlur);
-    owner?.addEventListener('focus', onFocus);
+    for (const owner of [popup, document.defaultView]) {
+      owner?.addEventListener('blur', onBlur);
+      owner?.addEventListener('focus', onFocus);
+    }
     unmount = mount(popup?.document ?? document, surface);
     onSurfaceChange(surface);
     if (presenting) onBlur();

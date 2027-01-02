@@ -1,5 +1,5 @@
 import { SlickPlugin } from '$slick';
-import { callEvents, CAPTIONS_SETTLE_MS, captionsChange } from './callEvents.ts';
+import { callEvents, CAPTIONS_SETTLE_MS, captionsChange, headcount } from './callEvents.ts';
 import { isHuddleEndModal } from './huddleRestart.ts';
 import { SHARE_AUDIO_LOST, ShareCancelled, shareDisplay, type ShareSource } from './media/shareAudio.ts';
 import { createHuddleCall, type CallState, type HuddleCall } from './huddleCall.ts';
@@ -714,9 +714,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           ? ''
           : next.status !== 'connected'
             ? 'YouLeft'
-            : next.participants.length > previous.participants.length
+            : headcount(next) > headcount(previous)
               ? 'UserJoin'
-              : next.participants.length < previous.participants.length
+              : headcount(next) < headcount(previous)
                 ? 'UserLeft'
                 : '';
       if (cue && !next.rejoining && !previous.rejoining)
@@ -1475,11 +1475,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
       useInvitees: () => {
-        const { roomId, participants, localUserId } = React.useSyncExternalStore(call.state.subscribe, call.state.get);
+        const { roomId, participants, dropped, localUserId } = React.useSyncExternalStore(
+          call.state.subscribe,
+          call.state.get,
+        );
         const key = this.api.redux.useReduxState((state) => pendingInviteeKey(state, roomId)) ?? '';
         return React.useMemo(
-          () => parsePendingInvitees(key, [...participants, localUserId]),
-          [key, participants, localUserId],
+          () => parsePendingInvitees(key, [...participants, ...dropped.map(({ userId }) => userId), localUserId]),
+          [key, participants, dropped, localUserId],
         );
       },
       useSidebar: () => React.useSyncExternalStore(this.sidebar.subscribe, this.sidebar.get),

@@ -55,22 +55,24 @@ describe('cardFace', () => {
     tiles: [tile(0, 'a', { isContent: true }), local, remote],
   };
 
-  it('starts on your photo even with other people and a live camera', () => {
-    assert.deepEqual(cardFace(state), { userId: 'me', speaking: false, camera: local });
+  it('starts on you even with other people in the call', () => {
+    assert.deepEqual(cardFace(state), { userId: 'me', camera: local });
   });
 
-  it('selects the speaking device’s camera and never a share or a different device', () => {
+  it('prefers the speaking device’s camera and never shows a share', () => {
     const talking = { ...state, lastSpeaker: 'a', speaking: new Set(['a']) };
     const laptop = cardFace({ ...talking, speakingAttendees: new Set(['laptop']) });
-    assert.deepEqual(laptop, { userId: 'a', speaking: true, camera: remote });
-    assert.equal(cardFace({ ...talking, speakingAttendees: new Set(['phone']) }).camera, undefined);
+    assert.deepEqual(laptop, { userId: 'a', camera: remote });
+    const phone = { ...tile(3, 'a'), attendeeId: 'phone' };
+    const both = { ...talking, tiles: [...state.tiles, phone], speakingAttendees: new Set(['phone']) };
+    assert.equal(cardFace(both).camera, phone);
     assert.equal(cardFace({ ...talking, tiles: [local, state.tiles[0]] }).camera, undefined);
   });
 
-  it('keeps the last speaker’s photo while quiet and switches immediately when you speak', () => {
-    assert.deepEqual(cardFace({ ...state, lastSpeaker: 'a' }), { userId: 'a', speaking: false, camera: remote });
+  it('keeps the last speaker’s camera while quiet and switches immediately when you speak', () => {
+    assert.deepEqual(cardFace({ ...state, lastSpeaker: 'a' }), { userId: 'a', camera: remote });
     const you = cardFace({ ...state, lastSpeaker: 'me', speaking: new Set(['me']) });
-    assert.deepEqual(you, { userId: 'me', speaking: true, camera: local });
+    assert.deepEqual(you, { userId: 'me', camera: local });
   });
 });
 

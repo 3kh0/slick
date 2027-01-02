@@ -231,8 +231,8 @@ export const CALL_WINDOW_CSS = `
   user-select: none;
   touch-action: none;
 }
-/* On the children, so the header's fade can sit behind the body. */
-.sbh-header > * { z-index: 1; }
+/* On the children, so the header's fade can sit behind the body. Their menus open over the sidebar. */
+.sbh-header > *, .sbh-footer > .sbh-controls { z-index: 4; }
 .sbh-header:has(> .sbh-share-switch) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
 .sbh-host[data-mac-desktop="true"] .sbh-window:not(:fullscreen, .sbh-window--docked) .sbh-header {
   --sbh-window-inset: 88px;
@@ -650,6 +650,16 @@ export const CALL_WINDOW_CSS = `
 }
 /* Your own camera is mirrored like every video app, so moving left looks left. */
 .sbh-video--mirrored { transform: scaleX(-1); }
+.sbh-tile[data-zoomed] > :is(.sbh-video, .sbh-ink) { transform: var(--sbh-zoom); }
+.sbh-tile[data-zoomed] > .sbh-video--mirrored { transform: var(--sbh-zoom) scaleX(-1); }
+.sbh-tile[data-zoomed] > .sbh-share-expand { cursor: grab; }
+.sbh-tile[data-zoomed] > .sbh-share-expand:active { cursor: grabbing; }
+.sbh-zoom-level {
+  position: absolute; right: 8px; bottom: 8px; z-index: 3; padding: 4px 10px; border: 0; border-radius: 8px;
+  background: #000000b3; color: white; font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.sbh-zoom-level:hover { background: white; color: #17181c; }
+.sbh-zoom-level:focus-visible { outline: 2px solid white; outline-offset: 1px; }
 .sbh-initial {
   display: grid;
   place-items: center;
@@ -725,8 +735,8 @@ export const CALL_WINDOW_CSS = `
 }
 .sbh-pill strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .sbh-pill-pronouns { flex: none; }
-.sbh-pill-invite { flex: none; opacity: 0.7; }
-.sbh-tile--invited > .sbh-photo-link { opacity: 0.4; }
+.sbh-pill-away { flex: none; opacity: 0.7; }
+.sbh-tile--away > .sbh-photo-link { opacity: 0.4; }
 .sbh-pill-muted { display: grid; color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .sbh-bars i {
@@ -1221,8 +1231,8 @@ export const CALL_WINDOW_CSS = `
 .sbh-person-status { display: inline-flex; flex: none; align-items: center; gap: 8px; opacity: 0.8; }
 .sbh-person-muted { color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-person-hand { color: var(--sbh-success); }
-.sbh-person--invited .sbh-person-avatar, .sbh-person--invited .sbh-person-name { opacity: 0.6; }
-.sbh-person-invite { font-size: 13px; opacity: 0.7; }
+.sbh-person--away .sbh-person-avatar, .sbh-person--away .sbh-person-name { opacity: 0.6; }
+.sbh-person-away { font-size: 13px; opacity: 0.7; }
 .sbh-people-heading { margin: 16px 10px 4px; font-size: 13px; font-weight: 700; opacity: 0.7; }
 .sbh-captions { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .sbh-captions-actions { display: inline-flex; gap: 2px; }
@@ -1432,8 +1442,12 @@ export const CALL_WINDOW_CSS = `
 .sbh-dock .sbh-card { height: 52px; gap: 6px; padding: 0 0 0 2px; background: transparent; }
 .sbh-dock .sbh-card-main { gap: 8px; }
 .sbh-dock .sbh-card-action { width: 32px; height: 32px; border-radius: 9px; }
-.sbh-dock .sbh-card-controls { padding: 0 2px 2px; }
+.sbh-dock .sbh-card-controls { box-sizing: border-box; height: 38px; padding: 0 2px 2px; }
 .sbh-dock .sbh-card-controls .sbh-menu { right: 2px; }
+.sbh-dock[data-compact] .sbh-card-controls { height: 0; margin-top: -6px; padding: 0 2px; overflow: clip; opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .sbh-dock .sbh-card-controls { transition: height 160ms ease, margin 160ms ease, padding 160ms ease, opacity 120ms ease, visibility 160ms; }
+}
 /* Edge to edge across the card; the dock's padding only frames the rows below. */
 .sbh-dock .sbh-mini { aspect-ratio: 16 / 9; margin: -6px -6px 0; border-radius: 16px 16px 0 0; }
 .sbh-card {
@@ -1514,10 +1528,7 @@ export const CALL_WINDOW_CSS = `
   overflow: hidden;
   border-radius: 22%;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 180ms ease;
 }
-.sbh-card-face-video[data-speaking] { opacity: 1; }
 .sbh-card-face-video .sbh-video { object-fit: cover; background: transparent; }
 .sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
 .sbh-card .sbh-avatar { margin: 4px; }

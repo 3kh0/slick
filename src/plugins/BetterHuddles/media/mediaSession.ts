@@ -22,6 +22,11 @@ export interface CallAttendee {
   userId: string;
 }
 
+/** Someone whose connection dropped and may come back; `index` is their place among everyone. */
+export interface DroppedAttendee extends CallAttendee {
+  index: number;
+}
+
 /** How well your connection to the call is doing; reconnecting is reported separately. */
 export type ConnectionHealth = 'good' | 'poor' | 'bad';
 
@@ -49,7 +54,7 @@ export interface MediaCallbacks {
   /** Your screen share stopped on its own (e.g. the browser's "Stop sharing" button). */
   onScreenShareEnded: () => void;
   /** Attendees connected to the call's audio, in join order (you included). */
-  onParticipantsChanged: (attendees: CallAttendee[]) => void;
+  onParticipantsChanged: (attendees: CallAttendee[], dropped?: DroppedAttendee[]) => void;
   /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
   onTranscript: (result: TranscriptResult) => void;
   /** The meeting's transcription started, stopped, failed… */
@@ -215,23 +220,48 @@ export function sharerAttendeeId(attendeeId: string): string {
     : attendeeId;
 }
 
+/** How long someone whose connection dropped keeps their place before they count as gone. */
+export const DROPPED_GRACE_MS = 30_000;
+
 /**
  * Who's in the call, from Chime attendee presence: each device separately, as
  * Slack shows them, in join order. Reports only real changes.
  */
-export function createParticipantTracker(onChange: (attendees: CallAttendee[]) => void) {
-  const attendees = new Map<string, string>();
-  const report = () => onChange([...attendees].map(([attendeeId, userId]) => ({ attendeeId, userId })));
+export function createParticipantTracker(onChange: MediaCallbacks['onParticipantsChanged']) {
+  const people: (CallAttendee & { timer?: ReturnType<typeof setTimeout> })[] = [];
+  const report = () =>
+    onChange(
+      people.filter(({ timer }) => !timer).map(({ attendeeId, userId }) => ({ attendeeId, userId })),
+      people.flatMap(({ attendeeId, userId, timer }, index) => (timer ? [{ attendeeId, userId, index }] : [])),
+    );
+  const find = (attendeeId: string) => people.findIndex((person) => person.attendeeId === attendeeId);
+  const remove = (attendeeId: string) => {
+    const index = find(attendeeId);
+    if (index === -1) return;
+    clearTimeout(people.splice(index, 1)[0].timer);
+    report();
+  };
 
   return {
-    update(attendeeId: string, userId: string, present: boolean): void {
+    update(attendeeId: string, userId: string, present: boolean, dropped = false): void {
       if (attendeeId.endsWith(CONTENT_ATTENDEE_SUFFIX)) return;
-      if (present) {
-        if (attendees.get(attendeeId) === userId) return;
-        attendees.set(attendeeId, userId);
+      let index = find(attendeeId);
+      if (!present) {
+        if (!dropped) return remove(attendeeId);
+        if (index === -1 || people[index].timer) return;
+        people[index].timer = setTimeout(() => remove(attendeeId), DROPPED_GRACE_MS);
         return report();
       }
-      if (attendees.delete(attendeeId)) report();
+      // Rejoining can hand out a new attendee id.
+      if (index === -1) index = people.findIndex((person) => person.timer && person.userId === userId);
+      const known = people[index];
+      if (known && !known.timer && known.userId === userId) return;
+      clearTimeout(known?.timer);
+      people.splice(known ? index : people.length, 1, { attendeeId, userId });
+      report();
+    },
+    stop(): void {
+      for (const { timer } of people) clearTimeout(timer);
     },
   };
 }

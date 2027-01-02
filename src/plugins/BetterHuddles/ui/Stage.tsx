@@ -17,7 +17,7 @@ import {
   type StageEntry,
 } from '../media/stageLayout.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
-import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames } from './callText.ts';
+import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames, withDropped } from './callText.ts';
 import { Captions } from './Captions.tsx';
 import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
@@ -129,7 +129,8 @@ export function useStageView() {
   const hidePhotos = hideNonVideo && state.tiles.length > 0;
   const entries =
     state.status === 'connected'
-      ? buildStageEntries(state.tiles, state.attendees, local, {
+      ? buildStageEntries(state.tiles, withDropped(state.attendees, state.dropped), local, {
+          dropped: state.dropped,
           hideNonVideo: hidePhotos,
           raisedHands: state.raisedHands,
           pinnedAttendees: state.pinnedAttendees,
@@ -306,6 +307,11 @@ export function Stage({
           (attendee) => attendee.attendeeId === state.activeSpeaker && attendee.userId === entry.userId,
         );
   const canMuteOthers = canMute(state.localUserId);
+  const canZoom = (entry: StageEntry) =>
+    surface !== 'pip' &&
+    entry.kind === 'video' &&
+    main.includes(entry) &&
+    (entry.tile.isContent || entry === expanded || main.length === 1);
   const renderTile: TileRenderer = (entry, width, height) => (
     <StageTile
       key={tileIdentity(entry)}
@@ -322,6 +328,7 @@ export function Stage({
       outline={speakingOutline}
       expanded={entry.key === expanded?.key || (showingLoneShare && entry === loneShare)}
       canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
+      canZoom={canZoom(entry)}
       videoRatio={ratioOf(entry)}
       onShareFullscreen={
         onToggleFullscreen &&
@@ -350,6 +357,11 @@ export function Stage({
       ref={stageRef}
       tabIndex={-1}
       style={{ gap: TILE_GAP }}
+      onClick={(event) => {
+        if (surface === 'pip' || !large) return;
+        if ((event.target as Element).closest('.sbh-tile, .sbh-cc, .sbh-strip-resize, button')) return;
+        select('grid');
+      }}
       onKeyDown={(event) => {
         if (
           event.key === 'Escape' &&

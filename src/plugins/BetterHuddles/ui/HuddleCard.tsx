@@ -1,4 +1,5 @@
 import { useControlTip } from './useControlTip.ts';
+import { useHeld } from './useHeld.ts';
 // The mini huddle card (picture in picture and the bottom of Slack's sidebar):
 // who's talking, how long you've been in, the main controls, and on click a
 // small view of who's in the call.
@@ -32,6 +33,20 @@ import { useElementSize } from './useElementSize.ts';
 import { useTileVideo } from './useTileVideo.ts';
 
 const MINI_GAP = 4;
+const SPEAKER_HOLD_MS = 2000;
+
+/** Who's talking, kept through short pauses so the card doesn't flicker. */
+function useRecentSpeakers(): Set<string> {
+  const { speaking, muted, localUserId, participants } = useCallState();
+  const talking = speaking.size > 0;
+  const last = React.useRef(speaking);
+  React.useEffect(() => {
+    if (talking) last.current = speaking;
+  }, [speaking, talking]);
+  const held = useHeld(talking, SPEAKER_HOLD_MS);
+  if (talking || !held) return speaking;
+  return new Set([...last.current].filter((id) => participants.includes(id) && !(muted && id === localUserId)));
+}
 
 function SpeakerName({ userId, you }: { userId: string; you: boolean }) {
   const { useMember } = useHuddleUi();
@@ -96,14 +111,15 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
   );
 }
 
-function CardFace({ link }: { link: boolean }) {
-  const { userId, speaking, camera } = cardFace(useCallState());
+function CardFace({ link, speakers }: { link: boolean; speakers: Set<string> }) {
+  const { userId, camera } = cardFace(useCallState());
+  const speaking = speakers.has(userId);
   const mirrorOwn = useMirrorOwnVideo();
   const face = (
     <span className="sbh-card-face">
       <Avatar userId={userId} size={32} speaking={speaking} />
       {camera && (
-        <span key={camera.tileId} className="sbh-card-face-video" data-speaking={speaking || undefined}>
+        <span key={camera.tileId} className="sbh-card-face-video">
           <StreamVideo tile={camera} mirrored={camera.isLocal && mirrorOwn} />
         </span>
       )}
@@ -227,10 +243,21 @@ function useOpenAction() {
   const { surface, useCallSurface, openFullCall, openCall } = useHuddleUi();
   const callSurface = useCallSurface();
   if (surface === 'pip')
-    return { label: 'Return to full huddle', title: 'Return to full huddle', onClick: openFullCall };
-  if (callSurface === 'slack') return { label: 'Open huddle', title: 'Open huddle (Control-H)', onClick: openCall };
+    return {
+      label: 'Return to full huddle',
+      title: 'Return to full huddle',
+      icon: 'maximize-2' as const,
+      onClick: openFullCall,
+    };
+  if (callSurface === 'slack')
+    return {
+      label: 'Open huddle',
+      title: 'Open huddle (Control-H)',
+      icon: 'maximize-2' as const,
+      onClick: openCall,
+    };
   const label = callSurface === 'pip' ? 'Show picture in picture' : 'Show huddle window';
-  return { label, title: `${label} (Control-H)`, onClick: openCall };
+  return { label, title: `${label} (Control-H)`, icon: 'app-window' as const, onClick: openCall };
 }
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -313,6 +340,7 @@ export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ..
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
+  const speakers = useRecentSpeakers();
   const where = conversationLabel(state.channelId);
   const callNotice = useHuddleUi().useCallNotice();
   const notice = errorNotice || callNotice;
@@ -322,10 +350,10 @@ export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ..
     </strong>
   ) : state.reconnecting ? (
     <strong role="status">Reconnecting…</strong>
-  ) : connected && surface === 'pip' && topic && !state.speaking.size ? (
+  ) : connected && surface === 'pip' && topic && !speakers.size ? (
     <strong title={topic}>{topic}</strong>
   ) : connected ? (
-    <TalkingTitle speakers={[...state.speaking]} count={callAttendees(state).length} />
+    <TalkingTitle speakers={[...speakers]} count={callAttendees(state).length} />
   ) : (
     <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
   );
@@ -335,8 +363,8 @@ export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ..
   };
   const action = notice
     ? { label: 'Dismiss message', title: 'Dismiss message', icon: 'x' as const, onClick: dismissNotice }
-    : { ...open, icon: 'maximize-2' as const };
-  const face = <CardFace link={!onToggle} />;
+    : open;
+  const face = <CardFace link={!onToggle} speakers={speakers} />;
   return (
     <>
       <div

@@ -88,6 +88,17 @@ describe('buildStageEntries', () => {
     ]);
   });
 
+  it('swaps a frozen camera for the photo of someone whose connection dropped', () => {
+    const people = attendees('U2', 'U3');
+    const stale = { ...camera(4, 'U2'), attendeeId: 'a-U2' };
+    const entries = buildStageEntries([stale], people, ME, { dropped: [people[0]] });
+    expect(entries.map((entry) => [entry.kind, entry.userId, 'dropped' in entry])).toEqual([
+      ['photo', 'U2', true],
+      ['photo', 'U3', false],
+      ['photo', 'U1', false],
+    ]);
+  });
+
   it('puts everyone with their camera on before photos, you last of each', () => {
     const entries = buildStageEntries([camera(4, 'U4'), camera(9, 'U1', true)], attendees('U2', 'U3', 'U4'), ME);
     expect(entries.map((entry) => entry.key)).toEqual(['tile-4', 'tile-9', 'photo-a-U2', 'photo-a-U3']);

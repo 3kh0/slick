@@ -99,3 +99,14 @@ export function isSidebarShortcut(event: ShortcutEvent, mac: boolean): boolean {
   if (event.altKey || event.shiftKey || event.ctrlKey === mac || event.metaKey !== mac) return false;
   return event.key === '.' || event.code === 'Period';
 }
+
+/** The next section F6 can focus after `from` (-1 for none), wrapping around; -1 if there isn't one. */
+export function nextSection(focusable: boolean[], from: number, backwards: boolean): number {
+  const count = focusable.length;
+  const start = from === -1 && backwards ? 0 : from;
+  for (let step = 1; step <= count; step++) {
+    const index = (start + (backwards ? -step : step) + count) % count;
+    if (focusable[index]) return index;
+  }
+  return -1;
+}

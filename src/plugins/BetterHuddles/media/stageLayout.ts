@@ -10,7 +10,7 @@ import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 export type StageEntry = { pinned?: boolean } & (
   | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
-  | { kind: 'photo'; key: string; userId: string; attendeeId: string }
+  | { kind: 'photo'; key: string; userId: string; attendeeId: string; dropped?: boolean }
   | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus }
 );
 
@@ -30,11 +30,13 @@ export function buildStageEntries(
     raisedHands?: ReadonlySet<string>;
     pinnedAttendees?: ReadonlySet<string>;
     invitees?: readonly PendingInvitee[];
+    dropped?: readonly CallAttendee[];
   } = {},
 ): StageEntry[] {
   const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
   if (local) people.push(local);
-  const cameras = tiles.filter((tile) => !tile.isContent);
+  const dropped = new Set(options.dropped?.map(({ attendeeId }) => attendeeId));
+  const cameras = tiles.filter((tile) => !tile.isContent && !dropped.has(tile.attendeeId ?? ''));
   const videoEntry = (tile: VideoTile): Extract<StageEntry, { kind: 'video' }> => ({
     kind: 'video',
     key: `tile-${tile.tileId}`,
@@ -51,7 +53,12 @@ export function buildStageEntries(
     if (camera) placed.add(camera.tileId);
     const entry: StageEntry = camera
       ? { ...videoEntry(camera), ...attendee }
-      : { kind: 'photo', key: `photo-${attendee.attendeeId}`, ...attendee };
+      : {
+          kind: 'photo',
+          key: `photo-${attendee.attendeeId}`,
+          ...attendee,
+          ...(dropped.has(attendee.attendeeId) && { dropped: true }),
+        };
     // A pin follows the attendee through camera changes, independently of their screen share.
     return options.pinnedAttendees?.has(attendee.attendeeId)
       ? { ...entry, pinned: true, key: `pin-${attendee.attendeeId}` }

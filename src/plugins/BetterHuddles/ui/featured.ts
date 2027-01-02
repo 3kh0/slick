@@ -11,14 +11,12 @@ export function focusChoices(entries: StageEntry[], chosen: string, slots: numbe
 
 export function cardFace(state: CallState) {
   const userId = state.lastSpeaker ?? state.localUserId;
-  const speaking = state.speaking.has(userId);
   const device = state.attendees.find((a) => a.userId === userId && state.speakingAttendees.has(a.attendeeId));
-  const camera = state.tiles.find((tile) => {
-    if (tile.isContent) return false;
-    if (device && tile.attendeeId) return tile.attendeeId === device.attendeeId;
-    return tile.isLocal ? userId === state.localUserId : tile.userId === userId;
-  });
-  return { userId, speaking, camera };
+  const cameras = state.tiles.filter(
+    (tile) => !tile.isContent && (tile.isLocal ? userId === state.localUserId : tile.userId === userId),
+  );
+  const camera = cameras.find((tile) => device && tile.attendeeId === device.attendeeId) ?? cameras[0];
+  return { userId, camera };
 }
 
 type VideoEntry = Extract<StageEntry, { kind: 'video' }>;

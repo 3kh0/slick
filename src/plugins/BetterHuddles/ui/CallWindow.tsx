@@ -10,6 +10,7 @@ import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { WindowHeader } from './WindowHeader.tsx';
 import { useFullscreen } from './useFullscreen.ts';
+import { useSectionKeys } from './useSectionKeys.ts';
 import { pipSingleRow, pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
 
 const DRAG_THRESHOLD = 4;
@@ -298,6 +299,7 @@ function FullWindow() {
   const { fullscreen, toggle: toggleFullscreen } = useFullscreen(windowRef);
   // In Slack's window the call covers its content area; its own window it fills.
   const bounds = useWorkspaceBounds(view, surface === 'slack' && !fullscreen);
+  useSectionKeys(windowRef, view, !!bounds);
   const { width: viewWidth, height: viewHeight } = useViewSize(view);
   const width = bounds?.width ?? viewWidth;
   const sidebarLayout = useSidebarLayout(windowRef, width);
