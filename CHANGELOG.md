@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### Fixed
+
+- The desktop Custom CSS editor saves and applies changes again.
+
 ## Build 183
 
 ### New

@@ -54,6 +54,10 @@ export function editorHtml(): string {
         showStatus('Saved');
       };
 
+      if (!window.slickCustomCss) {
+        showStatus('Could not connect to Slick. Reopen the editor to try again.', true);
+        return;
+      }
       require.config({ paths: { vs: base } });
       require(['vs/editor/editor.main'], () => {
         editor = monaco.editor.create(document.getElementById('editor'), {
