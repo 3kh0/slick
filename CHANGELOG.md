@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - Menus opened from Slick buttons now have a solid background so messages stay out of the way.
+- Updating Slick on macOS no longer leaves a second icon next to the one pinned in your Dock.
 
 ## Build 183
 

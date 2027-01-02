@@ -154,10 +154,18 @@ for BIN in Slick Electron; do wait_gone -f "$APP/Contents/MacOS/$BIN"; done
 step "Installing $APP"
 mkdir -p "$HOME/Applications"
 BACKUP="$(mktemp -d "$HOME/Applications/.slick-previous.XXXXXX")"
-if [ -e "$APP" ]; then mv "$APP" "$BACKUP/Slick.app"; fi
-if ! mv "$STAGED_APP" "$APP"; then
-  [ ! -e "$BACKUP/Slick.app" ] || mv "$BACKUP/Slick.app" "$APP"
-  die "could not install staged app; previous install restored"
+# Keep the Slick.app folder when there is one: a pinned Dock icon follows it.
+if [ -d "$APP" ] && { [ ! -e "$APP/Contents" ] || mv "$APP/Contents" "$BACKUP/Contents"; }; then
+  if ! mv "$STAGED_APP/Contents" "$APP/Contents"; then
+    [ ! -e "$BACKUP/Contents" ] || mv "$BACKUP/Contents" "$APP/Contents"
+    die "could not install staged app; previous install restored"
+  fi
+else
+  if [ -e "$APP" ]; then mv "$APP" "$BACKUP/Slick.app"; fi
+  if ! mv "$STAGED_APP" "$APP"; then
+    [ ! -e "$BACKUP/Slick.app" ] || mv "$BACKUP/Slick.app" "$APP"
+    die "could not install staged app; previous install restored"
+  fi
 fi
 rm -rf "$BACKUP"
 
