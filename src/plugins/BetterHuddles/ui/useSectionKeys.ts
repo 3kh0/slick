@@ -1,6 +1,6 @@
 import { nextSection } from './callNavigation.ts';
 
-const HUDDLE_SECTIONS = '.sbh-header, .sbh-stage, .sbh-footer, .sbh-sidebar';
+const HUDDLE_SECTIONS = '.sbh-header, .sbh-stage, .sbh-footer, .sbh-sidebar:not([inert])';
 // Slack marks the parts of its window that F6 moves between with this class.
 const SLACK_SECTIONS = '.enabled-managed-focus-container';
 const FOCUSABLE =

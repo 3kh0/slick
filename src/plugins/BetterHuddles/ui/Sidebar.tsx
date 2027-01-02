@@ -9,6 +9,7 @@ import { PeerMuteButton } from './PeerMuteButton.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
+import { useSidebarMotion } from './useSidebarMotion.ts';
 import { sidebarBoundary, ThreadChat, type SidebarLayout } from './ThreadPane.tsx';
 
 function Person({ attendee: { attendeeId, userId } }: { attendee: CallAttendee }) {
@@ -218,10 +219,17 @@ function PeoplePage({ dialogs }: { dialogs: CallDialogs }) {
 
 export function Sidebar({ layout, dialogs }: { layout: SidebarLayout; dialogs: CallDialogs }) {
   const { useSidebar } = useHuddleUi();
-  const page = useSidebar();
+  const open = useSidebar();
+  const ref = React.useRef<HTMLElement>(null);
+  const page = useSidebarMotion(ref, open);
   if (!page) return null;
   return (
-    <aside className={`sbh-sidebar${layout.overlay ? ' sbh-sidebar--overlay' : ''}`} aria-label="Huddle sidebar">
+    <aside
+      ref={ref}
+      className={`sbh-sidebar${layout.overlay ? ' sbh-sidebar--overlay' : ''}`}
+      inert={!open}
+      aria-label="Huddle sidebar"
+    >
       {!layout.overlay && <div className="sbh-sidebar-resize" {...layout.handle} />}
       {page === 'notes' ? (
         <MeetingNotes />

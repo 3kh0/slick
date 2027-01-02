@@ -25,6 +25,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles stacks its messages so you don't miss any, with buttons like Unmute and Try again.
 - BetterHuddles shows who joined, left or raised their hand in picture in picture and the sidebar card.
 - BetterHuddles moves people around smoothly as they join, leave and turn their cameras on or off.
+- BetterHuddles slides the sidebar in and out.
 - BetterHuddles can show everyone as square tiles, like Slack does.
 - BetterHuddles simplifies settings and remembers whether you had captions on.
 

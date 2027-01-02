@@ -1190,6 +1190,15 @@ video.sbh-video { transition: filter 0.3s ease; }
   color: var(--dt_color-content-pry, #ffffff);
   line-height: normal;
 }
+/* On its way out the call already has its space back. */
+.sbh-sidebar[inert]:not(.sbh-sidebar--overlay) {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 0 auto;
+  grid-area: 2 / 1 / 3 / -1;
+  box-sizing: border-box;
+  width: calc(var(--sbh-sidebar-width, 400px) - 12px);
+}
 .sbh-sidebar--overlay {
   z-index: 3;
   grid-column: 1 / -1;

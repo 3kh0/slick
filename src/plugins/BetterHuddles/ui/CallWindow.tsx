@@ -305,11 +305,11 @@ function FullWindow() {
   const sidebarLayout = useSidebarLayout(windowRef, width);
   const narrow = width < 640;
   const small = narrow && (width < 420 || (bounds?.height ?? viewHeight) < 560);
-  const showSidebarPane = !!sidebarPage && state.status === 'connected';
+  const connected = state.status === 'connected';
   const classes = ['sbh-window'];
   if (bounds) classes.push('sbh-window--docked');
   if (overlayControls) classes.push('sbh-window--auto');
-  if (showSidebarPane && !sidebarLayout.overlay) classes.push('sbh-window--sidebar');
+  if (connected && sidebarPage && !sidebarLayout.overlay) classes.push('sbh-window--sidebar');
 
   return (
     <section
@@ -361,7 +361,7 @@ function FullWindow() {
           </span>
         </footer>
       )}
-      {showSidebarPane && <Sidebar layout={sidebarLayout} dialogs={dialogs} />}
+      {connected && <Sidebar layout={sidebarLayout} dialogs={dialogs} />}
       {markup}
     </section>
   );
