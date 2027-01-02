@@ -257,31 +257,67 @@ test('a macOS update keeps the same Slick.app folder', { skip: process.platform 
   await Promise.resolve();
   const script = f.installs[0][1][1];
   const exited = spawnSync('/usr/bin/true').pid;
-  const app = path.join(f.dir, 'Applications', 'Slick.app');
+  const apps = path.join(f.dir, 'Applications');
+  const app = path.join(apps, 'Slick.app');
   const stage = path.join(f.dir, 'stage', 'Slick.app');
-  const file = (root: string) => path.join(root, 'Contents', 'version');
-  const run = () =>
-    spawnSync('/bin/sh', ['-c', script, 'slick-updater', app, stage, path.dirname(stage), String(exited), '']);
-  for (const [root, text] of [
-    [app, 'old'],
-    [stage, 'new'],
-  ]) {
+  const version = (root: string) => path.join(root, 'Contents', 'version');
+  const write = (root: string, text: string) => {
     fs.mkdirSync(path.join(root, 'Contents'), { recursive: true });
-    fs.writeFileSync(file(root), text);
-  }
+    fs.writeFileSync(version(root), text);
+  };
+  write(app, 'v1');
   const { ino } = fs.statSync(app);
 
-  run();
-  assert.equal(fs.readFileSync(file(app), 'utf8'), 'new');
-  assert.equal(fs.statSync(app).ino, ino);
-  assert.deepEqual(fs.readdirSync(app), ['Contents']);
+  // A fake `mv` counts calls, so a case can fail or kill the helper at one of them.
+  const bin = path.join(f.dir, 'bin');
+  const count = path.join(f.dir, 'count');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, 'mv'),
+    `#!/bin/sh\necho >> "${count}"\nN=$(wc -l < "${count}" | tr -d ' ')\n` +
+      '[ "$N" != "$FAIL_AT" ] || exit 1\n/bin/mv "$@" || exit 1\n[ "$N" != "$KILL_AT" ] || kill -9 "$PPID"\n',
+    { mode: 0o755 },
+  );
+  const run = (env: Record<string, string> = {}) => {
+    fs.rmSync(count, { force: true });
+    const args = ['-c', script, 'slick-updater', app, stage, path.dirname(stage), String(exited), ''];
+    const result = spawnSync('/bin/sh', args, {
+      env: { ...process.env, FAIL_AT: '', KILL_AT: '', ...env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    assert.ifError(result.error);
+    assert.equal(fs.statSync(app).ino, ino);
+    return result;
+  };
+  const installed = (text: string) => {
+    assert.equal(fs.readFileSync(version(app), 'utf8'), text);
+    // Anything beside Contents would break the code signature.
+    assert.deepEqual(fs.readdirSync(app), ['Contents']);
+  };
+
+  write(stage, 'v2');
+  assert.equal(run().status, 0);
+  installed('v2');
+  assert.deepEqual(fs.readdirSync(apps), ['Slick.app']);
   assert.equal(fs.existsSync(path.dirname(stage)), false);
 
-  // The stage is gone now, so this copy fails and the installed app must survive.
-  run();
-  assert.equal(fs.readFileSync(file(app), 'utf8'), 'new');
-  assert.equal(fs.statSync(app).ino, ino);
-  assert.deepEqual(fs.readdirSync(app), ['Contents']);
+  assert.equal(run().status, 0, 'missing stage');
+  installed('v2');
+
+  for (const FAIL_AT of ['1', '2']) {
+    write(stage, 'v3');
+    assert.equal(run({ FAIL_AT }).status, 0);
+    installed('v2');
+    assert.deepEqual(fs.readdirSync(apps), ['Slick.app']);
+  }
+
+  write(stage, 'v4');
+  assert.equal(run({ KILL_AT: '2' }).signal, 'SIGKILL');
+  installed('v4');
+
+  write(stage, 'v5');
+  assert.equal(run().status, 0);
+  installed('v5');
+  assert.deepEqual(fs.readdirSync(apps), ['Slick.app']);
 });
 
 test(

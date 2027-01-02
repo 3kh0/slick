@@ -155,9 +155,9 @@ step "Installing $APP"
 mkdir -p "$HOME/Applications"
 BACKUP="$(mktemp -d "$HOME/Applications/.slick-previous.XXXXXX")"
 # Keep the Slick.app folder when there is one: a pinned Dock icon follows it.
-if [ -d "$APP/Contents" ] && mv "$APP/Contents" "$BACKUP/Contents"; then
+if [ -d "$APP" ] && { [ ! -e "$APP/Contents" ] || mv "$APP/Contents" "$BACKUP/Contents"; }; then
   if ! mv "$STAGED_APP/Contents" "$APP/Contents"; then
-    mv "$BACKUP/Contents" "$APP/Contents"
+    [ ! -e "$BACKUP/Contents" ] || mv "$BACKUP/Contents" "$APP/Contents"
     die "could not install staged app; previous install restored"
   fi
 else

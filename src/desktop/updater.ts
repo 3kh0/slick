@@ -344,10 +344,10 @@ export function createUpdater({ version, build, resources }: { version: string; 
       // Swap Contents only: a pinned Dock icon follows the Slick.app folder, so moving it leaves a second icon.
       const sh =
         'APP="$1"; STAGE="$2"; DIR="$3"; PID="$4"; while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done; ' +
-        'NEW="$APP/Contents.new"; OLD="$APP/Contents.old"; rm -rf "$NEW" "$OLD"; ' +
+        'SWAP="${APP%/*}/.slick-update"; NEW="$SWAP/new"; OLD="$SWAP/old"; rm -rf "$SWAP"; mkdir "$SWAP"; ' +
         'if /usr/bin/ditto "$STAGE/Contents" "$NEW" && mv "$APP/Contents" "$OLD"; then ' +
         'mv "$NEW" "$APP/Contents" || mv "$OLD" "$APP/Contents"; fi; ' +
-        '[ ! -d "$APP/Contents" ] || rm -rf "$NEW" "$OLD"; ' +
+        '[ ! -d "$APP/Contents" ] || rm -rf "$SWAP"; ' +
         'rm -rf "$DIR"; [ -z "$5" ] || open "$APP"';
       spawn('/bin/sh', ['-c', sh, 'slick-updater', appPath, stage, dir, String(process.pid), again], {
         detached: true,
