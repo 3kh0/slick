@@ -1,7 +1,29 @@
 export const styles = `
+.slick-cms-check {
+  position: absolute; inset-block: 0; left: 0; width: 32px; padding: 0 0 0 6px;
+  display: grid; place-items: center; opacity: 0; border: none;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.p-channel_sidebar--compact .slick-cms-check { width: 24px; padding-left: 4px }
+.slick-cms-check::before {
+  content: ''; width: 15px; height: 15px; box-sizing: border-box;
+  border: 1.5px solid currentColor; border-radius: 4px; grid-area: 1 / 1;
+}
+.slick-cms-check[aria-checked=true]::after {
+  content: ''; width: 5px; height: 9px; border: solid currentColor;
+  border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); grid-area: 1 / 1;
+}
+.slick-cms-selecting .slick-cms-check, :where(.p-channel_sidebar__channel:hover) + .slick-cms-check { opacity: .65 }
+.p-channel_sidebar__channel--selected + .slick-cms-check { color: var(--dt_color-theme-content-hgl-1, inherit) }
+.slick-cms-check:is(:hover,:focus,[aria-checked=true]) { opacity: 1 }
+.p-channel_sidebar__channel:has(+ .slick-cms-check[aria-checked=true]) {
+  box-shadow: inset 0 0 0 30px color-mix(in srgb,currentColor 13%,transparent);
+}
+.slick-cms-selecting .p-channel_sidebar__list .c-scrollbar__child::after { content: ''; display: block; height: 64px }
 .slick-cms {
-  flex: none;
-  margin: 6px 10px 10px;
+  position: absolute;
+  inset: auto 10px 10px;
+  z-index: 5;
   container-type: inline-size;
 }
 .slick-cms-bar, .slick-cms-popup {
@@ -41,7 +63,7 @@ export const styles = `
 .slick-cms-confirm ul {max-height:42vh; overflow:auto; margin:8px 0; list-style:none}
 .slick-cms-confirm li {padding:4px;overflow-wrap:anywhere}
 .slick-cms-confirm li strong {font-size:12px; margin-left:6px}
-.slick-cms-error {font-size:13px; padding:4px}
+.slick-cms-error {font-size:13px; padding:4px 10px; background:var(--dt_color-base-pry,#fff); color:var(--dt_color-content-pry,#1d1c1d); border-radius:8px}
 @container (width < 290px) { .slick-cms-count span {display:none} }
 @container (width < 230px) { .slick-cms-tools {display:none} .slick-cms-count span {display:inline} }
 `;

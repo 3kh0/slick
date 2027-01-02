@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- ChannelMultiSelect lets you Shift-click channels or sections to move them, change notifications, mark them read, or leave them together.
+- ChannelMultiSelect lets you use sidebar checkboxes or Shift-click to move channels, change notifications, mark them read, or leave them together.
 
 ## Build 183
 

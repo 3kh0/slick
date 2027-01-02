@@ -1,12 +1,22 @@
 import { SlickPlugin, type SlackChannel } from '$slick';
+import type { Store } from '../../app/store.ts';
 import * as meta from './meta.ts';
-import { destinations, empty, sectionName, select, selectable, type Row, type Section } from './selection.ts';
+import {
+  destinations,
+  empty,
+  sectionName,
+  select,
+  selectable,
+  type Row,
+  type Section,
+  type Selection,
+} from './selection.ts';
 import { runAction, type Action } from './actions.ts';
 import { bindSidebar, type Controls } from './input.ts';
 import { styles } from './styles.ts';
 
 type SidebarProps = { rows: Row[]; isEditMode?: boolean; isFlyout?: boolean };
-type ChannelProps = { id: string; channel: SlackChannel; isEditMode?: boolean; isEditModeSelectedChannelId?: boolean };
+type ChannelProps = { id: string; channel: SlackChannel };
 type Menu = { page: 'actions' | 'move' | 'notify'; x: number; y: number; section?: Section; above?: boolean };
 
 export default class ChannelMultiSelect extends SlickPlugin {
@@ -17,7 +27,21 @@ export default class ChannelMultiSelect extends SlickPlugin {
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly requiredAPIs = ['redux', 'elements', 'modal'] as const;
 
-  private Selection = React.createContext(empty);
+  private Selection = React.createContext<Store<Selection> | null>(null);
+
+  private Checkbox = ({ store, id, name }: { store: Store<Selection>; id: string; name: string }) => {
+    const checked = React.useSyncExternalStore(store.subscribe, () => store.get().ids.has(id));
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-label={`Select #${name}`}
+        aria-checked={checked}
+        className="slick-cms-check"
+        tabIndex={-1}
+      />
+    );
+  };
 
   start() {
     this.api.setStyle(styles);
@@ -37,9 +61,15 @@ export default class ChannelMultiSelect extends SlickPlugin {
           Function.prototype.toString.call(component).includes('getSidebarChannelUiInfo'),
       },
       (Original) => (props) => {
-        const { ids } = React.useContext(this.Selection);
-        if (!ids.size || !selectable(props.channel)) return <Original {...props} />;
-        return <Original {...props} isEditMode isEditModeSelectedChannelId={ids.has(props.id)} />;
+        const store = React.useContext(this.Selection);
+        return (
+          <>
+            <Original {...props} />
+            {store && selectable(props.channel) && (
+              <this.Checkbox store={store} id={props.id} name={props.channel.name || props.id} />
+            )}
+          </>
+        );
       },
     );
   }
@@ -51,7 +81,8 @@ export default class ChannelMultiSelect extends SlickPlugin {
 
   private Sidebar = ({ rows, children }: React.PropsWithChildren<SidebarProps>) => {
     const { SvgIcon, Emoji } = this.api.elements;
-    const [selected, setSelected] = React.useState(empty);
+    const [selection] = React.useState(() => new this.api.Store(empty));
+    const selected = selection.use();
     const [menu, setMenu] = React.useState<Menu>();
     const [mobile, setMobile] = React.useState(false);
     const [progress, setProgress] = React.useState<number>();
@@ -63,9 +94,17 @@ export default class ChannelMultiSelect extends SlickPlugin {
     const lifecycle = React.useRef<AbortController>(null);
     const count = selected.ids.size;
     const busy = progress !== undefined;
+    const selecting = count > 0;
+
+    React.useLayoutEffect(() => {
+      if (!selecting) return;
+      const sidebar = bar.current?.previousElementSibling;
+      sidebar?.classList.add('slick-cms-selecting');
+      return () => sidebar?.classList.remove('slick-cms-selecting');
+    }, [selecting]);
 
     function clear() {
-      setSelected(empty);
+      selection.set(empty);
       setFailed(false);
       setMenu(undefined);
     }
@@ -73,7 +112,7 @@ export default class ChannelMultiSelect extends SlickPlugin {
     const choose = (row: Row, shift: boolean) => {
       setMenu(undefined);
       setFailed(false);
-      setSelected((prev) => select(prev, rows, row, shift, this.eligible));
+      selection.update((prev) => select(prev, rows, row, shift, this.eligible));
     };
 
     const execute = async (action: Action) => {
@@ -96,7 +135,7 @@ export default class ChannelMultiSelect extends SlickPlugin {
       if (!active()) return;
       setProgress(undefined);
       setFailed(!!failures.size);
-      setSelected({ ids: failures });
+      selection.set({ ids: failures });
     };
 
     const act = (action: Action) => {
@@ -207,7 +246,7 @@ export default class ChannelMultiSelect extends SlickPlugin {
       ['unmute', 'Unmute'],
     ] as const;
     return (
-      <this.Selection.Provider value={selected}>
+      <this.Selection.Provider value={selection}>
         {children}
         <div ref={bar} className="slick-cms" hidden={!count}>
           {count > 0 && (

@@ -24,25 +24,23 @@ export function bindSidebar(sidebar: HTMLElement, current: () => Controls, signa
 
   function click(event: MouseEvent) {
     const controls = current();
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      (!event.shiftKey && !controls.selected.ids.size)
-    )
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || !(event.target instanceof Element))
       return;
+    const checkbox = event.target.closest('.slick-cms-check');
+    if (!checkbox && !event.shiftKey && !controls.selected.ids.size) return;
     const hit = item(event);
-    if (!hit || !(event.target instanceof Element)) return;
+    if (!hit) return;
     const { row, element } = hit;
     if (row.type === 'sectionHeading') {
       if (!event.shiftKey || !row.channelIds?.some(controls.eligible)) return;
     } else {
       if (row.type !== 'channel' || !controls.eligible(row.id)) return;
       const button = event.target.closest('button,input,a,[role=button],[role=checkbox]');
-      if (button && element.contains(button) && !button.matches('[data-qa-channel-sidebar-channel-id]')) return;
+      if (!checkbox && button && element.contains(button) && !button.matches('[data-qa-channel-sidebar-channel-id]'))
+        return;
     }
     event.stopImmediatePropagation();
+    if (event.type === 'mousedown' && checkbox) event.preventDefault();
     if (event.type !== 'click') return;
     event.preventDefault();
     if (!controls.busy) controls.select(row, event.shiftKey);
