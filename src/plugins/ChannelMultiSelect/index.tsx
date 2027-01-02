@@ -1,0 +1,322 @@
+import { SlickPlugin, type SlackChannel } from '$slick';
+import * as meta from './meta.ts';
+import { destinations, empty, sectionName, select, selectable, type Row, type Section } from './selection.ts';
+import { runAction, type Action } from './actions.ts';
+import { bindSidebar, type Controls } from './input.ts';
+import { styles } from './styles.ts';
+
+type SidebarProps = { rows: Row[]; isEditMode?: boolean; isFlyout?: boolean };
+type ChannelProps = { id: string; channel: SlackChannel; isEditMode?: boolean; isEditModeSelectedChannelId?: boolean };
+type Menu = { page: 'actions' | 'move' | 'notify'; x: number; y: number; section?: Section; above?: boolean };
+
+export default class ChannelMultiSelect extends SlickPlugin {
+  static readonly id = meta.id;
+  static readonly pluginName = meta.pluginName;
+  static readonly description = meta.description;
+  static readonly category = meta.category;
+  static readonly defaultEnabled = meta.defaultEnabled;
+  static readonly requiredAPIs = ['redux', 'elements', 'modal'] as const;
+
+  private Selection = React.createContext(empty);
+
+  start() {
+    this.api.setStyle(styles);
+    this.api.patchComponent<SidebarProps>('ChannelSidebar', (Original) => (props) => {
+      if (props.isEditMode || props.isFlyout || !Array.isArray(props.rows)) return <Original {...props} />;
+      return (
+        <this.Sidebar rows={props.rows}>
+          <Original {...props} />
+        </this.Sidebar>
+      );
+    });
+    this.api.patchComponent<ChannelProps>(
+      {
+        displayName: 'Channel',
+        filter: (component) =>
+          typeof component === 'function' &&
+          Function.prototype.toString.call(component).includes('getSidebarChannelUiInfo'),
+      },
+      (Original) => (props) => {
+        const { ids } = React.useContext(this.Selection);
+        if (!ids.size || !selectable(props.channel)) return <Original {...props} />;
+        return <Original {...props} isEditMode isEditModeSelectedChannelId={ids.has(props.id)} />;
+      },
+    );
+  }
+
+  private channel = (id: string): SlackChannel | undefined => this.api.redux.getRawState()?.channels?.[id];
+  private eligible = (id: string) => !!selectable(this.channel(id));
+  private sections = (): Section[] =>
+    destinations(this.api.redux.getRawState()?.channelSections?.orderedChannelSectionList ?? []);
+
+  private Sidebar = ({ rows, children }: React.PropsWithChildren<SidebarProps>) => {
+    const { SvgIcon, Emoji } = this.api.elements;
+    const [selected, setSelected] = React.useState(empty);
+    const [menu, setMenu] = React.useState<Menu>();
+    const [mobile, setMobile] = React.useState(false);
+    const [progress, setProgress] = React.useState<number>();
+    const [failed, setFailed] = React.useState(false);
+    const bar = React.useRef<HTMLDivElement>(null);
+    const popup = React.useRef<HTMLDivElement>(null);
+    const controls = React.useRef<Controls>(null);
+    const modal = React.useRef<{ close: () => void } | null>(null);
+    const lifecycle = React.useRef<AbortController>(null);
+    const count = selected.ids.size;
+    const busy = progress !== undefined;
+
+    function clear() {
+      setSelected(empty);
+      setFailed(false);
+      setMenu(undefined);
+    }
+
+    const choose = (row: Row, shift: boolean) => {
+      setMenu(undefined);
+      setFailed(false);
+      setSelected((prev) => select(prev, rows, row, shift, this.eligible));
+    };
+
+    const execute = async (action: Action) => {
+      const signal = lifecycle.current?.signal;
+      if (!signal || signal.aborted || !this.api.isActive() || busy || !count) return;
+      const active = () => !signal.aborted && this.api.isActive();
+      setProgress(0);
+      setFailed(false);
+      const failures = await runAction(
+        action,
+        [...selected.ids],
+        {
+          active,
+          signal,
+          channel: this.channel,
+          dispatch: this.api.redux.dispatchThunk,
+        },
+        setProgress,
+      );
+      if (!active()) return;
+      setProgress(undefined);
+      setFailed(!!failures.size);
+      setSelected({ ids: failures });
+    };
+
+    const act = (action: Action) => {
+      setMenu(undefined);
+      if (action.type !== 'leave') return void execute(action);
+      const channels = [...selected.ids].map((id) => {
+        const channel = this.channel(id);
+        return {
+          id,
+          name: channel?.name || id,
+          private: channel?.is_private || channel?.is_group,
+          required: channel?.is_general,
+        };
+      });
+      const close = () => {
+        modal.current = null;
+      };
+      modal.current = this.api.modal.openModal({
+        title: count === 1 ? 'Leave this channel?' : `Leave ${count} channels?`,
+        body: (
+          <div className="slick-cms-confirm">
+            {channels.some((c) => c.private) && (
+              <p>
+                <strong>You’ll need an invitation to rejoin private channels.</strong>
+              </p>
+            )}
+            <ul>
+              {channels.map((c) => (
+                <li key={c.id}>
+                  #{c.name} {c.private && <strong>Private</strong>}{' '}
+                  {c.required && <strong>Required · will be skipped</strong>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ),
+        danger: true,
+        submitText: count === 1 ? 'Leave channel' : 'Leave channels',
+        onSubmit: () => {
+          close();
+          void execute(action);
+        },
+        onCancel: close,
+        onClose: close,
+      });
+    };
+
+    React.useLayoutEffect(() => {
+      controls.current = {
+        rows,
+        selected,
+        busy,
+        eligible: this.eligible,
+        select: choose,
+        clear,
+        destinations: this.sections,
+        context: (event, row) =>
+          setMenu({ page: 'actions', x: event.clientX, y: event.clientY, section: row.channelSection }),
+        move: (section) => act({ type: 'move', section }),
+      };
+    });
+    React.useLayoutEffect(() => {
+      const sidebar = bar.current?.previousElementSibling;
+      if (!(sidebar instanceof HTMLElement) || !sidebar.matches('.p-channel_sidebar')) return;
+      const controller = new AbortController();
+      lifecycle.current = controller;
+      const stop = () => {
+        controller.abort();
+        modal.current?.close();
+      };
+      this.api.signal.addEventListener('abort', stop, { once: true });
+      bindSidebar(sidebar, () => controls.current!, controller.signal);
+      return () => {
+        this.api.signal.removeEventListener('abort', stop);
+        stop();
+      };
+    }, []);
+    React.useLayoutEffect(() => {
+      const node = popup.current;
+      if (!menu || !node) return;
+      node.showPopover();
+      node.style.left = Math.max(6, Math.min(menu.x, window.innerWidth - node.offsetWidth - 6)) + 'px';
+      node.style.top =
+        Math.max(
+          6,
+          Math.min(menu.above ? menu.y - node.offsetHeight : menu.y, window.innerHeight - node.offsetHeight - 6),
+        ) + 'px';
+      node.querySelector('button')?.focus({ preventScroll: true });
+    }, [menu]);
+
+    const open = (page: Menu['page']) => {
+      const rect = bar.current!.getBoundingClientRect();
+      setMenu(menu?.page === 'actions' ? { ...menu, page } : { page, x: rect.left, y: rect.top - 6, above: true });
+    };
+    const actions = [
+      { label: 'Move to section', icon: 'folder', click: () => open('move') },
+      { label: 'Notifications', icon: 'notifications', click: () => open('notify') },
+      { label: 'Mark as read', icon: 'check', click: () => act({ type: 'read' }) },
+      { label: 'Leave…', icon: 'sign-out', click: () => act({ type: 'leave' }) },
+    ];
+    const heading =
+      menu?.section && rows.find((row) => row.type === 'sectionHeading' && row.channelSection?.id === menu.section?.id);
+    const levels = [
+      ['everything', 'All new posts'],
+      ['mentions_dms', 'Just mentions'],
+      ['nothing', 'Nothing'],
+      ['mute', 'Mute'],
+      ['unmute', 'Unmute'],
+    ] as const;
+    return (
+      <this.Selection.Provider value={selected}>
+        {children}
+        <div ref={bar} className="slick-cms" hidden={!count}>
+          {count > 0 && (
+            <div className="slick-cms-bar" role="group" aria-label="Channel actions">
+              {busy ? (
+                <span role="status">
+                  Updating {progress} of {count}…
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="slick-cms-count"
+                    aria-label={count + ' selected, show actions'}
+                    title="Show actions"
+                    onClick={() => open('actions')}
+                  >
+                    {count} <span>{failed ? 'failed' : 'selected'}</span> ▾
+                  </button>
+                  <div className="slick-cms-tools">
+                    {actions.map((a) => (
+                      <button type="button" key={a.label} title={a.label} aria-label={a.label} onClick={a.click}>
+                        <SvgIcon name={a.icon} size={18} />
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" title="Clear selection (Esc)" aria-label="Clear selection" onClick={clear}>
+                    <SvgIcon name="close" size={18} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {failed && (
+            <div className="slick-cms-error" role="alert">
+              Couldn’t update {count}. Still selected for retry.
+            </div>
+          )}
+          {menu && (
+            <div
+              ref={popup}
+              className="slick-cms-popup"
+              popover="auto"
+              onToggle={(e) => {
+                if (e.newState === 'closed' && !e.currentTarget.matches(':popover-open')) setMenu(undefined);
+              }}
+            >
+              <strong>
+                {menu.page === 'move'
+                  ? 'Move to section'
+                  : menu.page === 'notify'
+                    ? 'Notifications'
+                    : `${count} selected`}
+              </strong>
+              {menu.page === 'actions' && (
+                <>
+                  {actions.map((a) => (
+                    <button type="button" key={a.label} onClick={a.click}>
+                      <SvgIcon name={a.icon} size={18} />
+                      {a.label}
+                    </button>
+                  ))}
+                  {heading && (
+                    <button type="button" onClick={() => choose(heading, true)}>
+                      {heading.channelIds?.filter(this.eligible).every((id) => selected.ids.has(id))
+                        ? 'Deselect section'
+                        : 'Select entire section'}
+                    </button>
+                  )}
+                  <small>Shift-click a heading to select its channels.</small>
+                </>
+              )}
+              {menu.page === 'move' &&
+                this.sections().map((section) => (
+                  <button type="button" key={section.id} onClick={() => act({ type: 'move', section })}>
+                    {section.type === 'standard' && section.emoji ? (
+                      <Emoji element={{ type: 'emoji', name: section.emoji }} emojiSize="small" isEmojiTooltipHidden />
+                    ) : (
+                      <SvgIcon
+                        name={section.type === 'stars' ? 'star' : section.type === 'channels' ? 'channel' : 'folder'}
+                        size={18}
+                      />
+                    )}
+                    {sectionName(section)}
+                  </button>
+                ))}
+              {menu.page === 'notify' && (
+                <>
+                  <label>
+                    <input type="checkbox" checked={mobile} onChange={(e) => setMobile(e.target.checked)} /> Also set
+                    mobile alerts
+                  </label>
+                  <small>Desktop notifications</small>
+                  {levels.map(([level, label]) => (
+                    <button
+                      type="button"
+                      className={level === 'mute' ? 'slick-cms-mute' : undefined}
+                      key={level}
+                      onClick={() => act({ type: 'notify', level, mobile })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </this.Selection.Provider>
+    );
+  };
+}
