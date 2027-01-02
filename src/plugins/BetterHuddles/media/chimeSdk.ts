@@ -27,6 +27,8 @@ import VideoCodecCapabilityModule from 'amazon-chime-sdk-js/build/sdp/VideoCodec
 import VideoPreferenceModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPreference.js';
 import VideoPriorityBasedPolicyModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicy.js';
 import VideoPriorityBasedPolicyConfigModule from 'amazon-chime-sdk-js/build/videodownlinkbandwidthpolicy/VideoPriorityBasedPolicyConfig.js';
+import DefaultReconnectControllerModule from 'amazon-chime-sdk-js/build/reconnectcontroller/DefaultReconnectController.js';
+import MeetingSessionStatusModule from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionStatus.js';
 import VersioningModule from 'amazon-chime-sdk-js/build/versioning/Versioning.js';
 import VoiceFocusDeviceTransformerModule from 'amazon-chime-sdk-js/build/voicefocus/VoiceFocusDeviceTransformer.js';
 
@@ -50,6 +52,9 @@ export const DefaultMeetingSession = cjsDefault(DefaultMeetingSessionModule);
 export type DefaultMeetingSession = DefaultMeetingSessionModule;
 export const MeetingSessionConfiguration = cjsDefault(MeetingSessionConfigurationModule);
 export type MeetingSessionConfiguration = MeetingSessionConfigurationModule;
+export const DefaultReconnectController = cjsDefault(DefaultReconnectControllerModule);
+export const MeetingSessionStatus = cjsDefault(MeetingSessionStatusModule);
+export type MeetingSessionStatus = MeetingSessionStatusModule;
 export const MeetingSessionStatusCode = cjsDefault(MeetingSessionStatusCodeModule);
 export type MeetingSessionStatusCode = MeetingSessionStatusCodeModule;
 export const VideoCodecCapability = cjsDefault(VideoCodecCapabilityModule);
@@ -69,6 +74,5 @@ export { VideoPreferences } from 'amazon-chime-sdk-js/build/videodownlinkbandwid
 export type { default as AudioVideoFacade } from 'amazon-chime-sdk-js/build/audiovideofacade/AudioVideoFacade.js';
 export type { default as AudioVideoObserver } from 'amazon-chime-sdk-js/build/audiovideoobserver/AudioVideoObserver.js';
 export type { default as ContentShareObserver } from 'amazon-chime-sdk-js/build/contentshareobserver/ContentShareObserver.js';
-export type { default as MeetingSessionStatus } from 'amazon-chime-sdk-js/build/meetingsession/MeetingSessionStatus.js';
 export type { default as VideoFrameProcessor } from 'amazon-chime-sdk-js/build/videoframeprocessor/VideoFrameProcessor.js';
 export type { default as VideoTileState } from 'amazon-chime-sdk-js/build/videotile/VideoTileState.js';

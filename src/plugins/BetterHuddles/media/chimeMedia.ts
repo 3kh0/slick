@@ -5,7 +5,9 @@ import {
   DefaultDeviceController,
   DefaultEventController,
   DefaultMeetingSession,
+  DefaultReconnectController,
   MeetingSessionConfiguration,
+  MeetingSessionStatus,
   MeetingSessionStatusCode,
   NoOpEventReporter,
   Versioning,
@@ -15,8 +17,8 @@ import {
   VideoPriorityBasedPolicyConfig,
   type AudioVideoFacade,
   type AudioVideoObserver,
-  type MeetingSessionStatus,
 } from './chimeSdk.ts';
+import type AudioVideoController from 'amazon-chime-sdk-js/build/audiovideocontroller/AudioVideoController.js';
 import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { createConnectionWatch, receivedBytes } from './connectionWatch.ts';
@@ -27,6 +29,7 @@ import { createAudioDeviceControls, restoreAudioOutput, retainAudioContext } fro
 import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
+import { singleRetry, type ReconnectController } from './singleRetry.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
 import {
   createConnectionHealthTracker,
@@ -46,6 +49,8 @@ import {
  */
 
 const CONNECT_TIMEOUT_MS = 20_000;
+
+const retryNow = singleRetry(DefaultReconnectController.prototype as unknown as ReconnectController);
 
 function describeStatus(status: MeetingSessionStatus): string {
   const code = status.statusCode();
@@ -205,7 +210,18 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const connection = createConnectionWatch((interrupted) => {
     if (interrupted) logger.warn('Huddle connection interrupted.');
     options.callbacks.onReconnecting(interrupted);
-  });
+  }, reconnect);
+  const onOnline = () => {
+    connection.online();
+    retryNow();
+  };
+  function reconnect() {
+    logger.warn('The network is back but the huddle is silent, reconnecting…');
+    const { audioVideoController } = session as unknown as { audioVideoController: AudioVideoController };
+    const status = new MeetingSessionStatus(MeetingSessionStatusCode.ConnectionHealthReconnect);
+    audioVideoController.handleMeetingSessionStatus(status, null);
+    retryNow();
+  }
   const connectionObserver: AudioVideoObserver = {
     audioVideoDidStartConnecting: (reconnecting) => {
       if (!reconnecting) return;
@@ -295,7 +311,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       stopSpeakers = null;
       audioVideo.removeObserver(connectionObserver);
       window.removeEventListener('offline', connection.offline);
-      window.removeEventListener('online', connection.online);
+      window.removeEventListener('online', onOnline);
       connection.stop();
       audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
       audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
@@ -331,7 +347,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
     audioVideo.addObserver(connectionObserver);
     window.addEventListener('offline', connection.offline);
-    window.addEventListener('online', connection.online);
+    window.addEventListener('online', onOnline);
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);

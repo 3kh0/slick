@@ -44,6 +44,8 @@ const CLASSES = [
   'NoOpEventReporter',
   'NoOpLogger',
   'DefaultMeetingSession',
+  'DefaultReconnectController',
+  'MeetingSessionStatus',
   'MeetingSessionConfiguration',
   'VideoCodecCapability',
   'VideoPreference',

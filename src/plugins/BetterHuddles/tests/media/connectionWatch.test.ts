@@ -5,12 +5,17 @@ import { createConnectionWatch, receivedBytes } from '../../media/connectionWatc
 let changes: boolean[];
 let watch: ReturnType<typeof createConnectionWatch>;
 let total: number;
+let reconnects: number;
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
   changes = [];
   total = 0;
-  watch = createConnectionWatch((interrupted) => changes.push(interrupted));
+  reconnects = 0;
+  watch = createConnectionWatch(
+    (interrupted) => changes.push(interrupted),
+    () => reconnects++,
+  );
 });
 afterEach(() => mock.timers.reset());
 
@@ -83,4 +88,27 @@ it('adds up every connection in use', () => {
   ];
   assert.equal(receivedBytes(stats), 12);
   assert.equal(receivedBytes([{ type: 'inbound-rtp', bytesReceived: 100 }]), undefined);
+});
+
+it('reconnects once the network is back, unless the call picks itself up', () => {
+  seconds(3, true);
+  watch.offline();
+  seconds(5, false);
+  watch.online();
+  seconds(2, false);
+  assert.equal(reconnects, 0);
+  seconds(1, false);
+  assert.equal(reconnects, 1);
+
+  watch.offline();
+  watch.online();
+  seconds(3, true);
+  watch.offline();
+  watch.online();
+  watch.restarting();
+  seconds(5, false);
+  watch.started();
+  watch.online();
+  seconds(5, false);
+  assert.equal(reconnects, 1);
 });
