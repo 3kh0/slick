@@ -13,6 +13,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - Menus opened from Slick buttons now have a solid background so messages stay out of the way.
+- CustomAppIcon can keep your icon on macOS after you quit Slick, if you turn that on.
 
 ## Build 183
 

@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { SlickMainPlugin } from '$slick';
 import { app, nativeImage, nativeTheme, systemPreferences } from 'electron';
 import { applyAppIcon, applyWindowIcon, defaultAppIcon, fitIcon, platformIcon } from '../../desktop/appIcon.ts';
+import { applyBundleIcon } from '../../desktop/bundleIcon.ts';
 import { applyShortcutIcon } from '../../desktop/shortcutIcon.ts';
 import { ICONS, type ImportResult, type Theme } from './icons.ts';
 import darkFlat from './icons/dark-flat.png';
@@ -164,6 +165,7 @@ export default {
         current = image ? platformIcon(image) : defaultAppIcon();
         applyAppIcon(current);
         applyShortcutIcon(image && current);
+        applyBundleIcon(ctx.settings.keepAfterQuit ? image && current : null);
       });
     };
     refresh();
@@ -202,6 +204,7 @@ export default {
       custom = null;
       applyAppIcon(defaultAppIcon());
       applyShortcutIcon(null);
+      applyBundleIcon(null);
     };
   },
   rpc: {
