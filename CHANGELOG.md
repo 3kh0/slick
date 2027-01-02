@@ -6,8 +6,13 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
+
 ### Fixed
 
+- Menus opened from Slick buttons now have a solid background so messages stay out of the way.
 - QuoteMessage’s link button writes the link as “@name in #channel” instead of the raw address.
 - QuoteMessage’s toolbar buttons sit with Slack’s own, so styles that collapse the toolbar hide them too.
 
