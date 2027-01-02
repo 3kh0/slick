@@ -42,10 +42,12 @@ function setup({
   onMutedBy,
   onKeyboardMute,
   onCameraFailed,
+  onCaptionsChosen,
   roomInfo = () => ({ id: 'R123' }),
   images = [],
 }: {
   onCameraFailed?: (error: unknown) => void;
+  onCaptionsChosen?: (on: boolean) => void;
   roomInfo?: () => unknown;
   allowMute?: (id: string) => boolean;
   onMutedBy?: (id: string) => void;
@@ -80,6 +82,7 @@ function setup({
     onMutedBy,
     onKeyboardMute,
     onCameraFailed,
+    onCaptionsChosen,
     preferences: {
       ...DEFAULT_PREFERENCES,
       effects: [{ id: 'fx-mine', name: 'Mine', source: 'void mainImage(out vec4 c, in vec2 p) {}' }],
@@ -1253,6 +1256,29 @@ describe('huddleCall captions', () => {
     assert.equal(call.state.get().captionsOn, false);
     await call.leave();
     assert.deepEqual(methods(posts), ['rooms.join', 'rooms.startTranscription', 'rooms.leave']);
+  });
+
+  it('remembers captions you turn on or off, but not Slack refusing or the huddle ending', async () => {
+    const chosen: boolean[] = [];
+    const onCaptionsChosen = (on: boolean) => void chosen.push(on);
+    const { call } = setup({ onCaptionsChosen });
+    await call.join('C1');
+    await call.toggleCaptions();
+    assert.deepEqual(chosen, [true]);
+    await call.leave();
+    await call.join('C1');
+    assert.deepEqual(chosen, [true]);
+    await call.toggleCaptions();
+    await call.toggleCaptions();
+    assert.deepEqual(chosen, [true, true, false]);
+
+    const refused = setup({
+      onCaptionsChosen,
+      startTranscriptionError: new SlackApiError('rooms.startTranscription', 'permission_denied'),
+    });
+    await refused.call.join('C1');
+    await assert.rejects(refused.call.toggleCaptions());
+    assert.deepEqual(chosen, [true, true, false]);
   });
 
   it('releases transcription when you leave, even through unload', async () => {

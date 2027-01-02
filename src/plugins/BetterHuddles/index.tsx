@@ -409,6 +409,9 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         return stream;
       },
       autoRejoin: () => this.config.autoRejoin,
+      onCaptionsChosen: (on) => {
+        if (this.config.captionsOnJoin !== on) void this.api.settings.set('captionsOnJoin', on);
+      },
       onMeetingEnded: () => this.showMeetingEnded(),
       preferences: loadPreferences(localStorage),
       backgroundImages: this.backgroundImages,

@@ -178,7 +178,6 @@ function General({ report }: { report: (message: string, error: unknown) => void
         }
       />
       <Switch option="cameraOnJoin" />
-      <CaptionsOnJoin />
       <h3>During a huddle</h3>
       {desktop && /^(Mac|Win)/.test(navigator.platform) && <Switch option="autoLeave" />}
       <Switch option="autoRejoin" hint="Restores your mic and camera settings in the same thread." />
@@ -695,9 +694,6 @@ function Layout() {
     </>
   );
 }
-function CaptionsOnJoin() {
-  return <Switch option="captionsOnJoin" hint="Everyone can see when transcription is on." />;
-}
 function CaptionSettings() {
   const { useSettings, setSetting } = useHuddleUi();
   const cfg = useSettings();
@@ -710,7 +706,6 @@ function CaptionSettings() {
         choose={(value) => void setSetting('captionSize', value as HuddleSettings['captionSize'])}
       />
       <Switch option="overlayCaptions" />
-      <CaptionsOnJoin />
     </>
   );
 }

@@ -125,7 +125,7 @@ export const settings = {
     ],
   },
   cameraOnJoin: pin('Turn on my camera'),
-  captionsOnJoin: pin('Turn on captions when I join'),
+  captionsOnJoin: pin('Captions were on last time'),
   mirrorPreview: pin('Mirror my preview', true),
   videoStats: pin('Log video statistics to the console'),
   shareAudio: pin('Include audio when sharing my screen'),

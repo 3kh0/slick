@@ -223,6 +223,8 @@ export interface HuddleCallDeps {
   /** Called after every preferences change, to remember it. */
   savePreferences?: (preferences: CallPreferences) => void;
   autoRejoin?: () => boolean;
+  /** You turned captions on or off; not called when Slack refuses. */
+  onCaptionsChosen?: (on: boolean) => void;
   onMeetingEnded?: () => void;
   capture?: import('./media/shareAudio.ts').Capture;
   allowMute?: (userId: string) => boolean;
@@ -276,6 +278,7 @@ export function createHuddleCall({
   backgroundImages = () => [],
   savePreferences = () => {},
   autoRejoin = () => false,
+  onCaptionsChosen = () => {},
   onMeetingEnded = () => {},
   capture,
   allowMute = () => false,
@@ -848,8 +851,10 @@ export function createHuddleCall({
     if (current.status !== 'connected' || !room) return;
     const enabled = !current.captionsOn;
     state.update((latest) => ({ ...latest, captionsOn: enabled, captionsSince: enabled ? Date.now() : 0 }));
+    if (!enabled) onCaptionsChosen(false);
     try {
       await setTranscriptionWanted('overlay', enabled);
+      if (enabled && state.get().captionsOn) onCaptionsChosen(true);
     } catch (error) {
       if (joinedRoom === room) state.update((latest) => ({ ...latest, captionsOn: false, captionsSince: 0 }));
       throw error;
