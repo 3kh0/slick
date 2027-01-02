@@ -276,7 +276,7 @@ async function startSlack(asar: string) {
   };
   if (inBackground()) keepInBackground();
   applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn);
-  setupBridge();
+  setupBridge(path.join(__dirname, 'cssEditorPreload.js'));
   setupPluginRpc();
 
   // patch.ts no-ops Slack's autoUpdater, so Slick updates both itself and Slack.

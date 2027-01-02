@@ -64,10 +64,10 @@ async function writeFile(name: string, text: string): Promise<boolean> {
  */
 let editor: Promise<ReturnType<typeof createCssEditor>> | null = null;
 let openEditor: ReturnType<typeof createCssEditor> | null = null;
-function cssEditor() {
+function cssEditor(preload: string) {
   editor ??= import('./windows/cssEditor.js').then(({ createCssEditor: create }) => {
     openEditor = create({
-      preload: path.join(import.meta.dirname, 'cssEditorPreload.js'),
+      preload,
       read: () => readFile(USER_CSS_FILE, ''),
       write: async (css: string) => {
         const ok = await writeFile(USER_CSS_FILE, css);
@@ -143,8 +143,6 @@ const methods: Record<string, (args: any[]) => unknown> = {
     return result.canceled ? '' : (result.filePaths[0] ?? '');
   },
 
-  openCssEditor: async () => (await cssEditor()).open(),
-
   // For cross-origin requests plugins can't make from the page. Text only.
   async fetch([url, init]) {
     const response = await fetch(String(url), init);
@@ -189,7 +187,9 @@ export function setupDiagnosticsBridge(slackInfo: () => SlackInfo) {
   };
 }
 
-export function setupBridge() {
+export function setupBridge(cssEditorPreload: string) {
+  methods.openCssEditor = async () => (await cssEditor(cssEditorPreload)).open();
+
   ipcMain.on('slick:get-boot-sync', (e) => {
     e.returnValue = {
       paths: { config: configDir(), profile: profileDir(), settings: settingsDir() },
