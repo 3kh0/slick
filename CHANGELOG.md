@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- ChannelMultiSelect lets you select and review channels for bulk actions, with an option to keep sidebar checkboxes visible.
+- ChannelMultiSelect lets you move, mute, or leave multiple channels using sidebar checkboxes.
 
 ## Build 183
 

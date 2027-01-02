@@ -50,7 +50,7 @@ test('stopping midway prevents further leave requests', async () => {
 
 test('notifications only update the client after Slack accepts the batch', async () => {
   const h = host();
-  const action = { type: 'notify', level: 'mentions_dms', mobile: true } as const;
+  const action = { type: 'notify', level: 'mentions_dms', separateMobile: new Set<string>() } as const;
   const ids = ['A', 'B'];
   const failed = await runAction(
     action,
@@ -85,7 +85,7 @@ test('notifications only update the client after Slack accepts the batch', async
 test('mute and unmute preserve the current notification level', async () => {
   for (const level of ['mute', 'unmute'] as const) {
     const h = host();
-    await runAction({ type: 'notify', level, mobile: true }, ['A'], h, noop);
+    await runAction({ type: 'notify', level }, ['A'], h, noop);
     assert.equal(h.calls.length, 2);
     assert.deepEqual(h.calls[1].args, { name: 'muted', channelId: 'A', value: level === 'mute', sync: false });
   }
@@ -123,4 +123,41 @@ test('mark read targets only selected channels that still exist', async () => {
   assert.deepEqual(h.calls, [
     { name: 'markChannelsAsRead', args: { channelIds: ['A', 'B'], displayCount: 2, reason: 'channel-multi-select' } },
   ]);
+});
+
+test('a temporary mute sends only the expiration time and leaves the channel level alone', async () => {
+  const h = host();
+  const ids = ['A', 'B'];
+  await runAction({ type: 'notify', level: 'temporary', until: 1800000000 }, ids, h, noop);
+  const pref = { name: 'temp_mute_expiration_ts', value: '1800000000', sync: false };
+  assert.deepEqual(h.calls[0].args, { channelIds: ids, prefs: [pref], sync: false, reason: 'channel-multi-select' });
+  assert.deepEqual(
+    h.calls.slice(1).map((call) => call.args),
+    ids.map((channelId) => ({ ...pref, channelId })),
+  );
+});
+
+test('separate mobile levels are preserved and only unsuccessful channels stay selected', async () => {
+  const h = host();
+  const failed = await runAction(
+    { type: 'notify', level: 'everything', separateMobile: new Set(['B']) },
+    ['A', 'B', 'C'],
+    {
+      ...h,
+      dispatch: async (name, args) => {
+        await h.dispatch(name, args);
+        return { ok: name !== 'setMultiNotificationsChannelOverride' || ('sync' in args && args.sync === true) };
+      },
+    },
+    noop,
+  );
+  assert.deepEqual([...failed], ['B']);
+  const requests = h.calls.filter((call) => call.name === 'setMultiNotificationsChannelOverride');
+  assert.deepEqual(
+    requests.map(({ args }) => 'channelIds' in args && 'sync' in args && [args.channelIds, args.sync]),
+    [
+      [['A', 'C'], true],
+      [['B'], false],
+    ],
+  );
 });

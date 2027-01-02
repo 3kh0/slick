@@ -13,6 +13,7 @@ import {
 } from './selection.ts';
 import { runAction, type Action } from './actions.ts';
 import { bindSidebar, type Controls } from './input.ts';
+import { NotificationMenu } from './NotificationMenu.tsx';
 import { styles } from './styles.ts';
 
 type SidebarProps = { rows: Row[]; isEditMode?: boolean; isFlyout?: boolean };
@@ -35,6 +36,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
   static readonly liveSettings = ['alwaysShowCheckboxes'];
   static readonly requiredAPIs = ['redux', 'elements', 'modal'] as const;
 
+  private hideMuted?: (state: unknown) => boolean;
   private Selection = React.createContext<Store<Selection> | null>(null);
 
   private Checkbox = ({ store, id, name }: { store: Store<Selection>; id: string; name: string }) => {
@@ -96,11 +98,10 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
     destinations(this.api.redux.getRawState()?.channelSections?.orderedChannelSectionList ?? []);
 
   private Sidebar = ({ rows, children }: React.PropsWithChildren<SidebarProps>) => {
-    const { SvgIcon, Emoji } = this.api.elements;
+    const { SvgIcon, Emoji, Tooltip } = this.api.elements;
     const [selection] = React.useState(() => new this.api.Store(empty));
     const selected = selection.use();
     const [menu, setMenu] = React.useState<Menu>();
-    const [mobile, setMobile] = React.useState(false);
     const [progress, setProgress] = React.useState<number>();
     const [failed, setFailed] = React.useState(false);
     const bar = React.useRef<HTMLDivElement>(null);
@@ -254,6 +255,10 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
     }, [menu]);
 
     const open = (page: Menu['page']) => {
+      if (page === 'notify')
+        this.hideMuted ??= this.api.getExport<(state: unknown) => boolean>(
+          (value) => typeof value === 'function' && value.name === 'getSidebarShouldHideMutedItems',
+        );
       const rect = bar.current!.getBoundingClientRect();
       setMenu(menu?.page === 'actions' ? { ...menu, page } : { page, x: rect.left, y: rect.top - 6, above: true });
     };
@@ -265,13 +270,6 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
     ];
     const heading =
       menu?.section && rows.find((row) => row.type === 'sectionHeading' && row.channelSection?.id === menu.section?.id);
-    const levels = [
-      ['everything', 'All new posts'],
-      ['mentions_dms', 'Just mentions'],
-      ['nothing', 'Nothing'],
-      ['mute', 'Mute'],
-      ['unmute', 'Unmute'],
-    ] as const;
     return (
       <this.Selection.Provider value={selection}>
         {children}
@@ -284,29 +282,34 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
                 </span>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    className="slick-cms-count"
-                    aria-label={count + ' selected, show channels'}
-                    aria-expanded={menu?.page === 'selection'}
-                    title="Show selected channels"
-                    onClick={() => open('selection')}
-                  >
-                    {count} <span>{failed ? 'failed' : 'selected'}</span> ▾
-                  </button>
+                  <Tooltip tip={menu ? null : 'Show selected channels'} position="top">
+                    <button
+                      type="button"
+                      className="slick-cms-count"
+                      aria-label={count + ' selected, show channels'}
+                      aria-expanded={menu?.page === 'selection'}
+                      onClick={() => open('selection')}
+                    >
+                      {count} <span>{failed ? 'failed' : 'selected'}</span> ▾
+                    </button>
+                  </Tooltip>
                   <button type="button" className="slick-cms-actions" onClick={() => open('actions')}>
                     Actions
                   </button>
                   <div className="slick-cms-tools">
                     {actions.map((a) => (
-                      <button type="button" key={a.label} title={a.label} aria-label={a.label} onClick={a.click}>
-                        <SvgIcon name={a.icon} size={18} />
-                      </button>
+                      <Tooltip key={a.label} tip={menu ? null : a.label} position="top">
+                        <button type="button" aria-label={a.label} onClick={a.click}>
+                          <SvgIcon name={a.icon} size={18} />
+                        </button>
+                      </Tooltip>
                     ))}
                   </div>
-                  <button type="button" title="Clear selection (Esc)" aria-label="Clear selection" onClick={clear}>
-                    <SvgIcon name="close" size={18} />
-                  </button>
+                  <Tooltip tip={menu ? null : 'Clear selection (Esc)'} position="top">
+                    <button type="button" aria-label="Clear selection" onClick={clear}>
+                      <SvgIcon name="close" size={18} />
+                    </button>
+                  </Tooltip>
                 </>
               )}
             </div>
@@ -319,7 +322,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
           {menu && (
             <div
               ref={popup}
-              className="slick-cms-popup"
+              className={menu.page === 'notify' ? 'slick-cms-popup slick-cms-notify' : 'slick-cms-popup'}
               popover="auto"
               onToggle={(e) => {
                 if (e.newState === 'closed' && !e.currentTarget.matches(':popover-open')) setMenu(undefined);
@@ -342,14 +345,15 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
                     </li>
                   ))}
                 </ul>
+              ) : menu.page === 'notify' ? (
+                <NotificationMenu
+                  api={this.api}
+                  ids={selected.ids}
+                  act={act}
+                  hideMuted={this.hideMuted?.(this.api.redux.getRawState()) ?? false}
+                />
               ) : (
-                <strong>
-                  {menu.page === 'move'
-                    ? 'Move to section'
-                    : menu.page === 'notify'
-                      ? 'Notifications'
-                      : `${count} selected`}
-                </strong>
+                <strong>{menu.page === 'move' ? 'Move to section' : `${count} selected`}</strong>
               )}
               {menu.page === 'actions' && (
                 <>
@@ -383,25 +387,6 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
                     {sectionName(section)}
                   </button>
                 ))}
-              {menu.page === 'notify' && (
-                <>
-                  <label>
-                    <input type="checkbox" checked={mobile} onChange={(e) => setMobile(e.target.checked)} /> Also set
-                    mobile alerts
-                  </label>
-                  <small>Desktop notifications</small>
-                  {levels.map(([level, label]) => (
-                    <button
-                      type="button"
-                      className={level === 'mute' ? 'slick-cms-mute' : undefined}
-                      key={level}
-                      onClick={() => act({ type: 'notify', level, mobile })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </>
-              )}
             </div>
           )}
         </div>

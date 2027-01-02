@@ -1,10 +1,8 @@
 import type { SlackChannel } from '$slick';
+import type { NotificationAction } from './notifications.ts';
 import { selectable, type Section } from './selection.ts';
 
-export type Action =
-  | { type: 'move'; section: Section }
-  | { type: 'notify'; level: 'everything' | 'mentions_dms' | 'nothing' | 'mute' | 'unmute'; mobile?: boolean }
-  | { type: 'read' | 'leave' };
+export type Action = { type: 'move'; section: Section } | NotificationAction | { type: 'read' | 'leave' };
 
 type Host = {
   dispatch: (name: string, args: object) => Promise<{ ok?: boolean } | undefined>;
@@ -15,7 +13,7 @@ type Host = {
 
 const reason = 'channel-multi-select';
 
-async function apply(action: Action, channelIds: string[], host: Host) {
+async function apply(action: Action, channelIds: string[], host: Host, sync: boolean) {
   const { dispatch, signal } = host;
   switch (action.type) {
     case 'read':
@@ -34,13 +32,14 @@ async function apply(action: Action, channelIds: string[], host: Host) {
       return;
     }
     case 'notify': {
-      const { level, mobile } = action;
-      const changeLevel = level !== 'mute' && level !== 'unmute';
-      const sync = changeLevel && !!mobile;
-      const prefs = [
-        ...(changeLevel ? [{ name: 'desktop', value: level, sync }] : []),
-        { name: 'muted', value: String(level === 'mute'), sync: false },
-      ];
+      const { level } = action;
+      const prefs =
+        level === 'temporary'
+          ? [{ name: 'temp_mute_expiration_ts', value: String(action.until), sync: false }]
+          : [
+              ...(level === 'everything' || level === 'mentions_dms' ? [{ name: 'desktop', value: level, sync }] : []),
+              { name: 'muted', value: String(level === 'mute'), sync: false },
+            ];
       // Slack's combined UI thunk swallows rejections. Mirror its client update only after a successful write.
       const result = await dispatch('setMultiNotificationsChannelOverride', { channelIds, prefs, sync, reason });
       if (!result?.ok) throw Error('Could not set notifications');
@@ -67,11 +66,13 @@ export async function runAction(action: Action, ids: string[], host: Host, progr
       failed.add(id);
       return false;
     });
-    if (batch.length) {
+    const groups = Map.groupBy(batch, (id) => 'separateMobile' in action && !action.separateMobile.has(id));
+    for (const [sync, group] of groups) {
+      if (!host.active()) break;
       try {
-        await apply(action, batch, host);
+        await apply(action, group, host, sync);
       } catch {
-        for (const id of batch) failed.add(id);
+        for (const id of group) failed.add(id);
       }
     }
     progress(Math.min(i + size, ids.length));
