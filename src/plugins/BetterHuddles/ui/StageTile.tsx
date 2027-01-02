@@ -8,7 +8,7 @@ import { keepLastFrame, type StageMedia } from './stageMedia.ts';
 import { useCameraFade } from './useCameraFade.ts';
 import { useTileVideo } from './useTileVideo.ts';
 import { useTileZoom } from './useTileZoom.ts';
-import { tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
+import { steadyRatio, tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { stickers, type Sticker } from '../media/stickers.ts';
@@ -215,6 +215,7 @@ export function StageTile({
   const member = useMember(entry.userId ?? '');
   const label = nameWithPronouns(entry.userId ? memberDisplayName(member) : 'Someone', memberPronouns(member));
   const photoUrl = memberPhotoUrl(member);
+  const [ratio, setRatio] = React.useState(videoRatio);
   const [failedPhoto, setFailedPhoto] = React.useState('');
   const isScreenShare = entry.kind === 'video' && entry.tile.isContent;
   const tileRef = React.useRef<HTMLElement>(null);
@@ -278,7 +279,7 @@ export function StageTile({
       ref={tileRef}
       data-zoomed={zoomed || undefined}
       data-stage-key={identity}
-      data-square={(square && !isScreenShare) || undefined}
+      data-fill={(!isScreenShare && (square || steadyRatio(width / height, ratio) !== ratio)) || undefined}
       className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}${waiting ? ' sbh-tile--waiting' : ''}`}
       style={
         {
@@ -305,14 +306,17 @@ export function StageTile({
           mirrored={camera.isLocal && !camera.isContent && mirrorOwn}
           stale={reconnecting && !camera.isLocal}
           pending={entry.kind !== 'video'}
-          onRatio={onRatio}
+          onRatio={(tileId, next) => {
+            setRatio(next);
+            onRatio(tileId, next);
+          }}
           onGone={(video, mirrored) => keepLastFrame(media.frames, identity, video, mirrored)}
         />
       )}
       {shimmer && <div className="sbh-shimmer" aria-hidden="true" />}
       <div className="sbh-frozen" ref={frozenRef} aria-hidden="true" />
       {isScreenShare && entry.attendeeId && (
-        <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={videoRatio} />
+        <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={ratio} />
       )}
       {entry.kind === 'video' && onToggleExpanded && (
         <button

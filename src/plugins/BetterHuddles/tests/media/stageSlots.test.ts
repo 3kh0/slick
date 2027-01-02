@@ -13,6 +13,7 @@ import {
   MIN_PARTICIPANT_TILE_HEIGHT,
   stageCells,
   stageSections,
+  steadyRatio,
   stripTileSize,
   tileRatio,
   tileTextScale,
@@ -459,4 +460,16 @@ it('leaves everyone where they were as the call connects', () => {
   const joined = nameTiles([waitingEntry('B'), photo('A'), photo('C')], next.names);
   for (const compact of [true, false])
     assert.deepEqual(keepTileSlots(joined.entries, previous, new Set(), compact).map(tileIdentity), previous);
+});
+
+it('ignores the small shape changes that come with video quality', () => {
+  assert.equal(steadyRatio(undefined, 1.5), 1.5);
+  for (const [width, height] of [
+    [960, 544],
+    [480, 272],
+    [320, 176],
+  ])
+    assert.equal(steadyRatio(16 / 9, width / height), 16 / 9);
+  assert.equal(steadyRatio(16 / 9, 16 / 10), 16 / 10);
+  assert.equal(steadyRatio(16 / 9, 9 / 16), 9 / 16);
 });

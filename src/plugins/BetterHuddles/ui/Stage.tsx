@@ -4,6 +4,7 @@ import {
   buildStageEntries,
   prioritizeHands,
   groupParticipants,
+  steadyRatio,
   tileIdentity,
   nameTiles,
   waitingEntry,
@@ -155,7 +156,10 @@ function useVideoRatios({ tiles, connectedAt }: CallState) {
   const media = React.useRef<StageMedia>(null);
   media.current ??= { frames: new Map(), shown: new Set(Object.keys(ratios).map(Number)) };
   const setRatio = (tileId: number, ratio: number) =>
-    setRatios((current) => (current[tileId] === ratio ? current : { ...current, [tileId]: ratio }));
+    setRatios((current) => {
+      const steady = steadyRatio(current[tileId], ratio);
+      return current[tileId] === steady ? current : { ...current, [tileId]: steady };
+    });
   React.useEffect(() => {
     // Chime reuses your own camera's id.
     const live = new Set(tiles.map((tile) => tile.tileId));

@@ -147,6 +147,11 @@ export function tileRatio(entry: StageEntry, ratios: Readonly<Record<number, num
   return ratios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO;
 }
 
+/** A video's shape wobbles by a percent or two when its quality changes; the layout shouldn't. */
+export function steadyRatio(current: number | undefined, next: number) {
+  return current && Math.abs(next / current - 1) < 0.03 ? current : next;
+}
+
 export interface TileRect {
   x: number;
   y: number;
