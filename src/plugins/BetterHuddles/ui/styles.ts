@@ -651,6 +651,10 @@ export const CALL_WINDOW_CSS = `
   background: var(--sbh-tile-bg);
   object-fit: contain;
 }
+/* The photo waits under the camera, and its last frame lies on top, so neither leaves a black gap. */
+.sbh-tile > :is(.sbh-video, .sbh-photo-layer, .sbh-frozen) { position: absolute; inset: 0; }
+.sbh-video[data-pending] { opacity: 0; }
+.sbh-frozen { pointer-events: none; }
 /* Your own camera is mirrored like every video app, so moving left looks left. */
 .sbh-video--mirrored { transform: scaleX(-1); }
 .sbh-tile[data-zoomed] > :is(.sbh-video, .sbh-ink) { transform: var(--sbh-zoom); }
@@ -740,7 +744,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-pill strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .sbh-pill-pronouns { flex: none; }
 .sbh-pill-away { flex: none; opacity: 0.7; }
-.sbh-tile--away > .sbh-photo-link { opacity: 0.4; }
+.sbh-tile--away > .sbh-photo-layer { opacity: 0.4; }
 .sbh-pill-muted { display: grid; color: var(--dt_color-content-imp, #e01e5a); }
 .sbh-bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
 .sbh-bars i {
@@ -1283,7 +1287,7 @@ export const CALL_WINDOW_CSS = `
 .sbh-tx-event .sbh-tx-name { font-weight: 700; max-width: 100%; overflow-wrap: anywhere; }
 .sbh-person-profile { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; text-align: left; }
 .sbh-profile-link.sbh-photo-link { display: block; width: 100%; height: 100%; outline-offset: -3px; }
-.sbh-photo-link ~ .sbh-caption { pointer-events: none; }
+.sbh-photo-layer:not([inert]) ~ .sbh-caption { pointer-events: none; }
 .sbh-pill .sbh-profile-link { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sbh-person-profile:hover strong, .sbh-pill .sbh-profile-link:hover, .sbh-speaker-name:hover { text-decoration: underline; }
 .sbh-mini-profile, .sbh-card-profile { display: flex; }

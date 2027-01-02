@@ -10,7 +10,15 @@ import type { CallAttendee, VideoTile } from './mediaSession.ts';
 
 export type StageEntry = { pinned?: boolean } & (
   | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
-  | { kind: 'photo'; key: string; userId: string; attendeeId: string; dropped?: boolean }
+  | {
+      kind: 'photo';
+      key: string;
+      userId: string;
+      attendeeId: string;
+      dropped?: boolean;
+      /** Their camera, until it has a picture to show. */
+      camera?: VideoTile;
+    }
   | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus }
 );
 
@@ -31,6 +39,7 @@ export function buildStageEntries(
     pinnedAttendees?: ReadonlySet<string>;
     invitees?: readonly PendingInvitee[];
     dropped?: readonly CallAttendee[];
+    hasPicture?: (tile: VideoTile) => boolean;
   } = {},
 ): StageEntry[] {
   const people = attendees.filter((attendee) => attendee.attendeeId !== local?.attendeeId);
@@ -51,13 +60,15 @@ export function buildStageEntries(
   const participants = people.map((attendee): StageEntry => {
     const camera = cameras.find((tile) => owns(tile, attendee) && !placed.has(tile.tileId));
     if (camera) placed.add(camera.tileId);
-    const entry: StageEntry = camera
+    const ready = camera && (options.hasPicture?.(camera) ?? true);
+    const entry: StageEntry = ready
       ? { ...videoEntry(camera), ...attendee }
       : {
           kind: 'photo',
           key: `photo-${attendee.attendeeId}`,
           ...attendee,
           ...(dropped.has(attendee.attendeeId) && { dropped: true }),
+          ...(camera && { camera }),
         };
     // A pin follows the attendee through camera changes, independently of their screen share.
     return options.pinnedAttendees?.has(attendee.attendeeId)
@@ -69,7 +80,9 @@ export function buildStageEntries(
   const withVideo = participants.filter((entry) => entry.kind === 'video' && !entry.pinned);
   const photos = participants.filter(
     (entry) =>
-      entry.kind === 'photo' && !entry.pinned && (!options.hideNonVideo || options.raisedHands?.has(entry.attendeeId)),
+      entry.kind === 'photo' &&
+      !entry.pinned &&
+      (!options.hideNonVideo || entry.camera || options.raisedHands?.has(entry.attendeeId)),
   );
   const invited = options.hideNonVideo
     ? []

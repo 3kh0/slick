@@ -242,3 +242,13 @@ describe('nameWithPronouns', () => {
     expect(nameWithPronouns('Ada', undefined)).toEqual({ name: 'Ada', pronouns: '' });
   });
 });
+
+it('keeps showing a photo until the camera has a picture, even while photos are hidden', () => {
+  const people = attendees('U2', 'U3');
+  const tiles = [camera(1, 'U2', false, 'a-U2')];
+  const waiting = buildStageEntries(tiles, people, null, { hideNonVideo: true, hasPicture: () => false });
+  expect(waiting.map(({ kind, userId }) => [kind, userId])).toEqual([['photo', 'U2']]);
+  expect(waiting[0].kind === 'photo' && waiting[0].camera).toEqual(tiles[0]);
+  const ready = buildStageEntries(tiles, people, null, { hideNonVideo: true, hasPicture: () => true });
+  expect(ready.map(({ kind, userId }) => [kind, userId])).toEqual([['video', 'U2']]);
+});

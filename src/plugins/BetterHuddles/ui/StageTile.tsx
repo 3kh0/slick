@@ -4,6 +4,8 @@
 
 import { useHeld } from './useHeld.ts';
 import { SharePen } from './SharePen.tsx';
+import { keepLastFrame, type StageMedia } from './stageMedia.ts';
+import { useCameraFade } from './useCameraFade.ts';
 import { useTileVideo } from './useTileVideo.ts';
 import { useTileZoom } from './useTileZoom.ts';
 import { tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
@@ -18,17 +20,39 @@ import { Icon } from './icons.tsx';
 interface VideoTileProps {
   tileId: number;
   mirrored: boolean;
-  onRatio: (aspectRatio: number) => void;
+  /** Still waiting for its first picture. */
+  pending: boolean;
+  onRatio: (tileId: number, aspectRatio: number) => void;
+  onGone: (video: HTMLVideoElement, mirrored: boolean) => void;
 }
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
-function VideoTile({ tileId, mirrored, onRatio }: VideoTileProps) {
+function VideoTile({ tileId, mirrored, pending, onRatio, onGone }: VideoTileProps) {
   const videoRef = useTileVideo(tileId);
+  const onGoneRef = React.useRef((_: HTMLVideoElement) => {});
+  onGoneRef.current = (element) => onGone(element, mirrored);
+
+  React.useLayoutEffect(() => {
+    const element = videoRef.current;
+    const view = element?.ownerDocument.defaultView;
+    const source = view && Object.getOwnPropertyDescriptor(view.HTMLMediaElement.prototype, 'srcObject');
+    if (!element || !source) return;
+    // Chime empties the element before it says the camera went off.
+    Object.defineProperty(element, 'srcObject', {
+      configurable: true,
+      get: () => source.get!.call(element),
+      set(stream) {
+        if (!stream) onGoneRef.current(element);
+        source.set!.call(element, stream);
+      },
+    });
+    return () => onGoneRef.current(element);
+  }, []);
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
   const reportRatio = () => {
     const element = videoRef.current;
-    if (element?.videoWidth && element.videoHeight) onRatio(element.videoWidth / element.videoHeight);
+    if (element?.videoWidth && element.videoHeight) onRatio(tileId, element.videoWidth / element.videoHeight);
   };
   React.useEffect(() => {
     const element = videoRef.current;
@@ -41,6 +65,7 @@ function VideoTile({ tileId, mirrored, onRatio }: VideoTileProps) {
     <video
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
+      data-pending={pending || undefined}
       autoPlay
       playsInline
       muted
@@ -165,7 +190,8 @@ export interface StageTileProps {
   isYou: boolean;
   /** Your own camera shows mirrored, like a mirror; not with an effect. */
   mirrorOwn: boolean;
-  onRatio: (aspectRatio: number) => void;
+  onRatio: (tileId: number, aspectRatio: number) => void;
+  media: StageMedia;
   canMute: boolean;
   onTogglePin: (attendeeId: string) => void;
   outline: boolean;
@@ -188,6 +214,7 @@ export function StageTile({
   isYou,
   mirrorOwn,
   onRatio,
+  media,
   canMute,
   onTogglePin,
   outline,
@@ -215,7 +242,6 @@ export function StageTile({
     : isScreenShare
       ? 'Expand screen share'
       : 'Expand camera';
-  const isOwnCamera = entry.kind === 'video' && entry.tile.isLocal && !entry.tile.isContent;
 
   const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
   const hasFloor = activeSpeaker && talking;
@@ -228,11 +254,19 @@ export function StageTile({
         ? 'Joining soon'
         : 'Invited';
 
-  let media: React.ReactNode;
-  if (entry.kind === 'video') {
-    media = <VideoTile tileId={entry.tile.tileId} mirrored={isOwnCamera && mirrorOwn} onRatio={onRatio} />;
-  } else if (photoUrl && failedPhoto !== photoUrl) {
-    media = (
+  const camera = entry.kind === 'video' ? entry.tile : entry.kind === 'photo' ? entry.camera : undefined;
+  const identity = tileIdentity(entry);
+  const frozenRef = useCameraFade(
+    tileRef,
+    identity,
+    entry.kind === 'video' ? entry.tile.tileId : null,
+    !isScreenShare,
+    media,
+  );
+
+  // No photo: the person's colour fills the whole tile, like a photo would, with initials sized to it.
+  const photo =
+    photoUrl && failedPhoto !== photoUrl ? (
       <img
         className="sbh-photo"
         src={photoUrl}
@@ -241,10 +275,7 @@ export function StageTile({
         referrerPolicy="no-referrer"
         onError={() => setFailedPhoto(photoUrl)}
       />
-    );
-  } else {
-    // No photo: the person's colour fills the whole tile, like a photo would, with initials sized to it.
-    media = (
+    ) : (
       <span
         className="sbh-initial"
         aria-hidden="true"
@@ -256,13 +287,12 @@ export function StageTile({
         {avatarInitials(label.name)}
       </span>
     );
-  }
 
   return (
     <figure
       ref={tileRef}
       data-zoomed={zoomed || undefined}
-      data-stage-key={tileIdentity(entry)}
+      data-stage-key={identity}
       className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}`}
       style={
         {
@@ -275,13 +305,24 @@ export function StageTile({
         } as React.CSSProperties
       }
     >
-      {entry.kind === 'video' ? (
-        media
-      ) : (
-        <ProfileLink userId={entry.userId} className="sbh-photo-link" label={`${label.name}’s profile`}>
-          {media}
-        </ProfileLink>
+      {!isScreenShare && entry.userId && (
+        <div className="sbh-photo-layer" inert={entry.kind === 'video'}>
+          <ProfileLink userId={entry.userId} className="sbh-photo-link" label={`${label.name}’s profile`}>
+            {photo}
+          </ProfileLink>
+        </div>
       )}
+      {camera && (
+        <VideoTile
+          key={camera.tileId}
+          tileId={camera.tileId}
+          mirrored={camera.isLocal && !camera.isContent && mirrorOwn}
+          pending={entry.kind !== 'video'}
+          onRatio={onRatio}
+          onGone={(video, mirrored) => keepLastFrame(media.frames, identity, video, mirrored)}
+        />
+      )}
+      <div className="sbh-frozen" ref={frozenRef} aria-hidden="true" />
       {isScreenShare && entry.attendeeId && (
         <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={videoRatio} />
       )}

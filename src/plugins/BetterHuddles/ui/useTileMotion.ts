@@ -57,8 +57,9 @@ function isVisibleIn(scroller: HTMLElement | null, { x, y, width, height }: Pose
 }
 
 /** Puts a tile React has removed behind the others while it fades. */
-function fadeAway(layer: HTMLElement, { tile, pose }: Placed, shown: Pose) {
+function fadeAway(layer: HTMLElement, { tile, pose }: Placed, shown: Pose, frame: HTMLCanvasElement | undefined) {
   const box = layer.getBoundingClientRect();
+  if (frame) tile.querySelector('video')?.replaceWith(frame);
   tile.inert = true;
   tile.removeAttribute('data-stage-key');
   Object.assign(tile.style, {
@@ -67,9 +68,12 @@ function fadeAway(layer: HTMLElement, { tile, pose }: Placed, shown: Pose) {
     top: `${pose.y - box.top}px`,
   });
   layer.append(tile);
-  const frames = [tileFrame(pose, shown), tileFrame(pose, shrunk(shown))];
   const leaving = tile.animate(
-    frames.map(({ transform, clipPath }, index) => ({ transform, clipPath, opacity: 1 - index })),
+    [tileFrame(pose, shown), tileFrame(pose, shrunk(shown))].map(({ transform, clipPath }, index) => ({
+      transform,
+      clipPath,
+      opacity: 1 - index,
+    })),
     LEAVE,
   );
   leaving.addEventListener('finish', () => tile.remove());
@@ -82,6 +86,7 @@ function fadeAway(layer: HTMLElement, { tile, pose }: Placed, shown: Pose) {
 export function useTileMotion(
   ref: React.RefObject<HTMLElement | null>,
   leavingRef: React.RefObject<HTMLElement | null>,
+  frames: ReadonlyMap<string, HTMLCanvasElement>,
   layout: string,
   bounds: string,
   manualSize: number | undefined,
@@ -147,7 +152,7 @@ export function useTileMotion(
     for (const [key, placed] of previous.tiles) {
       const pose = shown.get(key)!;
       if (!layer || tiles.has(key) || !pose.width || !pose.height) continue;
-      if (isVisibleIn(placed.scroller, pose)) fadeAway(layer, placed, pose);
+      if (isVisibleIn(placed.scroller, pose)) fadeAway(layer, placed, pose, frames.get(key));
     }
-  }, [ref, leavingRef, layout, bounds, manualSize]);
+  }, [ref, leavingRef, frames, layout, bounds, manualSize]);
 }

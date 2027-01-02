@@ -1,3 +1,5 @@
+import type { CallState } from '../huddleCall.ts';
+import type { VideoTile } from '../media/mediaSession.ts';
 import {
   buildStageEntries,
   prioritizeHands,
@@ -25,6 +27,7 @@ import { ParticipantStrip, useStripSize } from './ParticipantStrip.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
 import { StageTile, SpeakingBars } from './StageTile.tsx';
+import type { StageMedia } from './stageMedia.ts';
 import { useTileMotion } from './useTileMotion.ts';
 import { useHeld } from './useHeld.ts';
 import { useElementSize } from './useElementSize.ts';
@@ -118,6 +121,30 @@ interface TileRenderer {
   (entry: StageEntry, width: number, height: number): React.ReactNode;
 }
 
+// Kept per call, so cameras don't start over when the stage moves to another window.
+let known: { connectedAt: number; ratios: Record<number, number> } | undefined;
+
+/** The shape of each video that has a picture, by Chime tile. */
+function useVideoRatios({ tiles, connectedAt }: CallState) {
+  const [ratios, setRatios] = React.useState(() => (known?.connectedAt === connectedAt ? known.ratios : {}));
+  const media = React.useRef<StageMedia>(null);
+  media.current ??= { frames: new Map(), shown: new Set(Object.keys(ratios).map(Number)) };
+  const setRatio = (tileId: number, ratio: number) =>
+    setRatios((current) => (current[tileId] === ratio ? current : { ...current, [tileId]: ratio }));
+  React.useEffect(() => {
+    // Chime reuses your own camera's id.
+    const live = new Set(tiles.map((tile) => tile.tileId));
+    const gone = Object.keys(ratios)
+      .map(Number)
+      .filter((tileId) => !live.has(tileId));
+    for (const tileId of gone) media.current!.shown.delete(tileId);
+    if (gone.length)
+      setRatios((current) => Object.fromEntries(Object.entries(current).filter(([id]) => live.has(+id))));
+    else known = { connectedAt, ratios };
+  }, [tiles, connectedAt, ratios]);
+  return { ratios, setRatio, media: media.current };
+}
+
 export function useStageView() {
   const { call, useSettings, useInvitees } = useHuddleUi();
   const { hideNonVideo, showInvitedTiles, gridShares, firstShare, groupPhotos } = useSettings();
@@ -126,11 +153,14 @@ export function useStageView() {
   const [selection, select] = React.useState('');
   const [stripRevealed, revealStrip] = React.useState(false);
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
-  const hidePhotos = hideNonVideo && state.tiles.length > 0;
+  const { ratios, setRatio, media } = useVideoRatios(state);
+  const hasPicture = (tile: VideoTile) => tile.tileId in ratios;
+  const hidePhotos = hideNonVideo && state.tiles.some((tile) => tile.isContent || hasPicture(tile));
   const entries =
     state.status === 'connected'
       ? buildStageEntries(state.tiles, withDropped(state.attendees, state.dropped), local, {
           dropped: state.dropped,
+          hasPicture,
           hideNonVideo: hidePhotos,
           raisedHands: state.raisedHands,
           pinnedAttendees: state.pinnedAttendees,
@@ -164,7 +194,20 @@ export function useStageView() {
     if (!state.pinnedAttendees.has(id) || (expanded?.attendeeId === id && expanded.pinned)) select('');
     call.togglePin(id);
   };
-  return { ...sections, state, entries, hidePhotos, chosen, select, togglePin, stripRevealed, revealStrip };
+  return {
+    ...sections,
+    state,
+    entries,
+    hidePhotos,
+    chosen,
+    select,
+    togglePin,
+    stripRevealed,
+    revealStrip,
+    ratios,
+    setRatio,
+    media,
+  };
 }
 
 export function PipStage() {
@@ -200,7 +243,6 @@ export function Stage({
   const stageRef = React.useRef<HTMLDivElement>(null);
   const leavingRef = React.useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(stageRef);
-  const [videoRatios, setVideoRatios] = React.useState<Record<number, number>>({});
   const before = React.useRef('');
   React.useEffect(() => {
     if (!expanded) before.current = chosen;
@@ -229,7 +271,7 @@ export function Stage({
   const collapsed = cramped && !view.stripRevealed;
   const sidebar = participantSide === 'hidden' || collapsed ? [] : others;
   const ratioOf = (entry: StageEntry) =>
-    entry.kind === 'video' ? (videoRatios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
+    entry.kind === 'video' ? (view.ratios[entry.tile.tileId] ?? DEFAULT_VIDEO_ASPECT_RATIO) : PARTICIPANT_ASPECT_RATIO;
   const side = stacked && sidebar.length ? 'stacked' : participantSide === 'left' ? 'left' : 'right';
   const automatic = stripTileSize(
     sidebar.map((entry) => (stacked ? ratioOf(entry) : 1 / ratioOf(entry))),
@@ -268,6 +310,7 @@ export function Stage({
   useTileMotion(
     stageRef,
     leavingRef,
+    view.media.frames,
     JSON.stringify([orderedKeys(main), orderedKeys(sidebar), side, rects, stripSize, sidebar.map(ratioOf)]),
     [stageSize.width, stageSize.height].join('/'),
     manualSize,
@@ -346,10 +389,8 @@ export function Stage({
         before.current = chosen;
         select(entry.key);
       }}
-      onRatio={(ratio) => {
-        if (entry.kind !== 'video' || videoRatios[entry.tile.tileId] === ratio) return;
-        setVideoRatios((current) => ({ ...current, [entry.tile.tileId]: ratio }));
-      }}
+      onRatio={view.setRatio}
+      media={view.media}
       onTogglePin={togglePin}
     />
   );
