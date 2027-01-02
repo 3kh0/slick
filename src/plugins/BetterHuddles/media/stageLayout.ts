@@ -171,6 +171,9 @@ export const MAX_PARTICIPANT_TILE_HEIGHT = 480;
 /** ...and stop shrinking at this one; past it the grid grows taller than the stage and scrolls. */
 export const MIN_PARTICIPANT_TILE_HEIGHT = 160;
 
+// Rows that fit about as well as each other fill from the top, so a few pixels never rearrange them.
+const NEAR_TIE = 0.95;
+
 /** Tiles at the biggest size that fits, within the limits; rows start at the top when even the smallest overflows. */
 export function fitGrid(
   aspectRatios: number[],
@@ -191,7 +194,7 @@ export function fitGrid(
         if (rowWidth > width) break;
         const rows = plans[start].rows + 1;
         const cost = plans[start].cost + (width - rowWidth) ** 2;
-        if (rows < best.rows || (rows === best.rows && cost < best.cost)) best = { rows, cost, start };
+        if (rows < best.rows || (rows === best.rows && cost < best.cost * NEAR_TIE)) best = { rows, cost, start };
       }
       plans.push(best);
     }

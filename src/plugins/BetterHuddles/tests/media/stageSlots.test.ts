@@ -473,3 +473,18 @@ it('ignores the small shape changes that come with video quality', () => {
   assert.equal(steadyRatio(16 / 9, 16 / 10), 16 / 10);
   assert.equal(steadyRatio(16 / 9, 9 / 16), 9 / 16);
 });
+
+it('keeps two shares side by side however near the other arrangement is', () => {
+  const rows = (ratios: number[]) => {
+    const tops = fitGrid(ratios, 1520, 1072, 12, { maxTileHeight: 480, minTileHeight: 160 }).map(({ y }) => y);
+    return [...new Set(tops)].map((top) => tops.filter((y) => y === top).length);
+  };
+  const wide = 16 / 9;
+  assert.deepEqual(rows([wide, wide, wide, wide, 1]), [2, 1, 2]);
+  for (const near of [960 / 544, 480 / 272, 1280 / 718, 320 / 176])
+    for (const changed of [0, 1, 2, 3]) {
+      const ratios = [wide, wide, wide, wide, 1];
+      ratios[changed] = near;
+      assert.deepEqual(rows(ratios), [2, 1, 2], `${near} at ${changed}`);
+    }
+});
