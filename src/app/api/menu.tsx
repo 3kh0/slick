@@ -279,7 +279,8 @@ export const menuReady = (async () => {
               padding: 4,
               border: '1px solid var(--dt_color-otl-ter)',
               borderRadius: 6,
-              background: 'var(--dt_color-surf-pry)',
+              background: 'var(--dt_color-base-ter, var(--dt_color-base-pry, Canvas))',
+              color: 'var(--dt_color-content-pry, CanvasText)',
               boxShadow: '0 4px 16px #0003',
             }}
             onClick={(event) => event.stopPropagation()}

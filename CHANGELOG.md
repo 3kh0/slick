@@ -8,7 +8,12 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
 - OwlMode lets you reply and react anonymously in your own owl confession threads.
+
+### Fixed
+
+- Menus opened from Slick buttons now have a solid background so messages stay out of the way.
 
 ## Build 183
 
