@@ -41,6 +41,7 @@ export const PLUGINS = [
   'LetMeSee',
   'LocalTime',
   'MentionProfiles',
+  'MessageHeaders',
   'MessageLogger',
   'NeutralPronouns',
   'Nicknames',
