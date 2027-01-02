@@ -135,6 +135,12 @@ export function createCallPresentation({
     if (next !== 'pip' || !focusPip) popup?.focus();
   }
 
+  function bringForward(next: CallSurface) {
+    show(next);
+    // The page's own focus() doesn't reliably raise the window in Electron.
+    if (popup && surface === 'popout') onRestorePopout?.(popup.name);
+  }
+
   return {
     show,
     dispose,
@@ -145,11 +151,8 @@ export function createCallPresentation({
       // A share normally keeps a floating toolbar even with Slack in front.
       dismissPreview();
     },
-    restore: () => show(preferred),
-    restoreFull() {
-      show(preview ? surface : lastFull);
-      if (popup && surface === 'popout') onRestorePopout?.(popup.name);
-    },
+    restore: () => bringForward(preferred),
+    restoreFull: () => bringForward(preview ? surface : lastFull),
   };
 }
 

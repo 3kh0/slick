@@ -213,6 +213,13 @@ describe('createCallPresentation', () => {
     assert.equal(presentation.surface(), 'popout');
   });
 
+  it('brings a pop-out forward when asked for it from Slack', () => {
+    const { presentation, opened, restored } = setup();
+    presentation.show('popout');
+    presentation.restore();
+    assert.deepEqual(restored, [opened.popout[0].name]);
+  });
+
   it('returns from picture in picture to the previous full view', () => {
     const { presentation, restored } = setup();
     for (const full of ['popout', 'slack'] as const) {
