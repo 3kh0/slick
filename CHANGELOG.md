@@ -17,6 +17,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles lets you zoom in on shared screens and enlarged videos, and move between parts of the huddle with F6.
 - BetterHuddles shows when someone's connection drops instead of saying they left.
 - BetterHuddles connects to huddles faster.
+- BetterHuddles tells you within seconds when your own connection drops.
 - BetterHuddles shows you and everyone already in the huddle straight away while it connects.
 - BetterHuddles fades huddle backgrounds in once they've loaded.
 - BetterHuddles opens the huddle window and picture in picture at the size and place you left them.

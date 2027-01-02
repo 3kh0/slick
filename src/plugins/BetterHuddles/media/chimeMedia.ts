@@ -19,6 +19,7 @@ import {
 } from './chimeSdk.ts';
 import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
+import { createConnectionWatch, receivedBytes } from './connectionWatch.ts';
 import { peerChannel } from './peer.ts';
 import { connectedDevice } from './earlyMicrophone.ts';
 import { createHandRaiseControls } from './handRaise.ts';
@@ -201,15 +202,19 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   const health = createConnectionHealthTracker(options.callbacks.onConnectionHealth);
   const onLocalSignal = (strength: number) => health.setLocalSignal(strength);
   const onFatalError = (error: Error) => logger.error(`Chime realtime fatal error: ${error.message}`);
+  const connection = createConnectionWatch((interrupted) => {
+    if (interrupted) logger.warn('Huddle connection interrupted.');
+    options.callbacks.onReconnecting(interrupted);
+  });
   const connectionObserver: AudioVideoObserver = {
     audioVideoDidStartConnecting: (reconnecting) => {
       if (!reconnecting) return;
-      logger.warn('Huddle connection interrupted, reconnecting…');
-      options.callbacks.onReconnecting(true);
+      logger.warn('Huddle is reconnecting…');
+      connection.restarting();
     },
     audioVideoDidStart: () => {
       health.setNetwork('good');
-      options.callbacks.onReconnecting(false);
+      connection.started();
     },
     connectionDidBecomeGood: () => health.setNetwork('good'),
     connectionDidBecomePoor: () => {
@@ -221,6 +226,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       health.setNetwork('bad');
     },
     metricsDidReceive: (report) => {
+      const bytes = receivedBytes(report.getRTCStatsReport().values());
+      if (bytes !== undefined) connection.received(bytes);
       const metrics = report.getObservableMetrics();
       const raw = Number.isFinite(metrics.currentRoundTripTimeMs)
         ? metrics.currentRoundTripTimeMs
@@ -287,6 +294,9 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       stopSpeakers?.();
       stopSpeakers = null;
       audioVideo.removeObserver(connectionObserver);
+      window.removeEventListener('offline', connection.offline);
+      window.removeEventListener('online', connection.online);
+      connection.stop();
       audioVideo.realtimeUnsubscribeToLocalSignalStrengthChange(onLocalSignal);
       audioVideo.realtimeUnsubscribeToFatalError(onFatalError);
       audioVideo.transcriptionController?.unsubscribeFromTranscriptEvent(onTranscriptEvent);
@@ -320,6 +330,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     signal?.throwIfAborted();
     stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);
     audioVideo.addObserver(connectionObserver);
+    window.addEventListener('offline', connection.offline);
+    window.addEventListener('online', connection.online);
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);

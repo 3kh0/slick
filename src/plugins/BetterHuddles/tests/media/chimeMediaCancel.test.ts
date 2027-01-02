@@ -123,6 +123,7 @@ function connect(held = '') {
     TextEncoder,
     TextDecoder,
     navigator,
+    window: { addEventListener() {}, removeEventListener() {} },
     Audio,
     sdk,
   });
