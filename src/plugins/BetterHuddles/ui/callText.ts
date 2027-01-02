@@ -1,12 +1,22 @@
 import type { SlackChannel, SlackMember } from '$slick';
+import type { CallState } from '../huddleCall.ts';
+import type { CallAttendee, DroppedAttendee } from '../media/mediaSession.ts';
 
-/** "3 min", "1 h 5 min": how long you've been in the huddle. */
-export function formatHuddleDuration(seconds: number): string {
-  const minutes = Math.max(0, Math.floor(seconds / 60));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+/** Everyone connected, each device separately, with you included even before Chime lists you. */
+export function callAttendees({
+  attendees,
+  localAttendeeId,
+  localUserId,
+}: Pick<CallState, 'attendees' | 'localAttendeeId' | 'localUserId'>): CallAttendee[] {
+  if (!localUserId || attendees.some((attendee) => attendee.attendeeId === localAttendeeId)) return attendees;
+  return [...attendees, { attendeeId: localAttendeeId, userId: localUserId }];
+}
+
+/** Everyone in `attendees`, with people whose connection dropped back in their places. */
+export function withDropped(attendees: CallAttendee[], dropped: DroppedAttendee[]): CallAttendee[] {
+  const everyone = [...attendees];
+  for (const { index, ...person } of dropped) everyone.splice(index, 0, person);
+  return everyone;
 }
 
 export function memberDisplayName(member: SlackMember | undefined, fallback = 'Someone'): string {
@@ -67,4 +77,29 @@ export function avatarHue(seed: string): number {
 /** The first two letters, upper-cased, shown when someone has no usable photo. */
 export function avatarInitials(name: string): string {
   return name.slice(0, 2).toUpperCase();
+}
+
+/** "4:07", "1:02:09": the elapsed call time. */
+export function formatElapsed(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return hours ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
+}
+
+export function speakerNames(first: string, second?: string) {
+  if (!second) return [first];
+  const a = first.split(' ')[0];
+  const b = second.split(' ')[0];
+  return a === b ? [first, second] : [a, b];
+}
+
+/** "Mia is talking", "Mia and Sam are talking", "Mia and 2 others are talking"; the head count while it's quiet. */
+export function talkingTitle(names: string[], participantCount: number): string {
+  const [first, second] = names;
+  if (!first) return participantCount > 1 ? `${peopleCountLabel(participantCount)} here` : 'Just you';
+  if (names.length === 1) return first === 'You' ? 'You are talking' : `${first} is talking`;
+  if (names.length === 2) return `${first} and ${second === 'You' ? 'you' : second} are talking`;
+  return `${first} and ${names.length - 1} others are talking`;
 }

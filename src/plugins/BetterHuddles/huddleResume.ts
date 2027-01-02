@@ -13,6 +13,7 @@ export interface HuddleResume {
   channelId: string;
   roomId: string;
   savedAt: number;
+  multiDevice?: boolean;
 }
 
 type ResumeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -20,7 +21,12 @@ type ResumeStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** Notes the huddle you're in (if any) so the next page load can rejoin it. */
 export function saveHuddleForReload(call: CallState, storage: ResumeStorage, now = Date.now()): void {
   if (call.status !== 'connected' || !call.roomId) return;
-  const resume: HuddleResume = { channelId: call.channelId, roomId: call.roomId, savedAt: now };
+  const resume: HuddleResume = {
+    channelId: call.channelId,
+    roomId: call.roomId,
+    savedAt: now,
+    ...(call.multiDevice && { multiDevice: true }),
+  };
   try {
     storage.setItem(RESUME_KEY, JSON.stringify(resume));
   } catch (error) {
@@ -54,7 +60,9 @@ export function takeHuddleToResume(storage: ResumeStorage, now = Date.now()): Hu
       typeof parsed.savedAt === 'number' &&
       now - parsed.savedAt >= 0 &&
       now - parsed.savedAt <= RESUME_WINDOW_MS;
-    return valid ? { channelId: parsed.channelId!, roomId: parsed.roomId!, savedAt: parsed.savedAt! } : null;
+    if (!valid) return null;
+    const resume: HuddleResume = { channelId: parsed.channelId!, roomId: parsed.roomId!, savedAt: parsed.savedAt! };
+    return parsed.multiDevice === true ? { ...resume, multiDevice: true } : resume;
   } catch {
     return null;
   }
@@ -71,7 +79,7 @@ export interface ResumeDeps {
   storage: ResumeStorage;
   /** `screenhero.rooms.info`'s `room` for a room id. */
   roomInfo: (roomId: string) => Promise<unknown>;
-  join: (channelId: string, options: { muted: boolean }) => Promise<void>;
+  join: (channelId: string, options: { muted: boolean; multiDevice?: boolean }) => Promise<void>;
 }
 
 /**
@@ -94,6 +102,7 @@ export async function resumeHuddleAfterReload({ storage, roomInfo, join }: Resum
   }
   // Always muted: nobody clicked Join this time, so the mic mustn't go live on its own.
   // join() reports its own failures in the call window.
-  await join(resume.channelId, { muted: true });
+  // Rejoining as the only device would drop you from the huddle on your others.
+  await join(resume.channelId, { muted: true, ...(resume.multiDevice && { multiDevice: true }) });
   return 'rejoined' as const;
 }

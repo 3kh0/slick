@@ -6,7 +6,7 @@ import { createRequire, flushCompileCache } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, protocol, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, protocol, session, shell } from 'electron';
 import { broadcast, setBootSettingsCache, setupBridge, setupDiagnosticsBridge, setupUpdaterBridge } from './bridge.js';
 import { mainPlugins, pluginMeta } from './mainPlugins.generated.js';
 import {
@@ -17,6 +17,7 @@ import {
   updateSettings,
   windowCreated,
   interceptAccountSignIn,
+  popupOptionsFromPlugins,
   accountNavigation,
 } from './pluginHost.js';
 import { devLabel, labelWindow } from './devLabel.ts';
@@ -40,6 +41,7 @@ import { focusClientWindow, openSettings } from './openSettings.js';
 import { configDir, settingsDir } from './paths.js';
 import { markCodeHealthy, readShell } from './codeBoot.ts';
 import { clearStaleProfileLock } from './profileLock.ts';
+import { keepDisplayMediaHandler } from './displayMedia.ts';
 
 const RELEASES_URL = 'https://github.com/3kh0/slick/releases';
 
@@ -275,7 +277,8 @@ async function startSlack(asar: string) {
     windowCreated(window);
   };
   if (inBackground()) keepInBackground();
-  applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn);
+  app.once('ready', () => keepDisplayMediaHandler(session.defaultSession));
+  applyPatches(asar, slickResourcesPath, onWindow, interceptAccountSignIn, popupOptionsFromPlugins);
   setupBridge();
   setupPluginRpc();
 

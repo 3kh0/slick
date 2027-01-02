@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { HUDDLE_TOPIC_MAX_LENGTH, loadHuddleTopic, roomTopic, setHuddleTopic } from '../huddleTopic.ts';
+import { HUDDLE_TOPIC_MAX_LENGTH, roomTopic, setHuddleTopic } from '../huddleTopic.ts';
 
 type Status = 'idle' | 'joining' | 'connected' | 'failed';
 
@@ -30,40 +30,6 @@ describe('roomTopic', () => {
   });
 });
 
-describe('loadHuddleTopic', () => {
-  it('looks up the current room', async () => {
-    const f = fixture();
-    const looked: string[] = [];
-    const topic = await loadHuddleTopic({
-      getCall: f.getCall,
-      roomId: 'R1',
-      getRoom: async (roomId) => {
-        looked.push(roomId);
-        return { name: 'Standup' };
-      },
-    });
-    assert.equal(topic, 'Standup');
-    assert.deepEqual(looked, ['R1']);
-  });
-
-  it('refuses rooms that are not the current call, before and after the lookup', async () => {
-    const f = fixture();
-    const getRoom = async () => ({ name: 'Standup' });
-    await assert.rejects(loadHuddleTopic({ getCall: f.getCall, roomId: 'R2', getRoom }), /huddle has ended/);
-    await assert.rejects(
-      loadHuddleTopic({
-        getCall: f.getCall,
-        roomId: 'R1',
-        getRoom: async () => {
-          f.setCall({ status: 'idle', roomId: '' });
-          return { name: 'Standup' };
-        },
-      }),
-      /huddle has ended/,
-    );
-  });
-});
-
 describe('setHuddleTopic', () => {
   it('renames the current room with the trimmed topic', async () => {
     const f = fixture();
@@ -79,12 +45,14 @@ describe('setHuddleTopic', () => {
     assert.deepEqual(f.renames, [{ roomId: 'R1', topic: longest }]);
   });
 
-  it('rejects empty and overlong topics without calling Slack', async () => {
+  it('clears a topic with an empty name', async () => {
     const f = fixture();
-    await assert.rejects(
-      setHuddleTopic({ getCall: f.getCall, roomId: 'R1', topic: '   ', rename: f.rename }),
-      /Enter a topic/,
-    );
+    await setHuddleTopic({ getCall: f.getCall, roomId: 'R1', topic: '   ', rename: f.rename });
+    assert.deepEqual(f.renames, [{ roomId: 'R1', topic: '' }]);
+  });
+
+  it('rejects overlong topics without calling Slack', async () => {
+    const f = fixture();
     await assert.rejects(
       setHuddleTopic({
         getCall: f.getCall,

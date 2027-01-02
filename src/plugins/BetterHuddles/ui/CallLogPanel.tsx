@@ -36,7 +36,9 @@ export function CallLogPanel({ log }: { log: CallLog }) {
 
   const copy = async () => {
     const copied = await copyText(log.format(logHeader()), textRef.current);
-    setCopyLabel(copied ? 'Copied' : 'Selected: press ⌘C / Ctrl+C');
+    setCopyLabel(
+      copied ? 'Copied' : navigator.platform.startsWith('Mac') ? 'Press ⌘ + C to copy' : 'Press Ctrl + C to copy',
+    );
   };
 
   if (entries.length === 0) return null;

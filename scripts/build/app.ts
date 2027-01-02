@@ -59,7 +59,14 @@ export async function pageBuildOptions({
     target: 'es2022',
     minify: !debug,
     // Inline assets to preserve offline use without additional requests.
-    loader: { '.gif': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.woff2': 'dataurl', '.txt': 'text' },
+    loader: {
+      '.gif': 'dataurl',
+      '.png': 'dataurl',
+      '.webp': 'dataurl',
+      '.svg': 'dataurl',
+      '.woff2': 'dataurl',
+      '.txt': 'text',
+    },
     sourcemap: debug ? 'inline' : false,
     define: {
       __SLICK_VERSION__: JSON.stringify(versions.version),

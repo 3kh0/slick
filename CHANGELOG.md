@@ -8,6 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
+- BetterHuddles has been rebuilt with a new design, picture in picture, and faster, more reliable calls.
 - MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
 
 ### Fixed

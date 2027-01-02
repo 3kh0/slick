@@ -177,10 +177,31 @@ export async function packageDesktop({
       toolsets: platform === 'linux' ? { appimage: '1.0.3' } : undefined,
 
       directories: { app: DIST_DESKTOP, output: OUTPUT, buildResources: ASSETS },
-      files: ['**/*', '!slick.js', '!monaco{,/**}', '!hot{,/**}', '!node_modules{,/**}'],
+      files: [
+        '**/*',
+        '!HuddleCapture.node',
+        '!HuddleAudio.exe',
+        '!HuddleInk.exe',
+        '!HuddleShortcut',
+        '!HuddleShortcut.exe',
+        '!slick.js',
+        '!monaco{,/**}',
+        '!hot{,/**}',
+        '!node_modules{,/**}',
+      ],
       asar: true,
 
       extraResources: [
+        ...(platform === 'linux' ? [{ from: path.join(DIST_DESKTOP, 'HuddleShortcut'), to: 'HuddleShortcut' }] : []),
+        ...(platform === 'win32'
+          ? ['HuddleAudio.exe', 'HuddleInk.exe', 'HuddleShortcut.exe'].map((to) => ({
+              from: path.join(DIST_DESKTOP, to),
+              to,
+            }))
+          : []),
+        ...(platform === 'darwin'
+          ? [{ from: path.join(DIST_DESKTOP, 'HuddleCapture.node'), to: 'HuddleCapture.node' }]
+          : []),
         ...(platform === 'darwin' ? [{ from: macSounds, to: '.', filter: ['*.caf'] }] : []),
         // Served over slick:// from Slick's own resources. main.ts captures
         // `process.resourcesPath` before patch.ts spoofs it to Slack's.
@@ -239,6 +260,7 @@ export async function packageDesktop({
         executableArgs: ['--no-sandbox'],
       },
       deb: {
+        recommends: ['libappindicator3-1', 'pulseaudio-utils'],
         artifactName: selectedArch === Arch.arm64 ? 'slick_${version}_arm64.deb' : 'slick_${version}_amd64.deb',
         packageName: 'slick',
         maintainer: 'Echo <github@3kh0.net>',

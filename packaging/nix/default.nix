@@ -41,10 +41,11 @@ let
     '';
   };
 in
-stdenvNoCC.mkDerivation {
+pkgs.stdenv.mkDerivation {
   pname = "slick";
   inherit version src;
-  nativeBuildInputs = [ nodejs_24 makeWrapper ];
+  nativeBuildInputs = [ nodejs_24 makeWrapper pkgs.pkg-config ];
+  buildInputs = [ pkgs.glib pkgs.libx11 ];
   dontConfigure = true;
 
   SLICK_BUILD = build;
@@ -68,6 +69,7 @@ stdenvNoCC.mkDerivation {
     cp -r assets/tray $out/lib/slick/resources/tray
     makeWrapper ${electron'}/bin/electron $out/bin/slick \
       --add-flags "$out/lib/slick/resources/app" \
+      --prefix PATH : ${lib.makeBinPath [ pkgs.pulseaudio pkgs.pipewire ]} \
       --set SLICK_RESOURCES_PATH "$out/lib/slick/resources" \
       ${lib.optionalString (slackPackage != null) ''--set SLICK_SLACK_RESOURCES "${slackPackage}/lib/slack/resources"''}
     install -Dm644 packaging/flatpak/dev.slick.Slick.desktop $out/share/applications/dev.slick.Slick.desktop

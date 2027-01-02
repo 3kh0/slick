@@ -100,6 +100,16 @@ describe('resumeHuddleAfterReload', () => {
     assert.deepEqual(joins, [['C1', { muted: true }]]);
   });
 
+  it('rejoins alongside your other devices when that is how you joined', async () => {
+    const joins: unknown[] = [];
+    await resumeHuddleAfterReload({
+      storage: saved({ ...connected, multiDevice: true }),
+      roomInfo: async () => ({ has_ended: false }),
+      join: async (channelId, options) => void joins.push([channelId, options]),
+    });
+    assert.deepEqual(joins, [['C1', { muted: true, multiDevice: true }]]);
+  });
+
   it("doesn't restart an ended huddle (that would ring the channel)", async () => {
     let joined = false;
     const outcome = await resumeHuddleAfterReload({

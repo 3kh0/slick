@@ -1,4 +1,9 @@
-import type { TranscriptResult } from '../captions.ts';
+import { openMicrophoneEarly, type EarlyMicrophone, type Microphone } from './earlyMicrophone.ts';
+import type { Sticker } from './stickers.ts';
+import type { PeerEvent, PeerMessage } from './peer.ts';
+import type { TranscriptionStatus, TranscriptResult } from '../captions.ts';
+import type { VideoPlan } from './videoEffects.ts';
+import type { AudioProcessing, NoiseSuppression } from './voiceFocus.ts';
 
 /**
  * The media side of a huddle (audio, camera, screen share). Slack hands
@@ -12,35 +17,61 @@ export interface ChimeCredentials {
   attendee: Record<string, unknown>;
 }
 
-export type ConnectionHealth = 'good' | 'poor' | 'bad' | 'reconnecting';
+/** One connection to the call: someone on two devices is two attendees. */
+export interface CallAttendee {
+  attendeeId: string;
+  userId: string;
+}
 
+/** Someone whose connection dropped and may come back; `index` is their place among everyone. */
+export interface DroppedAttendee extends CallAttendee {
+  index: number;
+}
+
+/** How well your connection to the call is doing; reconnecting is reported separately. */
+export type ConnectionHealth = 'good' | 'poor' | 'bad';
+
+/** One ping (WebRTC round-trip time) reading. */
 export interface PingSample {
   at: number;
   ms: number;
 }
 
 export interface MediaCallbacks {
-  /** Slack user ids currently talking (including you). */
-  onSpeaking: (userIds: Set<string>) => void;
-  /** Primary active speaker chosen by Chime's smoothed active-speaker policy, or null when quiet. */
-  onActiveSpeaker: (userId: string | null) => void;
-  /** Slack user ids whose microphone is muted (as Chime reports it). */
-  onMutedChanged: (userIds: Set<string>) => void;
-  onRaisedHandsChanged: (userIds: Set<string>) => void;
-  /** Local connection / signal quality, including active reconnects. */
-  onConnectionHealth: (health: ConnectionHealth) => void;
-  /** Latest WebRTC round-trip time in milliseconds, reported about once a second. */
-  onPing: (ms: number) => void;
-  /** The connection dropped or Chime ended the meeting; `reason` is for the user. */
-  onEnded: (reason: string) => void;
+  onMicUnavailable: (hint: string) => void;
+  onMicSelected: (deviceId: string) => void;
+  onPeerEvent?: (event: PeerEvent) => void;
+  /** Attendee ids currently talking (including yours). */
+  onSpeaking: (attendeeIds: Set<string>) => void;
+  /** The attendee Chime's active-speaker detection says has the floor, or null when it's quiet. */
+  onActiveSpeaker: (attendeeId: string | null) => void;
+  /** Attendee ids whose microphone is muted (as Chime reports it). */
+  onMutedChanged: (attendeeIds: Set<string>) => void;
+  onStickersChanged: (stickers: Map<string, Sticker>) => void;
+  /**
+   * The connection dropped or Chime ended the meeting; `reason` is for the user.
+   * `removed`: nothing broke, you joined on another device or someone took you out.
+   */
+  onEnded: (reason: string, meetingEnded?: boolean, removed?: boolean) => void;
   /** Video tiles (cameras and screen shares, yours included) after any change. */
   onTilesChanged: (tiles: VideoTile[]) => void;
   /** Your screen share stopped on its own (e.g. the browser's "Stop sharing" button). */
   onScreenShareEnded: () => void;
-  /** Slack user ids connected to the call's audio, in join order (you included). */
-  onParticipantsChanged: (userIds: string[]) => void;
+  /** Attendees connected to the call's audio, in join order (you included). */
+  onParticipantsChanged: (attendees: CallAttendee[], dropped?: DroppedAttendee[]) => void;
   /** A caption result from the meeting's transcription, sent whenever anyone in the huddle has captions on. */
   onTranscript: (result: TranscriptResult) => void;
+  /** The meeting's transcription started, stopped, failed… */
+  onTranscriptionStatus: (status: TranscriptionStatus) => void;
+  /** The connection dropped and Chime is getting it back (true), or got it back (false). */
+  onReconnecting: (reconnecting: boolean) => void;
+  /** Connected, but no audio from you is going out. */
+  onAudioStalled: (stalled: boolean) => void;
+  onConnectionHealth: (health: ConnectionHealth) => void;
+  /** Your latest ping in milliseconds, about once a second. */
+  onPing: (ms: number) => void;
+  /** Which noise suppression your microphone is running through, after any change. */
+  onAudioProcessing: (processing: AudioProcessing) => void;
 }
 
 /** One video stream to show. `tileId` is what `bindTile` attaches a <video> to. */
@@ -48,38 +79,56 @@ export interface VideoTile {
   tileId: number;
   /** Slack user the video belongs to; null when Chime's attendee id can't be mapped. */
   userId: string | null;
+  /** The attendee (device) it comes from; a screen share's is its sharer's. */
+  attendeeId?: string | null;
   isLocal: boolean;
   /** A screen share rather than a camera. */
   isContent: boolean;
+  /** Its picture is frozen: the connection is too slow for it, or it's still on its way back. */
+  paused?: boolean;
 }
 
 export interface MediaSession {
-  setHandRaised: (raised: boolean) => void;
+  setSticker: (sticker: Sticker | null) => void;
   setMuted: (muted: boolean) => void;
   setAudioInput: (deviceId: string) => Promise<void>;
   setAudioOutput: (deviceId: string) => Promise<void>;
-  setNoiseSuppression: (enabled: boolean) => Promise<void>;
-  /** Turns your camera on/off; rejects with a user-readable error (e.g. permission denied). */
+  /** Switches noise suppression live; Voice Focus falls back to the browser's when it can't run. */
+  sendPeer?: (message: PeerMessage) => void;
+  setAudioOnly?: (enabled: boolean) => void;
+  setVideoStats?: (enabled: boolean) => void;
+  setAutoGain?: (value: boolean) => Promise<void>;
+  setNoiseSuppression: (mode: NoiseSuppression) => Promise<void>;
+  /** Your microphone's level (0..1), muted or not, until the returned function is called. */
+  watchInputLevel: (onLevel: (level: number) => void) => () => void;
+  /** Turns your video on/off; rejects with a user-readable error (e.g. permission denied). */
   setCamera: (enabled: boolean) => Promise<void>;
   /**
-   * Sends a shader (shaderVideo.ts) instead of your camera, camera on or not; null stops it.
-   * Rejects with ShaderCompileError if it doesn't compile, leaving the previous video running.
+   * Changes what your video is made of (camera, background, effect), live if it's on.
+   * Rejects (ShaderCompileError, a camera error…) leaving the previous video running.
    */
-  setShader: (source: string | null) => Promise<void>;
+  setVideoPlan: (plan: VideoPlan) => Promise<void>;
   /** Starts (after the browser's screen picker) or stops sharing your screen. */
   setScreenShare: (enabled: boolean) => Promise<void>;
   bindTile: (tileId: number, element: HTMLVideoElement) => void;
   unbindTile: (tileId: number) => void;
+  /** The tile's current stream, for a second <video> (Chime binds each tile to one element). */
+  tileStream: (tileId: number) => MediaStream | null;
   /** How tall (CSS px) video tiles are on screen, so only that much resolution is downloaded; 0 = not visible. */
   setVideoDisplayHeight: (cssPixels: number) => void;
   stop: () => Promise<void>;
 }
 
 export interface MediaSessionOptions {
+  /** Opens the microphone; prepareMedia's has already started. */
+  microphone?: Microphone;
+  capture?: import('./shareAudio.ts').Capture;
   audioInputId?: string;
   audioOutputId?: string;
-  noiseSuppression?: boolean;
-  cameraInputId?: string;
+  autoGain?: boolean;
+  noiseSuppression?: NoiseSuppression;
+  /** What your video is made of once the camera is turned on. */
+  videoPlan: VideoPlan;
   credentials: ChimeCredentials;
   roomId: string;
   /** Your Slack user id, for your own speaking indicator. */
@@ -87,6 +136,8 @@ export interface MediaSessionOptions {
   callbacks: MediaCallbacks;
   /** Mute the mic before audio starts, so a muted join never sends any audio. */
   startMuted?: boolean;
+  /** Aborted when you leave before audio connects: the microphone stops and the factory rejects. */
+  signal?: AbortSignal;
   /** Receives the Chime SDK's log lines for the copyable call log. */
   log?: (level: 'debug' | 'info' | 'warn' | 'error', message: string) => void;
 }
@@ -109,97 +160,118 @@ function createReportedSet(onChange: (userIds: Set<string>) => void) {
 }
 
 /**
- * Tracks who's speaking (and who's muted) from per-user volume readings,
+ * Tracks who's speaking (and who's muted) from per-attendee volume readings,
  * reporting only changes; volume callbacks fire many times a second.
  * `muted: null` means Chime didn't say, so the muted state is left as it was.
  */
 export function createSpeakingTracker(
-  onSpeaking: (userIds: Set<string>) => void,
-  onMuted: (userIds: Set<string>) => void = () => {},
+  onSpeaking: (attendeeIds: Set<string>) => void,
+  onMuted: (attendeeIds: Set<string>) => void = () => {},
 ) {
   const setSpeaking = createReportedSet(onSpeaking);
   const setMuted = createReportedSet(onMuted);
 
   return {
-    update(userId: string, volume: number | null, muted: boolean | null = null): void {
-      if (muted !== null) setMuted(userId, muted);
-      setSpeaking(userId, !muted && (volume ?? 0) > SPEAKING_VOLUME);
+    update(attendeeId: string, volume: number | null, muted: boolean | null = null): void {
+      if (muted !== null) setMuted(attendeeId, muted);
+      setSpeaking(attendeeId, !muted && (volume ?? 0) > SPEAKING_VOLUME);
     },
-    remove(userId: string): void {
-      setSpeaking(userId, false);
-      setMuted(userId, false);
+    remove(attendeeId: string): void {
+      setSpeaking(attendeeId, false);
+      setMuted(attendeeId, false);
     },
   };
 }
 
+// Audio starts to lag noticeably from about here.
+export const POOR_PING_MS = 250;
+const BAD_PING_MS = 500;
+
 /**
- * Combines Chime's local signal strength (0..1), connection-quality observer
- * callbacks and reconnect state into a single indicator, reporting only changes.
+ * Rates your connection from Chime's local signal strength (0..1), its
+ * connection-quality callbacks and the latest ping, reporting only changes.
  */
 export function createConnectionHealthTracker(onChange: (health: ConnectionHealth) => void) {
-  let reconnecting = false;
   let localSignal = 1;
-  let network: 'good' | 'poor' | 'bad' = 'good';
+  let network: ConnectionHealth = 'good';
   let pingMs: number | null = null;
   let last: ConnectionHealth = 'good';
-
-  const emit = () => {
+  const report = () => {
     let next: ConnectionHealth = 'good';
-    if (reconnecting) next = 'reconnecting';
-    else if (localSignal <= 0 || network === 'bad' || (pingMs !== null && pingMs >= 500)) next = 'bad';
-    else if (localSignal < 1 || network === 'poor' || (pingMs !== null && pingMs >= 250)) next = 'poor';
-    if (next !== last) {
-      last = next;
-      onChange(next);
-    }
+    if (localSignal <= 0 || network === 'bad' || (pingMs !== null && pingMs >= BAD_PING_MS)) next = 'bad';
+    else if (localSignal < 1 || network === 'poor' || (pingMs !== null && pingMs >= POOR_PING_MS)) next = 'poor';
+    if (next === last) return;
+    last = next;
+    onChange(next);
   };
-
   return {
-    setReconnecting(value: boolean): void {
-      reconnecting = value;
-      if (!value) network = 'good';
-      emit();
-    },
     setLocalSignal(strength: number): void {
       localSignal = strength;
-      emit();
+      report();
     },
-    setNetwork(state: 'good' | 'poor' | 'bad'): void {
+    setNetwork(state: ConnectionHealth): void {
       network = state;
-      emit();
+      report();
     },
     setPing(ms: number): void {
       pingMs = ms;
-      emit();
+      report();
     },
   };
 }
 
 // Chime's screen share joins as a second attendee with this suffix; it isn't a separate person.
-const CONTENT_ATTENDEE_SUFFIX = '#content';
+export const CONTENT_ATTENDEE_SUFFIX = '#content';
+
+/** The attendee a screen share belongs to (its own attendee id ends in #content). */
+export function sharerAttendeeId(attendeeId: string): string {
+  return attendeeId.endsWith(CONTENT_ATTENDEE_SUFFIX)
+    ? attendeeId.slice(0, -CONTENT_ATTENDEE_SUFFIX.length)
+    : attendeeId;
+}
+
+/** How long someone whose connection dropped keeps their place before they count as gone. */
+export const DROPPED_GRACE_MS = 30_000;
 
 /**
- * Who's in the call, from Chime attendee presence. One person can be connected
- * more than once (two devices, or a screen share attendee), so each user is
- * counted until their last attendee leaves. Reports only real changes.
+ * Who's in the call, from Chime attendee presence: each device separately, as
+ * Slack shows them, in join order. Reports only real changes.
  */
-export function createParticipantTracker(onChange: (userIds: string[]) => void) {
-  const attendeesByUser = new Map<string, Set<string>>();
+export function createParticipantTracker(onChange: MediaCallbacks['onParticipantsChanged']) {
+  const people: (CallAttendee & { timer?: ReturnType<typeof setTimeout> })[] = [];
+  const report = () =>
+    onChange(
+      people.filter(({ timer }) => !timer).map(({ attendeeId, userId }) => ({ attendeeId, userId })),
+      people.flatMap(({ attendeeId, userId, timer }, index) => (timer ? [{ attendeeId, userId, index }] : [])),
+    );
+  const find = (attendeeId: string) => people.findIndex((person) => person.attendeeId === attendeeId);
+  const remove = (attendeeId: string) => {
+    const index = find(attendeeId);
+    if (index === -1) return;
+    clearTimeout(people.splice(index, 1)[0].timer);
+    report();
+  };
 
   return {
-    update(attendeeId: string, userId: string, present: boolean): void {
+    update(attendeeId: string, userId: string, present: boolean, dropped = false): void {
       if (attendeeId.endsWith(CONTENT_ATTENDEE_SUFFIX)) return;
-      const attendees = attendeesByUser.get(userId);
-      if (present) {
-        if (attendees?.has(attendeeId)) return;
-        if (attendees) return void attendees.add(attendeeId);
-        attendeesByUser.set(userId, new Set([attendeeId]));
-        onChange([...attendeesByUser.keys()]);
-        return;
+      let index = find(attendeeId);
+      if (!present) {
+        if (!dropped) return remove(attendeeId);
+        if (index === -1 || people[index].timer) return;
+        people[index].timer = setTimeout(() => remove(attendeeId), DROPPED_GRACE_MS);
+        return report();
       }
-      if (!attendees?.delete(attendeeId) || attendees.size > 0) return;
-      attendeesByUser.delete(userId);
-      onChange([...attendeesByUser.keys()]);
+      // Rejoining can hand out a new attendee id.
+      if (index === -1) index = people.findIndex((person) => person.timer && person.userId === userId);
+      const known = people[index];
+      if (known && !known.timer && known.userId === userId) return;
+      clearTimeout(known?.timer);
+      people.splice(known ? index : people.length, 1, { attendeeId, userId });
+      report();
+    },
+    stop(): void {
+      for (const { timer } of people) clearTimeout(timer);
     },
   };
 }
@@ -223,8 +295,10 @@ export function createTileTracker(onChange: (tiles: VideoTile[]) => void) {
       if (
         previous &&
         previous.userId === tile.userId &&
+        previous.attendeeId === tile.attendeeId &&
         previous.isLocal === tile.isLocal &&
-        previous.isContent === tile.isContent
+        previous.isContent === tile.isContent &&
+        previous.paused === tile.paused
       )
         return;
       tiles.set(tile.tileId, tile);
@@ -275,16 +349,16 @@ export type MediaDevice = 'microphone' | 'camera' | 'screen';
 
 const DEVICE_HINTS: Record<MediaDevice, { blocked: string; missing: string }> = {
   microphone: {
-    blocked: 'Microphone access was blocked. Allow the microphone for this site in your browser, then join again.',
-    missing: 'No microphone was found. Plug one in, then join again.',
+    blocked: 'Microphone access was blocked. Check your permissions.',
+    missing: 'No microphone was found. Plug one in to talk.',
   },
   camera: {
-    blocked: 'Camera access was blocked. Allow the camera for this site in your browser, then try again.',
-    missing: 'No camera was found.',
+    blocked: 'Camera access was blocked. Check your permissions.',
+    missing: 'No camera found.',
   },
   screen: {
-    blocked: 'Screen sharing was cancelled or blocked by the browser.',
-    missing: 'There was nothing to share.',
+    blocked: 'Screen sharing was cancelled or blocked.',
+    missing: 'No windows or screens available.',
   },
 };
 
@@ -307,6 +381,12 @@ export function slackUserIdFromExternalId(externalUserId: string | undefined): s
 }
 
 /** Loads the Chime SDK session; kept behind an import so tests of this file never pull in the SDK. */
+/** Starts what a call needs while Slack is still answering the join. */
+export function prepareMedia(options: Parameters<typeof openMicrophoneEarly>[0]): EarlyMicrophone {
+  void import('./chimeMedia.ts').catch(() => {});
+  return openMicrophoneEarly(options);
+}
+
 export const createMediaSession: MediaSessionFactory = async (options) => {
   const { createChimeMediaSession } = await import('./chimeMedia.ts');
   return createChimeMediaSession(options);

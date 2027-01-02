@@ -3,13 +3,15 @@
 // also checks activation.
 
 import { app, dialog, ipcMain, Notification, protocol, session, shell, webContents } from 'electron';
-import type { Capability, MainCtx, ProtocolPrivileges, SlickMainPlugin } from '../shared/main.ts';
+import type { Capability, MainCtx, PopupDetails, ProtocolPrivileges, SlickMainPlugin } from '../shared/main.ts';
 import { type PluginSettings, resolveSettings, type SettingsSchema } from '../shared/settings.ts';
 import * as blobStore from './blobStore.js';
 import { isSlackClient, safeMode } from './bridge.js';
 import * as secretStore from './secretStore.js';
 import { createAccountNavigation } from './accountNavigation.ts';
 import { compileRequestPatterns } from './requestPatterns.ts';
+import { takeDisplayMedia } from './displayMedia.ts';
+import { pluginPopupOptions } from './popupOptions.ts';
 import { isAccountDiagnosticDetails, logAccountEvent } from './accountDiagnostics.ts';
 
 export const accountNavigation = createAccountNavigation(
@@ -122,8 +124,6 @@ function installFrameWatcher() {
   for (const contents of webContents.getAllWebContents()) watch(contents);
   app.on('web-contents-created', (_event, contents) => watch(contents));
 }
-
-let displayMediaHandler: ((request: any) => any) | null = null;
 
 type RequestHandler = (details: Electron.OnBeforeRequestListenerDetails) => Electron.CallbackResponse | void;
 const requestHandlers = new Set<{ patterns: string[]; handler: RequestHandler }>();
@@ -277,17 +277,19 @@ function createCtx(plugin: SlickMainPlugin, entry: () => Registered): MainCtx {
     media: {
       onDisplayMediaRequest(handler) {
         need('media');
-        displayMediaHandler = handler;
-        session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+        let active = true;
+        const release = takeDisplayMedia(async (request, callback) => {
+          let streams: Electron.Streams | null = null;
           try {
-            callback(displayMediaHandler?.(request));
+            streams = await handler(request);
           } catch (error) {
             console.error(`[slick] ${id} display media handler threw:`, error);
-            callback({});
           }
+          callback(active ? streams : null);
         });
         return () => {
-          displayMediaHandler = null;
+          active = false;
+          release();
         };
       },
     },
@@ -448,6 +450,17 @@ export function windowCreated(window: Electron.BrowserWindow) {
       console.error(`[slick] ${id} window hook failed:`, error);
     }
   }
+}
+
+export function popupOptionsFromPlugins(details: PopupDetails): Electron.BrowserWindowConstructorOptions {
+  if (safeMode()) return {};
+  const plugins = [];
+  for (const [id, entry] of registered) {
+    const { plugin, ctx } = entry;
+    if (!isActive(entry) || !entry.running || !plugin?.popup || !ctx) continue;
+    plugins.push({ id, popup: plugin.popup.bind(plugin, ctx) });
+  }
+  return pluginPopupOptions(details, plugins);
 }
 
 function isActive(entry: Registered): boolean {

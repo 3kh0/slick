@@ -8,7 +8,7 @@ export type HuddleThread = ThreadTarget & { roomId: string; open: boolean; seenR
 function threadTarget(value: unknown, fallbackChannel: string): ThreadTarget | null {
   if (!value || typeof value !== 'object') return null;
   const thread = value as Record<string, unknown>;
-  const ts = thread.ts ?? thread.canvas_thread_ts;
+  const ts = thread.ts ?? thread.thread_root_ts ?? thread.canvas_thread_ts;
   const channelId = thread.channelId ?? (Array.isArray(thread.channels) ? thread.channels[0] : fallbackChannel);
   if (typeof ts !== 'string' || !/^[1-9]\d*\.\d+$/.test(ts)) return null;
   if (typeof channelId !== 'string' || !/^[CDG][A-Z0-9]+$/.test(channelId)) return null;

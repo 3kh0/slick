@@ -10,8 +10,16 @@ export function useFullscreen(targetRef: React.RefObject<HTMLElement | null>) {
     if (!document) return;
     const sync = () =>
       setFullscreen(Boolean(document.fullscreenElement && document.fullscreenElement === targetRef.current));
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.fullscreenElement !== target) return;
+      if (target.querySelector('dialog[open], [popover]:popover-open:not([role=tooltip])')) return;
+      event.preventDefault();
+      void document.exitFullscreen().catch(() => {});
+    };
+    document.addEventListener('keydown', escape);
     document.addEventListener('fullscreenchange', sync);
     return () => {
+      document.removeEventListener('keydown', escape);
       document.removeEventListener('fullscreenchange', sync);
       // The call ending (window unmounting) also leaves full screen.
       if (document.fullscreenElement && document.fullscreenElement === target) {

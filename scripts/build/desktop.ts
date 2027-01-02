@@ -1,5 +1,6 @@
 // Stages the runnable Electron app into dist/desktop/ (also packaging's input).
 
+import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build, type Metafile } from 'esbuild';
@@ -7,6 +8,7 @@ import { mainHalvesModule, slickSharedAlias } from '../lib/plugin.ts';
 import { DESKTOP, DIST_DESKTOP, MONACO, ROOT, SLICK_JS, SRC } from '../lib/paths.ts';
 import { versions } from '../lib/versions.ts';
 import { buildDesktopEarly, buildDesktopRuntime } from './app.ts';
+import { buildHuddleCapture } from './macHuddleCapture.ts';
 import { HOT_DIR } from './hot.ts';
 
 const define = {
@@ -64,6 +66,42 @@ export async function stageApp({ debug = false, hot = false } = {}): Promise<Met
 
 export async function buildDesktop({ debug = false, hot = false } = {}) {
   await mkdir(DIST_DESKTOP, { recursive: true });
+  buildHuddleCapture();
+  if (process.platform === 'linux') {
+    const flags = execFileSync('pkg-config', ['--cflags', '--libs', 'gio-unix-2.0', 'x11'], { encoding: 'utf8' });
+    execFileSync(
+      'cc',
+      [
+        '-O2',
+        path.join(ROOT, 'packaging/linux/HuddleShortcut.c'),
+        '-o',
+        path.join(DIST_DESKTOP, 'HuddleShortcut'),
+        ...flags.trim().split(/\s+/),
+      ],
+      { stdio: 'inherit' },
+    );
+  }
+  if (process.platform === 'win32') {
+    const compiler = path.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'Microsoft.NET',
+      'Framework64',
+      'v4.0.30319',
+      'csc.exe',
+    );
+    for (const helper of ['HuddleAudio', 'HuddleInk', 'HuddleShortcut'])
+      execFileSync(
+        compiler,
+        [
+          '/nologo',
+          '/optimize+',
+          '/target:exe',
+          '/out:' + path.join(DIST_DESKTOP, helper + '.exe'),
+          path.join(ROOT, 'packaging/windows', helper + '.cs'),
+        ],
+        { stdio: 'inherit' },
+      );
+  }
   await rm(HOT_DIR, { recursive: true, force: true });
   await rm(path.join(DIST_DESKTOP, 'chunks'), { recursive: true, force: true });
   const [app, early] = await Promise.all([stageApp({ debug, hot }), buildDesktopEarly({ debug, hot })]);

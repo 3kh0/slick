@@ -19,11 +19,13 @@ const SHELL_SOURCES = [
   'assets',
   'packaging/mac',
   'packaging/linux',
+  'packaging/windows',
   'scripts/icon',
   'scripts/build/package.ts',
   'scripts/build/codePack.ts',
   'scripts/build/macSounds.ts',
   'scripts/build/macFocusFilter.ts',
+  'scripts/build/macHuddleCapture.ts',
   'scripts/build/linuxNatives.ts',
 ];
 export const SHELL_DIR = path.join(DIST, 'shell');

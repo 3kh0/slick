@@ -54,8 +54,8 @@ function credentialOf(team: RawTeam | undefined): TeamCredential | null {
 }
 
 /**
- * Tokens to try for the window's route, best first: on an org route, its
- * workspaces (sorted by id, so the choice is stable), then the org itself.
+ * Tokens to try for the window's route, best first: on an org route, the org
+ * itself, then its workspaces (sorted by id, so the choice is stable).
  */
 export function candidateTeams(teams: Record<string, RawTeam>, routeId: string | undefined): TeamCredential[] {
   if (!routeId) return [];
@@ -64,7 +64,7 @@ export function candidateTeams(teams: Record<string, RawTeam>, routeId: string |
         .filter((team) => team.enterprise_id === routeId)
         .toSorted((first, second) => String(first.id).localeCompare(String(second.id)))
     : [];
-  const ordered = [...workspaces, teams[routeId]].map(credentialOf).filter((team) => team !== null);
+  const ordered = [teams[routeId], ...workspaces].map(credentialOf).filter((team) => team !== null);
   return ordered.filter((team, index) => ordered.findIndex((other) => other.id === team.id) === index);
 }
 
@@ -110,7 +110,8 @@ export async function postSlackMethod<T>(
 
 /**
  * Tries each team's token in order until one works; returns which one did, so
- * later calls about the same huddle (rooms.leave) use the same token.
+ * later calls about the same huddle (rooms.leave) use the same token. If all
+ * are refused, the first (best) one's error is the one worth showing.
  */
 export async function callWithFallback<T>(
   teams: TeamCredential[],
@@ -121,15 +122,15 @@ export async function callWithFallback<T>(
   if (teams.length === 0) {
     throw new Error("Couldn't find a Slack token for this workspace. Reload Slack and try again.");
   }
-  let lastError: unknown;
+  let firstError: unknown;
   for (const team of teams) {
     try {
       return { result: await post<T>(team, method, params), team };
     } catch (error) {
-      lastError = error;
+      firstError ??= error;
       // Network/HTTP failures won't be fixed by a different token.
       if (!(error instanceof SlackApiError)) throw error;
     }
   }
-  throw lastError;
+  throw firstError;
 }

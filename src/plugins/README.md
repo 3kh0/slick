@@ -293,6 +293,7 @@ The full contract is [`shared/main.ts`](../shared/main.ts):
 - `boot(ctx)` runs before Electron is ready. Register protocols and Chromium switches here!
 - `ready(ctx)` runs after Electron is ready. Return a disposer for runtime resources.
 - `window(ctx, window)` runs for Slack windows.
+- `popup(ctx, details)` returns construction options for a popup your renderer opens with `window.open('about:blank', 'slick-…')`, for things that can't change once the window exists (`frame`, `transparent`, `type`). Slack's own windows never reach it.
 - `rpc` exposes named methods to this plugin's renderer.
 
 Declare capabilities you use: `protocol`, `requests`, `frames`, `notifications`, `switches`, `shell`, `net`, `media`, `dialog`, `cookies`, or `secrets`. Undeclared use throws. These declarations help review privileged code; they are **not a sandbox**. Main-half resources aren't automatically scoped like renderer registrations: keep cleanup in the disposer returned by `ready()`. A renderer restart on settings changes doesn't restart the main half; use `ctx.onSettingsChange()` for host-side updates. Protocol plugins can have `boot()` called while disabled so their schemes are registered in time; keep normal runtime work in `ready()`.

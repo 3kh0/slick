@@ -312,7 +312,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: Install Linux packaging tools
-        run: sudo apt-get update && sudo apt-get install -y rpm fakeroot dpkg libx11-dev libxkbfile-dev
+        run: sudo apt-get update && sudo apt-get install -y rpm fakeroot dpkg libx11-dev libxkbfile-dev libglib2.0-dev pkg-config
       - name: Build release artifacts
         run: bun run build -- package --arch "${{ matrix.arch }}"
         env:
