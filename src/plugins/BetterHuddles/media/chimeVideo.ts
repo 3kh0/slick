@@ -60,7 +60,7 @@ const DEBUG_STORAGE_KEY = 'slick-better-huddles:debug';
  * Tells Chime which senders to receive and at what resolution, re-choosing
  * whenever the senders or the on-screen tile size change.
  */
-function steerDownlink(audioVideo: AudioVideoFacade, policy: VideoPriorityBasedPolicy) {
+export function steerDownlink(audioVideo: AudioVideoFacade, policy: VideoPriorityBasedPolicy) {
   let audioOnly = false;
   let senders: string[] = [];
   let targetSize: TargetDisplaySizeLevel = TARGET_DISPLAY_SIZE.high;
@@ -78,6 +78,13 @@ function steerDownlink(audioVideo: AudioVideoFacade, policy: VideoPriorityBasedP
       choose();
     },
   });
+
+  // Chime forgets them when it reconnects, and the senders haven't changed.
+  const reset = policy.reset.bind(policy);
+  policy.reset = () => {
+    reset();
+    if (senders.length) choose();
+  };
 
   const setVideoDisplayHeight = (cssPixels: number) => {
     const next = targetSizeForHeight(cssPixels * (window.devicePixelRatio || 1));
