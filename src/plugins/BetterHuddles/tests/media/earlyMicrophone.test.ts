@@ -10,7 +10,7 @@ function setup({ error }: { error?: Error } = {}) {
     getUserMedia: async (constraints?: MediaStreamConstraints) => {
       const track = { readyState: 'live', stop: () => void (track.readyState = 'ended') };
       opened.push({ constraints: constraints!, track });
-      if (error) throw error;
+      if (error && (error.name === 'NotAllowedError' || opened.length === 1)) throw error;
       return { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
     },
   };
@@ -65,6 +65,15 @@ describe('openMicrophoneEarly', () => {
     openMicrophoneEarly({}, devices).stop();
     await settle();
     assert.equal(opened.length, 0);
+  });
+
+  it('tries again if the microphone was still busy', async () => {
+    const { devices, opened } = setup({ error: new DOMException('in use', 'NotReadableError') });
+    await openMicrophoneEarly({}, devices).capture(wants('default'));
+    assert.deepEqual(
+      opened.map(({ track }) => track.readyState),
+      ['live', 'live'],
+    );
   });
 
   it('passes on a refusal without asking twice', async () => {

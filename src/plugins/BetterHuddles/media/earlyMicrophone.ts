@@ -57,9 +57,12 @@ export function openMicrophoneEarly(
         opening.then(stopTracks, () => {});
         return devices.getUserMedia(constraints);
       }
-      const stream = await opening;
-      // Unplugged in between.
-      if (stream.getAudioTracks().some((track) => track.readyState === 'ended'))
+      const stream = await opening.catch((error: unknown) => {
+        if ((error as Error).name === 'NotAllowedError') throw error;
+        return null;
+      });
+      // The join preview may not have let go of it yet, or it was unplugged in between.
+      if (!stream || stream.getAudioTracks().some((track) => track.readyState === 'ended'))
         return devices.getUserMedia(constraints);
       return stream;
     },
