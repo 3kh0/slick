@@ -80,7 +80,6 @@ export const settings = {
   animateReactions: pin('Animate reactions', true),
   showGifs: pin('Show GIFs from GIPHY', true),
   allowMute: pin('Let others mute me', true),
-  showMuter: pin('Show who muted me', true),
   autoRejoin: pin('Rejoin automatically after 24 hours'),
   autoLeave: pin('Leave the huddle when my computer locks'),
   pipLayout: {

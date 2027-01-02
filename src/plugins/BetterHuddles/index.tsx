@@ -406,7 +406,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       onReaction: this.react,
       onMutedBy: (userId) => {
         const member = this.api.members.getCachedMember(userId);
-        this.notify((this.config.showMuter && member ? memberDisplayName(member) : 'Someone') + ' muted you.');
+        this.notify(`${member ? memberDisplayName(member) : 'Someone'} muted you.`);
+        this.playMuteSound(true);
       },
       onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
     });

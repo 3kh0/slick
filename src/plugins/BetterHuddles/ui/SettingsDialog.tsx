@@ -284,7 +284,6 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
       <Switch option="autoGain" />
       <h3>Participant controls</h3>
       <Switch option="allowMute" hint="Only you can turn your microphone back on." />
-      <Switch option="showMuter" />
       <h3>Sounds</h3>
       <Toggle label="Play Slack huddle sounds" checked={!silence} onChange={(v) => save('mute_huddle_sounds', !v)} />
       <fieldset className="sbh-sound-options" disabled={silence} aria-label="Huddle sounds">
@@ -294,7 +293,7 @@ function Audio({ report }: { report: (message: string, error: unknown) => void }
           onChange={(v) => save('huddles_reactions_play_sound', v)}
         />
         <h3>Keyboard shortcut sounds</h3>
-        <Switch option="muteSound" />
+        <Switch option="muteSound" hint="Also plays when someone mutes you." />
         <Switch option="unmuteSound" />
       </fieldset>
     </>
