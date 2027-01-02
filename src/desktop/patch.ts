@@ -16,6 +16,9 @@ import { installSchemeMerger } from './privilegedSchemes.ts';
 import { backgroundWindowOptions, inBackground, showBehind } from './background.ts';
 import { earlyShow, isMainWindow, showEarly } from './earlyShow.ts';
 import { drawSkeleton, readSkeleton } from './skeleton.ts';
+import { safeMode } from './bridge.js';
+import { readBootSettings, readStoredSettings } from './settingsFile.js';
+import { frameOptions } from './unifiedTitleBar.ts';
 
 const cjsRequire = createRequire(import.meta.url);
 const NodeModule = cjsRequire('module') as any;
@@ -154,10 +157,14 @@ export function applyPatches(
     process.argv.some((arg) => arg === '--startup' || arg === '-u') ||
     (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
   let mainWindowSeen = false;
+  const titleBarSettings = () => {
+    const text = safeMode() ? undefined : readBootSettings();
+    return text === undefined ? null : readStoredSettings(text);
+  };
   const OrigBrowserWindow = electronCjs.BrowserWindow;
   overrides.BrowserWindow = new Proxy(OrigBrowserWindow, {
     construct(Target: any, [opts = {}]: any[]) {
-      const background = backgroundWindowOptions(opts);
+      const background = backgroundWindowOptions(frameOptions(opts, process.platform, titleBarSettings()));
       const window = opts.transparent
         ? new Target(background.options)
         : new Target({
