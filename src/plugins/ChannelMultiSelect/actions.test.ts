@@ -10,6 +10,7 @@ function host() {
     controller,
     signal: controller.signal,
     active: () => !controller.signal.aborted,
+    canLeave: (id: string) => id !== 'restricted',
     channel: (id: string) => ({ id, is_member: id !== 'gone', is_channel: true, is_general: id === 'required' }),
     dispatch: async (name: string, args: object) => {
       calls.push({ name, args });
@@ -24,7 +25,7 @@ test('leave waits for each channel, skips required channels and retains only fai
   const order: string[] = [];
   const failed = await runAction(
     { type: 'leave' },
-    ['A', 'B', 'C', 'gone', 'required'],
+    ['A', 'B', 'C', 'gone', 'required', 'restricted'],
     {
       ...h,
       dispatch: async (name, args) => {
@@ -39,7 +40,17 @@ test('leave waits for each channel, skips required channels and retains only fai
     noop,
   );
   assert.deepEqual(order, ['A', 'B', 'C']);
-  assert.deepEqual([...failed], ['B', 'C', 'gone', 'required']);
+  assert.deepEqual([...failed], ['B', 'C']);
+});
+
+test('leave permissions are rechecked between requests and do not prevent other actions', async () => {
+  const h = host();
+  h.canLeave = () => h.calls.length === 0;
+  const failed = await runAction({ type: 'leave' }, ['A', 'B'], h, noop);
+  assert.equal(h.calls.length, 1);
+  assert.equal(failed.size, 0);
+  await runAction({ type: 'read' }, ['B', 'required'], h, noop);
+  assert.deepEqual(h.calls[1].args, { channelIds: ['B', 'required'], displayCount: 2, reason: 'channel-multi-select' });
 });
 
 test('stopping midway prevents further leave requests', async () => {

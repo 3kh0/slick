@@ -11,7 +11,7 @@ import {
   type Section,
   type Selection,
 } from './selection.ts';
-import { runAction, type Action } from './actions.ts';
+import { leaveRestriction, runAction, type Action } from './actions.ts';
 import { bindSidebar, type Controls } from './input.ts';
 import { NotificationMenu } from './NotificationMenu.tsx';
 import { styles } from './styles.ts';
@@ -31,12 +31,14 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
   static readonly category = meta.category;
+  static readonly authors = meta.authors;
   static readonly defaultEnabled = meta.defaultEnabled;
   static readonly settings = meta.settings;
   static readonly liveSettings = ['alwaysShowCheckboxes'];
   static readonly requiredAPIs = ['redux', 'elements', 'modal'] as const;
 
   private hideMuted?: (state: unknown) => boolean;
+  private leavePermission?: (state: unknown, id: string) => { ok: boolean };
   private Selection = React.createContext<Store<Selection> | null>(null);
 
   private Checkbox = ({ store, id, name }: { store: Store<Selection>; id: string; name: string }) => {
@@ -94,6 +96,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
 
   private channel = (id: string): SlackChannel | undefined => this.api.redux.getRawState()?.channels?.[id];
   private eligible = (id: string) => !!selectable(this.channel(id));
+  private canLeave = (id: string) => this.leavePermission?.(this.api.redux.getRawState(), id).ok ?? true;
   private sections = (): Section[] =>
     destinations(this.api.redux.getRawState()?.channelSections?.orderedChannelSectionList ?? []);
 
@@ -102,7 +105,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
     const [selection] = React.useState(() => new this.api.Store(empty));
     const selected = selection.use();
     const [menu, setMenu] = React.useState<Menu>();
-    const [progress, setProgress] = React.useState<number>();
+    const [progress, setProgress] = React.useState<{ done: number; total: number }>();
     const [failed, setFailed] = React.useState(false);
     const bar = React.useRef<HTMLDivElement>(null);
     const popup = React.useRef<HTMLDivElement>(null);
@@ -132,22 +135,24 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
       selection.update((prev) => select(prev, rows, row, shift, this.eligible));
     };
 
-    const execute = async (action: Action) => {
+    const execute = async (action: Action, ids = [...selected.ids]) => {
       const signal = lifecycle.current?.signal;
-      if (!signal || signal.aborted || !this.api.isActive() || busy || !count) return;
+      if (!signal || signal.aborted || !this.api.isActive() || busy || !ids.length) return;
       const active = () => !signal.aborted && this.api.isActive();
-      setProgress(0);
+      const updateProgress = (done: number) => setProgress({ done, total: ids.length });
+      updateProgress(0);
       setFailed(false);
       const failures = await runAction(
         action,
-        [...selected.ids],
+        ids,
         {
           active,
           signal,
           channel: this.channel,
+          canLeave: this.canLeave,
           dispatch: this.api.redux.dispatchThunk,
         },
-        setProgress,
+        updateProgress,
       );
       if (!active()) return;
       setProgress(undefined);
@@ -155,13 +160,13 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
       selection.set({ ids: failures });
     };
 
-    const describe = (id: string) => {
+    const describe = (id: string, forLeave = false) => {
       const channel = this.channel(id);
       return {
         id,
         name: channel?.name || id,
         private: channel?.is_private || channel?.is_group,
-        required: channel?.is_general,
+        restriction: forLeave ? leaveRestriction(channel, this.canLeave) : undefined,
       };
     };
 
@@ -175,15 +180,20 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
     const act = (action: Action) => {
       setMenu(undefined);
       if (action.type !== 'leave') return void execute(action);
-      const channels = [...selected.ids].map(describe);
+      this.leavePermission ??= this.api.getExport<(state: unknown, id: string) => { ok: boolean }>(
+        (value) => typeof value === 'function' && value.name === 'canUserLeaveChannelWithReason',
+      );
+      const channels = Array.from(selected.ids, (id) => describe(id, true));
+      const leaving = channels.filter((c) => !c.restriction);
+      const total = leaving.length;
       const close = () => {
         modal.current = null;
       };
       modal.current = this.api.modal.openModal({
-        title: count === 1 ? 'Leave this channel?' : `Leave ${count} channels?`,
+        title: total ? `Leave ${total} ${total === 1 ? 'channel' : 'channels'}?` : 'No channels you can leave',
         body: (
           <div className="slick-cms-confirm">
-            {channels.some((c) => c.private) && (
+            {leaving.some((c) => c.private) && (
               <p>
                 <strong>You’ll need an invitation to rejoin private channels.</strong>
               </p>
@@ -192,17 +202,22 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
               {channels.map((c) => (
                 <li key={c.id}>
                   #{c.name} {c.private && <strong>Private</strong>}{' '}
-                  {c.required && <strong>Required · will be skipped</strong>}
+                  {c.restriction && <strong>{c.restriction} · will be skipped</strong>}
                 </li>
               ))}
             </ul>
           </div>
         ),
-        danger: true,
-        submitText: count === 1 ? 'Leave channel' : 'Leave channels',
+        danger: total > 0,
+        showSubmitButton: total > 0,
+        cancelText: total ? 'Cancel' : 'Close',
+        submitText: total === 1 ? 'Leave channel' : 'Leave channels',
         onSubmit: () => {
           close();
-          void execute(action);
+          void execute(
+            action,
+            leaving.map((c) => c.id),
+          );
         },
         onCancel: close,
         onClose: close,
@@ -278,7 +293,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
             <div className="slick-cms-bar" role="group" aria-label="Channel actions">
               {busy ? (
                 <span role="status">
-                  Updating {progress} of {count}…
+                  Updating {progress.done} of {progress.total}…
                 </span>
               ) : (
                 <>
@@ -330,7 +345,7 @@ export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings
             >
               {menu.page === 'selection' ? (
                 <ul className="slick-cms-list" aria-label="Selected channels">
-                  {[...selected.ids].map(describe).map((channel) => (
+                  {Array.from(selected.ids, (id) => describe(id)).map((channel) => (
                     <li key={channel.id}>
                       <SvgIcon name={channel.private ? 'lock' : 'channel'} size={16} />
                       <span>{channel.name}</span>

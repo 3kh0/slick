@@ -7,11 +7,18 @@ export type Action = { type: 'move'; section: Section } | NotificationAction | {
 type Host = {
   dispatch: (name: string, args: object) => Promise<{ ok?: boolean } | undefined>;
   channel: (id: string) => SlackChannel | undefined;
+  canLeave: (id: string) => boolean;
   active: () => boolean;
   signal: AbortSignal;
 };
 
 const reason = 'channel-multi-select';
+
+export function leaveRestriction(channel: SlackChannel | undefined, canLeave: (id: string) => boolean) {
+  if (!channel?.id || !selectable(channel)) return 'Unavailable';
+  if (channel.is_general) return 'Required';
+  if (!canLeave(channel.id)) return 'Restricted';
+}
 
 async function apply(action: Action, channelIds: string[], host: Host, sync: boolean) {
   const { dispatch, signal } = host;
@@ -22,7 +29,6 @@ async function apply(action: Action, channelIds: string[], host: Host, sync: boo
       return dispatch('performMoveManyChannelsToSection', { channelIds, channelSectionId: action.section.id, reason });
     case 'leave': {
       const [channelId] = channelIds;
-      if (host.channel(channelId)?.is_general) throw Error('Required channel');
       const result = await dispatch('leaveConversationApi', {
         channelId,
         closeOptimistically: false,
@@ -62,7 +68,9 @@ export async function runAction(action: Action, ids: string[], host: Host, progr
   const size = action.type === 'leave' ? 1 : action.type === 'read' ? ids.length : 50;
   for (let i = 0; i < ids.length && host.active(); i += size) {
     const batch = ids.slice(i, i + size).filter((id) => {
-      if (selectable(host.channel(id))) return true;
+      const channel = host.channel(id);
+      if (action.type === 'leave') return !leaveRestriction(channel, host.canLeave);
+      if (selectable(channel)) return true;
       failed.add(id);
       return false;
     });
