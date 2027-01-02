@@ -19,6 +19,7 @@ import {
   tileRatio,
   type StageEntry,
 } from '../media/stageLayout.ts';
+import { steadySpeakers } from '../steadySpeakers.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames, withDropped } from './callText.ts';
 import { Captions } from './Captions.tsx';
@@ -73,22 +74,50 @@ export function HiddenSpeakers({ view }: { view: ReturnType<typeof useStageView>
   if (!showTalking || !hidePhotos || state.status !== 'connected') return null;
   const hidden = hiddenAttendees(entries, callAttendees(state));
   const active = new Set<string>();
+  const unmuted = new Set<string>();
   for (const { attendeeId, userId } of hidden) {
-    const muted = attendeeId === state.localAttendeeId ? state.muted : state.mutedAttendees.has(attendeeId);
-    if (!muted && state.speakingAttendees.has(attendeeId)) active.add(userId);
+    if (attendeeId === state.localAttendeeId ? state.muted : state.mutedAttendees.has(attendeeId)) continue;
+    unmuted.add(userId);
+    if (state.speakingAttendees.has(attendeeId)) active.add(userId);
   }
-  return <RecentSpeakers active={[...active]} hidden={hidden} />;
+  return <RecentSpeakers active={[...active]} unmuted={unmuted} hidden={hidden} />;
 }
 
-function RecentSpeakers({ active, hidden }: { active: string[]; hidden: ReturnType<typeof hiddenAttendees> }) {
+function useSteadySpeakers(active: string[]): string[] {
+  const { document: uiDocument } = useHuddleUi();
+  const [speakers, setSpeakers] = React.useState<string[]>([]);
+  const update = React.useRef<ReturnType<typeof steadySpeakers>>(null);
+  update.current ??= steadySpeakers();
+  React.useEffect(() => {
+    const view = uiDocument.defaultView!;
+    let timer = 0;
+    const run = () => {
+      const result = update.current!(active, performance.now());
+      setSpeakers((current) => (current.join() === result.speakers.join() ? current : result.speakers));
+      if (result.next < Infinity) timer = view.setTimeout(run, Math.ceil(result.next));
+    };
+    run();
+    return () => view.clearTimeout(timer);
+  }, [active.join(), uiDocument]);
+  return speakers;
+}
+
+interface RecentSpeakersProps {
+  active: string[];
+  unmuted: ReadonlySet<string>;
+  hidden: ReturnType<typeof hiddenAttendees>;
+}
+
+function RecentSpeakers({ active, unmuted, hidden }: RecentSpeakersProps) {
   const last = React.useRef<string[]>([]);
-  const talking = active.length > 0;
+  const speakers = useSteadySpeakers(active).filter((id) => unmuted.has(id));
+  const talking = speakers.length > 0;
   const held = useHeld(talking, 1500);
   React.useEffect(() => {
-    if (talking) last.current = active;
-  }, [active, talking]);
+    if (talking) last.current = speakers;
+  }, [speakers, talking]);
   if (!held) return null;
-  const users = talking ? active : last.current.filter((id) => hidden.some(({ userId }) => userId === id));
+  const users = talking ? speakers : last.current.filter((id) => hidden.some(({ userId }) => userId === id));
   return users.length ? <SpeakerGroup users={users} talking={talking} /> : null;
 }
 
