@@ -830,6 +830,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         text: next.micHint,
         action: { label: 'Audio settings', run: (ui) => ui.openSettings('Audio') },
       });
+    const silent = next.audioStalled && !next.micHint;
+    if (!silent) toasts.remove('audio');
+    else if (!previous.audioStalled || previous.micHint)
+      toasts.add({
+        key: 'audio',
+        kind: 'error',
+        icon: 'mic-off',
+        text: 'Your audio stopped working. Others can’t hear you.',
+        action: { label: 'Rejoin', run: () => void this.call?.rejoin() },
+        ms: Infinity,
+      });
     if (next.reconnecting === previous.reconnecting) return;
     if (next.reconnecting)
       toasts.add({

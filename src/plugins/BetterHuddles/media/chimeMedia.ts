@@ -29,6 +29,7 @@ import { createAudioDeviceControls, restoreAudioOutput, retainAudioContext } fro
 import { createVoiceFocus } from './voiceFocus.ts';
 import { withoutEventIngestion } from './noTelemetry.ts';
 import { createRecordingLogger } from './recordingLogger.ts';
+import { audioDeviceKind, createSendingWatch } from './sendingWatch.ts';
 import { singleRetry, type ReconnectController } from './singleRetry.ts';
 import { browserFamily, uplinkVideoPlan, type SendCodec } from './videoQuality.ts';
 import {
@@ -223,6 +224,23 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideoController.handleMeetingSessionStatus(status, null);
     retryNow();
   }
+  const sending = createSendingWatch((stalled) => {
+    if (stalled) void logAudioState('No audio is being sent');
+    else logger.info('Audio is being sent again');
+    options.callbacks.onAudioStalled(stalled);
+  });
+  async function logAudioState(reason: string) {
+    const context = DefaultDeviceController.getAudioContext();
+    const before = context.currentTime;
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const kind = (wanted: MediaDeviceKind) =>
+      audioDeviceKind(devices.find((device) => device.kind === wanted)?.label ?? '');
+    const clock = context.currentTime > before ? 'moving' : 'stuck';
+    logger.warn(
+      `${reason}: audio engine ${context.state}, clock ${clock}, default microphone ${kind('audioinput')}, default speaker ${kind('audiooutput')}`,
+    );
+  }
   const connectionObserver: AudioVideoObserver = {
     audioVideoDidStartConnecting: (reconnecting) => {
       if (!reconnecting) return;
@@ -246,6 +264,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
       const bytes = receivedBytes(report.getRTCStatsReport().values());
       if (bytes !== undefined) connection.received(bytes);
       const metrics = report.getObservableMetrics();
+      sending.sent(metrics.audioPacketsSent, connection.interrupted());
       const raw = Number.isFinite(metrics.currentRoundTripTimeMs)
         ? metrics.currentRoundTripTimeMs
         : metrics.audioUpstreamRoundTripTimeMs;

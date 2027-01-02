@@ -65,6 +65,8 @@ export interface MediaCallbacks {
   onTranscriptionStatus: (status: TranscriptionStatus) => void;
   /** The connection dropped and Chime is getting it back (true), or got it back (false). */
   onReconnecting: (reconnecting: boolean) => void;
+  /** Connected, but no audio from you is going out. */
+  onAudioStalled: (stalled: boolean) => void;
   onConnectionHealth: (health: ConnectionHealth) => void;
   /** Your latest ping in milliseconds, about once a second. */
   onPing: (ms: number) => void;

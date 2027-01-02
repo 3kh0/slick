@@ -110,6 +110,8 @@ export interface CallState {
   transcriptionFailure: string;
   /** Chime lost the connection and is getting it back. */
   reconnecting: boolean;
+  /** Connected, but no audio from you is going out. */
+  audioStalled: boolean;
   /** How well your connection is doing, apart from reconnects. */
   connectionHealth: ConnectionHealth;
   /** The Chime media region the huddle runs in, like `us-east-2`; '' until connected. */
@@ -164,6 +166,7 @@ export const IDLE_CALL: CallState = {
   captionLanguage: '',
   transcriptionFailure: '',
   reconnecting: false,
+  audioStalled: false,
   connectionHealth: 'good',
   mediaRegion: '',
   message: '',
@@ -255,6 +258,8 @@ interface JoinOptions {
   multiDevice?: boolean;
   /** Only join if this huddle is still going, rather than starting a new one. */
   roomId?: string;
+  /** Rejoining the call you're in: settles once its old connection is closed. */
+  stopped?: Promise<unknown>;
 }
 
 /** Why you're asking Slack to transcribe: the captions over the call, or the Captions page. */
@@ -457,6 +462,7 @@ export function createHuddleCall({
         },
         onTranscriptionStatus: (status) => isCurrent() && state.update((current) => withStatus(current, status)),
         onReconnecting: (reconnecting) => patch({ reconnecting }),
+        onAudioStalled: (audioStalled) => patch({ audioStalled }),
         onConnectionHealth: (connectionHealth) => patch({ connectionHealth }),
         onPing: (ms) =>
           isCurrent() && pings.update((samples) => [...samples.slice(1 - MAX_PING_SAMPLES), { at: Date.now(), ms }]),
@@ -545,6 +551,20 @@ export function createHuddleCall({
     if (status === 'failed' && canRetry) await retryJoin?.();
   }
 
+  /** Connects again from scratch, with fresh audio. Slack isn't told you left, so a huddle with only you in it stays open. */
+  async function rejoin(): Promise<void> {
+    const { status, channelId, multiDevice, muted, roomId } = state.get();
+    if (status !== 'connected') return;
+    const resume = { muted: muted || !!mutePress?.unmuted, multiDevice, roomId };
+    const session = media;
+    media = null;
+    transcriptionReasons.clear();
+    void releaseTranscription();
+    const stopped = session?.stop().catch((error) => log.add('warn', describeError(error))) ?? Promise.resolve();
+    log.add('info', 'rejoining for fresh audio');
+    await join(channelId, { ...resume, stopped });
+  }
+
   /** Joins (or starts) the huddle in a conversation. Failures end up in `state.message`. */
   async function join(
     channelId: string,
@@ -554,7 +574,7 @@ export function createHuddleCall({
     if (closed) return;
     const { muted = false, cameraOn = false, multiDevice = false } = options;
     const current = state.get();
-    const busy = !restart && (current.status === 'joining' || current.status === 'connected');
+    const busy = !restart && !options.stopped && (current.status === 'joining' || current.status === 'connected');
     if (busy && current.channelId === channelId) return;
     if (busy) {
       const left = leave();
@@ -567,7 +587,7 @@ export function createHuddleCall({
     const thisAttempt = nextAttempt();
     const { signal } = (joinAbort = new AbortController());
     // Each attempt gets a fresh log, so what you copy is about this call.
-    if (!restart) log.clear();
+    if (!restart && !options.stopped) log.clear();
     log.add(
       'info',
       `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
@@ -595,7 +615,7 @@ export function createHuddleCall({
       status: 'joining',
       channelId,
       multiDevice,
-      rejoining: !!restart,
+      rejoining: !!restart || !!options.stopped,
       ...(restart && { muted, localUserId: restart.room.team.userId, roomId: restart.room.callId }),
     });
     pings.set([]);
@@ -611,6 +631,7 @@ export function createHuddleCall({
         });
         if (thisAttempt !== attempt) return;
         if (roomHasEnded(info.result.room)) {
+          joinedRoom = null;
           log.add('info', `room ${options.roomId} has ended`);
           state.set({ ...IDLE_CALL, status: 'failed', channelId, message: 'This huddle has ended.' });
           return;
@@ -640,6 +661,8 @@ export function createHuddleCall({
         if (thread && thread !== restart.threadTs) throw new Error('Slack returned a huddle in a different thread.');
         await restart.stopped;
       }
+      // Old and new would otherwise share one audio engine, stuck or not.
+      await options.stopped;
       if (thisAttempt !== attempt) {
         if (room) await tellSlackWeLeft(room, 'user_initiated');
         return;
@@ -693,6 +716,10 @@ export function createHuddleCall({
       if (thisAttempt === attempt) log.add('error', `join failed: ${describeError(error)}`);
       else log.add('info', 'left while audio was connecting; hanging up');
       // Slack already counts us in after a successful rooms.join; don't leave a ghost participant.
+      if (thisAttempt === attempt) {
+        room ??= joinedRoom;
+        joinedRoom = null;
+      }
       if (room) await tellSlackWeLeft(room, 'user_initiated');
       if (thisAttempt === attempt) {
         fail(channelId, options, `Couldn't join the huddle: ${(error as Error).message}`);
@@ -945,6 +972,7 @@ export function createHuddleCall({
     log,
     join,
     retry,
+    rejoin,
     roomEnded,
     leave,
     close,

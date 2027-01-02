@@ -70,6 +70,7 @@ export function createConnectionWatch(onChange: (interrupted: boolean) => void, 
       lastData = 0;
       report(false);
     },
+    interrupted: () => interrupted,
     stop() {
       clearTimeout(offlineTimer);
       clearTimeout(resumeTimer);

@@ -545,6 +545,37 @@ describe('huddleCall join', () => {
   });
 });
 
+describe('rejoining for fresh audio', () => {
+  it('joins the same huddle again, muted as it was, without telling Slack you left', async () => {
+    const { call, callbacks, posts, mediaOptions } = setup();
+    await call.join('C1', { muted: true });
+    callbacks().onAudioStalled(true);
+    assert.equal(call.state.get().audioStalled, true);
+    const before = posts.length;
+    const rejoining = call.rejoin();
+    assert.deepEqual([call.state.get().status, call.state.get().rejoining], ['joining', true]);
+    await rejoining;
+    const { status, audioStalled, rejoining: still } = call.state.get();
+    assert.deepEqual([status, audioStalled, still], ['connected', false, false]);
+    assert.equal(mediaOptions().startMuted, true);
+    assert.deepEqual(
+      posts.slice(before).map(({ method }) => method),
+      ['screenhero.rooms.info', 'rooms.join'],
+    );
+  });
+
+  it('tells Slack you left when you hang up halfway', async () => {
+    const { call, posts } = setup();
+    await call.join('C1');
+    const rejoining = call.rejoin();
+    const before = posts.length;
+    await call.leave();
+    await rejoining;
+    assert.equal(call.state.get().status, 'idle');
+    assert.ok(posts.slice(before).some(({ method }) => method.includes('leave')));
+  });
+});
+
 describe('trying again', () => {
   const joins = (posts: { method: string }[]) => posts.filter(({ method }) => method === 'rooms.join').length;
 
