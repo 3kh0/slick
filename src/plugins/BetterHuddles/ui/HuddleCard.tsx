@@ -27,7 +27,7 @@ import {
 } from './Controls.tsx';
 import { ElapsedTime } from './ElapsedTime.tsx';
 import type { CallDialogs } from './dialogs.ts';
-import { cardFace, miniView } from './featured.ts';
+import { cardFace, miniChoices, miniView } from './featured.ts';
 import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
@@ -176,8 +176,16 @@ function MiniCell({ entry, you, speaking, muted, mirrorOwn, avatarSize }: MiniCe
   );
 }
 
+interface MiniStageProps {
+  source: string;
+  /** What to show; see `miniView`. */
+  chosen: string;
+  /** Drawn on top, given what can be shown on its own, what is, and the width. */
+  children: (choices: StageEntry[], shown: string, width: number) => React.ReactNode;
+}
+
 /** Who's in the call, small: someone else's screen share, or up to four people (cameras first) and a count of the rest. */
-export function MiniStage({ source }: { source: string }) {
+export function MiniStage({ source, chosen, children }: MiniStageProps) {
   const { call } = useHuddleUi();
   const state = useCallState();
   const mirrorOwn = useMirrorOwnVideo();
@@ -187,9 +195,14 @@ export function MiniStage({ source }: { source: string }) {
   const lastSpeaker = React.useRef<string | null>(null);
   if (state.activeSpeaker && state.activeSpeaker !== state.localAttendeeId) lastSpeaker.current = state.activeSpeaker;
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
-  const entries = state.status === 'connected' ? buildStageEntries(state.tiles, state.attendees, local) : [];
-  const view = miniView(entries, lastSpeaker.current);
-  const count = view.kind === 'share' ? 1 : Math.max(1, view.cells.length + (view.more ? 1 : 0));
+  const entries =
+    state.status === 'connected'
+      ? buildStageEntries(state.tiles, state.attendees, local, {
+          pinnedAttendees: state.pinnedAttendees,
+        })
+      : [];
+  const view = miniView(entries, lastSpeaker.current, chosen);
+  const count = view.kind === 'one' ? 1 : Math.max(1, view.cells.length + (view.more ? 1 : 0));
   const columns = count > 1 ? 2 : 1;
   const rows = count > 2 ? 2 : 1;
   const cellWidth = (size.width - (columns - 1) * MINI_GAP) / columns;
@@ -218,22 +231,25 @@ export function MiniStage({ source }: { source: string }) {
     />
   );
   return (
-    <div className={`sbh-mini sbh-mini--${count}`} ref={ref}>
-      {view.kind === 'share' ? (
-        cell(view.entry)
-      ) : view.cells.length ? (
-        view.cells.map(cell)
-      ) : (
-        <div className="sbh-mini-cell">
-          <Avatar userId={state.localUserId || null} size={avatarSize} speaking={false} />
-        </div>
-      )}
-      {view.kind === 'people' && view.more > 0 && (
-        <div className="sbh-mini-cell sbh-mini-more" title={`${view.more} more in the huddle`}>
-          +{view.more}
-        </div>
-      )}
-    </div>
+    <>
+      <div className={`sbh-mini sbh-mini--${count}`} ref={ref}>
+        {view.kind === 'one' ? (
+          cell(view.entry)
+        ) : view.cells.length ? (
+          view.cells.map(cell)
+        ) : (
+          <div className="sbh-mini-cell">
+            <Avatar userId={state.localUserId || null} size={avatarSize} speaking={false} />
+          </div>
+        )}
+        {view.kind === 'people' && view.more > 0 && (
+          <div className="sbh-mini-cell sbh-mini-more" title={`${view.more} more in the huddle`}>
+            +{view.more}
+          </div>
+        )}
+      </div>
+      {children(miniChoices(entries), view.kind === 'one' ? view.entry.key : 'grid', size.width)}
+    </>
   );
 }
 

@@ -19,22 +19,27 @@ export function cardFace(state: CallState) {
   return { userId, camera };
 }
 
-type VideoEntry = Extract<StageEntry, { kind: 'video' }>;
-
-/** The card's video: someone else's screen share, or up to four people and a count of the rest. */
-export type MiniView = { kind: 'share'; entry: VideoEntry } | { kind: 'people'; cells: StageEntry[]; more: number };
+/** The card's video: one screen share or pinned person, or up to four people and a count of the rest. */
+export type MiniView = { kind: 'one'; entry: StageEntry } | { kind: 'people'; cells: StageEntry[]; more: number };
 
 const MINI_VIEW_SLOTS = 4;
+
+const isSharedWithYou = (entry: StageEntry) => entry.kind === 'video' && entry.tile.isContent && !entry.tile.isLocal;
+
+/** What the card's video can show on its own. */
+export const miniChoices = (entries: StageEntry[]) =>
+  entries.filter((entry) => isSharedWithYou(entry) || (entry.pinned && entry.kind !== 'invited'));
 
 /**
  * Stage order (cameras first, you last of them), without anyone invited. With
  * more people than fit, your camera and `lastSpeaker` keep their places.
+ * `chosen` is 'grid' for the people, or the key of what to show on its own.
  */
-export function miniView(entries: StageEntry[], lastSpeaker: string | null): MiniView {
-  const share = entries.find(
-    (entry): entry is VideoEntry => entry.kind === 'video' && entry.tile.isContent && !entry.tile.isLocal,
-  );
-  if (share) return { kind: 'share', entry: share };
+export function miniView(entries: StageEntry[], lastSpeaker: string | null, chosen = ''): MiniView {
+  const one =
+    miniChoices(entries).find((entry) => entry.key === chosen) ??
+    (chosen === 'grid' ? undefined : entries.find(isSharedWithYou));
+  if (one) return { kind: 'one', entry: one };
   const people = entries.filter(
     (entry) => entry.kind !== 'invited' && !(entry.kind === 'video' && entry.tile.isContent),
   );

@@ -1,12 +1,13 @@
 import { CallFailure } from './CallFailure.tsx';
 import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
-import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+import { HuddleCard } from './HuddleCard.tsx';
 import { CallTheme, CallReactions } from './CallAppearance.tsx';
 import { useCallDialogsMarkup } from './CallDialogs.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Toasts } from './Toasts.tsx';
 import { useReport } from './useToasts.ts';
+import { MiniCall } from './MiniSwitch.tsx';
 import { HiddenSpeakers, Stage, PipStage, useStageView } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
@@ -250,7 +251,7 @@ function PipWindow() {
       {expanded && (
         <div className="sbh-pip-media">
           <CallReactions />
-          {pipShowsGrid(size) ? <PipStage /> : <MiniStage source="pip" />}
+          {pipShowsGrid(size) ? <PipStage /> : <MiniCall source="pip" />}
         </div>
       )}
       <HuddleCard

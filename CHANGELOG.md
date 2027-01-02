@@ -25,6 +25,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles opens the huddle window and picture in picture at the size and place you left them.
 - BetterHuddles stacks its messages so you don't miss any, with buttons like Unmute and Try again.
 - BetterHuddles shows who joined, left or raised their hand in picture in picture and the sidebar card.
+- BetterHuddles lets you switch between everyone, shared screens and pinned people in picture in picture and the sidebar card.
 - BetterHuddles moves people around smoothly as they join, leave and turn their cameras on or off.
 - BetterHuddles slides the sidebar in and out.
 - BetterHuddles can show everyone as square tiles, like Slack does.

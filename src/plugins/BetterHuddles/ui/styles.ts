@@ -1429,6 +1429,23 @@ video.sbh-video[data-stale] { transition-delay: 0.5s; }
 .sbh-pip { display: flex; flex-direction: column; cursor: grab; user-select: none; }
 .sbh-pip-document, .sbh-pip-document body { background: transparent !important; }
 .sbh-pip-document .sbh-pip { border-radius: 16px; }
+/* On hover, or while you're in it by keyboard. Touch screens can't hover, so there it stays. */
+.sbh-mini-switch {
+  position: absolute; z-index: 3; top: 8px; left: 50%; margin: 0; translate: -50% 0;
+  background: var(--sbh-stage-bg); color: var(--sbh-control-text); box-shadow: 0 2px 10px #0006; cursor: default;
+  transition: opacity 0.15s ease, translate 0.15s ease;
+}
+.sbh-mini-switch.sbh-share-switch .sbh-focus-menu {
+  left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 124px); overflow-y: auto;
+}
+.sbh-dock .sbh-mini-switch.sbh-share-switch .sbh-focus-menu { top: auto; bottom: calc(100% + 8px); max-width: 240px; }
+@media (any-hover: hover) {
+  :is(.sbh-pip, .sbh-dock):not(:hover, [data-dragging]) .sbh-mini-switch:not(:has(:focus-visible, [aria-expanded="true"])) {
+    opacity: 0; translate: -50% -6px; pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) { .sbh-mini-switch { transition: none; } }
 .sbh-pip--expanded .sbh-pip-media { position: relative; flex: 1; min-height: 0; }
 .sbh-pip-media .sbh-mini, .sbh-pip-media .sbh-stage { position: absolute; inset: 0; }
 .sbh-pip .sbh-card { height: 56px; padding: 0 10px 0 6px; border-radius: 0; background: var(--sbh-stage-bg); cursor: inherit; }

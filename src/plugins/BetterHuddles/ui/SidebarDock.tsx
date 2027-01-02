@@ -5,7 +5,8 @@ import { CallFailure } from './CallFailure.tsx';
 import { useCallDialogsMarkup } from './CallDialogs.tsx';
 import { showsSidebarCard } from './callNavigation.ts';
 import { useCallState, useHuddleUi } from './context.ts';
-import { HuddleCard, MiniStage } from './HuddleCard.tsx';
+import { HuddleCard } from './HuddleCard.tsx';
+import { MiniCall } from './MiniSwitch.tsx';
 import { useAppFocus } from './useAppFocus.ts';
 import { useReport } from './useToasts.ts';
 
@@ -41,7 +42,7 @@ export function SidebarDock() {
         <CallFailure />
       ) : (
         <>
-          {expanded && !compact && <MiniStage source="sidebar" />}
+          {expanded && !compact && <MiniCall source="sidebar" />}
           <HuddleCard
             expanded={expanded && !compact}
             onToggle={() => setExpanded(!expanded)}

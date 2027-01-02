@@ -24,10 +24,12 @@ import { steadySpeakers } from '../steadySpeakers.ts';
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames, withDropped } from './callText.ts';
 import { Captions } from './Captions.tsx';
+import { miniChoices } from './featured.ts';
 import { Icon } from './icons.tsx';
 import { ParticipantStrip, useStripSize } from './ParticipantStrip.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
 import { ProfileLink } from './ProfileLink.tsx';
+import { MiniSwitch, useMiniChoice } from './MiniSwitch.tsx';
 import { StageTile, SpeakingBars } from './StageTile.tsx';
 import type { StageMedia } from './stageMedia.ts';
 import { useTileMotion } from './useTileMotion.ts';
@@ -174,12 +176,13 @@ function useVideoRatios({ tiles, connectedAt }: CallState) {
   return { ratios, setRatio, media: media.current };
 }
 
-export function useStageView() {
+export function useStageView(stored?: readonly [string, (key: string) => void]) {
   const { call, useSettings, useInvitees, usePeopleInHuddle } = useHuddleUi();
   const { hideNonVideo, showInvitedTiles, gridShares, firstShare, groupPhotos } = useSettings();
   const invitees = useInvitees();
   const state = useCallState();
-  const [selection, select] = React.useState('');
+  const own = React.useState('');
+  const [selection, select] = stored ?? own;
   const [stripRevealed, revealStrip] = React.useState(false);
   const local = state.localUserId ? { attendeeId: state.localAttendeeId, userId: state.localUserId } : null;
   const { ratios, setRatio, media } = useVideoRatios(state);
@@ -230,6 +233,7 @@ export function useStageView() {
   const sections = stageSections(ordered, chosen);
   const { expanded, featured } = sections;
   React.useEffect(() => {
+    if (stored && (chosen === 'grid' || expanded || featured.length === 1)) return;
     if (!expanded && (!featured.length || (chosen !== 'grid' && chosen !== 'shares'))) select('');
     else if (selection && chosen !== selection) select(chosen);
   }, [selection, chosen, expanded?.key, featured.length]);
@@ -254,9 +258,17 @@ export function useStageView() {
 }
 
 export function PipStage() {
-  const view = useStageView();
+  const view = useStageView(useMiniChoice());
+  const { featured } = view;
+  const lone = featured.length === 1 ? featured[0] : null;
   return (
     <>
+      <MiniSwitch
+        choices={miniChoices(featured)}
+        strip={!lone}
+        chosen={lone && view.chosen === 'shares' ? lone.key : view.chosen}
+        select={view.select}
+      />
       <Stage view={view} />
       <HiddenSpeakers view={view} />
     </>

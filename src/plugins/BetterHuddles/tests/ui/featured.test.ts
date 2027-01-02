@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { StageEntry } from '../../media/stageLayout.ts';
 import { IDLE_CALL } from '../../huddleCall.ts';
-import { cardFace, focusChoices, miniView } from '../../ui/featured.ts';
+import { cardFace, focusChoices, miniChoices, miniView } from '../../ui/featured.ts';
 
 const tile = (tileId: number, userId: string, extra: { isLocal?: boolean; isContent?: boolean } = {}) => ({
   tileId,
@@ -91,7 +91,7 @@ describe('miniView', () => {
     attendeeId,
   });
   const keys = (view: ReturnType<typeof miniView>) =>
-    view.kind === 'share' ? view.entry.key : [...view.cells.map((entry) => entry.key), view.more];
+    view.kind === 'one' ? view.entry.key : [...view.cells.map((entry) => entry.key), view.more];
 
   it("shows someone else's screen share on its own, but not yours", () => {
     const share = camera('a', { isContent: true });
@@ -100,6 +100,21 @@ describe('miniView', () => {
       'photo-b',
       0,
     ]);
+  });
+
+  it('shows what you picked, and falls back once it is gone', () => {
+    const [first, second] = [camera('a', { isContent: true }), camera('b', { isContent: true })];
+    const pinned = { ...photo('c'), pinned: true } as StageEntry;
+    const entries = [first, second, pinned, photo('d')];
+    assert.deepEqual(
+      miniChoices(entries).map(({ key }) => key),
+      ['tile-a', 'tile-b', 'photo-c'],
+    );
+    assert.equal(keys(miniView(entries, null, 'tile-b')), 'tile-b');
+    assert.equal(keys(miniView(entries, null, 'photo-c')), 'photo-c');
+    assert.deepEqual(keys(miniView(entries, null, 'grid')), ['photo-c', 'photo-d', 0]);
+    assert.equal(keys(miniView([first, photo('d')], null, 'tile-b')), 'tile-a');
+    assert.deepEqual(keys(miniView([pinned, photo('d')], null)), ['photo-c', 'photo-d', 0]);
   });
 
   it('shows up to four people in stage order, without anyone invited', () => {
