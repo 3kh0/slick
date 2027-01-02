@@ -342,7 +342,7 @@ function FullWindow() {
       />
       <div className="sbh-body">
         <CallReactions />
-        {state.status === 'failed' ? <CallFailure /> : <Stage view={stage} onToggleFullscreen={toggleFullscreen} />}
+        {state.status === 'failed' ? <CallFailure /> : <Stage view={stage} />}
       </div>
       {state.status !== 'failed' && (
         <footer

@@ -202,7 +202,6 @@ export interface StageTileProps {
   videoRatio: number;
   expanded?: boolean;
   onToggleExpanded?: () => void;
-  onShareFullscreen?: () => void;
 }
 
 export function StageTile({
@@ -226,9 +225,8 @@ export function StageTile({
   videoRatio,
   expanded = false,
   onToggleExpanded,
-  onShareFullscreen,
 }: StageTileProps) {
-  const { useMember, document: uiDocument } = useHuddleUi();
+  const { useMember } = useHuddleUi();
   const member = useMember(entry.userId ?? '');
   const label = nameWithPronouns(entry.userId ? memberDisplayName(member) : 'Someone', memberPronouns(member));
   const photoUrl = memberPhotoUrl(member);
@@ -237,9 +235,6 @@ export function StageTile({
   const tileRef = React.useRef<HTMLElement>(null);
   const { zoom, zoomed, reset, onPointerDown, dragged } = useTileZoom(tileRef, canZoom, height);
   const zoomTip = useControlTip('Reset zoom');
-  const timer = React.useRef<number>(undefined);
-  const view = uiDocument.defaultView!;
-  React.useEffect(() => () => view.clearTimeout(timer.current), [view, entry.key, expanded]);
   const expandTitle = expanded
     ? 'Return to previous view (Escape)'
     : isScreenShare
@@ -343,22 +338,9 @@ export function StageTile({
           aria-pressed={expanded}
           onPointerDown={onPointerDown}
           onClick={(event) => {
-            view.clearTimeout(timer.current);
-            if (event.detail && dragged.current) return;
-            if (!isScreenShare || !onShareFullscreen || !event.detail) return onToggleExpanded();
-            if (event.detail === 1) timer.current = view.setTimeout(onToggleExpanded, 280);
+            if (!event.detail || !dragged.current) onToggleExpanded();
           }}
-          onDoubleClick={
-            isScreenShare && onShareFullscreen
-              ? () => {
-                  view.clearTimeout(timer.current);
-                  onShareFullscreen();
-                }
-              : undefined
-          }
-          title={
-            isScreenShare && onShareFullscreen ? expandTitle + ' · Double-click to toggle full screen' : expandTitle
-          }
+          title={expandTitle}
         >
           <span>
             <Icon name={expanded ? 'minimize-2' : 'maximize-2'} size={18} />

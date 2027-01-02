@@ -230,13 +230,7 @@ export function PipStage() {
   );
 }
 
-export function Stage({
-  view,
-  onToggleFullscreen,
-}: {
-  view: ReturnType<typeof useStageView>;
-  onToggleFullscreen?: () => void;
-}) {
+export function Stage({ view }: { view: ReturnType<typeof useStageView> }) {
   const { call, surface, useSettings, canMute } = useHuddleUi();
   const {
     participantSide,
@@ -387,13 +381,6 @@ export function Stage({
       canDraw={surface !== 'pip' && (entry.key === expanded?.key || chosen === 'shares')}
       canZoom={canZoom(entry)}
       videoRatio={ratioOf(entry)}
-      onShareFullscreen={
-        onToggleFullscreen &&
-        (() => {
-          if (!stageRef.current?.ownerDocument.fullscreenElement) select(entry === loneShare ? 'shares' : entry.key);
-          onToggleFullscreen();
-        })
-      }
       onToggleExpanded={() => {
         if (entry === loneShare) return select(showingLoneShare ? 'grid' : 'shares');
         if (chosen === entry.key) return restore();
