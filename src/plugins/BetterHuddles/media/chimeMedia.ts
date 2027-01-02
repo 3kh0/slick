@@ -166,6 +166,8 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   // Not Chime's default (AllHighest), which never backs off and lets video lag grow on a busy connection; see videoQuality.ts.
   const downlinkPolicy = new VideoPriorityBasedPolicy(logger, VideoPriorityBasedPolicyConfig.Default);
   configuration.videoDownlinkBandwidthPolicy = downlinkPolicy;
+  // Slack's server pauses videos your connection can't keep up with; by default they'd go black.
+  configuration.keepLastFrameWhenPaused = true;
   const browser = new DefaultBrowserBehavior();
   const uplink = uplinkVideoPlan(browserFamily(browser.hasChromiumWebRTC(), browser.name()));
   configuration.enableSimulcastForUnifiedPlanChromiumBasedBrowsers = uplink.simulcast;

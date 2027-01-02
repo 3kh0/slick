@@ -50,7 +50,11 @@ export function createTileKeeper(
       const { tile } = tiles.get(id)!;
       const replaced = [...tiles.values()].some((each) => each.tile !== tile && owner(each.tile) === owner(tile));
       if (!restarting || tile.isLocal || replaced) drop(id);
-      else tiles.set(id, { tile, chimeId: null });
+      else {
+        const waiting = { ...tile, paused: true };
+        tiles.set(id, { tile: waiting, chimeId: null });
+        tracker.upsert(waiting);
+      }
     },
     restarting() {
       restarting = true;

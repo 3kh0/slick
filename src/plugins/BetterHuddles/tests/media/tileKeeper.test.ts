@@ -12,6 +12,7 @@ const tile = (tileId: number, attendeeId: string, { isContent = false, isLocal =
 });
 
 let shown: number[];
+let paused: number[];
 let bound: [number, unknown][];
 let keeper: ReturnType<typeof createTileKeeper>;
 
@@ -20,7 +21,10 @@ beforeEach(() => {
   shown = [];
   bound = [];
   keeper = createTileKeeper(
-    createTileTracker((tiles) => (shown = tiles.map(({ tileId }) => tileId))),
+    createTileTracker((tiles) => {
+      shown = tiles.map(({ tileId }) => tileId);
+      paused = tiles.filter((each) => each.paused).map(({ tileId }) => tileId);
+    }),
     (chimeId, element) => bound.push([chimeId, element]),
   );
 });
@@ -81,4 +85,20 @@ it('does not hold your own camera, a camera turned off, or one already replaced'
   keeper.update(tile(4, 'B'));
   keeper.remove(3);
   assert.deepEqual(shown, [4]);
+});
+
+it('marks videos as paused while Chime pauses them or they wait to come back', () => {
+  keeper.update(tile(1, 'A'));
+  keeper.update(tile(2, 'B'));
+  keeper.update({ ...tile(1, 'A'), paused: true });
+  assert.deepEqual(paused, [1]);
+  keeper.update({ ...tile(1, 'A'), paused: false });
+  assert.deepEqual(paused, []);
+  keeper.restarting();
+  keeper.remove(1);
+  keeper.remove(2);
+  assert.deepEqual(paused, [1, 2]);
+  keeper.started();
+  keeper.update({ ...tile(8, 'A'), paused: false });
+  assert.deepEqual(paused, [2]);
 });

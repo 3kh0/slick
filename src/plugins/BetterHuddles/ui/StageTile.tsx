@@ -4,7 +4,7 @@
 
 import { useHeld } from './useHeld.ts';
 import { SharePen } from './SharePen.tsx';
-import { keepLastFrame, type StageMedia } from './stageMedia.ts';
+import { isStale, keepLastFrame, type StageMedia } from './stageMedia.ts';
 import { useCameraFade } from './useCameraFade.ts';
 import { useTileVideo } from './useTileVideo.ts';
 import { useTileZoom } from './useTileZoom.ts';
@@ -20,7 +20,9 @@ import { Icon } from './icons.tsx';
 interface VideoTileProps {
   tileId: number;
   mirrored: boolean;
-  /** Frozen while your connection is down. */
+  /** A screen share rather than a camera. */
+  share: boolean;
+  /** Frozen until the connection can carry it again. */
   stale: boolean;
   /** Still waiting for its first picture. */
   pending: boolean;
@@ -29,7 +31,7 @@ interface VideoTileProps {
 }
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
-function VideoTile({ tileId, mirrored, stale, pending, onRatio, onGone }: VideoTileProps) {
+function VideoTile({ tileId, mirrored, share, stale, pending, onRatio, onGone }: VideoTileProps) {
   const videoRef = useTileVideo(tileId, { onGone: (element) => onGone(element, mirrored) });
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
@@ -49,12 +51,21 @@ function VideoTile({ tileId, mirrored, stale, pending, onRatio, onGone }: VideoT
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
       data-pending={pending || undefined}
+      data-share={share || undefined}
       data-stale={stale || undefined}
       autoPlay
       playsInline
       muted
       onLoadedMetadata={reportRatio}
     />
+  );
+}
+
+export function StaleNote() {
+  return (
+    <div className="sbh-stale-note">
+      <span>Reconnecting video…</span>
+    </div>
   );
 }
 
@@ -241,6 +252,7 @@ export function StageTile({
         : 'Invited';
 
   const camera = entry.kind === 'video' ? entry.tile : entry.kind === 'photo' ? entry.camera : undefined;
+  const stale = entry.kind === 'video' && isStale(entry.tile, reconnecting);
   const identity = tileIdentity(entry);
   const frozenRef = useCameraFade(
     tileRef,
@@ -304,7 +316,8 @@ export function StageTile({
           key={camera.tileId}
           tileId={camera.tileId}
           mirrored={camera.isLocal && !camera.isContent && mirrorOwn}
-          stale={reconnecting && !camera.isLocal}
+          share={camera.isContent}
+          stale={stale}
           pending={entry.kind !== 'video'}
           onRatio={(tileId, next) => {
             setRatio(next);
@@ -315,6 +328,7 @@ export function StageTile({
       )}
       {shimmer && <div className="sbh-shimmer" aria-hidden="true" />}
       <div className="sbh-frozen" ref={frozenRef} aria-hidden="true" />
+      {stale && <StaleNote />}
       {isScreenShare && entry.attendeeId && (
         <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={ratio} />
       )}

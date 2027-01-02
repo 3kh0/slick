@@ -149,6 +149,7 @@ function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) 
         attendeeId: tileAttendee(state, localAttendeeId),
         isLocal: state.localTile,
         isContent: state.isContent,
+        paused: state.paused,
       });
     },
     videoTileWasRemoved: keeper.remove,

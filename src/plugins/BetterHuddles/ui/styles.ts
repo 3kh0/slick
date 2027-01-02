@@ -664,9 +664,24 @@ export const CALL_WINDOW_CSS = `
 /* The photo waits under the camera, and its last frame lies on top, so neither leaves a black gap. */
 .sbh-tile > :is(.sbh-video, .sbh-photo-layer, .sbh-frozen) { position: absolute; inset: 0; }
 .sbh-video[data-pending] { opacity: 0; }
-/* Its last picture, while your connection is down. */
-.sbh-video[data-stale] { filter: brightness(0.5); }
-video.sbh-video { transition: filter 0.3s ease; }
+/* Its last picture, while your connection can't carry the video. The waits keep short pauses from flashing. */
+.sbh-video[data-stale], .sbh-video[data-stale] ~ .sbh-frozen > .sbh-video {
+  filter: blur(calc(12px * var(--sbh-scale, 0.6))) brightness(0.65); scale: 1.08;
+}
+.sbh-video[data-share][data-stale], .sbh-video[data-share][data-stale] ~ .sbh-frozen > .sbh-video { filter: brightness(0.45); scale: none; }
+.sbh-card-face-video .sbh-video[data-stale] { filter: blur(2px) brightness(0.65); }
+video.sbh-video { transition: filter 0.3s ease, scale 0.3s ease; }
+video.sbh-video[data-stale] { transition-delay: 0.5s; }
+.sbh-stale-note {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  animation: sbh-stale-note 0.2s ease-out 1s backwards;
+}
+.sbh-stale-note span {
+  padding: calc(6px * var(--sbh-scale, 0.8)) calc(14px * var(--sbh-scale, 0.8)); border-radius: 999px;
+  background: #000a; color: white; font-size: calc(15px * var(--sbh-scale, 0.8)); font-weight: 700; white-space: nowrap;
+}
+.sbh-mini:not(.sbh-mini--1) .sbh-stale-note { display: none; }
+@keyframes sbh-stale-note { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { video.sbh-video { transition: none; } }
 .sbh-frozen { pointer-events: none; }
 /* Your own camera is mirrored like every video app, so moving left looks left. */

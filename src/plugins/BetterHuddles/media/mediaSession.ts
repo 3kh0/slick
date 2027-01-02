@@ -79,6 +79,8 @@ export interface VideoTile {
   isLocal: boolean;
   /** A screen share rather than a camera. */
   isContent: boolean;
+  /** Its picture is frozen: the connection is too slow for it, or it's still on its way back. */
+  paused?: boolean;
 }
 
 export interface MediaSession {
@@ -290,7 +292,8 @@ export function createTileTracker(onChange: (tiles: VideoTile[]) => void) {
         previous.userId === tile.userId &&
         previous.attendeeId === tile.attendeeId &&
         previous.isLocal === tile.isLocal &&
-        previous.isContent === tile.isContent
+        previous.isContent === tile.isContent &&
+        previous.paused === tile.paused
       )
         return;
       tiles.set(tile.tileId, tile);

@@ -31,6 +31,8 @@ import { cardFace, miniView } from './featured.ts';
 import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
+import { isStale } from './stageMedia.ts';
+import { StaleNote } from './StageTile.tsx';
 import { useTileVideo } from './useTileVideo.ts';
 import { useToastView } from './useToasts.ts';
 
@@ -107,7 +109,8 @@ function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean })
     <video
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
-      data-stale={(reconnecting && !tile.isLocal) || undefined}
+      data-share={tile.isContent || undefined}
+      data-stale={isStale(tile, reconnecting) || undefined}
       autoPlay
       playsInline
       muted
@@ -149,6 +152,7 @@ interface MiniCellProps {
 
 function MiniCell({ entry, you, speaking, muted, mirrorOwn, avatarSize }: MiniCellProps) {
   const share = entry.kind === 'video' && entry.tile.isContent;
+  const { reconnecting } = useCallState();
   const classes = ['sbh-mini-cell'];
   if (share) classes.push('sbh-mini-cell--share');
   else if (speaking) classes.push('sbh-mini-cell--speaking');
@@ -161,6 +165,7 @@ function MiniCell({ entry, you, speaking, muted, mirrorOwn, avatarSize }: MiniCe
           <Avatar userId={entry.userId} size={avatarSize} speaking={false} />
         </ProfileLink>
       )}
+      {entry.kind === 'video' && isStale(entry.tile, reconnecting) && <StaleNote />}
       {entry.userId && (
         <ProfileLink userId={entry.userId} className="sbh-speaker-name">
           {share ? <Icon name="monitor-up" size={14} /> : muted && <Icon name="mic-off" size={12} />}

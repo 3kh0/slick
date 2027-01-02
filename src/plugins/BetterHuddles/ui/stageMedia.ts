@@ -1,6 +1,8 @@
+import type { VideoTile } from '../media/mediaSession.ts';
+
 const MAX_FRAME_WIDTH = 960;
 const KEEP_MS = 500;
-const RETURN_MS = 15_000;
+const RETURN_MS = 60_000;
 
 /** What the stage remembers about its videos while tiles come, go and move around. */
 export interface StageMedia {
@@ -9,6 +11,9 @@ export interface StageMedia {
   /** Cameras that have already faded in. */
   shown: Set<number>;
 }
+
+/** Whether a video is stuck on its last picture. Your own always plays. */
+export const isStale = (tile: VideoTile, reconnecting: boolean) => !tile.isLocal && (reconnecting || !!tile.paused);
 
 function lastFrame(video: HTMLVideoElement, maxWidth = Infinity) {
   if (video.readyState < 2 || !video.videoWidth) return;
@@ -58,7 +63,7 @@ export function coverGaps(video: HTMLVideoElement, returning: () => boolean, onE
         cover = lastFrame(video);
         if (cover) {
           cover.className = video.className;
-          cover.dataset.stale = 'true';
+          Object.assign(cover.dataset, video.dataset, returning() && { stale: 'true' });
           cover.ariaHidden = 'true';
           video.after(cover);
         }
@@ -75,8 +80,12 @@ export function coverGaps(video: HTMLVideoElement, returning: () => boolean, onE
   };
 }
 
-/** Calls back once the video has drawn something, or after `timeout` if it never does. */
-export function whenDrawn(video: HTMLVideoElement, done: () => void, timeout = 1000): () => void {
+/** Calls back once the video has drawn something, or after `timeout` if it never does (much later for a paused one). */
+export function whenDrawn(
+  video: HTMLVideoElement,
+  done: () => void,
+  timeout = video.dataset.stale ? RETURN_MS : 1000,
+): () => void {
   const timer = setTimeout(done, timeout);
   const request = video.requestVideoFrameCallback?.(() => done());
   return () => {
