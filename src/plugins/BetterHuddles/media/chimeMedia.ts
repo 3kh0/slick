@@ -20,6 +20,7 @@ import {
 import { transcriptionStatusFrom, transcriptResultFrom } from '../captions.ts';
 import { createChimeVideoControls } from './chimeVideo.ts';
 import { peerChannel } from './peer.ts';
+import { connectedDevice } from './earlyMicrophone.ts';
 import { createHandRaiseControls } from './handRaise.ts';
 import { createAudioDeviceControls, restoreAudioOutput, retainAudioContext } from './audioDevices.ts';
 import { createVoiceFocus } from './voiceFocus.ts';
@@ -235,6 +236,7 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   let startMuted = options.startMuted;
   const audio = createAudioDeviceControls(audioVideo, speakerOutput, () => stopped || !!signal?.aborted, {
     autoGain: options.autoGain,
+    capture: options.microphone,
     noiseSuppression: options.noiseSuppression,
     voiceFocus: createVoiceFocus({
       Transformer: VoiceFocusDeviceTransformer,
@@ -303,15 +305,17 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
   }
 
   async function connect() {
+    // The server takes a while to answer, so dial it while the microphone opens.
+    audioVideo.start({ signalingOnly: true });
     const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-    const available = (kind: MediaDeviceKind, id?: string) =>
-      devices.some((device) => device.kind === kind && device.deviceId === id) ? id! : 'default';
     signal?.throwIfAborted();
-    await audio.startMicrophone(available('audioinput', options.audioInputId));
+    await audio.startMicrophone(connectedDevice(devices, 'audioinput', options.audioInputId));
     signal?.throwIfAborted();
     await audioVideo.bindAudioElement(speakerOutput);
-    await restoreAudioOutput(audio.setAudioOutput, available('audiooutput', options.audioOutputId), (message) =>
-      logger.warn(message),
+    await restoreAudioOutput(
+      audio.setAudioOutput,
+      connectedDevice(devices, 'audiooutput', options.audioOutputId),
+      (message) => logger.warn(message),
     );
     signal?.throwIfAborted();
     stopSpeakers = watchSpeakers(audioVideo, options, localAttendeeId, hands.removeAttendee);

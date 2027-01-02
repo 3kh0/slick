@@ -7,7 +7,7 @@ import { resumeHuddleAfterReload, saveHuddleForReload } from './huddleResume.ts'
 import { createBackgroundLibrary } from './media/backgroundImages.ts';
 import { BACKGROUND_PRESETS } from './media/backgroundPresets.ts';
 import { videoPlan } from './media/videoEffects.ts';
-import { createMediaSession } from './media/mediaSession.ts';
+import { createMediaSession, prepareMedia } from './media/mediaSession.ts';
 import { type NoiseSuppression } from './media/voiceFocus.ts';
 import * as meta from './meta.ts';
 import { loadPreferences, savePreferences, takeOldNoiseSuppressionOff } from './preferences.ts';
@@ -361,6 +361,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     const call = createHuddleCall({
       teams,
       createMedia: createMediaSession,
+      prepareMedia,
       capture: async (limits, signal) => {
         const stream = await shareDisplay(
           limits,

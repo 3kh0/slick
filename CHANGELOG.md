@@ -16,6 +16,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles gives you a Try again button when a huddle drops or fails to connect.
 - BetterHuddles lets you zoom in on shared screens and enlarged videos, and move between parts of the huddle with F6.
 - BetterHuddles shows when someone's connection drops instead of saying they left.
+- BetterHuddles connects to huddles faster.
 - BetterHuddles simplifies settings and lets you turn on captions for new huddles from the Captions tab.
 
 ## Build 183

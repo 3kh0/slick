@@ -68,7 +68,10 @@ function connect(held = '') {
     listAudioOutputDevices: async () => [],
     startAudioInput: () => step('startAudioInput'),
     bindAudioElement: () => step('bindAudioElement'),
-    start: () => void step('start').then(() => observers.forEach((observer) => observer.audioVideoDidStart?.())),
+    start: (options?: { signalingOnly?: boolean }) =>
+      options?.signalingOnly
+        ? void calls.push('dial')
+        : void step('start').then(() => observers.forEach((observer) => observer.audioVideoDidStart?.())),
     transcriptionController: undefined,
   };
   const audioVideo = new Proxy(methods, {
@@ -143,6 +146,7 @@ describe('leaving while audio connects', () => {
     const { calls, hangUp, session, track } = connect();
     const media = await session;
     for (const name of STEPS) assert.ok(calls.includes(name), name);
+    assert.ok(calls.indexOf('dial') < calls.indexOf('enumerateDevices'));
     assert.ok(calls.includes('realtimeUnmuteLocalAudio'));
     await Promise.all([media.stop(), media.stop()]);
     assert.equal(calls.filter((name) => name === 'stopAudioInput').length, 1);

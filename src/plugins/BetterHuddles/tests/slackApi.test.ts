@@ -39,7 +39,7 @@ describe('readLocalConfigTeams', () => {
 });
 
 describe('candidateTeams', () => {
-  it('on an org route, tries its workspaces (by id) before the org token', () => {
+  it('on an org route, tries the org token before its workspaces (by id)', () => {
     const teams = {
       E1: team('E1'),
       T2: team('T2', { enterprise_id: 'E1' }),
@@ -48,7 +48,7 @@ describe('candidateTeams', () => {
     };
     assert.deepEqual(
       candidateTeams(teams, 'E1').map((entry) => entry.id),
-      ['T1', 'T2', 'E1'],
+      ['E1', 'T1', 'T2'],
     );
   });
 
@@ -146,11 +146,11 @@ describe('callWithFallback', () => {
     assert.deepEqual(tried, ['T1']);
   });
 
-  it('rethrows the last refusal when every token is refused', async () => {
+  it('rethrows the first refusal when every token is refused', async () => {
     const post = (async (target: TeamCredential, method: string) => {
       throw new SlackApiError(method, `refused_${target.id}`);
     }) as typeof postSlackMethod;
-    await assert.rejects(callWithFallback([credential('T1'), credential('E1')], 'rooms.join', {}, post), /refused_E1/);
+    await assert.rejects(callWithFallback([credential('T1'), credential('E1')], 'rooms.join', {}, post), /refused_T1/);
   });
 
   it('explains when there is no token at all', async () => {

@@ -36,6 +36,7 @@ import {
   type TranscriptResult,
 } from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
+import type { Microphone, openMicrophoneEarly } from './media/earlyMicrophone.ts';
 import { callWithFallback, postSlackMethod, SlackApiError, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
 
@@ -208,6 +209,8 @@ export interface HuddleCallDeps {
   /** Tokens that may act for the current window, best first. */
   teams: () => TeamCredential[];
   createMedia: MediaSessionFactory;
+  /** Opens the microphone as soon as you join, without waiting for Slack's answer. */
+  prepareMedia?: typeof openMicrophoneEarly;
   timeZone?: () => string;
   join?: typeof callWithFallback;
   post?: typeof postSlackMethod;
@@ -264,6 +267,7 @@ const MUTE_HOLD_MS = 300;
 export function createHuddleCall({
   teams,
   createMedia,
+  prepareMedia,
   timeZone = browserTimeZone,
   join: joinWithFallback = callWithFallback,
   post = postSlackMethod,
@@ -360,11 +364,13 @@ export function createHuddleCall({
     muted: boolean,
     roomId: string,
     signal: AbortSignal,
+    microphone?: Microphone,
   ) {
     const isCurrent = () => thisAttempt === attempt;
     const patch = (change: Partial<CallState>) => isCurrent() && state.update((current) => ({ ...current, ...change }));
     return createMedia({
       capture,
+      microphone,
       audioInputId: preferences.get().audioInputId,
       audioOutputId: preferences.get().audioOutputId,
       noiseSuppression,
@@ -560,6 +566,23 @@ export function createHuddleCall({
       'info',
       `joining the huddle in ${channelId}${muted ? ' (muted)' : ''}${multiDevice ? ' alongside your other devices' : ''}`,
     );
+    const candidates = restart ? [restart.room.team] : teams();
+    log.add('info', `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`);
+    const request = () =>
+      joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
+        channel_id: channelId,
+        ...(restart && { thread_ts: restart.threadTs }),
+        regions: preferredHuddleRegion(timeZone()),
+        // Without it, Slack moves the huddle off your other devices.
+        ...(multiDevice && { multidevice: true }),
+      });
+    // Before showing the call, which takes a moment, unless it might turn out there's nothing to join.
+    const direct = !restart && !options.roomId;
+    const microphone = direct
+      ? prepareMedia?.({ audioInputId: preferences.get().audioInputId, noiseSuppression, autoGain, signal })
+      : undefined;
+    const requested = direct ? request() : null;
+    requested?.catch(() => {});
     availableTiles = [];
     state.set({
       ...IDLE_CALL,
@@ -573,14 +596,9 @@ export function createHuddleCall({
     // Set once rooms.join has handed out an attendee: from then on Slack counts us in.
     let room: JoinedRoom | null = null;
     try {
-      const candidates = restart ? [restart.room.team] : teams();
       // Your photo while connecting; rooms.join confirms which team (and so which you) it was.
       if (candidates[0])
         state.update((joining) => ({ ...joining, localUserId: joining.localUserId || candidates[0].userId }));
-      log.add(
-        'info',
-        `rooms.join, trying teams: ${candidates.map((candidate) => candidate.id).join(', ') || '(none)'}`,
-      );
       if (options.roomId) {
         const info = await joinWithFallback<{ room?: unknown }>(candidates, 'screenhero.rooms.info', {
           room: options.roomId,
@@ -592,15 +610,7 @@ export function createHuddleCall({
           return;
         }
       }
-      const request = () =>
-        joinWithFallback<RoomsJoinResponse>(candidates, 'rooms.join', {
-          channel_id: channelId,
-          ...(restart && { thread_ts: restart.threadTs }),
-          regions: preferredHuddleRegion(timeZone()),
-          // Without it, Slack moves the huddle off your other devices.
-          ...(multiDevice && { multidevice: true }),
-        });
-      let joined = await request();
+      let joined = await (requested ?? request());
       const joinedId = () => joined.result.call?.call_id ?? joined.result.huddle?.id ?? '';
       if (restart && joinedId() === restart.room.callId) {
         if (thisAttempt !== attempt) return;
@@ -629,7 +639,15 @@ export function createHuddleCall({
         return;
       }
       const startedWith = noiseSuppression;
-      const session = await connectMedia(credentials, joined.team.userId, thisAttempt, muted, roomId, signal);
+      const session = await connectMedia(
+        credentials,
+        joined.team.userId,
+        thisAttempt,
+        muted,
+        roomId,
+        signal,
+        microphone?.capture,
+      );
       if (thisAttempt !== attempt) {
         log.add('info', 'left while audio was connecting; hanging up');
         await session.stop();
@@ -673,6 +691,8 @@ export function createHuddleCall({
       if (thisAttempt === attempt) {
         fail(channelId, options, `Couldn't join the huddle: ${(error as Error).message}`);
       }
+    } finally {
+      microphone?.stop();
     }
   }
 

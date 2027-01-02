@@ -1,3 +1,4 @@
+import { openMicrophoneEarly, type EarlyMicrophone, type Microphone } from './earlyMicrophone.ts';
 import type { Sticker } from './stickers.ts';
 import type { PeerEvent, PeerMessage } from './peer.ts';
 import type { TranscriptionStatus, TranscriptResult } from '../captions.ts';
@@ -112,6 +113,8 @@ export interface MediaSession {
 }
 
 export interface MediaSessionOptions {
+  /** Opens the microphone; prepareMedia's has already started. */
+  microphone?: Microphone;
   capture?: import('./shareAudio.ts').Capture;
   audioInputId?: string;
   audioOutputId?: string;
@@ -370,6 +373,12 @@ export function slackUserIdFromExternalId(externalUserId: string | undefined): s
 }
 
 /** Loads the Chime SDK session; kept behind an import so tests of this file never pull in the SDK. */
+/** Starts what a call needs while Slack is still answering the join. */
+export function prepareMedia(options: Parameters<typeof openMicrophoneEarly>[0]): EarlyMicrophone {
+  void import('./chimeMedia.ts').catch(() => {});
+  return openMicrophoneEarly(options);
+}
+
 export const createMediaSession: MediaSessionFactory = async (options) => {
   const { createChimeMediaSession } = await import('./chimeMedia.ts');
   return createChimeMediaSession(options);
