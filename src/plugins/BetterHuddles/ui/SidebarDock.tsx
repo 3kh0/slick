@@ -2,21 +2,22 @@
 // its own huddle controls, while the call is tucked away or in another window.
 
 import { CallFailure } from './CallFailure.tsx';
-import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
+import { useCallDialogsMarkup } from './CallDialogs.tsx';
 import { showsSidebarCard } from './callNavigation.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
 import { useAppFocus } from './useAppFocus.ts';
+import { useReport } from './useToasts.ts';
 
 export function SidebarDock() {
-  const { call, document: uiDocument, useInlineLayout, useCallSurface } = useHuddleUi();
+  const { document: uiDocument, useInlineLayout, useCallSurface } = useHuddleUi();
   const state = useCallState();
   const inlineLayout = useInlineLayout();
   const surface = useCallSurface();
   const [expanded, setExpanded] = React.useState(false);
   const [height, setHeight] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
-  const { report, notice, dismiss } = useNotice(call.log);
+  const report = useReport();
   const { dialogs, markup } = useCallDialogsMarkup();
   const focused = useAppFocus(uiDocument.defaultView!);
   // Beside the huddle's own window, the card is only a reminder until you come back to Slack.
@@ -45,8 +46,6 @@ export function SidebarDock() {
             expanded={expanded && !compact}
             onToggle={() => setExpanded(!expanded)}
             dialogs={dialogs}
-            errorNotice={notice}
-            onDismissError={dismiss}
             onControlError={report}
           />
         </>

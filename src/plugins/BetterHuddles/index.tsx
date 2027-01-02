@@ -73,6 +73,7 @@ import { installShareOverlay } from './ui/shareOverlay.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
 import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX, pipLayoutAt, pipStartSize } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
+import { createToasts } from './toasts.ts';
 import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
 
@@ -315,13 +316,26 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (!roomId || !this.config.showThemes || roomId !== this.call?.state.get().roomId) return;
     await this.api.redux.dispatchThunk('maybeFetchBackgrounds', { huddleId: roomId });
   };
-  private callNotice = createValueStore('');
-  private noticeTimer?: ReturnType<typeof setTimeout>;
-  private notify(text: string) {
-    clearTimeout(this.noticeTimer);
-    this.callNotice.set(text);
-    if (text) this.noticeTimer = setTimeout(() => this.callNotice.set(''), 5000);
-  }
+  private readonly toasts = createToasts();
+  private readonly someone = (userId: string) => {
+    const member = this.api.members.getCachedMember(userId);
+    return member ? memberDisplayName(member) : 'Someone';
+  };
+  private readonly warnShareAudio = (text: string) =>
+    this.toasts.add({
+      key: 'share-audio',
+      kind: 'warning',
+      text,
+      action: {
+        label: 'Share again',
+        run: (ui) =>
+          void ui
+            .restartScreenShare()
+            .catch((error: Error) =>
+              this.toasts.add({ kind: 'error', text: `Couldn't share your screen: ${error.message}` }),
+            ),
+      },
+    });
   private canMute = (userId: string) => {
     const m = this.api.members.getCachedMember(userId);
     return (
@@ -370,7 +384,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           signal,
           this.api.loader === 'electron' ? this.api.main : undefined,
           this.config.shareAudio,
-          (text) => this.notify(text),
+          this.warnShareAudio,
           (kind) => {
             this.shareSource = kind;
           },
@@ -399,14 +413,35 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       savePreferences: (preferences) => savePreferences(localStorage, preferences),
       allowMute: (userId) => this.config.allowMute && this.canMute(userId),
       onCameraFailed: (error) => {
-        const camera = `Couldn't turn on the camera: ${(error as Error).message}`;
-        this.notify([call.state.get().micHint, camera].filter(Boolean).join(' '));
+        const failed = (reason: unknown) =>
+          this.toasts.add({
+            key: "Couldn't turn on the camera",
+            kind: 'error',
+            text: `Couldn't turn on the camera: ${(reason as Error).message}`,
+            action: {
+              label: 'Try again',
+              run: () => {
+                if (!call.state.get().cameraOn) void call.toggleCamera().catch(failed);
+              },
+            },
+          });
+        failed(error);
       },
       onKeyboardMute: this.playMuteSound,
       onReaction: this.react,
       onMutedBy: (userId) => {
-        const member = this.api.members.getCachedMember(userId);
-        this.notify(`${member ? memberDisplayName(member) : 'Someone'} muted you.`);
+        this.toasts.add({
+          key: 'muted',
+          kind: 'info',
+          text: `${this.someone(userId)} muted you`,
+          userIds: [userId],
+          action: {
+            label: 'Unmute',
+            run: () => {
+              if (call.state.get().muted) call.toggleMute();
+            },
+          },
+        });
         this.playMuteSound(true);
       },
       onTranscript: (roomId, result) => this.transcripts.addResult(roomId, result),
@@ -622,7 +657,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     if (changed.includes('shareAudio')) {
       this.syncShareAudio();
       if (this.config.shareAudio && this.call?.state.get().screenSharing && !this.sharingAudio.get())
-        this.notify('Restart sharing and choose a source with audio.');
+        this.warnShareAudio('To share audio, share again and choose a source with audio.');
     }
     if (changed.includes('muteShortcut') || changed.includes('globalMute')) {
       this.call?.releaseMuteKey('cancel');
@@ -653,7 +688,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   }
 
   async stop() {
-    this.notify('');
+    this.toasts.clear();
     this.clearReactions();
     this.call?.releaseMuteKey('cancel');
     this.focusedWindow = null;
@@ -725,10 +760,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
                 : '';
       if (cue && !next.rejoining && !previous.rejoining)
         void this.api.redux.dispatchThunk('playSoundOn' + cue, {}).catch(() => {});
-      if (next.status !== previous.status) {
-        this.notify('');
-        this.clearReactions();
-      }
+      if (next.status !== previous.status) this.clearReactions();
+      this.updateToasts(previous, next);
       if (joined && next.roomId) {
         void this.loadThemes(next.roomId).catch(() => {});
         this.transcripts.start(next.roomId, next.channelId);
@@ -754,6 +787,38 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.unsubscribers.push(call.state.subscribe(onCall), this.sidebar.subscribe(syncPage), () =>
       clearTimeout(captionsTimer),
     );
+  }
+
+  private updateToasts(previous: CallState, next: CallState) {
+    const { toasts } = this;
+    if (next.status !== 'connected') {
+      if (previous.status === 'connected') toasts.clear();
+      return;
+    }
+    if (!next.muted) toasts.remove('muted');
+    if (next.cameraOn) toasts.remove("Couldn't turn on the camera");
+    if (previous.screenSharing && !next.screenSharing) toasts.remove('share-audio');
+    const micHint = previous.status === 'connected' ? previous.micHint : '';
+    if (!next.micHint) toasts.remove('mic');
+    else if (next.micHint !== micHint)
+      toasts.add({
+        key: 'mic',
+        kind: 'warning',
+        icon: 'mic-off',
+        text: next.micHint,
+        action: { label: 'Audio settings', run: (ui) => ui.openSettings('Audio') },
+      });
+    if (next.reconnecting === previous.reconnecting) return;
+    if (next.reconnecting)
+      toasts.add({
+        key: 'connection',
+        kind: 'warning',
+        icon: 'wifi-off',
+        text: 'Reconnecting…',
+        where: 'window',
+        ms: Infinity,
+      });
+    else toasts.add({ key: 'connection', kind: 'success', text: 'Reconnected', quiet: true, ms: 2500 });
   }
 
   private placement() {
@@ -1239,7 +1304,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.presentation.show('slack');
     if (this.api.loader === 'electron' && /^(Mac|Win)/.test(navigator.platform)) {
       const stop = installShareOverlay(call, this.api.main, () =>
-        this.notify('Drawing is only available in the huddle window.'),
+        this.toasts.add({ kind: 'info', text: 'Drawing is only available in the huddle window' }),
       );
       this.api.signal.addEventListener('abort', stop, { once: true });
     }
@@ -1252,8 +1317,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       if (next.status !== before.status || next.screenSharing !== before.screenSharing) this.syncAutoPip();
       if (next.screenSharing && !before.screenSharing && this.config.allowDrawing)
         call.annotations.host(true, this.shareSource === 'screen' ? 'desktop:screen' : 'desktop:window');
-      const micHint = next.status === 'connected' ? next.micHint : '';
-      if (micHint && (before.status !== 'connected' || micHint !== before.micHint)) this.notify(micHint);
       if (next.rejoining) return;
       const { status, roomId } = next;
       const thread = this.thread.get();
@@ -1348,6 +1411,17 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
 
   private services(call: HuddleCall, doc: Document, surface: CallSurface, automaticPip = false): HuddleUiServices {
     const { members, channels } = this.api;
+    const shareScreen = async (restart = false) => {
+      const rect = doc.activeElement?.getBoundingClientRect();
+      const view = doc.defaultView;
+      this.shareAnchor = view && rect ? { frame: view.name, x: rect.left + rect.width / 2, y: rect.top } : undefined;
+      try {
+        if (restart && call.state.get().screenSharing) await call.toggleScreenShare();
+        await call.toggleScreenShare();
+      } catch (error) {
+        if (!(error instanceof ShareCancelled)) throw error;
+      }
+    };
     const nameOf = (userId: string) => {
       const member = members.getCachedMember(userId);
       return member ? memberDisplayName(member) : undefined;
@@ -1383,16 +1457,8 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       },
       linuxAudioApps: () => this.api.main.call('linuxAudioApps'),
       useShareAudio: () => React.useSyncExternalStore(this.sharingAudio.subscribe, this.sharingAudio.get),
-      toggleScreenShare: async () => {
-        const rect = doc.activeElement?.getBoundingClientRect();
-        const view = doc.defaultView;
-        this.shareAnchor = view && rect ? { frame: view.name, x: rect.left + rect.width / 2, y: rect.top } : undefined;
-        try {
-          await call.toggleScreenShare();
-        } catch (error) {
-          if (!(error instanceof ShareCancelled)) throw error;
-        }
-      },
+      toggleScreenShare: () => shareScreen(),
+      restartScreenShare: () => shareScreen(true),
       openSettings: (page) => this.openSettings(page, surface === 'pip' ? document : doc),
       useInlineLayout: () => React.useSyncExternalStore(this.inlineLayout.subscribe, this.inlineLayout.get),
       useCallSurface: () => {
@@ -1481,7 +1547,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         if (typeof result?.link !== 'string' || !result.link.startsWith('https://'))
           throw new Error('Huddle link unavailable.');
         await doc.defaultView!.navigator.clipboard.writeText(result.link);
-        this.notify('Huddle link copied');
+        this.toasts.add({ kind: 'success', text: 'Huddle link copied', from: surface });
       },
       inviteMember: (roomId, userId) =>
         inviteHuddleMember({
@@ -1572,8 +1638,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         await this.api.redux.dispatchThunk('sendBackground', { huddleId: roomId, backgroundId });
       },
       canMute: this.canMute,
-      dismissCallNotice: () => this.notify(''),
-      useCallNotice: () => React.useSyncExternalStore(this.callNotice.subscribe, this.callNotice.get),
+      toasts: this.toasts,
       useInviteDeclines: (room) => {
         const statuses = this.api.redux.useReduxState(
           (s) => s.huddlesCanvas?.byHuddleId?.[room]?.lastInviteStatusByUser,
@@ -1585,7 +1650,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           if (!room || prev.room !== room) return;
           for (const [id, status] of Object.entries(statuses ?? {})) {
             if (status === 'declined' && !String(prev.statuses?.[id]).startsWith('declined'))
-              this.notify((nameOf(id) || 'Someone') + ' declined the invitation.');
+              this.toasts.add({
+                kind: 'info',
+                text: `${nameOf(id) || 'Someone'} declined the invitation`,
+                userIds: [id],
+              });
           }
         }, [room, statuses]);
       },

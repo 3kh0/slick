@@ -20,6 +20,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles shows you and everyone already in the huddle straight away while it connects.
 - BetterHuddles fades huddle backgrounds in once they've loaded.
 - BetterHuddles opens the huddle window and picture in picture at the size and place you left them.
+- BetterHuddles stacks its messages so you don't miss any, with buttons like Unmute and Try again.
 - BetterHuddles moves people around smoothly as they join, leave and turn their cameras on or off.
 - BetterHuddles simplifies settings and lets you turn on captions for new huddles from the Captions tab.
 

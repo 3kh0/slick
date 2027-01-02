@@ -36,13 +36,18 @@ export function Captions({ width, height }: { width: number; height: number }) {
     const box = viewport.current;
     const text = box?.firstElementChild;
     const view = box?.ownerDocument.defaultView;
+    const window = box?.closest<HTMLElement>('.sbh-window');
     if (!box || !text || !view) return;
     const observer = new view.ResizeObserver(() => {
       box.toggleAttribute('data-overflow', text.clientHeight > box.clientHeight);
+      window?.style.setProperty('--sbh-caption-height', `${box.parentElement!.offsetHeight + 12}px`);
     });
     observer.observe(box);
     observer.observe(text);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window?.style.removeProperty('--sbh-caption-height');
+    };
   }, [visible]);
   if (!visible) return null;
   // Even single-word turns need at least one line of the available height.

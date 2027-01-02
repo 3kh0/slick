@@ -17,6 +17,7 @@ export interface ProfileHover {
 import type { CallSurface, InlineLayout } from './callNavigation.ts';
 import type { NoiseSuppression } from '../media/voiceFocus.ts';
 import type { BackgroundImage } from '../media/videoEffects.ts';
+import type { Toasts } from '../toasts.ts';
 import type { Transcript } from '../transcriptStore.ts';
 
 export type SettingsPage =
@@ -48,6 +49,8 @@ export interface HuddleUiServices {
   linuxAudioApps: () => Promise<{ label: string; value: string }[]>;
   useShareAudio: () => boolean;
   toggleScreenShare: () => Promise<void>;
+  /** Stops sharing and asks what to share again. */
+  restartScreenShare: () => Promise<void>;
   effectDrafts: Map<string, { name: string; source: string }>;
   useInlineLayout: () => InlineLayout;
   document: Document;
@@ -96,8 +99,7 @@ export interface HuddleUiServices {
   loadThemes: (roomId: string) => Promise<void>;
   chooseTheme: (roomId: string, id: string) => Promise<void>;
   useInviteDeclines: (room: string) => void;
-  useCallNotice: () => string;
-  dismissCallNotice: () => void;
+  toasts: Toasts;
   canMute: (id: string) => boolean;
   useNotesId: (channelId: string) => string | undefined;
   createNotes: () => Promise<void>;

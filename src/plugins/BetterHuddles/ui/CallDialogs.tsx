@@ -1,33 +1,10 @@
-// The invite, topic and settings dialogs every call surface can open, and where control failures go.
+// The invite, topic and settings dialogs every call surface can open.
 
-import type { CallLog } from '../callLog.ts';
 import { useCallState, useHuddleUi } from './context.ts';
 import type { CallDialogs, DialogHandle } from './dialogs.ts';
 import { ThemeDialog, ToolbarPicker } from './CallAppearance.tsx';
 import { HuddleTopic } from './HuddleTopic.tsx';
 import { InvitePeople } from './InvitePeople.tsx';
-
-const NOTICE_MS = 6_000;
-
-/** A control failure (camera blocked, picker cancelled…), shown briefly in the window and kept in the log. */
-export function useNotice(log: CallLog) {
-  const [notice, setNotice] = React.useState('');
-  React.useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  const report = React.useCallback(
-    (prefix: string, error: unknown) => {
-      const message = `${prefix}: ${(error as Error)?.message ?? String(error)}`;
-      log.add('warn', message);
-      setNotice(message);
-    },
-    [log],
-  );
-  const dismiss = React.useCallback(() => setNotice(''), []);
-  return { notice, report, dismiss };
-}
 
 /** Invite, topic and settings dialogs, opened from the toolbar, its menus and the sidebar. */
 function useCallDialogs() {

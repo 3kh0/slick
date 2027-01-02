@@ -239,6 +239,11 @@ const ICONS = {
       },
     ],
   ],
+  info: [
+    ['circle', { cx: '12', cy: '12', r: '10' }],
+    ['path', { d: 'M12 16v-4M12 8h.01' }],
+  ],
+  alert: [['path', { d: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01' }]],
   'chevron-down': [['path', { d: 'm6 9 6 6 6-6' }]],
   'chevron-up': [['path', { d: 'm18 15-6-6-6 6' }]],
 } satisfies Record<string, IconElement[]>;

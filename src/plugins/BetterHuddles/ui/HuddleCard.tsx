@@ -7,6 +7,7 @@ import { useHeld } from './useHeld.ts';
 import { buttonKeys, cardButtons } from '../meta.ts';
 import type { VideoTile } from '../media/mediaSession.ts';
 import { buildStageEntries, type StageEntry } from '../media/stageLayout.ts';
+import { cardToast } from '../toasts.ts';
 import {
   avatarHue,
   callAttendees,
@@ -31,6 +32,7 @@ import { ProfileLink } from './ProfileLink.tsx';
 import { Icon } from './icons.tsx';
 import { useElementSize } from './useElementSize.ts';
 import { useTileVideo } from './useTileVideo.ts';
+import { useToastView } from './useToasts.ts';
 
 const MINI_GAP = 4;
 const SPEAKER_HOLD_MS = 2000;
@@ -233,8 +235,8 @@ interface HuddleCardProps {
   onToggle?: () => void;
   dialogs: CallDialogs;
   onControlError: ControlError;
-  errorNotice?: string;
-  onDismissError?: () => void;
+  /** Everyone's tile is in view, so joins and raised hands show there. */
+  seesEveryone?: boolean;
   onMenuChange?: (open: boolean) => void;
 }
 
@@ -334,19 +336,22 @@ function CardControls({
   );
 }
 
-export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ...controls }: HuddleCardProps) {
-  const { conversationLabel, dismissCallNotice, openThreadInSlack, surface, useTopic } = useHuddleUi();
+export function HuddleCard({ expanded, onToggle, seesEveryone = false, ...controls }: HuddleCardProps) {
+  const ui = useHuddleUi();
+  const { conversationLabel, openThreadInSlack, surface, toasts, useTopic } = ui;
   const topic = useTopic();
   const open = useOpenAction();
   const state = useCallState();
   const connected = state.status === 'connected';
   const speakers = useRecentSpeakers();
   const where = conversationLabel(state.channelId);
-  const callNotice = useHuddleUi().useCallNotice();
-  const notice = errorNotice || callNotice;
-  const title = notice ? (
-    <strong role="status" title={notice}>
-      {notice}
+  const all = React.useSyncExternalStore(toasts.subscribe, toasts.get);
+  const { toast, waiting } = cardToast(all, { surface, callSurface: ui.useCallSurface(), seesEveryone });
+  const { ref, handlers } = useToastView<HTMLDivElement>(toast ? [toast] : [], waiting);
+  const notice = toast && !toast.quiet ? toast : null;
+  const title = toast ? (
+    <strong role="status" title={toast.text}>
+      {toast.text}
     </strong>
   ) : state.reconnecting ? (
     <strong role="status">Reconnecting…</strong>
@@ -357,19 +362,30 @@ export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ..
   ) : (
     <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
   );
-  const dismissNotice = () => {
-    onDismissError?.();
-    dismissCallNotice();
-  };
   const action = notice
-    ? { label: 'Dismiss message', title: 'Dismiss message', icon: 'x' as const, onClick: dismissNotice }
+    ? {
+        label: 'Dismiss message',
+        title: 'Dismiss message',
+        icon: 'x' as const,
+        onClick: () => toasts.dismiss(notice.id),
+      }
     : open;
-  const face = <CardFace link={!onToggle} speakers={speakers} />;
+  const person = toast?.quiet && toast.userIds?.[0];
+  const face = person ? (
+    <span className="sbh-card-face">
+      <Avatar userId={person} size={32} speaking={false} />
+    </span>
+  ) : (
+    <CardFace link={!onToggle} speakers={speakers} />
+  );
   return (
     <>
       <div
+        ref={ref}
+        {...handlers}
         className={expanded ? 'sbh-card sbh-card--expanded' : 'sbh-card'}
         data-notice={notice ? '' : undefined}
+        data-quiet-notice={toast?.quiet ? '' : undefined}
         onClick={
           onToggle
             ? (event) => {
@@ -428,6 +444,23 @@ export function HuddleCard({ expanded, onToggle, errorNotice, onDismissError, ..
             </span>
           )}
         </div>
+        {notice && waiting.length > 0 && (
+          <span className="sbh-card-more" role="img" aria-label={`${waiting.length} more`}>
+            +{waiting.length}
+          </span>
+        )}
+        {notice?.action && (
+          <button
+            type="button"
+            className="sbh-toast-action"
+            onClick={() => {
+              toasts.dismiss(notice.id);
+              notice.action!.run(ui);
+            }}
+          >
+            {notice.action.label}
+          </button>
+        )}
         <button
           type="button"
           className="sbh-card-action"

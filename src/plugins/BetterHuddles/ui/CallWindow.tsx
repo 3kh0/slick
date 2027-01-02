@@ -3,8 +3,10 @@ import { useCallState, useHuddleUi } from './context.ts';
 import { Controls, SidebarTabs } from './Controls.tsx';
 import { HuddleCard, MiniStage } from './HuddleCard.tsx';
 import { CallTheme, CallReactions } from './CallAppearance.tsx';
-import { useCallDialogsMarkup, useNotice } from './CallDialogs.tsx';
+import { useCallDialogsMarkup } from './CallDialogs.tsx';
 import { Sidebar } from './Sidebar.tsx';
+import { Toasts } from './Toasts.tsx';
+import { useReport } from './useToasts.ts';
 import { HiddenSpeakers, Stage, PipStage, useStageView } from './Stage.tsx';
 import { useSidebarLayout } from './ThreadPane.tsx';
 import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
@@ -182,7 +184,7 @@ function useLeaveShortcut(view: Window) {
  * into a small view of who's there (the full stage, once the window is big enough).
  */
 function PipWindow() {
-  const { call, conversationLabel, document: uiDocument, fitPip, rememberPip, useSettings } = useHuddleUi();
+  const { conversationLabel, document: uiDocument, fitPip, rememberPip, useSettings } = useHuddleUi();
   const { pipLayout, pipHoverControls } = useSettings();
   const state = useCallState();
   const view = uiDocument.defaultView!;
@@ -204,7 +206,7 @@ function PipWindow() {
     if (!temporary.current) rememberPip(view);
   }, [view, rememberPip]);
   const onPointerDown = useWindowDrag(view, remember);
-  const { report, notice, dismiss } = useNotice(call.log);
+  const report = useReport();
   const { dialogs, markup } = useCallDialogsMarkup();
   useLeaveShortcut(view);
 
@@ -255,8 +257,7 @@ function PipWindow() {
         expanded={expanded}
         dialogs={dialogs}
         onControlError={report}
-        errorNotice={notice}
-        onDismissError={dismiss}
+        seesEveryone={expanded && pipShowsGrid(size)}
         onMenuChange={onMenuChange}
       />
       {markup}
@@ -278,7 +279,7 @@ function useBarHeight(ref: React.RefObject<HTMLElement | null>, view: Window & t
 }
 
 function FullWindow() {
-  const { call, conversationLabel, document: uiDocument, surface, useSettings, useSidebar } = useHuddleUi();
+  const { conversationLabel, document: uiDocument, surface, useSettings, useSidebar } = useHuddleUi();
   const sidebarPage = useSidebar();
   const stage = useStageView();
   const { state } = stage;
@@ -291,9 +292,7 @@ function FullWindow() {
   const headerHeight = useBarHeight(headerRef, view, overlayControls);
   const footerHeight = useBarHeight(footerRef, view, state.status !== 'failed');
   useIdleControls(windowRef, overlayControls);
-  const { notice: errorNotice, report } = useNotice(call.log);
-  const peerNotice = useHuddleUi().useCallNotice();
-  const notice = errorNotice || peerNotice || (state.reconnecting && 'Reconnecting…');
+  const report = useReport();
   const { dialogs, markup } = useCallDialogsMarkup();
   useSidebarShortcut(view, state.status === 'connected', report);
   useLeaveShortcut(view);
@@ -352,11 +351,7 @@ function FullWindow() {
           data-small={small || undefined}
           data-captions={state.captionsOn || undefined}
         >
-          {notice && (
-            <p className="sbh-notice" role="status">
-              {notice}
-            </p>
-          )}
+          <Toasts />
           <div className="sbh-footer-start">
             <HiddenSpeakers view={stage} />
           </div>

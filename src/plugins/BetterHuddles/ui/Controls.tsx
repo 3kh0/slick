@@ -23,7 +23,7 @@ import {
 } from './VideoSettings.tsx';
 
 export type Tone = 'default' | 'active' | 'off' | 'danger';
-export type ControlError = (prefix: string, error: unknown) => void;
+export type ControlError = (prefix: string, error: unknown, retry?: () => void) => void;
 
 interface ControlButtonProps {
   sharingAudio?: boolean;
@@ -111,12 +111,16 @@ export function useControlSpecs(
   const sharingAudio = state.screenSharing && audio;
   const connected = state.status === 'connected';
   const inRoom = connected && !!state.roomId;
-  const run = (prefix: string, control: () => Promise<void> | void) => () => {
-    try {
-      void Promise.resolve(control()).catch((error) => onControlError(prefix, error));
-    } catch (error) {
-      onControlError(prefix, error);
-    }
+  const run = (prefix: string, control: () => Promise<void> | void, canRetry = false) => {
+    const start = () => {
+      const fail = (error: unknown) => onControlError(prefix, error, canRetry ? start : undefined);
+      try {
+        void Promise.resolve(control()).catch(fail);
+      } catch (error) {
+        fail(error);
+      }
+    };
+    return start;
   };
   const { openChannel, showSidebar, openFullCall, copyHuddleLink, useTopic } = useHuddleUi();
   const hasTopic = useTopic();
@@ -138,7 +142,11 @@ export function useControlSpecs(
       pressed: state.cameraOn,
       tone: state.cameraOn ? 'active' : 'default',
       disabled: !connected || state.audioOnly,
-      onClick: run(state.cameraOn ? "Couldn't turn off the camera" : "Couldn't turn on the camera", call.toggleCamera),
+      onClick: run(
+        state.cameraOn ? "Couldn't turn off the camera" : "Couldn't turn on the camera",
+        call.toggleCamera,
+        !state.cameraOn,
+      ),
     },
     pinShare: {
       sharingAudio,
