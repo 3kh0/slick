@@ -51,6 +51,7 @@ export const PLUGINS = [
   'OfficeHours',
   'oneko',
   'OnlineCount',
+  'OwlMode',
   'PrivateChannelMapper',
   'QuickJoin',
   'QuietSpotify',
