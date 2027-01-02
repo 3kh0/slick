@@ -15,6 +15,7 @@ export const PLUGINS = [
   'CallTimer',
   'Censorship',
   'ChannelListTyping',
+  'ChannelMultiSelect',
   'CharacterCounter',
   'ChatTabs',
   'ClearURLs',
