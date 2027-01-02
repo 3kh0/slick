@@ -18,6 +18,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles shows when someone's connection drops instead of saying they left.
 - BetterHuddles connects to huddles faster.
 - BetterHuddles shows you and everyone already in the huddle straight away while it connects.
+- BetterHuddles fades huddle backgrounds in once they've loaded.
 - BetterHuddles moves people around smoothly as they join, leave and turn their cameras on or off.
 - BetterHuddles simplifies settings and lets you turn on captions for new huddles from the Captions tab.
 

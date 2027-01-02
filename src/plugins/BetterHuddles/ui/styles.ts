@@ -94,8 +94,13 @@ export const CALL_WINDOW_CSS = `
 .sbh-themes button[aria-pressed=true] { border-color: var(--sbh-success); }
 .sbh-backdrop-image, .sbh-bursts { position: absolute; pointer-events: none; inset: 0; width: 100%; height: 100%; }
 .sbh-backdrop-image { object-fit: cover; z-index: -3; }
+.sbh-backdrop-image:not([data-loaded]) { opacity: 0; }
+@keyframes sbh-backdrop-in { from { opacity: 0; } }
 .sbh-window[data-strip] > .sbh-backdrop-image { filter: brightness(0.6); }
-@media (prefers-reduced-motion: no-preference) { .sbh-backdrop-image { transition: filter 200ms ease; } }
+@media (prefers-reduced-motion: no-preference) {
+  .sbh-backdrop-image { transition: filter 200ms ease; }
+  .sbh-backdrop-image[data-loaded] { animation: sbh-backdrop-in 400ms ease-out; }
+}
 .sbh-stage > .sbh-restore-strip:hover { background: var(--sbh-panel-bg); box-shadow: 0 0 0 2px var(--sbh-speaking-ring); }
 .sbh-stage > .sbh-restore-strip {
   position: absolute; top: calc(12px + var(--sbh-header-height, 0px)); left: 12px; z-index: 4;
@@ -120,8 +125,8 @@ export const CALL_WINDOW_CSS = `
 /* It reaches over the content, where an inherited drag region would swallow clicks. */
 .sbh-header::before { inset: 0 0 -68px; --sbh-fade-direction: to bottom; -webkit-app-region: initial; }
 .sbh-footer::before { inset: -68px 0 0; --sbh-fade-direction: to top; }
-.sbh-backdrop-image:not([data-dark-top]) ~ .sbh-header > :is(.sbh-where, .sbh-share-switch, .sbh-header-end),
-.sbh-backdrop-image:not([data-dark-bottom]) ~ .sbh-footer .sbh-controls:not(:empty) {
+.sbh-backdrop-image[data-loaded]:not([data-dark-top]) ~ .sbh-header > :is(.sbh-where, .sbh-share-switch, .sbh-header-end),
+.sbh-backdrop-image[data-loaded]:not([data-dark-bottom]) ~ .sbh-footer .sbh-controls:not(:empty) {
   background: color-mix(in srgb, var(--sbh-stage-bg) 80%, transparent);
   backdrop-filter: blur(14px);
   box-shadow: inset 0 0 0 1px var(--sbh-panel-border), 0 2px 8px #0002;

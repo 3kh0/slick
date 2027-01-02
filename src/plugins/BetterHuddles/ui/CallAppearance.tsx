@@ -26,22 +26,32 @@ function sampleTheme(image: HTMLImageElement) {
   image.toggleAttribute('data-dark-bottom', bottom);
 }
 
-function Backdrop({ url }: { url: string }) {
-  const [fallback, setFallback] = React.useState(false);
-  if (fallback) return <img key="plain" className="sbh-backdrop-image" alt="" src={url} />;
+const BACKDROP_FADE_MS = 400;
+
+function Backdrop({ url, onShown }: { url: string; onShown: (url: string) => void }) {
+  const [plain, setPlain] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(false);
+  React.useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => onShown(url), BACKDROP_FADE_MS);
+    return () => clearTimeout(timer);
+  }, [loaded, url, onShown]);
   return (
     <img
+      key={plain ? 'plain' : 'sampled'}
       className="sbh-backdrop-image"
+      data-loaded={loaded || undefined}
       alt=""
-      crossOrigin="anonymous"
+      crossOrigin={plain ? undefined : 'anonymous'}
       src={url}
-      onError={() => setFallback(true)}
+      onError={() => setPlain(true)}
       onLoad={({ currentTarget }) => {
         try {
-          sampleTheme(currentTarget);
+          if (!plain) sampleTheme(currentTarget);
         } catch {
           // Keep the translucent controls if the browser blocks canvas reads.
         }
+        setLoaded(true);
       }}
     />
   );
@@ -54,7 +64,14 @@ export function CallTheme() {
   const themes = useThemes();
   const id = useThemeId(roomId);
   const background = showThemes && Array.isArray(themes) && themes.find((x) => x.id === id);
-  return background ? <Backdrop key={background.url} url={background.url} /> : null;
+  const url = background ? background.url : '';
+  // The last background stays underneath until the next one has faded in.
+  const [shown, setShown] = React.useState('');
+  React.useEffect(() => {
+    if (!url) setShown('');
+  }, [url]);
+  if (!url) return null;
+  return [...new Set([shown || url, url])].map((each) => <Backdrop key={each} url={each} onShown={setShown} />);
 }
 
 export function CallReactions() {
