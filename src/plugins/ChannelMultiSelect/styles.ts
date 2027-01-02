@@ -1,7 +1,7 @@
-export const styles = `
+export const styles = (alwaysShowCheckboxes: boolean) => `
 .slick-cms-check {
   position: absolute; inset-block: 0; left: 0; width: 32px; padding: 0 0 0 6px;
-  display: grid; place-items: center; opacity: 0; border: none;
+  display: grid; place-items: center; opacity: ${alwaysShowCheckboxes ? '.65' : '0'}; border: none;
   background: transparent; color: inherit; cursor: pointer;
 }
 .p-channel_sidebar--compact .slick-cms-check { width: 24px; padding-left: 4px }
@@ -46,6 +46,7 @@ export const styles = `
   border: 0; background: transparent; color: inherit;
   font: inherit; cursor: pointer;
 }
+.slick-cms-bar .slick-cms-actions {display:none}
 .slick-cms-bar .slick-cms-count {font-weight: 700; margin-right:auto}
 .slick-cms-bar button:hover,.slick-cms-popup button:hover { background: var(--dt_color-base-sec, #8882) }
 .slick-cms-bar button[aria-label="Leave…"]:hover {color:var(--dt_color-content-danger, #b52941)}
@@ -54,6 +55,10 @@ export const styles = `
   max-height:min(420px,65vh); overflow:auto; padding:6px;
 }
 .slick-cms-popup button {width:100%; text-align:left; gap:10px; padding:6px 10px; overflow-wrap:anywhere}
+.slick-cms-list {margin:0; padding:0; list-style:none}
+.slick-cms-list li {display:flex; align-items:center; gap:8px; padding-left:10px; margin:0}
+.slick-cms-list li > span {flex:1; min-width:0; overflow-wrap:anywhere}
+.slick-cms-list button {width:auto; padding:7px; color:var(--dt_color-content-sec)}
 .slick-cms-popup strong,.slick-cms-popup small,.slick-cms-popup label {display:block; padding:6px 10px}
 .slick-cms-popup small,.slick-cms-popup label {font-size:13px; line-height:18px; color:var(--dt_color-content-sec)}
 .slick-cms-popup label {cursor:pointer}
@@ -65,5 +70,5 @@ export const styles = `
 .slick-cms-confirm li strong {font-size:12px; margin-left:6px}
 .slick-cms-error {font-size:13px; padding:4px 10px; background:var(--dt_color-base-pry,#fff); color:var(--dt_color-content-pry,#1d1c1d); border-radius:8px}
 @container (width < 290px) { .slick-cms-count span {display:none} }
-@container (width < 230px) { .slick-cms-tools {display:none} .slick-cms-count span {display:inline} }
+@container (width < 230px) { .slick-cms-tools {display:none} .slick-cms-bar .slick-cms-actions {display:flex} }
 `;

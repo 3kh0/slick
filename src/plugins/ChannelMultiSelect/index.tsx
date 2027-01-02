@@ -17,14 +17,22 @@ import { styles } from './styles.ts';
 
 type SidebarProps = { rows: Row[]; isEditMode?: boolean; isFlyout?: boolean };
 type ChannelProps = { id: string; channel: SlackChannel };
-type Menu = { page: 'actions' | 'move' | 'notify'; x: number; y: number; section?: Section; above?: boolean };
+type Menu = {
+  page: 'selection' | 'actions' | 'move' | 'notify';
+  x: number;
+  y: number;
+  section?: Section;
+  above?: boolean;
+};
 
-export default class ChannelMultiSelect extends SlickPlugin {
+export default class ChannelMultiSelect extends SlickPlugin<typeof meta.settings> {
   static readonly id = meta.id;
   static readonly pluginName = meta.pluginName;
   static readonly description = meta.description;
   static readonly category = meta.category;
   static readonly defaultEnabled = meta.defaultEnabled;
+  static readonly settings = meta.settings;
+  static readonly liveSettings = ['alwaysShowCheckboxes'];
   static readonly requiredAPIs = ['redux', 'elements', 'modal'] as const;
 
   private Selection = React.createContext<Store<Selection> | null>(null);
@@ -43,8 +51,16 @@ export default class ChannelMultiSelect extends SlickPlugin {
     );
   };
 
+  private applyStyle() {
+    this.api.setStyle(styles(this.config.alwaysShowCheckboxes));
+  }
+
+  onSettingsChange() {
+    this.applyStyle();
+  }
+
   start() {
-    this.api.setStyle(styles);
+    this.applyStyle();
     this.api.patchComponent<SidebarProps>('ChannelSidebar', (Original) => (props) => {
       if (props.isEditMode || props.isFlyout || !Array.isArray(props.rows)) return <Original {...props} />;
       return (
@@ -138,18 +154,27 @@ export default class ChannelMultiSelect extends SlickPlugin {
       selection.set({ ids: failures });
     };
 
+    const describe = (id: string) => {
+      const channel = this.channel(id);
+      return {
+        id,
+        name: channel?.name || id,
+        private: channel?.is_private || channel?.is_group,
+        required: channel?.is_general,
+      };
+    };
+
+    const remove = (id: string) => {
+      const ids = new Set(selected.ids);
+      ids.delete(id);
+      if (!ids.size) clear();
+      else selection.set({ ids });
+    };
+
     const act = (action: Action) => {
       setMenu(undefined);
       if (action.type !== 'leave') return void execute(action);
-      const channels = [...selected.ids].map((id) => {
-        const channel = this.channel(id);
-        return {
-          id,
-          name: channel?.name || id,
-          private: channel?.is_private || channel?.is_group,
-          required: channel?.is_general,
-        };
-      });
+      const channels = [...selected.ids].map(describe);
       const close = () => {
         modal.current = null;
       };
@@ -216,14 +241,16 @@ export default class ChannelMultiSelect extends SlickPlugin {
     React.useLayoutEffect(() => {
       const node = popup.current;
       if (!menu || !node) return;
-      node.showPopover();
+      if (!node.matches(':popover-open')) node.showPopover();
       node.style.left = Math.max(6, Math.min(menu.x, window.innerWidth - node.offsetWidth - 6)) + 'px';
       node.style.top =
         Math.max(
           6,
           Math.min(menu.above ? menu.y - node.offsetHeight : menu.y, window.innerHeight - node.offsetHeight - 6),
         ) + 'px';
-      node.querySelector('button')?.focus({ preventScroll: true });
+    }, [menu, count]);
+    React.useLayoutEffect(() => {
+      if (menu) popup.current?.querySelector('button')?.focus({ preventScroll: true });
     }, [menu]);
 
     const open = (page: Menu['page']) => {
@@ -260,11 +287,15 @@ export default class ChannelMultiSelect extends SlickPlugin {
                   <button
                     type="button"
                     className="slick-cms-count"
-                    aria-label={count + ' selected, show actions'}
-                    title="Show actions"
-                    onClick={() => open('actions')}
+                    aria-label={count + ' selected, show channels'}
+                    aria-expanded={menu?.page === 'selection'}
+                    title="Show selected channels"
+                    onClick={() => open('selection')}
                   >
                     {count} <span>{failed ? 'failed' : 'selected'}</span> ▾
+                  </button>
+                  <button type="button" className="slick-cms-actions" onClick={() => open('actions')}>
+                    Actions
                   </button>
                   <div className="slick-cms-tools">
                     {actions.map((a) => (
@@ -294,13 +325,32 @@ export default class ChannelMultiSelect extends SlickPlugin {
                 if (e.newState === 'closed' && !e.currentTarget.matches(':popover-open')) setMenu(undefined);
               }}
             >
-              <strong>
-                {menu.page === 'move'
-                  ? 'Move to section'
-                  : menu.page === 'notify'
-                    ? 'Notifications'
-                    : `${count} selected`}
-              </strong>
+              {menu.page === 'selection' ? (
+                <ul className="slick-cms-list" aria-label="Selected channels">
+                  {[...selected.ids].map(describe).map((channel) => (
+                    <li key={channel.id}>
+                      <SvgIcon name={channel.private ? 'lock' : 'channel'} size={16} />
+                      <span>{channel.name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Deselect #${channel.name}`}
+                        title="Deselect"
+                        onClick={() => remove(channel.id)}
+                      >
+                        <SvgIcon name="close" size={16} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <strong>
+                  {menu.page === 'move'
+                    ? 'Move to section'
+                    : menu.page === 'notify'
+                      ? 'Notifications'
+                      : `${count} selected`}
+                </strong>
+              )}
               {menu.page === 'actions' && (
                 <>
                   {actions.map((a) => (

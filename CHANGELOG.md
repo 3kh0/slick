@@ -8,7 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- ChannelMultiSelect lets you use sidebar checkboxes or Shift-click to move channels, change notifications, mark them read, or leave them together.
+- ChannelMultiSelect lets you select and review channels for bulk actions, with an option to keep sidebar checkboxes visible.
 
 ## Build 183
 
