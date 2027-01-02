@@ -508,25 +508,26 @@ export const CALL_WINDOW_CSS = `
 .sbh-share-expand[aria-pressed="true"] { cursor: zoom-out; }
 .sbh-share-expand span { position: absolute; top: var(--sbh-action-top); right: 8px; display: grid; place-items: center; width: var(--sbh-action-size); height: var(--sbh-action-size); border-radius: 8px; background: #0009; }
 .sbh-share-expand:focus-visible { outline: 2px solid white; outline-offset: -3px; }
-.sbh-connecting {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 6px; padding: 24px; text-align: center; pointer-events: none;
+.sbh-still-connecting { position: absolute; top: 12px; left: 0; right: 0; z-index: 4; margin: 0; text-align: center; pointer-events: none; }
+.sbh-still-connecting span {
+  display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--sbh-pill-bg); color: var(--sbh-pill-text);
+  font-size: 14px; font-weight: 700;
 }
-.sbh-connecting-avatar { position: relative; display: grid; margin-bottom: 18px; border-radius: 22%; }
-.sbh-connecting-avatar::before, .sbh-connecting-avatar::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit;
-  border: 2px solid var(--dt_color-content-hgl-1, #1d9bd1); opacity: 0;
-  animation: sbh-connecting-pulse 2s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+/* A soft light passes over people the call hasn't reached yet. */
+.sbh-shimmer { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 250ms ease-out; pointer-events: none; }
+.sbh-tile--waiting > .sbh-shimmer { opacity: 1; }
+.sbh-shimmer::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 30%, #ffffff2e 50%, transparent 70%);
+  animation: sbh-shimmer 1.1s ease-in-out infinite;
 }
-.sbh-connecting-avatar::after { animation-delay: 1s; }
-@keyframes sbh-connecting-pulse { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.45); opacity: 0; } }
-.sbh-connecting-icon {
-  display: grid; place-items: center; width: 96px; height: 96px; border-radius: 22%;
-  background: var(--sbh-tile-bg); color: var(--dt_color-content-pry, #ffffff);
+@keyframes sbh-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.sbh-photo-layer { transition: opacity 250ms ease-out; }
+.sbh-tile--waiting > .sbh-photo-layer { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .sbh-shimmer { display: none; }
+  .sbh-photo-layer { transition: none; }
 }
-.sbh-connecting strong { font-size: 18px; font-weight: 900; }
-.sbh-connecting > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; opacity: 0.7; }
-@media (prefers-reduced-motion: reduce) { .sbh-connecting-avatar::before, .sbh-connecting-avatar::after { animation: none; } }
 .sbh-tile {
   --sbh-action-size: max(22px, calc(30px * var(--sbh-scale, 1)));
   --sbh-action-top: clamp(calc(8px * var(--sbh-scale, 1)), var(--sbh-clearance, 0px), calc(100% - var(--sbh-action-size) - 3px));

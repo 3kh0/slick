@@ -4,6 +4,8 @@ import {
   fitGrid,
   groupParticipants,
   keepTileSlots,
+  nameTiles,
+  waitingEntry,
   tileIdentity,
   prioritizeHands,
   captionGrid,
@@ -425,4 +427,24 @@ it('packs portrait, wide and square videos above bottom-anchored captions', () =
       rects.forEach((r, i) => assert.equal(r.width, Math.floor(r.height * ratios[i])));
     }
   }
+});
+
+it('keeps the same tile from waiting to connected, and tells two devices apart', () => {
+  const waiting = nameTiles(['A', 'B'].map(waitingEntry), new Map());
+  const first = nameTiles([waitingEntry('B'), photo('A')], waiting.names);
+  assert.deepEqual(first.entries.map(tileIdentity), ['user-B', 'user-A']);
+  const phone: StageEntry = { kind: 'photo', key: 'photo-phone', userId: 'A', attendeeId: 'phone' };
+  const both = nameTiles([phone, photo('A')], first.names);
+  assert.deepEqual(both.entries.map(tileIdentity), ['person-phone', 'user-A']);
+  // The phone keeps its tile when the first device goes.
+  assert.deepEqual(nameTiles([phone], both.names).entries.map(tileIdentity), ['person-phone']);
+});
+
+it('leaves everyone where they were as the call connects', () => {
+  const start = nameTiles(['A', 'B', 'C'].map(waitingEntry), new Map());
+  const next = nameTiles([waitingEntry('A'), waitingEntry('B'), photo('C')], start.names);
+  const previous = start.entries.map(tileIdentity);
+  const joined = nameTiles([waitingEntry('B'), photo('A'), photo('C')], next.names);
+  for (const compact of [true, false])
+    assert.deepEqual(keepTileSlots(joined.entries, previous, new Set(), compact).map(tileIdentity), previous);
 });

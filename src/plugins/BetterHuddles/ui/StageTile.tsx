@@ -243,6 +243,8 @@ export function StageTile({
       ? 'Expand screen share'
       : 'Expand camera';
 
+  const waiting = entry.kind === 'waiting';
+  const shimmer = useHeld(waiting, 300);
   const talking = useHeld(speaking, 450) && !muted && !isScreenShare;
   const hasFloor = activeSpeaker && talking;
   const dropped = entry.kind === 'photo' && !!entry.dropped;
@@ -293,7 +295,7 @@ export function StageTile({
       ref={tileRef}
       data-zoomed={zoomed || undefined}
       data-stage-key={identity}
-      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}`}
+      className={`sbh-tile${talking && outline ? ' sbh-tile--speaking' : ''}${hasFloor ? ' sbh-tile--active-speaker' : ''}${away ? ' sbh-tile--away' : ''}${waiting ? ' sbh-tile--waiting' : ''}`}
       style={
         {
           width,
@@ -322,6 +324,7 @@ export function StageTile({
           onGone={(video, mirrored) => keepLastFrame(media.frames, identity, video, mirrored)}
         />
       )}
+      {shimmer && <div className="sbh-shimmer" aria-hidden="true" />}
       <div className="sbh-frozen" ref={frozenRef} aria-hidden="true" />
       {isScreenShare && entry.attendeeId && (
         <SharePen target={entry.attendeeId} canDraw={canDraw} width={width} height={height} ratio={videoRatio} />

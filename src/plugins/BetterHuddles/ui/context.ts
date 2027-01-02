@@ -106,6 +106,8 @@ export interface HuddleUiServices {
   inviteDescription: (channelId: string) => string;
   copyHuddleLink: (roomId: string) => Promise<void>;
   inviteMember: (roomId: string, userId: string) => Promise<void>;
+  /** Everyone else in this huddle as far as Slack knows, which it does before the call connects (a hook). */
+  usePeopleInHuddle: () => string[];
   /** People invited to the huddle you're in who haven't joined yet, from Slack (a hook). */
   useInvitees: () => PendingInvitee[];
   setTopic: (roomId: string, topic: string) => Promise<void>;

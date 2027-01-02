@@ -8,7 +8,7 @@ import type { CallAttendee, VideoTile } from './mediaSession.ts';
  * at the biggest size that fits the window. Pure, so the layout is testable.
  */
 
-export type StageEntry = { pinned?: boolean } & (
+export type StageEntry = { pinned?: boolean; /** See `nameTiles`. */ name?: string } & (
   | { kind: 'video'; key: string; tile: VideoTile; userId: string | null; attendeeId: string | null }
   | {
       kind: 'photo';
@@ -20,6 +20,8 @@ export type StageEntry = { pinned?: boolean } & (
       camera?: VideoTile;
     }
   | { kind: 'invited'; key: string; userId: string; attendeeId: null; status: InviteStatus }
+  /** In the huddle as far as Slack knows, before the call has connected to them. */
+  | { kind: 'waiting'; key: string; userId: string; attendeeId: null }
 );
 
 export const DEFAULT_VIDEO_ASPECT_RATIO = 16 / 9;
@@ -94,6 +96,38 @@ export function buildStageEntries(
         status,
       }));
   return [...shares, ...pinned, ...withVideo, ...unmatched, ...photos, ...invited];
+}
+
+export function waitingEntry(userId: string): StageEntry {
+  return { kind: 'waiting', key: `waiting-${userId}`, userId, attendeeId: null };
+}
+
+/**
+ * Names each person's tile after them, not their device, so it stays the same tile from
+ * waiting or invited to connected. A second device gets its own name. `names` is the last result, by device.
+ */
+export function nameTiles(entries: StageEntry[], names: ReadonlyMap<string, string>) {
+  const isPerson = (entry: StageEntry) => entry.userId && !(entry.kind === 'video' && entry.tile.isContent);
+  const next = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { attendeeId } of entries.filter(isPerson)) {
+    const name = attendeeId && names.get(attendeeId);
+    if (!name || taken.has(name)) continue;
+    next.set(attendeeId, name);
+    taken.add(name);
+  }
+  const named = entries.map((entry) => {
+    if (!isPerson(entry)) return entry;
+    let name = entry.attendeeId ? next.get(entry.attendeeId) : undefined;
+    if (!name) {
+      name = `user-${entry.userId}`;
+      if (taken.has(name)) name = entry.attendeeId ? `person-${entry.attendeeId}` : entry.key;
+      taken.add(name);
+      if (entry.attendeeId) next.set(entry.attendeeId, name);
+    }
+    return { ...entry, name };
+  });
+  return { entries: named, names: next };
 }
 
 export function hiddenAttendees(entries: StageEntry[], attendees: CallAttendee[]) {
@@ -189,6 +223,7 @@ export function prioritizeHands(entries: StageEntry[], hands: ReadonlySet<string
 }
 
 export function tileIdentity(entry: StageEntry) {
+  if (entry.name) return entry.name;
   return entry.attendeeId && !(entry.kind === 'video' && entry.tile.isContent)
     ? 'person-' + entry.attendeeId
     : entry.key;
@@ -202,7 +237,9 @@ export function keepTileSlots(entries: StageEntry[], previous: string[], hands: 
     isFeatured(entry) || entry.kind === 'invited' || hands.has(entry.attendeeId ?? '')
       ? null
       : compact
-        ? entry.kind
+        ? entry.kind === 'waiting'
+          ? 'photo'
+          : entry.kind
         : 'person';
   for (const kind of compact ? ['video', 'photo'] : ['person']) {
     const slots = entries.flatMap((entry, i) => (rank(entry) === kind ? [i] : []));
@@ -225,7 +262,9 @@ export function groupParticipants(entries: StageEntry[], hands: ReadonlySet<stri
   if (!compact || !entries.some((entry) => entry.kind === 'video')) return entries.map((entry) => [entry]);
   const groups: StageEntry[][] = [];
   const small = (entry: StageEntry) =>
-    entry.kind === 'invited' || (entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId));
+    entry.kind === 'invited' ||
+    entry.kind === 'waiting' ||
+    (entry.kind === 'photo' && !entry.pinned && !hands.has(entry.attendeeId));
   let start = 0;
   while (start < entries.length) {
     let end = start;

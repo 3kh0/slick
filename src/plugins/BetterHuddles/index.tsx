@@ -1475,6 +1475,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           userId,
           notify: (args) => this.api.redux.dispatchThunk('notifyMember', args),
         }),
+      usePeopleInHuddle: () => {
+        const { channelId, localUserId } = React.useSyncExternalStore(call.state.subscribe, call.state.get);
+        const key = this.api.redux.useReduxState((state) => huddleParticipantKey(state, channelId, localUserId)) ?? '';
+        return React.useMemo(() => (key ? key.split(',') : []), [key]);
+      },
       useInvitees: () => {
         const { roomId, participants, dropped, localUserId } = React.useSyncExternalStore(
           call.state.subscribe,

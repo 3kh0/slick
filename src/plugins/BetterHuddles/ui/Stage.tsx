@@ -5,6 +5,8 @@ import {
   prioritizeHands,
   groupParticipants,
   tileIdentity,
+  nameTiles,
+  waitingEntry,
   keepTileSlots,
   hiddenAttendees,
   DEFAULT_VIDEO_ASPECT_RATIO,
@@ -21,7 +23,6 @@ import {
 import { useCallState, useHuddleUi, useMirrorOwnVideo } from './context.ts';
 import { callAttendees, memberDisplayName, memberPhotoUrl, speakerNames, withDropped } from './callText.ts';
 import { Captions } from './Captions.tsx';
-import { Avatar } from './HuddleCard.tsx';
 import { Icon } from './icons.tsx';
 import { ParticipantStrip, useStripSize } from './ParticipantStrip.tsx';
 import { PersonAvatar } from './PersonAvatar.tsx';
@@ -92,24 +93,20 @@ function RecentSpeakers({ active, hidden }: { active: string[]; hidden: ReturnTy
   return users.length ? <SpeakerGroup users={users} talking={talking} /> : null;
 }
 
-/** While the call connects: you, a pulse, and which huddle it is. */
-function Connecting() {
-  const state = useCallState();
-  const { conversationLabel } = useHuddleUi();
+/** The header says "Connecting…"; this is for when that drags on. */
+function StillConnecting() {
+  const { rejoining } = useCallState();
+  const { document: uiDocument } = useHuddleUi();
+  const [slow, setSlow] = React.useState(false);
+  React.useEffect(() => {
+    const view = uiDocument.defaultView!;
+    const timer = view.setTimeout(() => setSlow(true), 3000);
+    return () => view.clearTimeout(timer);
+  }, [uiDocument]);
   return (
-    <div className="sbh-connecting" role="status">
-      <span className="sbh-connecting-avatar">
-        {state.localUserId ? (
-          <Avatar userId={state.localUserId} size={96} speaking={false} />
-        ) : (
-          <span className="sbh-connecting-icon">
-            <Icon name="headphones" size={36} />
-          </span>
-        )}
-      </span>
-      <strong>{state.rejoining ? 'Rejoining…' : 'Connecting…'}</strong>
-      <span>Huddle in {conversationLabel(state.channelId)}</span>
-    </div>
+    <p className="sbh-still-connecting" role="status">
+      {slow && <span>{rejoining ? 'Still rejoining…' : 'Still connecting…'}</span>}
+    </p>
   );
 }
 
@@ -146,7 +143,7 @@ function useVideoRatios({ tiles, connectedAt }: CallState) {
 }
 
 export function useStageView() {
-  const { call, useSettings, useInvitees } = useHuddleUi();
+  const { call, useSettings, useInvitees, usePeopleInHuddle } = useHuddleUi();
   const { hideNonVideo, showInvitedTiles, gridShares, firstShare, groupPhotos } = useSettings();
   const invitees = useInvitees();
   const state = useCallState();
@@ -156,7 +153,11 @@ export function useStageView() {
   const { ratios, setRatio, media } = useVideoRatios(state);
   const hasPicture = (tile: VideoTile) => tile.tileId in ratios;
   const hidePhotos = hideNonVideo && state.tiles.some((tile) => tile.isContent || hasPicture(tile));
-  const entries =
+  const joining = state.status === 'joining';
+  const inHuddle = usePeopleInHuddle();
+  // People's devices turn up one by one just after connecting.
+  const settling = useHeld(joining, 2000);
+  const connected =
     state.status === 'connected'
       ? buildStageEntries(state.tiles, withDropped(state.attendees, state.dropped), local, {
           dropped: state.dropped,
@@ -167,6 +168,15 @@ export function useStageView() {
           invitees: showInvitedTiles ? invitees : [],
         })
       : [];
+  const present = new Set([state.localUserId, ...[...state.attendees, ...state.dropped].map(({ userId }) => userId)]);
+  const waiting = joining
+    ? [...inHuddle.filter((userId) => userId !== state.localUserId), ...(state.localUserId ? [state.localUserId] : [])]
+    : state.status === 'connected' && settling && !hidePhotos
+      ? inHuddle.filter((userId) => !present.has(userId))
+      : [];
+  const names = React.useRef<ReadonlyMap<string, string>>(new Map());
+  const named = nameTiles([...waiting.map(waitingEntry), ...connected], names.current);
+  const { entries } = named;
   const chosen = sharingView(
     selection,
     state.tiles.filter((tile) => tile.isContent),
@@ -183,6 +193,7 @@ export function useStageView() {
   );
   React.useLayoutEffect(() => {
     slots.current = ordered.map(tileIdentity);
+    names.current = named.names;
   }, [ordered]);
   const sections = stageSections(ordered, chosen);
   const { expanded, featured } = sections;
@@ -419,7 +430,7 @@ export function Stage({
       }}
     >
       <div className="sbh-leaving" ref={leavingRef} aria-hidden="true" />
-      {state.status === 'joining' && <Connecting />}
+      {state.status === 'joining' && <StillConnecting />}
       {(main.length > 0 || captions) && (
         <div className="sbh-stage-main">
           {slot && <Captions width={Math.max(1, mainWidth - 1)} height={slot.height} />}
