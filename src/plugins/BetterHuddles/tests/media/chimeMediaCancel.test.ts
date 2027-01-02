@@ -61,7 +61,7 @@ function connect(held = '') {
     },
   };
   const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
-  const observers = new Set<{ audioVideoDidStart?: () => void }>();
+  const observers = new Set<{ audioVideoDidStart?: () => void; audioVideoDidStop?: (status: unknown) => void }>();
   const methods: Record<string, unknown> = {
     addObserver: (observer: object) => observers.add(observer),
     removeObserver: (observer: object) => observers.delete(observer),
@@ -78,6 +78,9 @@ function connect(held = '') {
     audioVideo = audioVideo;
     credentials = { attendeeId: 'me' };
     meetingFeatures = {};
+    async destroy() {
+      calls.push('destroy');
+    }
     urls = {};
     hasChromiumWebRTC() {
       return true;
@@ -131,18 +134,24 @@ function connect(held = '') {
     localUserId: 'U1',
     signal: controller.signal,
   } as Partial<MediaSessionOptions>);
-  return { calls, controller, gate, reached: reached.promise, session, track };
+  const hangUp = () => observers.forEach((observer) => observer.audioVideoDidStop?.({ statusCode: () => 0 }));
+  return { calls, controller, gate, hangUp, reached: reached.promise, session, track };
 }
 
 describe('leaving while audio connects', () => {
   it('connects and unmutes when nobody leaves', async () => {
-    const { calls, session, track } = connect();
+    const { calls, hangUp, session, track } = connect();
     const media = await session;
     for (const name of STEPS) assert.ok(calls.includes(name), name);
     assert.ok(calls.includes('realtimeUnmuteLocalAudio'));
     await Promise.all([media.stop(), media.stop()]);
     assert.equal(calls.filter((name) => name === 'stopAudioInput').length, 1);
     assert.equal(track.readyState, 'live', 'Chime stops a stream it was handed');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(calls.includes('destroy'), false, 'Chime is still hanging up');
+    hangUp();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(calls.filter((name) => name === 'destroy').length, 1);
   });
 
   for (const held of STEPS) {
@@ -157,6 +166,7 @@ describe('leaving while audio connects', () => {
       assert.equal(calls.includes('realtimeUnmuteLocalAudio'), false);
       assert.equal(calls.includes('onMicUnavailable'), false);
       assert.equal(calls.filter((name) => name === 'closeAudioContext').length, 1);
+      assert.equal(calls.includes('destroy'), held !== 'start');
       if (held === 'getUserMedia' || held === 'startAudioInput') assert.equal(track.readyState, 'ended');
       for (const later of STEPS.slice(STEPS.indexOf(held) + 1)) assert.equal(calls.includes(later), false, later);
     });

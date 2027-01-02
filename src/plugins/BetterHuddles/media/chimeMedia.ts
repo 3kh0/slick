@@ -263,6 +263,14 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     if (result) options.callbacks.onTranscript(result);
   };
   const releaseContext = retainAudioContext(() => DefaultDeviceController.closeAudioContext());
+  let started = false;
+  let onHungUp = () => {};
+  const hungUp = new Promise<void>((resolve) => (onHungUp = resolve));
+  // Chime's own timers and loggers outlive stop(); destroying it before it has hung up would cut that short.
+  const destroySession = async () => {
+    if (started) await hungUp;
+    await session.destroy();
+  };
   let stopping: Promise<void> | null = null;
   const stop = () => (stopping ??= teardown());
   async function teardown(): Promise<void> {
@@ -288,6 +296,9 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     } finally {
       releaseContext();
       audioVideo.unbindAudioElement();
+      void destroySession().catch((error: Error) =>
+        console.warn(`[slick] [Better Huddles] Cleaning up the call failed: ${error.message}`),
+      );
     }
   }
 
@@ -308,15 +319,17 @@ export async function createChimeMediaSession(options: MediaSessionOptions): Pro
     audioVideo.realtimeSubscribeToLocalSignalStrengthChange(onLocalSignal);
     audioVideo.realtimeSubscribeToFatalError(onFatalError);
     audioVideo.transcriptionController?.subscribeToTranscriptEvent(onTranscriptEvent);
-    const started = waitForStart(audioVideo, (reason, meetingEnded) => {
+    const connected = waitForStart(audioVideo, (reason, meetingEnded) => {
       if (stopped) return;
       options.callbacks.onEnded(reason, meetingEnded);
       void stop();
     });
     // Muted before start() so not even the first packets of mic audio reach Chime.
     if (startMuted) audioVideo.realtimeMuteLocalAudio();
+    audioVideo.addObserver({ audioVideoDidStop: () => onHungUp() });
+    started = true;
     audioVideo.start();
-    await started;
+    await connected;
     signal?.throwIfAborted();
     hands.start();
     if (startMuted) audioVideo.realtimeMuteLocalAudio();

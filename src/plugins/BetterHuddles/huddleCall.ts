@@ -36,7 +36,7 @@ import {
   type TranscriptResult,
 } from './captions.ts';
 import { createCallLog, describeError, type CallLog } from './callLog.ts';
-import { callWithFallback, postSlackMethod, type TeamCredential } from './slackApi.ts';
+import { callWithFallback, postSlackMethod, SlackApiError, type TeamCredential } from './slackApi.ts';
 import { createValueStore } from './valueStore.ts';
 
 function withSpeakers(current: CallState, speakingAttendees: Set<string>): CallState {
@@ -322,8 +322,9 @@ export function createHuddleCall({
 
   /**
    * rooms.leave with the arguments Slack's own client sends (its `leaveRoom`
-   * fetcher). Dropping the Chime connection already takes you out of the audio;
-   * this stops Slack from still listing you in the huddle.
+   * fetcher). Dropping the Chime connection already takes you out of the audio.
+   * Some workspaces always refuse with feature_not_enabled, which Slack's client
+   * expects too.
    */
   async function tellSlackWeLeft(room: JoinedRoom, reason: LeaveReason, keepalive = false) {
     const params = { channel_id: room.channelId, call_id: room.callId, attendee_id: room.attendeeId, reason };
@@ -332,8 +333,9 @@ export function createHuddleCall({
       log.add('info', `rooms.leave sent for ${room.callId} (${reason})`);
     } catch (error) {
       const message = `rooms.leave failed (audio is already disconnected): ${(error as Error).message}`;
-      log.add('warn', message);
-      console.warn(`[slick] [Better Huddles] ${message}`);
+      const expected = error instanceof SlackApiError && error.code === 'feature_not_enabled';
+      log.add(expected ? 'info' : 'warn', message);
+      if (!expected) console.warn(`[slick] [Better Huddles] ${message}`);
     }
   }
 

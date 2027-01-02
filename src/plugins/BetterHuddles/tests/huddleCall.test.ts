@@ -935,6 +935,15 @@ describe('huddleCall in a call', () => {
     assert.equal(call.state.get().status, 'idle');
   });
 
+  it('a workspace without rooms.leave is not worth a console warning', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    const { call } = setup({ leaveError: new SlackApiError('rooms.leave', 'feature_not_enabled') });
+    await call.join('C1');
+    await call.leave();
+    assert.equal(call.state.get().status, 'idle');
+    assert.equal(warn.mock.callCount(), 0);
+  });
+
   it('toggles mute on the media session', async () => {
     const { call, medias } = setup();
     await call.join('C1');
