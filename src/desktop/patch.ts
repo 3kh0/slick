@@ -12,6 +12,7 @@ import { wrapMacNotifications } from './macNotificationSounds.js';
 import { relabelAppMenu } from './menuLabels.ts';
 import { popupOptions } from './popupOptions.ts';
 import { claimFlatpakScheme } from './flatpakHandler.ts';
+import { redirectSlackAutostart } from './linuxAutostart.ts';
 import { installSchemeMerger } from './privilegedSchemes.ts';
 import { backgroundWindowOptions, inBackground, showBehind } from './background.ts';
 import { earlyShow, isMainWindow, showEarly } from './earlyShow.ts';
@@ -122,6 +123,8 @@ export function applyPatches(
   if (process.platform === 'darwin') {
     overrides.Notification = wrapMacNotifications(electronCjs.Notification, slickResources);
   }
+
+  if (process.platform === 'linux' && !process.env.FLATPAK_ID) redirectSlackAutostart(cjsRequire('fs'));
 
   if (process.platform === 'linux' && process.env.FLATPAK_ID === 'dev.slick.Slick') {
     app.on('second-instance', () => console.log('[slick] Flatpak received second-instance handoff'));
