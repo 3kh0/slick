@@ -8,28 +8,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ### New
 
-- BetterHuddles lets you preview your camera and test your audio before joining, even without a microphone.
-- BetterHuddles adds an optional Huddle tab, customisable call controls and three picture-in-picture layouts.
-- BetterHuddles lets you pin people beside shared screens, share app audio and draw together.
-- BetterHuddles lets you resize live captions and search or download your caption history.
-- BetterHuddles lets you hold your mute shortcut to talk and release it to mute again.
-- BetterHuddles gives you a Try again button when a huddle drops or fails to connect.
-- BetterHuddles lets you zoom in on shared screens and enlarged videos, and move between parts of the huddle with F6.
-- BetterHuddles shows when someone's connection drops instead of saying they left.
-- BetterHuddles connects to huddles faster.
-- BetterHuddles tells you when your audio stops reaching others, with a button to rejoin.
-- BetterHuddles tells you within seconds when your own connection drops, and reconnects as soon as your network is back.
-- BetterHuddles keeps the last picture of each video on screen while it reconnects, instead of going black.
-- BetterHuddles shows you and everyone already in the huddle straight away while it connects.
-- BetterHuddles fades huddle backgrounds in once they've loaded.
-- BetterHuddles opens the huddle window and picture in picture at the size and place you left them.
-- BetterHuddles stacks its messages so you don't miss any, with buttons like Unmute and Try again.
-- BetterHuddles shows who joined, left or raised their hand in picture in picture and the sidebar card.
-- BetterHuddles lets you switch between everyone, shared screens and pinned people in picture in picture and the sidebar card.
-- BetterHuddles moves people around smoothly as they join, leave and turn their cameras on or off.
-- BetterHuddles slides the sidebar in and out.
-- BetterHuddles can show everyone as square tiles, like Slack does.
-- BetterHuddles simplifies settings and remembers whether you had captions on.
+- BetterHuddles has been rebuilt with a new design, picture in picture, and faster, more reliable calls.
 - MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
 
 ### Fixed
