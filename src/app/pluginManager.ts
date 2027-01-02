@@ -35,6 +35,7 @@ import {
   waitForExport,
 } from './slack/webpack.ts';
 import { userAPI } from './api/userAPI.ts';
+import { registerShortcut, type ShortcutDefinition, type ShortcutHandle } from './api/shortcuts.ts';
 import { addSettingsTab, openSettingsTab, setPluginPanel, type SettingsTab } from './api/settingsTabs.ts';
 
 import { createAPILoader } from './apiLoader.ts';
@@ -371,6 +372,15 @@ function createScopedAPI(
      * Persist one of this plugin's settings. The key must be in the schema and
      * `liveSettings`, or writing it restarts the plugin.
      */
+    shortcuts: {
+      /** List an action in Preferences → Shortcuts; check key events with the returned `matches`. */
+      register: (definition: ShortcutDefinition): ShortcutHandle => {
+        const handle = registerShortcut(id, definition, () => config.shortcutOverrides);
+        scope.track(handle.remove);
+        return handle;
+      },
+    },
+
     settings: {
       set: (key: string, value: unknown) => config.setPluginSetting(id, key, value),
       addTab: tracked((tab: Omit<SettingsTab, 'id'>) => addSettingsTab({ ...tab, id: `slick-plugin-${id}` })),

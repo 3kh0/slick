@@ -6,6 +6,8 @@ import { ID_LIST_CSS, IdListField } from './IdListField.tsx';
 import { modalReady, type ModalHandle } from './api/modal.tsx';
 import { elementsReady } from './api/elements.ts';
 import { setStyle } from './api/css.ts';
+import { registeredShortcuts } from './api/shortcuts.ts';
+import { ShortcutsPanel } from './ShortcutsPanel.tsx';
 import { openSettingsTab, pluginPanels, requestedTab, settingsTabs, type SettingsTab } from './api/settingsTabs.ts';
 import type { SlickBridge } from './bridge.ts';
 import type { ConfigStore } from './configStore.ts';
@@ -141,6 +143,10 @@ const PREFERENCES_CSS = `
 .slick-settings__section {
   margin-bottom: 24px;
 }
+.slick-shortcuts__row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid rgba(var(--sk_foreground_low, 29, 28, 29), .13); }
+.slick-shortcuts__keys { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.slick-shortcuts__key { border: 1px solid rgba(var(--sk_foreground_low, 29, 28, 29), .3); border-radius: 6px; background: none; color: inherit; padding: 2px 8px; }
+.slick-shortcuts__add { opacity: .7; padding: 2px 6px; }
 .slick-settings__section-head {
   display: flex;
   align-items: center;
@@ -618,6 +624,7 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
     const [selected, setSelected] = React.useState<string | null>(requestedTab.get);
     const pluginTabs = settingsTabs.use();
     const requested = requestedTab.use();
+    const hasShortcuts = registeredShortcuts.use().length > 0;
 
     const known = props.tabs.filter((tab) => tab.id !== undefined && PREFERENCES_TAB_IDS.has(tab.id));
     const isPreferences = known.length >= MIN_PREFERENCES_TABS;
@@ -655,6 +662,14 @@ export async function addSettingsTab(manager: PluginManager, config: ConfigStore
     inject('slick', 'Slick', <OverviewPanel manager={manager} config={config} bridge={bridge} />, <SlickMark />);
     inject('slick_plugins', 'Plugins', <PluginsPanel manager={manager} config={config} bridge={bridge} />, 'apps');
     inject('slick_themes', 'Themes', <ThemesPanel config={config} bridge={bridge} />, 'paintbrush');
+    if (hasShortcuts) {
+      const names = new Map(manager.info().map((info) => [info.id, info.name]));
+      inject(
+        'slick_shortcuts',
+        'Shortcuts',
+        <ShortcutsPanel config={config} pluginName={(id) => names.get(id) || id} Tooltip={elements.Tooltip} />,
+      );
+    }
     if (manager.supportsUserPlugins)
       inject('slick_install', 'Install plugins', <InstallPlugin manager={manager} />, 'download');
     for (const tab of pluginTabs) inject(tab.id, tab.label, <tab.render />, tab.icon);

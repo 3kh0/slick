@@ -12,6 +12,7 @@ export function ShortcutField({
   Tooltip,
   className,
   allowEnter = false,
+  read = comboFromEvent,
 }: {
   shortcut?: string;
   title: string;
@@ -23,6 +24,7 @@ export function ShortcutField({
   Tooltip: SlickAPI['elements']['Tooltip'];
   className: string;
   allowEnter?: boolean;
+  read?: (event: KeyboardEvent, allowEnter: boolean) => string | null;
 }) {
   const [hint, setHint] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLButtonElement>(null);
@@ -54,7 +56,7 @@ export function ShortcutField({
             onChange(null);
             return stop();
           }
-          const combo = comboFromEvent(event.nativeEvent, allowEnter);
+          const combo = read(event.nativeEvent, allowEnter);
           if (!combo) {
             if (!['Control', 'Alt', 'Shift', 'Meta'].includes(event.key))
               setHint(`Hold ${mac ? '⌃, ⌥ or ⌘' : 'Ctrl, Alt or Win'} with a key`);

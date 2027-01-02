@@ -337,6 +337,19 @@ Before sending a patch:
 
 Keep pure transforms in helper files with `node:test` tests; [ClearURLs](ClearURLs/clean.test.ts), [HumanCount](HumanCount/count.test.ts), and [NotShitMarkdown](NotShitMarkdown/markdown.test.ts) are good starting points. For renderer mocks, copy the approach in a nearby `index.test.ts`. Then actually use the thing for a bit. All green tests don't click buttons for you.
 
+### Keyboard shortcuts
+
+Register each action in `start()` so people can see and change it in Preferences → Shortcuts. Keep your own listener and context checks, and ask the handle whether the key matches:
+
+```ts
+const open = this.api.shortcuts.register({ id: 'open', title: 'Open the picker', defaults: () => ['Ctrl+Alt+P'] });
+this.api.onDocument((doc) => {
+  doc.addEventListener('keydown', (event) => open.matches(event) && this.toggle(), { signal: this.api.signal });
+});
+```
+
+Combos need Ctrl, Alt or Meta. The registration goes away when the plugin stops.
+
 ### Custom plugin settings and message actions
 
 Use `api.settings.panel(() => <YourEditor />)` to show a custom editor on the plugin’s own settings page. The panel is removed when the plugin stops. For a bigger editor, `api.settings.addTab({ label, icon, render })` adds a tab to Slack's Preferences sidebar while the plugin runs, and `api.settings.openTab()` opens Preferences on it.

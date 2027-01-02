@@ -6,6 +6,10 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 
 ## Unreleased
 
+### New
+
+- Preferences has a Shortcuts tab where you can change or turn off the ChatTabs and FocusProfiles keyboard shortcuts.
+
 ## Build 183
 
 ### New
