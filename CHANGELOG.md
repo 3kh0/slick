@@ -13,6 +13,8 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### Fixed
 
 - Menus opened from Slick buttons now have a solid background so messages stay out of the way.
+- QuoteMessage’s link button writes the link as “@name in #channel” instead of the raw address.
+- QuoteMessage’s toolbar buttons sit with Slack’s own, so styles that collapse the toolbar hide them too.
 
 ## Build 183
 
