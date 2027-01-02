@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { textFieldHasContent } from './shortcut.ts';
+import { tabSwitchDefaults, textFieldHasContent } from './shortcut.ts';
 
 function field(textContent: string | null, tags: string[] = [], value?: string): Element {
   return {
@@ -28,4 +28,10 @@ test('emoji-only and other embedded drafts count as content without text nodes',
     assert.equal(textFieldHasContent(field('', ['p', tag])), true, tag);
   }
   assert.equal(textFieldHasContent(field('\uFEFF\uFEFF', ['p', 'span', 'img'])), true);
+});
+
+test('tab switching keeps Ctrl+Tab and adds the chosen arrow shortcut', () => {
+  assert.deepEqual(tabSwitchDefaults(1, 'alt-shift'), ['Ctrl+Tab', 'Alt+Shift+ArrowRight']);
+  assert.deepEqual(tabSwitchDefaults(-1, 'meta-alt'), ['Ctrl+Shift+Tab', 'Alt+Meta+ArrowLeft']);
+  assert.deepEqual(tabSwitchDefaults(-1, 'off'), ['Ctrl+Shift+Tab']);
 });

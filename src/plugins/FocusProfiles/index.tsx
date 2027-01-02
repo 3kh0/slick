@@ -1,4 +1,5 @@
-import { SlickPlugin, type MenuTemplateItem } from '$slick';
+import { SlickPlugin, type MenuTemplateItem, type ShortcutHandle } from '$slick';
+import { formatCombo } from '../../shared/shortcut.ts';
 import {
   Editor,
   ManagePanel,
@@ -178,6 +179,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
       render: () => <Editor ctx={this.editorContext} />,
     });
     this.api.settings.panel(() => <ManagePanel ctx={this.editorContext} open={() => this.openEditor()} />);
+    const mac = /Mac/.test(navigator.userAgent);
+    this.switcherShortcut = this.api.shortcuts.register({
+      id: 'switcher',
+      title: 'Open the profile switcher',
+      when: 'Focus profiles keyboard shortcut setting is on',
+      defaults: () => [mac ? 'Alt+Meta+F' : 'Ctrl+Alt+F'],
+    });
     window.addEventListener('keydown', this.onKeyDown, { capture: true, signal: this.api.signal });
     window.addEventListener('focus', () => void this.pull(), { signal: this.api.signal });
 
@@ -924,9 +932,11 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
     });
   }
 
+  private switcherShortcut?: ShortcutHandle;
+
   private onKeyDown = (event: KeyboardEvent) => {
     if (this.choosing || !this.config.shortcut || event.repeat) return;
-    if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey || event.code !== 'KeyF') return;
+    if (!this.switcherShortcut?.matches(event)) return;
     event.preventDefault();
     event.stopPropagation();
     this.switcherAnchor.set(null);
@@ -1017,12 +1027,13 @@ export default class FocusProfiles extends SlickPlugin<typeof meta.settings> {
   }
 
   private switchHint = () => {
-    const keys = /Mac/.test(navigator.userAgent) ? '⌘⌥F' : 'Ctrl+Alt+F';
+    const combo = this.switcherShortcut?.combos()[0];
+    const keys = combo ? formatCombo(combo, /Mac/.test(navigator.userAgent)) : '';
     const places = [
       this.replacesFocusMode && 'the focus button at the bottom of the sidebar',
       this.config.showButton === true && 'the focus button in the top bar',
     ].filter(Boolean);
-    const shortcut = this.config.shortcut === true;
+    const shortcut = this.config.shortcut === true && !!keys;
     if (places.length) return `Turn one on from ${places.join(' or ')}${shortcut ? `, or press ${keys}` : ''}.`;
     if (shortcut) return `Press ${keys} to turn one on.`;
     return 'Turn one on with its switch below.';

@@ -10,29 +10,15 @@ export function isCloseTabInput(
     (platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta)
   );
 }
-export const arrowShortcutHints: Record<string, [aria: string, title: string]> = {
-  'alt-shift': [' Alt+Shift+ArrowLeft Alt+Shift+ArrowRight', ' or Alt+Shift+Left/Right'],
-  'meta-alt': [' Meta+Alt+ArrowLeft Meta+Alt+ArrowRight', ' or Cmd+Option+Left/Right'],
-  off: ['', ''],
-};
 export function textFieldHasContent(field: Element): boolean {
   if ('value' in field) return !!String(field.value).trim();
   return !!field.textContent?.trim() || !!field.querySelector('img, video, audio, iframe, object, embed');
 }
-export function tabSwitchDirection(
-  input: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,
-  arrows: 'alt-shift' | 'meta-alt' | 'off' = 'alt-shift',
-): number {
-  if (input.ctrlKey && !input.altKey && !input.metaKey && input.key === 'Tab') return input.shiftKey ? -1 : 1;
-  const arrowMods =
-    arrows === 'meta-alt'
-      ? input.metaKey && !input.shiftKey
-      : arrows === 'alt-shift' && !input.metaKey && input.shiftKey;
-  if (!input.ctrlKey && input.altKey && arrowMods) {
-    if (input.key === 'ArrowLeft') return -1;
-    if (input.key === 'ArrowRight') return 1;
-  }
-  return 0;
+export function tabSwitchDefaults(direction: 1 | -1, arrows: 'alt-shift' | 'meta-alt' | 'off'): string[] {
+  const tab = direction === 1 ? 'Ctrl+Tab' : 'Ctrl+Shift+Tab';
+  if (arrows === 'off') return [tab];
+  const arrow = direction === 1 ? 'ArrowRight' : 'ArrowLeft';
+  return [tab, arrows === 'meta-alt' ? `Alt+Meta+${arrow}` : `Alt+Shift+${arrow}`];
 }
 export function sidebarTabClick(
   input: Pick<MouseEvent, 'button' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,

@@ -46,9 +46,23 @@ export function comboFromEvent(event: KeyEventLike, allowEnter = false): string 
   return [...ORDER.filter((modifier) => held[modifier]), key].join('+');
 }
 
+const NAVIGATION = /^(?:Tab|Home|End|Arrow(?:Left|Right|Up|Down))$/;
+
+// Like comboFromEvent, but also takes Tab, Home, End and the arrows, for actions plugins register.
+export function actionComboFromEvent(event: KeyEventLike): string | null {
+  if (!event.ctrlKey && !event.altKey && !event.metaKey) return null;
+  const key = NAVIGATION.test(event.code) ? event.code : keyName(event.code);
+  if (!key) return null;
+  const held = { Ctrl: event.ctrlKey, Alt: event.altKey, Shift: event.shiftKey, Meta: event.metaKey };
+  return [...ORDER.filter((modifier) => held[modifier]), key].join('+');
+}
+
+const ARROWS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+
 export function formatCombo(combo: string, mac: boolean): string {
   const parts = combo.split('+');
-  const key = parts.pop()!;
+  const last = parts.pop()!;
+  const key = ARROWS[last] ?? last;
   if (mac) return parts.map((part) => MAC_SYMBOLS[part] ?? part).join('') + key;
   return [...parts.map((part) => (part === 'Meta' ? 'Win' : part)), key].join('+');
 }

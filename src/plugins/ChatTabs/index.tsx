@@ -1,4 +1,4 @@
-import { SlickPlugin } from '$slick';
+import { SlickPlugin, type ShortcutHandle } from '$slick';
 import { getActiveTeam, readLocalConfig } from '../../app/slack/localConfig.ts';
 import {
   closeTabs,
@@ -23,7 +23,8 @@ import * as meta from './meta.ts';
 import { type MenuProps, THREAD_TAB_ACTION, withTabMenuItem } from './menu.ts';
 import { chatLabel, chatMemberIds, chatType, memberName } from './people.ts';
 import { recentPlaces, searchPlaces, type PickerPlace } from './picker.ts';
-import { arrowShortcutHints, sidebarTabClick, tabSwitchDirection, textFieldHasContent } from './shortcut.ts';
+import { formatCombo } from '../../shared/shortcut.ts';
+import { sidebarTabClick, tabSwitchDefaults, textFieldHasContent } from './shortcut.ts';
 
 type DisplayName = (state: any, channel: any, options: Record<string, boolean>) => string;
 
@@ -49,6 +50,24 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
   ] as const;
   static readonly requiredAPIs = ['redux', 'elements', 'menu'] as const;
 
+  private nextTab?: ShortcutHandle;
+  private previousTab?: ShortcutHandle;
+
+  private switchTitle() {
+    const mac = /Mac/.test(navigator.userAgent);
+    const keys = (shortcut?: ShortcutHandle) => (shortcut?.combos() ?? []).map((combo) => formatCombo(combo, mac));
+    const next = keys(this.nextTab).join(' or ');
+    const previous = keys(this.previousTab).join(' or ');
+    return (
+      [next && `Next tab: ${next}`, previous && `Previous tab: ${previous}`].filter(Boolean).join(' · ') || undefined
+    );
+  }
+
+  private ariaShortcuts() {
+    const combos = [this.nextTab, this.previousTab].flatMap((shortcut) => shortcut?.combos() ?? []);
+    return combos.map((combo) => combo.replace('Ctrl', 'Control')).join(' ') || undefined;
+  }
+
   private MenuTarget = React.createContext<string | null>(null);
   private BarSlot = React.createContext<React.ReactNode | undefined>(undefined);
   private draggedTab = new this.api.Store<ChatTab | null>(null);
@@ -66,6 +85,19 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
   private headerViews = new Map<string, HeaderView>();
 
   start() {
+    for (const [direction, id, title] of [
+      [1, 'next-tab', 'Next tab'],
+      [-1, 'previous-tab', 'Previous tab'],
+    ] as const) {
+      const handle = this.api.shortcuts.register({
+        id,
+        title,
+        when: 'Tab bar visible with two or more tabs',
+        defaults: () => tabSwitchDefaults(direction, this.config.arrowShortcut),
+      });
+      if (direction === 1) this.nextTab = handle;
+      else this.previousTab = handle;
+    }
     this.active.set(true);
     if (this.api.loader === 'electron') this.api.main.on('close-tab', () => this.closeCurrent?.());
     void this.api
@@ -768,7 +800,7 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
 
     React.useEffect(() => {
       const handler = (event: KeyboardEvent) => {
-        const direction = tabSwitchDirection(event, this.config.arrowShortcut);
+        const direction = this.nextTab?.matches(event) ? 1 : this.previousTab?.matches(event) ? -1 : 0;
         if (hidden || !direction || tabs.length < 2) return;
         const field =
           event.key !== 'Tab' && (event.target as Element | null)?.closest?.('input, textarea, [contenteditable]');
@@ -908,8 +940,8 @@ export default class ChatTabs extends SlickPlugin<typeof meta.settings> {
                     type="button"
                     role="tab"
                     aria-selected={tabKey(tab) === activeKey}
-                    aria-keyshortcuts={`Control+Tab Control+Shift+Tab${arrowShortcutHints[this.config.arrowShortcut][0]}`}
-                    title={`Switch tabs: Ctrl+Tab / Ctrl+Shift+Tab${arrowShortcutHints[this.config.arrowShortcut][1]}`}
+                    aria-keyshortcuts={this.ariaShortcuts()}
+                    title={this.switchTitle()}
                     className="slick-chat-tabs__select"
                     onClick={() => void open(tab)}
                     onKeyDown={(event) => {

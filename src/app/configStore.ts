@@ -23,6 +23,8 @@ export type StoredConfig = {
   pluginWorkspaces?: PluginWorkspaces;
   lastSeenBuild?: number;
   whatsNewPopup?: boolean;
+  /** Changed shortcuts by `Plugin/id`; an empty list turns one off. */
+  shortcuts?: Record<string, string[]>;
 };
 
 type SchemaEntry = { schema: SettingsSchema; defaultEnabled: boolean };
@@ -269,6 +271,24 @@ export class ConfigStore {
           included ? [...selected, workspaceId] : selected.filter((selectedId) => selectedId !== workspaceId),
         ),
       };
+    });
+  }
+
+  get shortcutOverrides(): Readonly<Record<string, string[]>> {
+    return this.stored.shortcuts ?? {};
+  }
+
+  setShortcut(key: string, combos: string[] | null) {
+    return this.update((config) => {
+      config.shortcuts = { ...config.shortcuts };
+      if (combos) config.shortcuts[key] = combos;
+      else delete config.shortcuts[key];
+    });
+  }
+
+  resetShortcuts() {
+    return this.update((config) => {
+      delete config.shortcuts;
     });
   }
 

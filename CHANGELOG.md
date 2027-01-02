@@ -9,6 +9,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 ### New
 
 - MessageHeaders lets you choose what goes above each message, like full names, pronouns, status and buttons.
+- Preferences has a Shortcuts tab where you can change or turn off the ChatTabs and FocusProfiles keyboard shortcuts.
 
 ### Fixed
 
