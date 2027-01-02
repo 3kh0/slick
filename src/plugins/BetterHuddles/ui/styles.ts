@@ -776,14 +776,14 @@ export const CALL_WINDOW_CSS = `
 .sbh-footer-start { position: relative; align-self: stretch; container: speaker-slot / size; min-width: 0; }
 .sbh-footer-end { justify-content: flex-end; }
 .sbh-toasts {
-  position: absolute; z-index: 3; left: 50%; bottom: calc(100% + 12px + var(--sbh-caption-height, 0px));
-  width: min(380px, 100% - 24px); margin: 0 0 0 calc(min(380px, 100% - 24px) / -2); padding: 0; list-style: none;
+  position: relative; z-index: 4; grid-area: 2 / 1; place-self: start;
+  width: min(380px, 100% - 24px); margin: 12px; padding: 0; list-style: none;
 }
 .sbh-toast {
-  position: absolute; inset: auto 0 0; box-sizing: border-box; overflow: hidden; margin: 0;
+  position: absolute; inset: 0 0 auto; box-sizing: border-box; overflow: hidden; margin: 0;
   border-radius: 12px; background: var(--sbh-stage-bg); color: var(--sbh-control-text);
   box-shadow: 0 6px 20px rgb(0 0 0 / 30%), 0 0 0 1px var(--sbh-panel-border);
-  font-size: 14px; line-height: 1.35; transform-origin: top; user-select: none; touch-action: pan-y;
+  font-size: 14px; line-height: 1.35; transform-origin: bottom; user-select: none; touch-action: pan-y;
 }
 .sbh-toast-body { display: flex; align-items: center; gap: 10px; min-height: 44px; box-sizing: border-box; padding: 7px 8px 7px 12px; }
 .sbh-toast-icon { display: flex; flex: none; }
@@ -805,10 +805,10 @@ export const CALL_WINDOW_CSS = `
   .sbh-toast[data-swiping] { transition: none; }
   .sbh-toast--leaving { animation: sbh-toast-out 180ms ease-in forwards; }
 }
-@keyframes sbh-toast-in { from { opacity: 0; translate: 0 24px; } }
-@keyframes sbh-toast-out { from { opacity: 1; } to { opacity: 0; translate: var(--sbh-toast-swipe, 0px) 8px; } }
+@keyframes sbh-toast-in { from { opacity: 0; translate: 0 -12px; } }
+@keyframes sbh-toast-out { from { opacity: 1; } to { opacity: 0; translate: var(--sbh-toast-swipe, 0px) -8px; } }
 .sbh-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not([data-picker]):not(:hover):not(:has(:focus-visible, [aria-expanded="true"], .sbh-toast)) {
+.sbh-window[data-idle] > :is(.sbh-header, .sbh-footer):not([data-picker]):not(:hover):not(:has(:focus-visible, [aria-expanded="true"])):not(.sbh-toasts:not(:empty) ~ *) {
   --sbh-bar-visibility: hidden;
   --sbh-bar-opacity: 0;
 }
@@ -1160,7 +1160,7 @@ export const CALL_WINDOW_CSS = `
     color-mix(in srgb, var(--sbh-stage-bg) 100%, transparent) 100%
   );
 }
-.sbh-window > .sbh-footer > .sbh-controls, .sbh-window > .sbh-footer > .sbh-toasts, .sbh-footer-end > * { pointer-events: auto; }
+.sbh-window > .sbh-footer > .sbh-controls, .sbh-footer-end > * { pointer-events: auto; }
 .sbh-window > .sbh-body > .sbh-stage { padding-bottom: calc(12px + var(--sbh-footer-height, 0px)); }
 .sbh-main-grid--scroll { overflow-x: hidden; overflow-y: auto; bottom: calc(-12px - var(--sbh-footer-height, 0px)); }
 .sbh-grid-end { position: absolute; left: 0; width: 1px; height: calc(12px + var(--sbh-footer-height, 0px)); }

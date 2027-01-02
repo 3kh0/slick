@@ -1,4 +1,4 @@
-// The full huddle's messages: a stack above the controls that spreads out while you point at it.
+// The full huddle's messages: a stack under the header that spreads out while you point at it.
 
 import { stackedToasts, type Toast, type ToastKind } from '../toasts.ts';
 import { useHuddleUi } from './context.ts';
@@ -82,7 +82,7 @@ export function Toasts() {
     const style: React.CSSProperties = {
       zIndex: shown.length - index,
       height: (open ? height : front) || undefined,
-      transform: open ? `translateY(${-above}px)` : `translateY(${-index * PEEK}px) scale(${1 - index * 0.05})`,
+      transform: open ? `translateY(${above}px)` : `translateY(${index * PEEK}px) scale(${1 - index * 0.05})`,
     };
     above += height + GAP;
     return { toast, style };

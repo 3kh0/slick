@@ -332,6 +332,7 @@ function FullWindow() {
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
     >
       <CallTheme />
+      {state.status !== 'failed' && <Toasts />}
       <WindowHeader
         headerRef={headerRef}
         view={stage}
@@ -351,7 +352,6 @@ function FullWindow() {
           data-small={small || undefined}
           data-captions={state.captionsOn || undefined}
         >
-          <Toasts />
           <div className="sbh-footer-start">
             <HiddenSpeakers view={stage} />
           </div>
