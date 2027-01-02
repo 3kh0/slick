@@ -166,7 +166,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
-      {pipLayout !== 'bar' && <Switch option="pipHoverControls" />}
+      <Switch option="pipHoverControls" />
       {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
       <h3>Joining</h3>
       <Toggle

@@ -17,8 +17,11 @@ export interface WindowRect extends Size {
 export const PIP_CARD_SIZE: Size = { width: 380, height: 102 };
 export const PIP_MIN_SIZE: Size = { width: 320, height: 56 };
 export const PIP_MENU_HEIGHT = 360;
-export const pipSingleRow = ({ width, height }: Size, hover = false) =>
-  (height < PIP_CARD_SIZE.height && (!hover || width >= 476)) || (width >= 540 && height <= 140);
+export const pipSingleRow = ({ width, height }: Size, canHover = false) =>
+  (height < PIP_CARD_SIZE.height && (!canHover || width >= 476)) || (width >= 540 && height <= 140);
+/** A card too short for its controls shows them on hover, even when `preferred` is off. */
+export const pipControlsOnHover = (size: Size, canHover: boolean, preferred: boolean) =>
+  canHover && !pipSingleRow(size, canHover) && (preferred || size.height < PIP_CARD_SIZE.height);
 const VIDEO_HEIGHT = 240;
 export const pipShowsMedia = (height: number) => height >= VIDEO_HEIGHT;
 
@@ -29,9 +32,9 @@ export function pipStartSize(layout: HuddleSettings['pipLayout'], hover = false)
 }
 
 /** Which layout a window of this size turns into. */
-export function pipLayoutAt(size: Size, hover = false): HuddleSettings['pipLayout'] {
+export function pipLayoutAt(size: Size, canHover = false): HuddleSettings['pipLayout'] {
   if (pipShowsMedia(size.height)) return 'video';
-  return pipSingleRow(size, hover) ? 'bar' : 'card';
+  return pipSingleRow(size, canHover) ? 'bar' : 'card';
 }
 
 /** At larger sizes, use the full stage instead of the four-person preview. */

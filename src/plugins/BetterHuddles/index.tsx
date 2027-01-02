@@ -207,10 +207,10 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   private readonly callSurface = createValueStore<CallSurface>('slack');
   private readonly autoPipVisible = createValueStore(false);
   private readonly popoutMemory = createPopoutMemory(localStorage);
-  private readonly pipHover = () => this.config.pipHoverControls && matchMedia('(any-hover: hover)').matches;
+  private readonly canHover = () => matchMedia('(any-hover: hover)').matches;
   private readonly pipWindow = createPipWindow({
     storage: localStorage,
-    startSize: () => pipStartSize(this.config.pipLayout, this.pipHover()),
+    startSize: () => pipStartSize(this.config.pipLayout, this.config.pipHoverControls && this.canHover()),
     float:
       this.api.loader === 'electron'
         ? (frameName, bounds, minimum) => this.api.main.call<boolean>('fitPip', frameName, bounds, minimum)
@@ -1411,7 +1411,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       rememberPip: this.pipWindow.remember,
       usePipLayout: () => {
         const size = React.useSyncExternalStore(this.pipWindow.subscribe, this.pipWindow.customSize);
-        return size ? pipLayoutAt(size, this.pipHover()) : this.config.pipLayout;
+        return size ? pipLayoutAt(size, this.canHover()) : this.config.pipLayout;
       },
       choosePipLayout: async (layout) => {
         if (layout === this.config.pipLayout) this.pipWindow.resetSize({ refit: true });

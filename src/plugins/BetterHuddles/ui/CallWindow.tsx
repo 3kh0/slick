@@ -11,7 +11,7 @@ import { isLeaveShortcut, isSidebarShortcut } from './callNavigation.ts';
 import { WindowHeader } from './WindowHeader.tsx';
 import { useFullscreen } from './useFullscreen.ts';
 import { useSectionKeys } from './useSectionKeys.ts';
-import { pipSingleRow, pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
+import { pipControlsOnHover, pipSingleRow, pipShowsGrid, pipShowsMedia, PIP_MENU_HEIGHT } from './windowRect.ts';
 
 const DRAG_THRESHOLD = 4;
 
@@ -195,8 +195,9 @@ function PipWindow() {
     [view],
   );
   const expanded = !compactHeight && pipShowsMedia(size.height);
-  const hover = pipHoverControls && view.matchMedia('(any-hover: hover)').matches;
-  const bar = pipSingleRow({ width: size.width, height: compactHeight || size.height }, hover);
+  const canHover = view.matchMedia('(any-hover: hover)').matches;
+  const hover = pipHoverControls && canHover;
+  const cardSize = { width: size.width, height: compactHeight || size.height };
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const temporary = React.useRef(false);
   const remember = React.useCallback(() => {
@@ -238,8 +239,8 @@ function PipWindow() {
       className={`sbh-window sbh-pip${expanded ? ' sbh-pip--expanded' : ''}`}
       style={compactHeight ? ({ '--sbh-card-height': compactHeight + 'px' } as React.CSSProperties) : undefined}
       data-menu-below={compactHeight ? '' : undefined}
-      data-single-row={bar || undefined}
-      data-hover-controls={(hover && !bar) || undefined}
+      data-single-row={pipSingleRow(cardSize, canHover) || undefined}
+      data-hover-controls={pipControlsOnHover(cardSize, canHover, pipHoverControls) || undefined}
       aria-label={`Huddle in ${conversationLabel(state.channelId)}`}
       onPointerDown={onPointerDown}
     >

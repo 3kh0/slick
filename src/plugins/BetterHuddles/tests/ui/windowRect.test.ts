@@ -11,6 +11,7 @@ import {
   parsePipMemory,
   PIP_CARD_SIZE,
   PIP_MIN_SIZE,
+  pipControlsOnHover,
   pipLayoutAt,
   pipSingleRow,
   pipShowsGrid,
@@ -411,6 +412,20 @@ it('picking the current layout again undoes your resize, once any open dialog cl
     [700, 360],
     [380, 102],
   ]);
+});
+
+it('shows controls on hover when a narrow card is too short for them, whatever the setting', () => {
+  const smallest = PIP_MIN_SIZE;
+  const bar = pipStartSize('bar');
+  const video = pipStartSize('video');
+  for (const preferred of [false, true]) {
+    assert.equal(pipControlsOnHover(smallest, true, preferred), true);
+    assert.equal(pipControlsOnHover(smallest, false, preferred), false);
+    assert.equal(pipControlsOnHover(bar, true, preferred), false);
+    assert.equal(pipControlsOnHover(PIP_CARD_SIZE, true, preferred), preferred);
+    assert.equal(pipControlsOnHover(video, true, preferred), preferred);
+  }
+  assert.equal(pipLayoutAt(smallest, true), 'card');
 });
 
 it('tells which layout a size turns into', () => {
