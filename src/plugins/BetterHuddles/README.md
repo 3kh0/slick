@@ -23,7 +23,8 @@ Slick uses Slack’s huddle rooms and connects to Chime for media. Slack still h
 | Cancel a hold or leave on screen lock                 | Check        | Check            | No        | No            | No           |
 | Auto PiP on switching apps or while presenting        | Yes          | Check            | Check     | Varies        | No           |
 | Keep PiP or pop-out on top                            | Yes          | Check            | Varies    | Varies        | No           |
-| Drag PiP and remember position                        | Yes          | Check            | Check     | Varies        | Varies       |
+| Drag PiP, and remember its size and position          | Yes          | Check            | Check     | Varies        | Varies       |
+| Remember the pop-out’s size and position              | Yes          | Check            | Check     | Size only     | Varies       |
 | Non-activating PiP with focusable menus               | Yes          | Check            | No        | No            | No           |
 | Expand compact PiP downwards                          | Yes          | Check            | Check     | Varies        | Varies       |
 | Rounded PiP and draggable pop-out header              | Yes          | No               | No        | No            | No           |

@@ -67,10 +67,11 @@ import { conversationLabel, memberDisplayName } from './ui/callText.ts';
 import { huddleUiContext, type HuddleUiServices, type ProfileHover, type SidebarPage } from './ui/context.ts';
 import { CALL_WINDOW_CSS } from './ui/styles.ts';
 import { createPipWindow } from './ui/pipWindow.ts';
+import { createPopoutMemory } from './ui/popoutWindow.ts';
 import { PrejoinPopover, type PrejoinChoice } from './ui/PrejoinPopover.tsx';
 import { installShareOverlay } from './ui/shareOverlay.ts';
 import { createCallPresentation, prepareCallDocument } from './ui/presentation.ts';
-import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX, pipStartSize } from './ui/windowRect.ts';
+import { AUTO_PIP_FRAME_PREFIX, PIP_FRAME_PREFIX, pipLayoutAt, pipStartSize } from './ui/windowRect.ts';
 import { transcriptFileName, transcriptText } from './transcript.ts';
 import { createTranscriptStore } from './transcriptStore.ts';
 import { createValueStore } from './valueStore.ts';
@@ -205,10 +206,11 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
   // Which window the call is in right now (not the setting).
   private readonly callSurface = createValueStore<CallSurface>('slack');
   private readonly autoPipVisible = createValueStore(false);
+  private readonly popoutMemory = createPopoutMemory(localStorage);
+  private readonly pipHover = () => this.config.pipHoverControls && matchMedia('(any-hover: hover)').matches;
   private readonly pipWindow = createPipWindow({
     storage: localStorage,
-    startSize: () =>
-      pipStartSize(this.config.pipLayout, this.config.pipHoverControls && matchMedia('(any-hover: hover)').matches),
+    startSize: () => pipStartSize(this.config.pipLayout, this.pipHover()),
     float:
       this.api.loader === 'electron'
         ? (frameName, bounds, minimum) => this.api.main.call<boolean>('fitPip', frameName, bounds, minimum)
@@ -439,6 +441,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
     this.recordTranscript(call);
     this.unsubscribers.push(this.watchMuteKeys(window));
     if (this.api.loader === 'electron') {
+      this.api.main.on('popoutBounds', this.popoutMemory.save);
       this.api.main.on('lock', () => {
         call.releaseMuteKey('cancel');
         if (this.config.autoLeave && isActiveCall(call.state.get().status)) void call.leave();
@@ -624,8 +627,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
       this.call?.releaseMuteKey('cancel');
       this.shortcutStatus.set({});
     }
-    if (changed.includes('pipLayout') || (changed.includes('pipHoverControls') && this.config.pipLayout === 'card'))
-      this.pipWindow.resetSize();
+    if (changed.includes('pipLayout')) this.pipWindow.resetSize();
     if (changed.includes('autoPip')) this.syncAutoPip();
     if (changed.includes('allowDrawing'))
       this.call?.annotations.host(
@@ -1164,11 +1166,15 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
           : window.open(
               'about:blank',
               `slick-huddle-${routeTeamId(location.pathname) ?? 'default'}`,
-              'popup=yes,width=960,height=720,minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline',
+              `popup=yes,${this.popoutMemory.features()},minWidth=360,minHeight=320,resizable=yes,slick-titlebar=inline`,
             ),
       mount: (doc, surface, automatic) => {
         const detached = surface !== 'slack';
         const stopKeys = detached && doc.defaultView ? this.watchMuteKeys(doc.defaultView) : undefined;
+        const stopWatching =
+          surface === 'popout' && this.api.loader !== 'electron' && doc.defaultView
+            ? this.popoutMemory.watch(doc.defaultView)
+            : undefined;
         const restore = detached ? prepareCallDocument(document, doc) : () => {};
         const enableKeyboard = (event: Event) => {
           const view = doc.defaultView;
@@ -1202,6 +1208,7 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         );
         return () => {
           stopKeys?.();
+          stopWatching?.();
           doc.removeEventListener('pointerdown', enableKeyboard, true);
           doc.removeEventListener('toggle', enableKeyboard, true);
           restore();
@@ -1263,7 +1270,6 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         this.inlineLayout.set('page');
         this.presentation?.show('slack');
       }
-      if (!isActiveCall(status)) this.pipWindow.resetSize();
     });
   }
 
@@ -1403,6 +1409,14 @@ export default class BetterHuddles extends SlickPlugin<typeof meta.settings> {
         else view.moveTo(left, top);
       },
       rememberPip: this.pipWindow.remember,
+      usePipLayout: () => {
+        const size = React.useSyncExternalStore(this.pipWindow.subscribe, this.pipWindow.customSize);
+        return size ? pipLayoutAt(size, this.pipHover()) : this.config.pipLayout;
+      },
+      choosePipLayout: async (layout) => {
+        if (layout === this.config.pipLayout) this.pipWindow.resetSize({ refit: true });
+        else await this.api.settings.set('pipLayout', layout);
+      },
       openChannel: async () => {
         const { channelId } = call.state.get();
         if (!channelId) return;

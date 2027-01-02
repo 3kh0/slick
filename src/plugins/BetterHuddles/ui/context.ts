@@ -65,6 +65,10 @@ export interface HuddleUiServices {
   /** Picture in picture: restores the window or gives a menu room temporarily. */
   fitPip: (view: Window, panel: 'menu' | 'dialog' | null) => void;
   movePip: (view: Window, left: number, top: number) => Promise<void>;
+  /** The layout picture in picture will open in, going by any size you gave it (a hook). */
+  usePipLayout: () => HuddleSettings['pipLayout'];
+  /** Switches to a layout at its own size, even when it's already the chosen one. */
+  choosePipLayout: (layout: HuddleSettings['pipLayout']) => Promise<void>;
   /** Picture in picture: remembers the current size and position. */
   rememberPip: (view: Window) => void;
   openChannel: () => Promise<void>;

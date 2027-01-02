@@ -28,6 +28,12 @@ export function pipStartSize(layout: HuddleSettings['pipLayout'], hover = false)
   return hover ? { width: PIP_CARD_SIZE.width, height: 60 } : PIP_CARD_SIZE;
 }
 
+/** Which layout a window of this size turns into. */
+export function pipLayoutAt(size: Size, hover = false): HuddleSettings['pipLayout'] {
+  if (pipShowsMedia(size.height)) return 'video';
+  return pipSingleRow(size, hover) ? 'bar' : 'card';
+}
+
 /** At larger sizes, use the full stage instead of the four-person preview. */
 export const PIP_GRID_SIZE: Size = { width: 640, height: 420 };
 const EDGE_GAP = 16;
@@ -56,7 +62,8 @@ interface PipPosition {
   left: number;
   bottom: number;
 }
-export type PipMemory = PipPosition & Size;
+/** `size` is only there once you've resized it away from the chosen layout's. */
+export type PipMemory = PipPosition & { size?: Size };
 
 export function initialPipRect(position: PipPosition | null, area: WindowRect, size: Size = PIP_CARD_SIZE): WindowRect {
   return {
@@ -67,20 +74,20 @@ export function initialPipRect(position: PipPosition | null, area: WindowRect, s
   };
 }
 
-export function pipSize(memory: PipMemory | null, initial: Size = PIP_CARD_SIZE): Size {
-  if (!memory) return initial;
+export function pipSize(size: Size | null | undefined, initial: Size = PIP_CARD_SIZE): Size {
+  if (!size) return initial;
   return {
-    width: Math.max(PIP_MIN_SIZE.width, memory.width),
-    height: Math.max(PIP_MIN_SIZE.height, memory.height),
+    width: Math.max(PIP_MIN_SIZE.width, size.width),
+    height: Math.max(PIP_MIN_SIZE.height, size.height),
   };
 }
 
-// Ignore any size saved by older versions. Only the position carries across calls.
-export function parsePipMemory(saved: unknown): PipPosition | null {
-  const { left, bottom } = (saved ?? {}) as Partial<PipPosition>;
+// Older versions kept a width and height that could include an open menu; those are ignored.
+export function parsePipMemory(saved: unknown): PipMemory | null {
+  const { left, bottom, size } = (saved ?? {}) as Partial<PipMemory>;
   if (typeof left !== 'number' || !Number.isFinite(left) || typeof bottom !== 'number' || !Number.isFinite(bottom))
     return null;
-  return { left, bottom };
+  return { left, bottom, ...(isSize(size) && { size: { width: size.width, height: size.height } }) };
 }
 
 /** Window names for picture in picture start with this, so the desktop half only touches those. */

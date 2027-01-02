@@ -8,7 +8,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { app, BrowserWindow, screen, shell, globalShortcut, powerMonitor } from 'electron';
-import type { SlickMainPlugin } from '$slick';
+import type { MainCtx, SlickMainPlugin } from '$slick';
 import { id, muteKeys } from './meta.ts';
 import {
   INK_FRAME_PREFIX,
@@ -35,6 +35,30 @@ function findCallWindow(sender: Electron.WebContents, frameName: string): Electr
     const { mainFrame, opener } = window.webContents;
     return mainFrame.name === frameName && opener?.processId === page.processId && opener.routingId === page.routingId;
   });
+}
+
+/** Opens it where it still fits after a display is gone, and tells the page where it ends up. */
+function trackPopout(ctx: MainCtx, window: Electron.BrowserWindow) {
+  const bounds = window.getBounds();
+  const { workArea } = screen.getDisplayMatching(bounds);
+  const asRect = ({ x, y, width, height }: Electron.Rectangle) => ({ left: x, top: y, width, height });
+  const { left, top, width, height } = resizePipRect(asRect(bounds), bounds, asRect(workArea));
+  if (left !== bounds.x || top !== bounds.y || width !== bounds.width || height !== bounds.height)
+    window.setBounds({ x: left, y: top, width, height });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Leaves out full screen and maximised.
+  const report = () => {
+    clearTimeout(timer);
+    if (!window.isDestroyed()) ctx.emit('popoutBounds', asRect(window.getNormalBounds()));
+  };
+  const changed = () => {
+    clearTimeout(timer);
+    timer = setTimeout(report, 300);
+  };
+  window.on('resize', changed);
+  window.on('move', changed);
+  window.on('close', report);
+  window.on('closed', () => clearTimeout(timer));
 }
 
 function focusWindow(window: Electron.BrowserWindow | null | undefined) {
@@ -124,6 +148,7 @@ export default {
   capabilities: ['media'],
   window(ctx, window) {
     applyOnTop(window, ctx.settings.alwaysOnTop === true);
+    if (isPopoutFrameName(window.webContents.mainFrame.name)) trackPopout(ctx, window);
   },
   /** Picture in picture: no title bar or window buttons, above other apps, out of Mission Control and the taskbar. */
   popup(_ctx, { frameName }) {

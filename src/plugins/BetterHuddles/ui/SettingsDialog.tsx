@@ -97,8 +97,9 @@ function Switch({
   );
 }
 function General({ report }: { report: (message: string, error: unknown) => void }) {
-  const { useSettings, setSetting, useSlackPref, setSlackPref, desktop } = useHuddleUi();
+  const { useSettings, setSetting, useSlackPref, setSlackPref, desktop, usePipLayout, choosePipLayout } = useHuddleUi();
   const cfg = useSettings();
+  const pipLayout = usePipLayout();
   const mute = useSlackPref('huddles_mute_by_default');
   return (
     <>
@@ -140,8 +141,8 @@ function General({ report }: { report: (message: string, error: unknown) => void
           <button
             type="button"
             key={value}
-            aria-pressed={cfg.pipLayout === value}
-            onClick={() => void setSetting('pipLayout', value)}
+            aria-pressed={pipLayout === value}
+            onClick={() => void choosePipLayout(value)}
           >
             <span className={'sbh-pip-sample sbh-pip-sample--' + value} aria-hidden="true">
               {value === 'video' && (
@@ -165,7 +166,7 @@ function General({ report }: { report: (message: string, error: unknown) => void
           </button>
         ))}
       </div>
-      {cfg.pipLayout !== 'bar' && <Switch option="pipHoverControls" />}
+      {pipLayout !== 'bar' && <Switch option="pipHoverControls" />}
       {desktop && <Switch option="autoPip" hint="Stays open while you’re sharing your screen." />}
       <h3>Joining</h3>
       <Toggle

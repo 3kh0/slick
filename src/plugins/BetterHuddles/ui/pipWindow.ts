@@ -2,7 +2,9 @@
 // page moves and sizes it itself; on desktop the main half also floats it
 // above other apps.
 
+import { createValueStore } from '../valueStore.ts';
 import {
+  PIP_CARD_SIZE,
   pipSize,
   initialPipRect,
   parsePipMemory,
@@ -42,14 +44,26 @@ export function createPipWindow({
   startSize?: () => Size;
   float?: FloatPip;
 }) {
-  let currentCall: PipMemory | null = null;
-  const preferredSize = () => pipSize(currentCall, startSize?.());
-  function savedPosition() {
-    if (currentCall) return currentCall;
+  const memory = createValueStore(load());
+  let current: Window | null = null;
+  const layoutSize = () => startSize?.() ?? PIP_CARD_SIZE;
+  const preferredSize = () => pipSize(memory.get()?.size, layoutSize());
+  function load() {
     try {
       return parsePipMemory(JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null'));
     } catch {
       return null;
+    }
+  }
+  function save(next: PipMemory) {
+    memory.set(next);
+    try {
+      storage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch (error) {
+      // Losing it only means the next huddle's window opens in the default spot.
+      console.warn(
+        `[slick] [Better Huddles] couldn't remember the picture-in-picture window: ${(error as Error).message}`,
+      );
     }
   }
 
@@ -63,6 +77,7 @@ export function createPipWindow({
   const original = new WeakMap<Window, WindowRect>();
   function fit(view: Window, panel: 'menu' | 'dialog' | null, attempt = 0) {
     if (view.closed) return;
+    current = view;
     // A window that was just opened reports zero sizes for a moment.
     if (!view.innerWidth || !view.innerHeight || !view.outerWidth || !view.outerHeight || !view.screen.availWidth) {
       if (attempt < READY_ATTEMPTS) setTimeout(() => fit(view, panel, attempt + 1), READY_DELAY_MS);
@@ -71,9 +86,9 @@ export function createPipWindow({
     const size = windowSize(view);
     const chrome = { width: size.width - view.innerWidth, height: size.height - view.innerHeight };
     const outer = (content: Size) => ({ width: content.width + chrome.width, height: content.height + chrome.height });
-    const current = { left: view.screenX, top: view.screenY, ...size };
+    const shown = { left: view.screenX, top: view.screenY, ...size };
     const saved = original.get(view);
-    if (panel && !saved) original.set(view, current);
+    if (panel && !saved) original.set(view, shown);
     if (!panel) original.delete(view);
     const below = panel === 'menu';
     const target = panel
@@ -82,7 +97,7 @@ export function createPipWindow({
           height: below ? view.innerHeight + PIP_MENU_HEIGHT : Math.max(view.innerHeight, PIP_MENU_HEIGHT),
         })
       : (saved ?? outer(preferredSize()));
-    const rect = resizePipRect(!panel && saved ? saved : current, target, screenArea(view), below ? 'top' : 'bottom');
+    const rect = resizePipRect(!panel && saved ? saved : shown, target, screenArea(view), below ? 'top' : 'bottom');
     const inPage = () => {
       view.resizeTo(rect.width, rect.height);
       view.moveTo(rect.left, rect.top);
@@ -99,7 +114,7 @@ export function createPipWindow({
 
   return {
     open(opener: Window, frameName: string): Window | null {
-      const rect = initialPipRect(savedPosition(), screenArea(opener), preferredSize());
+      const rect = initialPipRect(memory.get(), screenArea(opener), preferredSize());
       return opener.open(
         'about:blank',
         frameName,
@@ -109,22 +124,24 @@ export function createPipWindow({
 
     fit,
 
-    resetSize() {
-      currentCall = null;
+    /** Your own size, when it isn't the chosen layout's. */
+    customSize: () => memory.get()?.size,
+    subscribe: memory.subscribe,
+
+    /** Back to the chosen layout's size. */
+    resetSize({ refit = false } = {}) {
+      const panelOpen = !!current && original.delete(current);
+      const last = memory.get();
+      if (last) save({ left: last.left, bottom: last.bottom });
+      if (refit && current && !panelOpen) fit(current, null);
     },
 
     remember(view: Window) {
       if (view.closed || !view.innerWidth || !view.innerHeight) return;
-      const position = { left: view.screenX, bottom: view.screenY + windowSize(view).height };
-      currentCall = { ...position, width: view.innerWidth, height: view.innerHeight };
-      try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(position));
-      } catch (error) {
-        // Losing it only means the next huddle's window opens in the default spot.
-        console.warn(
-          `[slick] [Better Huddles] couldn't remember the picture-in-picture window: ${(error as Error).message}`,
-        );
-      }
+      const size = { width: view.innerWidth, height: view.innerHeight };
+      const layout = layoutSize();
+      const custom = size.width !== layout.width || size.height !== layout.height;
+      save({ left: view.screenX, bottom: view.screenY + windowSize(view).height, ...(custom && { size }) });
     },
   };
 }

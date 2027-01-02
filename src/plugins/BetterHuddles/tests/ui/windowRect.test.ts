@@ -11,6 +11,7 @@ import {
   parsePipMemory,
   PIP_CARD_SIZE,
   PIP_MIN_SIZE,
+  pipLayoutAt,
   pipSingleRow,
   pipShowsGrid,
   pipShowsMedia,
@@ -29,8 +30,13 @@ describe('initialPipRect', () => {
   });
 
   it('opens where the card was last time, its bottom edge in the same place', () => {
-    const memory = { left: 200, bottom: 700, width: 600, height: 400 };
-    assert.deepEqual(initialPipRect(memory, area, pipSize(memory)), { left: 200, top: 300, width: 600, height: 400 });
+    const memory = { left: 200, bottom: 700 };
+    assert.deepEqual(initialPipRect(memory, area, { width: 600, height: 400 }), {
+      left: 200,
+      top: 300,
+      width: 600,
+      height: 400,
+    });
   });
 });
 
@@ -79,8 +85,8 @@ describe('resizePipRect', () => {
 describe('pipSize', () => {
   it('starts compact, remembers the last size and always leaves room for controls', () => {
     assert.deepEqual(pipSize(null), PIP_CARD_SIZE);
-    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 700, height: 500 }), { width: 700, height: 500 });
-    assert.deepEqual(pipSize({ left: 0, bottom: 0, width: 100, height: 30 }), PIP_MIN_SIZE);
+    assert.deepEqual(pipSize({ width: 700, height: 500 }), { width: 700, height: 500 });
+    assert.deepEqual(pipSize({ width: 100, height: 30 }), PIP_MIN_SIZE);
   });
 });
 
@@ -211,8 +217,11 @@ it('grows compact menus downward, clamps at the screen edge and restores the ori
 });
 
 describe('parsePipMemory', () => {
-  it('keeps only the position from older huddles', () => {
+  it('keeps the size you chose, but not one saved by an older version', () => {
     const position = { left: 1, bottom: 2 };
+    const size = { width: 700, height: 500 };
+    assert.deepEqual(parsePipMemory({ ...position, size }), { ...position, size });
+    assert.deepEqual(parsePipMemory({ ...position, size: { width: 'x', height: 1 } }), position);
     assert.deepEqual(parsePipMemory({ ...position, width: 700, height: 500 }), position);
     assert.deepEqual(parsePipMemory(position), position);
     assert.equal(parsePipMemory({ left: 1 }), null);
@@ -221,7 +230,7 @@ describe('parsePipMemory', () => {
   });
 });
 
-it('restores a resize within one huddle and starts the next compact at the same corner', () => {
+it('opens at the size you left it, until you pick a layout', () => {
   let saved: string | null = null;
   const pip = createPipWindow({
     storage: {
@@ -242,7 +251,8 @@ it('restores a resize within one huddle and starts the next compact at the same 
     open: (_url: string, _name: string, features: string) => opens.push(features),
   } as unknown as Window;
   pip.remember(view);
-  pip.open(view, 'pip');
+  // A new session, after a restart.
+  createPipWindow({ storage: { getItem: () => saved, setItem: () => {} } }).open(view, 'pip');
   pip.resetSize();
   pip.open(view, 'pip');
   assert.match(opens[0], /left=100,top=200,width=700,height=500/);
@@ -354,4 +364,60 @@ it('uses a short card for hover, keeps the bar inline and never changes the prev
   assert.equal(pipSingleRow({ width: 560, height: 120 }, true), true);
   assert.deepEqual(pipStartSize('video', true), pipStartSize('video', false));
   assert.equal(pipSingleRow(pipStartSize('video', true), true), false);
+});
+
+it('only keeps a size that differs from the layout, so the layout can still change', () => {
+  let layout: 'card' | 'video' = 'card';
+  const pip = createPipWindow({
+    storage: { getItem: () => null, setItem: () => {} },
+    startSize: () => pipStartSize(layout),
+  });
+  const view = { screenX: 0, screenY: 0, innerWidth: 380, innerHeight: 102, outerHeight: 102 } as Window;
+  pip.remember(view);
+  assert.equal(pip.customSize(), undefined);
+  layout = 'video';
+  pip.remember(view);
+  assert.deepEqual(pip.customSize(), PIP_CARD_SIZE);
+});
+
+it('picking the current layout again undoes your resize, once any open dialog closes', () => {
+  const fits: number[][] = [];
+  const pip = createPipWindow({
+    storage: { getItem: () => null, setItem: () => {} },
+    float: async (_, { width, height }) => {
+      fits.push([width, height]);
+      return true;
+    },
+  });
+  const view = {
+    screen: { availWidth: 1440, availHeight: 900 },
+    screenX: 100,
+    screenY: 200,
+    innerWidth: 700,
+    outerWidth: 700,
+    innerHeight: 200,
+    outerHeight: 200,
+  } as Window;
+  pip.remember(view);
+  pip.fit(view, null);
+  pip.resetSize({ refit: true });
+  pip.remember(view);
+  pip.fit(view, 'dialog');
+  pip.resetSize({ refit: true });
+  pip.fit(view, null);
+  assert.deepEqual(fits, [
+    [700, 200],
+    [380, 102],
+    [700, 360],
+    [380, 102],
+  ]);
+});
+
+it('tells which layout a size turns into', () => {
+  for (const hover of [false, true]) {
+    assert.equal(pipLayoutAt({ width: 700, height: 500 }, hover), 'video');
+    assert.equal(pipLayoutAt(pipStartSize('bar', hover), hover), 'bar');
+    assert.equal(pipLayoutAt(pipStartSize('card', hover), hover), 'card');
+    assert.equal(pipLayoutAt(pipStartSize('video', hover), hover), 'video');
+  }
 });
