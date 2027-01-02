@@ -10,7 +10,7 @@ import { useTileVideo } from './useTileVideo.ts';
 import { useTileZoom } from './useTileZoom.ts';
 import { tileIdentity, nameWithPronouns, tileTextScale, type StageEntry } from '../media/stageLayout.ts';
 import { avatarHue, avatarInitials, memberDisplayName, memberPhotoUrl, memberPronouns } from './callText.ts';
-import { useHuddleUi } from './context.ts';
+import { useCallState, useHuddleUi } from './context.ts';
 import { stickers, type Sticker } from '../media/stickers.ts';
 import { PeerMuteButton } from './PeerMuteButton.tsx';
 import { useControlTip } from './useControlTip.ts';
@@ -20,6 +20,8 @@ import { Icon } from './icons.tsx';
 interface VideoTileProps {
   tileId: number;
   mirrored: boolean;
+  /** Frozen while your connection is down. */
+  stale: boolean;
   /** Still waiting for its first picture. */
   pending: boolean;
   onRatio: (tileId: number, aspectRatio: number) => void;
@@ -27,27 +29,8 @@ interface VideoTileProps {
 }
 
 /** A <video> for one Chime tile; reports the stream's real shape so the layout can size the tile to it. */
-function VideoTile({ tileId, mirrored, pending, onRatio, onGone }: VideoTileProps) {
-  const videoRef = useTileVideo(tileId);
-  const onGoneRef = React.useRef((_: HTMLVideoElement) => {});
-  onGoneRef.current = (element) => onGone(element, mirrored);
-
-  React.useLayoutEffect(() => {
-    const element = videoRef.current;
-    const view = element?.ownerDocument.defaultView;
-    const source = view && Object.getOwnPropertyDescriptor(view.HTMLMediaElement.prototype, 'srcObject');
-    if (!element || !source) return;
-    // Chime empties the element before it says the camera went off.
-    Object.defineProperty(element, 'srcObject', {
-      configurable: true,
-      get: () => source.get!.call(element),
-      set(stream) {
-        if (!stream) onGoneRef.current(element);
-        source.set!.call(element, stream);
-      },
-    });
-    return () => onGoneRef.current(element);
-  }, []);
+function VideoTile({ tileId, mirrored, stale, pending, onRatio, onGone }: VideoTileProps) {
+  const videoRef = useTileVideo(tileId, { onGone: (element) => onGone(element, mirrored) });
 
   // `resize` fires when the stream's dimensions change (camera rotated, window share resized...).
   const reportRatio = () => {
@@ -66,6 +49,7 @@ function VideoTile({ tileId, mirrored, pending, onRatio, onGone }: VideoTileProp
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
       data-pending={pending || undefined}
+      data-stale={stale || undefined}
       autoPlay
       playsInline
       muted
@@ -227,6 +211,7 @@ export function StageTile({
   onToggleExpanded,
 }: StageTileProps) {
   const { useMember } = useHuddleUi();
+  const { reconnecting } = useCallState();
   const member = useMember(entry.userId ?? '');
   const label = nameWithPronouns(entry.userId ? memberDisplayName(member) : 'Someone', memberPronouns(member));
   const photoUrl = memberPhotoUrl(member);
@@ -318,6 +303,7 @@ export function StageTile({
           key={camera.tileId}
           tileId={camera.tileId}
           mirrored={camera.isLocal && !camera.isContent && mirrorOwn}
+          stale={reconnecting && !camera.isLocal}
           pending={entry.kind !== 'video'}
           onRatio={onRatio}
           onGone={(video, mirrored) => keepLastFrame(media.frames, identity, video, mirrored)}

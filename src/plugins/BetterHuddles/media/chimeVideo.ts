@@ -16,6 +16,7 @@ import {
 import type ChimeLogger from 'amazon-chime-sdk-js/build/logger/Logger.js';
 import { ShareCancelled } from './shareAudio.ts';
 import { captureScreen, screenShare } from './screenShare.ts';
+import { createTileKeeper } from './tileKeeper.ts';
 import { startVideoPipeline, type VideoPipeline } from './shaderVideo.ts';
 import { samePlan, type VideoPlan } from './videoEffects.ts';
 import {
@@ -136,12 +137,13 @@ function tileAttendee(state: VideoTileState, localAttendeeId: string): string | 
 /** Mirrors Chime's tile events into the tracker (tiles without a stream, e.g. a stopped camera, are hidden). */
 function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) {
   const tracker = createTileTracker(options.callbacks.onTilesChanged);
+  const keeper = createTileKeeper(tracker, (tileId, element) => audioVideo.bindVideoElement(tileId, element));
   const localAttendeeId = String(options.credentials.attendee.AttendeeId ?? '');
   audioVideo.addObserver({
     videoTileDidUpdate: (state) => {
       if (state.tileId === null) return;
-      if (!tileHasVideo(state)) return tracker.remove(state.tileId);
-      tracker.upsert({
+      if (!tileHasVideo(state)) return keeper.remove(state.tileId);
+      keeper.update({
         tileId: state.tileId,
         userId: tileOwner(state, options.localUserId),
         attendeeId: tileAttendee(state, localAttendeeId),
@@ -149,9 +151,14 @@ function watchTiles(audioVideo: AudioVideoFacade, options: MediaSessionOptions) 
         isContent: state.isContent,
       });
     },
-    videoTileWasRemoved: (tileId) => tracker.remove(tileId),
+    videoTileWasRemoved: keeper.remove,
+    audioVideoDidStartConnecting: (reconnecting) => {
+      if (reconnecting) keeper.restarting();
+    },
+    audioVideoDidStart: keeper.started,
+    remoteVideoSourcesDidChange: (sources) => keeper.senders(sources.map((source) => source.attendee.attendeeId)),
   });
-  return tracker;
+  return { tracker, keeper };
 }
 
 /** `cameraConstraints` comes from the browser's uplink plan (videoQuality.ts `uplinkVideoPlan`). */
@@ -163,8 +170,8 @@ export function createChimeVideoControls(
   logger: ChimeLogger,
   limits: Parameters<typeof captureScreen>[0],
 ): ChimeVideoControls {
-  const tracker = watchTiles(audioVideo, options);
-  const { setVideoDisplayHeight, setAudioOnly } = steerDownlink(audioVideo, downlinkPolicy);
+  const { tracker, keeper } = watchTiles(audioVideo, options);
+  const downlink = steerDownlink(audioVideo, downlinkPolicy);
   let stopStatsLogging: (() => void) | undefined;
   function setVideoStats(value: boolean) {
     stopStatsLogging?.();
@@ -285,11 +292,20 @@ export function createChimeVideoControls(
     setCamera,
     setVideoPlan,
     setScreenShare,
-    bindTile: (tileId, element) => audioVideo.bindVideoElement(tileId, element),
-    unbindTile: (tileId) => audioVideo.unbindVideoElement(tileId, false),
-    tileStream: (tileId) => audioVideo.getVideoTile(tileId)?.state().boundVideoStream ?? null,
-    setVideoDisplayHeight,
-    setAudioOnly,
+    bindTile: keeper.bind,
+    unbindTile: (id) => {
+      const tileId = keeper.unbind(id);
+      if (tileId !== null) audioVideo.unbindVideoElement(tileId, false);
+    },
+    tileStream: (id) => {
+      const tileId = keeper.chimeId(id);
+      return tileId === null ? null : (audioVideo.getVideoTile(tileId)?.state().boundVideoStream ?? null);
+    },
+    setVideoDisplayHeight: downlink.setVideoDisplayHeight,
+    setAudioOnly(enabled) {
+      if (enabled) keeper.dropWaiting();
+      downlink.setAudioOnly(enabled);
+    },
     setVideoStats,
     async stop() {
       if (stopped) return;
@@ -299,6 +315,7 @@ export function createChimeVideoControls(
       share.close();
       if (sending) await stopSending();
       audioVideo.removeContentShareObserver(contentObserver);
+      keeper.stop();
       tracker.clear();
     },
   };

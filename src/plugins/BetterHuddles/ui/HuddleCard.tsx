@@ -101,11 +101,13 @@ export function Avatar({ userId, size, speaking }: AvatarProps) {
 }
 
 function StreamVideo({ tile, mirrored }: { tile: VideoTile; mirrored: boolean }) {
-  const videoRef = useTileVideo(tile.tileId, true);
+  const videoRef = useTileVideo(tile.tileId, { preview: true });
+  const { reconnecting } = useCallState();
   return (
     <video
       ref={videoRef}
       className={mirrored ? 'sbh-video sbh-video--mirrored' : 'sbh-video'}
+      data-stale={(reconnecting && !tile.isLocal) || undefined}
       autoPlay
       playsInline
       muted

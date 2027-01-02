@@ -214,7 +214,7 @@ export function createConnectionHealthTracker(onChange: (health: ConnectionHealt
 }
 
 // Chime's screen share joins as a second attendee with this suffix; it isn't a separate person.
-const CONTENT_ATTENDEE_SUFFIX = '#content';
+export const CONTENT_ATTENDEE_SUFFIX = '#content';
 
 /** The attendee a screen share belongs to (its own attendee id ends in #content). */
 export function sharerAttendeeId(attendeeId: string): string {

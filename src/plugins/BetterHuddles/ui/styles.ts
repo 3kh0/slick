@@ -663,6 +663,10 @@ export const CALL_WINDOW_CSS = `
 /* The photo waits under the camera, and its last frame lies on top, so neither leaves a black gap. */
 .sbh-tile > :is(.sbh-video, .sbh-photo-layer, .sbh-frozen) { position: absolute; inset: 0; }
 .sbh-video[data-pending] { opacity: 0; }
+/* Its last picture, while your connection is down. */
+.sbh-video[data-stale] { filter: brightness(0.5); }
+video.sbh-video { transition: filter 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { video.sbh-video { transition: none; } }
 .sbh-frozen { pointer-events: none; }
 /* Your own camera is mirrored like every video app, so moving left looks left. */
 .sbh-video--mirrored { transform: scaleX(-1); }
@@ -1566,7 +1570,7 @@ export const CALL_WINDOW_CSS = `
   border-radius: 22%;
   pointer-events: none;
 }
-.sbh-card-face-video .sbh-video { object-fit: cover; background: transparent; }
+.sbh-card-face-video .sbh-video { position: absolute; inset: 0; object-fit: cover; background: transparent; }
 .sbh-avatar--speaking { box-shadow: 0 0 0 2px var(--sbh-stage-bg), 0 0 0 4px var(--sbh-live); }
 .sbh-card .sbh-avatar { margin: 4px; }
 .sbh-card--expanded .sbh-card-main { padding-left: 8px; }

@@ -18,6 +18,7 @@ In a PR that changes something users will notice, add a line under **Unreleased*
 - BetterHuddles shows when someone's connection drops instead of saying they left.
 - BetterHuddles connects to huddles faster.
 - BetterHuddles tells you within seconds when your own connection drops, and reconnects as soon as your network is back.
+- BetterHuddles keeps the last picture of each video on screen while you reconnect, instead of going black.
 - BetterHuddles shows you and everyone already in the huddle straight away while it connects.
 - BetterHuddles fades huddle backgrounds in once they've loaded.
 - BetterHuddles opens the huddle window and picture in picture at the size and place you left them.
